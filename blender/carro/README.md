@@ -31,7 +31,8 @@ blender --background --factory-startup --python blender/carro/ver.py -- <pasta> 
 ## Para usar no motor
 
 - Metros, `+Y` para cima, frente em `+Z`, esquerda do carro em `+X`. O chão fica em `y = 0`.
-- Cada tipo do trânsito sai em `<tipo>_pintura`, que o jogo tinge, e `<tipo>_detalhe`, com as cores nos vértices. As
-  rodas são uma malha só para todos.
+- Cada tipo do trânsito sai em `<tipo>_pintura`, que o jogo tinge, e `<tipo>_detalhe`, com as cores nos vértices. O
+  alfa da cor diz quanto a peça reflete o céu: vidro e cromado, muito; borracha, nada. As rodas são uma malha só para
+  todos.
 - As medidas de colisão ficam em `src/fases/carro/` (`CARRO` e `TIPOS`). `testes/carro.test.ts` confere se batem com os
   modelos.

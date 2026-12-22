@@ -1,7 +1,7 @@
 import { Group, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3 } from 'three';
 import { degrau } from '../../../motor/contas';
 import { Sorteio } from '../../../motor/sorteio';
-import { type Percurso, PASSARELAS, PORTICOS, SALTO } from '../percurso';
+import { ALTURA_DA_VIGA, type Percurso, PASSARELAS, PORTICOS, SALTO, VIGA_DA_RUA } from '../percurso';
 import { ALCAS, alca } from '../transito';
 import { Bloco } from './bloco';
 import type { Materiais } from './materiais';
@@ -17,9 +17,9 @@ export function erguerViaduto(pista: Percurso, m: Materiais, semente: number): G
   g.add(asfaltar(pista, m.ponte, { de: 820, ate: 1440, passo: 4, colunas: s => vaos(-meia(s), meia(s), 6) }));
   g.add(asfaltar(pista, m.travessa, { de: 1440, ate: SALTO, passo: 2, colunas: s => vaos(-meia(s), meia(s), 6) }));
 
-  const parede = (s: number) => 1.5 + 0.7 * degrau(860, 940, s) - 0.5 * degrau(1300, 1400, s);
+  const parede = (s: number) => 1.5 + 1.15 * degrau(860, 940, s) - 0.95 * degrau(1300, 1400, s);
   const mureta = (s: number) => [[meia(s) - 0.75, 0.015], [meia(s) + 0.02, 0.05], [meia(s) + 0.16, 0.42], [meia(s) + 0.26, parede(s)], [meia(s) + 0.7, parede(s)], [meia(s) + 0.75, -2.4]] as const;
-  const cores = ['#b3b1b8', '#8d8f9e', '#474b62', '#7d8096', '#5a5e76'];
+  const cores = ['#8f8e96', '#4c4e60', '#2b2d40', '#6d7086', '#44475c'];
   // Em ALCAS a mureta abre: quem segue por fora vai para as rampas dos lados.
   const abre = ALCAS + 6;
   g.add(perfil(pista, m.concreto, { de: 860, ate: abre, passo: 4, pontos: mureta, cores }, true));
@@ -75,12 +75,12 @@ export function erguerViaduto(pista: Percurso, m: Materiais, semente: number): G
     const alto = pista.chao(s);
     obra.em(s, 0, alto, 0.12).caixa({ d: [-150, 150], y: [y, y + 1.7], f: [-4.6, 4.6], cor: '#a3a5b8', topo: '#6b6c78', fundo: true });
     for (const f of [-4.6, 4.6]) obra.caixa({ d: [-150, 150], y: [y + 1.7, y + 2.7], f: [f - 0.2, f + 0.2], cor: '#b4b6c6' });
-    for (const d of [-60, -17.5, 17.5, 60]) obra.caixa({ d: [d - 1, d + 1], y: [-30, y], f: [-2, 2], cor: '#8e90a4', semTopo: true });
+    for (const d of [-60, -17.5, 17.5, 60]) obra.caixa({ d: [d - 1.2, d + 1.2], y: [-30, y], f: [-2, 2], cor: '#8e90a4', semTopo: true });
   }
-  // A que cruza por baixo do salto, na altura da rua.
-  obra.em(SALTO + 86, 0, RUA, -0.1).caixa({ d: [-140, 140], y: [7.6, 9.3], f: [-4.2, 4.2], cor: '#a9abba', topo: '#5e5f6c', fundo: true });
-  for (const f of [-4.2, 4.2]) obra.caixa({ d: [-140, 140], y: [9.3, 10.2], f: [f - 0.2, f + 0.2], cor: '#b9bbc9' });
-  for (const d of [-13.4, 13.4]) obra.tubo([d, -1, 0], [d, 7.6, 0], 1, '#a9abba', { lados: 14, ponta: 1.3 }).caixa({ d: [d - 1.6, d + 1.6], y: [-1, 1], f: [-1.6, 1.6], cor: '#8e90a4' });
+  // A que segue por cima da primeira travessa: o carro que saltou já está no chão ali.
+  obra.em(VIGA_DA_RUA, 0, RUA).caixa({ d: [-140, 140], y: [ALTURA_DA_VIGA, ALTURA_DA_VIGA + 1.7], f: [-4.2, 4.2], cor: '#a9abba', topo: '#5e5f6c', fundo: true });
+  for (const f of [-4.2, 4.2]) obra.caixa({ d: [-140, 140], y: [ALTURA_DA_VIGA + 1.7, ALTURA_DA_VIGA + 2.6], f: [f - 0.2, f + 0.2], cor: '#b9bbc9' });
+  for (const d of [-60, -13, 13, 60]) obra.tubo([d, -1, 0], [d, 5.4, 0], 1.25, '#dcdde6', { lados: 16, ponta: 1.35 }).tubo([d, 5.4, 0], [d, ALTURA_DA_VIGA, 0], 1.35, '#dcdde6', { lados: 16, ponta: 2.6 }).caixa({ d: [d - 2, d + 2], y: [-1, 1.2], f: [-2, 2], cor: '#c4c5d0' });
 
   // Placas verdes em pórticos; a última fica por cima do salto.
   const textos = [[['DOWNTOWN', 'EXIT 2'], ['HILLS', '1 MILE']], [['ALL TRAFFIC', 'KEEP OUT'], ['ROAD ENDS', 'EXIT NOW']], [['RIVER ST'], ['SUNSET HILL']]] as const;
@@ -111,32 +111,31 @@ export function erguerViaduto(pista: Percurso, m: Materiais, semente: number): G
   return g;
 }
 
-/** Arranha-céus dos dois lados do viaduto, cada vez mais apagados pela neblina. */
+/** A cidade vista do alto: só silhuetas lilases longe da pista, e de vez em quando uma torre mais perto. */
 function erguerTorres(pista: Percurso, m: Materiais, semente: number): Group {
   const g = new Group();
   const s = new Sorteio(semente * 3 + 41);
   const p = new Vector3();
-  const chao = new Bloco(pista);
-  const blocos = { torreAzul: new Bloco(pista), torreClara: new Bloco(pista), pedra: new Bloco(pista) };
+  const longe = new Bloco(pista);
+  const perto = new Bloco(pista);
+  const vao = { uv: [14, 14] as const, partes: [8, 4] as const, uvTopo: 40 };
   for (const lado of [-1, 1]) {
-    for (let onde = 690; onde < 1500; onde += s.entre(26, 44)) {
-      for (const [de, ate, alto] of [[34, 60, 62], [85, 150, 105], [180, 330, 150]] as const) {
-        if (s.chance(de === 34 ? 0.45 : 0.2)) continue;
-        const u = lado * s.entre(de, ate);
-        if (onde > 1395 && Math.abs(u) < 20 + alca(Math.min(onde + 20, FIM_DA_ALCA)) + 20) continue;
-        pontoLargo(pista, onde, u, p);
-        const [l, f, h] = [s.entre(18, 34), s.entre(18, 34), alto * s.entre(0.6, 1.5)];
-        const nome = s.escolher(['torreAzul', 'torreClara', 'torreClara', 'pedra'] as const);
-        const cor = s.escolher(['#ffffff', '#e4e6f2', '#d3d8ec', '#f4ece6']);
-        const b = blocos[nome].noMundo(p.x, RUA - 6, p.z, pista.rumo(onde) + (s.chance(0.3) ? 0.3 : 0));
-        const vao = { uv: [14, 14] as const, partes: [8, 4] as const, uvTopo: 40, topo: '#77798a' };
-        b.caixa({ d: [-l / 2, l / 2], y: [0, h], f: [-f / 2, f / 2], cor, ...vao });
-        if (s.chance(0.5)) b.caixa({ d: [-l * 0.32, l * 0.32], y: [h, h * 1.16], f: [-f * 0.32, f * 0.32], cor, ...vao });
-        else chao.noMundo(p.x, RUA - 6 + h, p.z, 0).caixa({ d: [-3, 3], y: [0, 3.4], f: [-3, 3], cor: '#80839a' }).tubo([1, 3, 1], [1, 12, 1], 0.16, '#6a6d80', { lados: 4 });
+    for (let onde = 660; onde < 1640; onde += s.entre(20, 40)) {
+      for (const [de, ate, alto] of [[150, 210, 58], [240, 420, 92]] as const) {
+        if (s.chance(0.3)) continue;
+        pontoLargo(pista, onde, lado * s.entre(de, ate), p);
+        const [l, f, h] = [s.entre(18, 40), s.entre(18, 34), RUA * 0.55 + alto * s.entre(0.5, 1.5)];
+        const tom = s.entre(0.93, 1.03) * (de > 200 ? 1.04 : 0.95);
+        const cor = `rgb(${[138, 146, 214].map(c => Math.round(c * tom)).join(',')})`;
+        longe.noMundo(p.x, RUA * 0.45 - 6, p.z, pista.rumo(onde)).caixa({ d: [-l / 2, l / 2], y: [0, h], f: [-f / 2, f / 2], cor, topo: cor, ...vao });
+        if (s.chance(0.4)) longe.caixa({ d: [-l * 0.3, l * 0.3], y: [h, h * 1.14], f: [-f * 0.3, f * 0.3], cor, topo: cor, ...vao });
       }
     }
   }
-  for (const [nome, b] of Object.entries(blocos)) if (!b.vazio) g.add(b.pronto(m[nome as keyof typeof blocos], { projeta: false }));
-  g.add(chao.pronto(m.concreto, { projeta: false }));
+  for (const [onde, u, h] of [[930, 96, 104], [1150, -104, 122], [1372, 118, 132]] as const) {
+    pontoLargo(pista, onde, u, p);
+    perto.noMundo(p.x, RUA - 40, p.z, pista.rumo(onde) + 0.2).caixa({ d: [-15, 15], y: [0, h], f: [-14, 14], cor: '#d3d8ec', topo: '#77798a', ...vao });
+  }
+  g.add(longe.pronto(m.silhueta, { projeta: false, recebe: false }), perto.pronto(m.torreAzul, { projeta: false }));
   return g;
 }

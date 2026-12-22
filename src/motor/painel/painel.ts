@@ -23,6 +23,8 @@ export interface Painel {
   vida(visivel: boolean): void;
   /** Mostra as quatro cabeças, com moldura na atual. `null` esconde. */
   cabecas(atual: IdPersonagem | null): void;
+  /** Mostra o cubo do canto. Na fase seguinte ele volta sozinho. */
+  cubo(visivel: boolean): void;
 }
 
 export const PAINEL_NULO: Painel = {
@@ -33,6 +35,7 @@ export const PAINEL_NULO: Painel = {
   aviso() {},
   vida() {},
   cabecas() {},
+  cubo() {},
 };
 
 const CLARO = '#f1f4fb';
@@ -42,6 +45,8 @@ const TROCA = 0.55;
 const FIO = 'rgba(16,20,38,.72)';
 /** Segundos de `BONUS` na tela. No clipe ele pisca e some. */
 const DURACAO_DO_BONUS = 1.05;
+/** O placar corre atrás dos pontos: esta parte do que falta, e nunca menos que tantos pontos, por segundo. */
+const CONTAGEM = { taxa: 7.4, minimo: 60 };
 /** Um quadro só pode ser descartado sem ir para a tela: dois garantem. */
 const ENSAIOS = 2;
 const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', peso: 1.4 } as const;
@@ -88,6 +93,8 @@ export class PainelJogo implements Painel {
   /** Retratos das quatro cabeças, prontos depois do carregamento. */
   retratos: Partial<Record<IdPersonagem, CanvasImageSource>> = {};
   visivel = false;
+  /** A fase quer o cubo no canto. Quem o desenha é o motor. */
+  comCubo = true;
   /** Unidades livres na direita, para as cabeças não cobrirem o player de música. */
   recuoDasCabecas = 0;
 
@@ -102,6 +109,7 @@ export class PainelJogo implements Painel {
   #vida = true;
   #vidaMostrada = 1;
   #dor = 0;
+  /** Pontos que já apareceram, com a fração do próximo. */
   #pontos = 0;
   #salto = 0;
   #cabeca: IdPersonagem | null = null;
@@ -118,6 +126,7 @@ export class PainelJogo implements Painel {
   }
 
   zerar(): void {
+    this.comCubo = true;
     this.#linhas = [];
     this.#atual = this.#anterior = null;
     this.#troca = 1;
@@ -168,8 +177,7 @@ export class PainelJogo implements Painel {
         }
       }
     }
-    // Os algarismos dos pontos crescem ao mudar: cada tamanho é uma imagem.
-    for (let salto = 0; salto <= 4; salto++) escreverNumero(g, '9876543210', largura, 300, { ...PONTOS, altura: PONTOS.altura + salto });
+    escreverNumero(g, '9876543210', largura, 300, PONTOS);
     escreverNumero(g, '9876543210', largura, 400, RELOGIO);
     escrever(g, '-0123456789.°:', 400, 500, VALOR);
     [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] = guardado;
@@ -209,7 +217,25 @@ export class PainelJogo implements Painel {
     this.#cabecasVisiveis = atual ? Math.max(this.#cabecasVisiveis, 0.001) : -Math.abs(this.#cabecasVisiveis);
   }
 
-  desenhar(dt: number): void {
+  cubo(visivel: boolean): void {
+    this.comCubo = visivel;
+  }
+
+  /** O motor chama antes de cada passo da fase. */
+  antesDoPasso(): void {
+    // Na troca, o que sai ainda aparece.
+    this.#atual?.guardar?.();
+    this.#anterior?.guardar?.();
+  }
+
+  /** `alfa` é quanto do próximo passo já correu, como em `Fase.desenhar`. */
+  desenhar(dt: number, alfa = 1): void {
+    const desfazer = [this.#atual?.entre?.(alfa), this.#anterior?.entre?.(alfa)];
+    this.#desenhar(dt);
+    for (const volta of desfazer) volta?.();
+  }
+
+  #desenhar(dt: number): void {
     const { width: l, height: a } = this.tela;
     const g = this.#g;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -305,18 +331,16 @@ export class PainelJogo implements Painel {
   #direita(g: CanvasRenderingContext2D, largura: number, dt: number): void {
     const x = largura - DIREITA;
     const { placar } = this;
-    if (this.#pontos !== placar.pontos) {
-      const falta = placar.pontos - this.#pontos;
-      const passo = Math.max(1, Math.ceil(Math.abs(falta) * Math.min(1, dt * 7)));
-      this.#pontos += Math.sign(falta) * Math.min(Math.abs(falta), passo);
+    const falta = Math.abs(placar.pontos - this.#pontos);
+    if (falta > 0) {
+      const anda = Math.max(CONTAGEM.minimo * dt, falta * (1 - Math.exp(-CONTAGEM.taxa * dt)));
+      this.#pontos = anda >= falta ? placar.pontos : this.#pontos + Math.sign(placar.pontos - this.#pontos) * anda;
       this.#salto = 1;
     }
     this.#salto = aproximar(this.#salto, 0, 6, dt);
-    const pontos = String(this.#pontos).padStart(5, '0');
-    escreverNumero(g, pontos, x, 78 - this.#salto * 2, {
-      ...PONTOS,
-      altura: PONTOS.altura + this.#salto * 4,
-    });
+    const pontos = String(Math.round(this.#pontos)).padStart(5, '0');
+    const ampliado = 1 + this.#salto * 0.08;
+    escreverNumero(g, pontos, x, 78 - this.#salto * 2, { ...PONTOS, altura: PONTOS.altura * ampliado, ampliado });
 
     const acabando = placar.tempo < 20 && placar.tempo % 0.6 < 0.3;
     escreverNumero(g, relogio(placar.tempo), x, 143, {
@@ -435,10 +459,11 @@ export class PainelJogo implements Painel {
         brilho: LUZ_AMARELA,
         fio: 'rgba(60,70,0,.85)',
         peso: 1.35,
+        ampliado: cresce,
       });
       if (b.detalhe) {
         const altura = 27 * cabe(b.detalhe, 27);
-        escrever(g, b.detalhe, 0, 46, { altura, cor: '#fbffe6', alinhar: 'centro', fio: FIO });
+        escrever(g, b.detalhe, 0, 46, { altura, cor: '#fbffe6', alinhar: 'centro', fio: FIO, ampliado: cresce });
       }
       g.restore();
     }

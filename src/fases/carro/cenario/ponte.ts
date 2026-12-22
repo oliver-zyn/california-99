@@ -8,8 +8,9 @@ import type { Materiais } from './materiais';
 import { pintarPainel } from './tintas';
 import { asfaltar, espelhar, perfil, vaos } from './via';
 
-const VERMELHO = '#c8452a';
-const ESCURO = '#8c2c1c';
+const VERMELHO = '#7e2a1e';
+const ESCURO = '#3a1a1c';
+const CABOS = '#1c1a2c';
 const DE = -190;
 const CABO = 14.6;
 const TOPO = NIVEL_DA_PONTE + 76;
@@ -65,7 +66,7 @@ export function erguerPonte(pista: Percurso, m: Materiais): Group {
     // Travessas com moldura, como portal.
     for (const [y, alto] of [[NIVEL_DA_PONTE + 22, 6], [NIVEL_DA_PONTE + 47, 5], [TOPO - 5, 6]] as const) {
       aco.caixa({ d: [-CABO, CABO], y: [y, y + alto], f: [-1.9, 1.9], cor: VERMELHO, topo: ESCURO, fundo: true });
-      aco.caixa({ d: [-CABO, CABO], y: [y + 0.7, y + alto - 0.7], f: [-2.05, 2.05], cor: '#b03a24', semTopo: true });
+      aco.caixa({ d: [-CABO, CABO], y: [y + 0.7, y + alto - 0.7], f: [-2.05, 2.05], cor: '#6d241b', semTopo: true });
       for (const lado of [-1, 1]) for (let k = 0; k < 3; k++) aco.caixa({ d: lado > 0 ? [CABO - 2 - k * 1.3, CABO - 0.5] : [-CABO + 0.5, -CABO + 2 + k * 1.3], y: [y - 1.1 * (3 - k), y - 1.1 * (2 - k)], f: [-1.5, 1.5], cor: ESCURO, fundo: true });
     }
   }
@@ -75,8 +76,8 @@ export function erguerPonte(pista: Percurso, m: Materiais): Group {
     for (let s = DE; s < ANCORA; s += 15) {
       const ate = Math.min(s + 15, ANCORA);
       const d = lado * fora(s);
-      aco.em(s, 0, 0).tubo([d, cabo(s), 0], [lado * fora(ate), cabo(ate), ate - s], 0.46, VERMELHO, { lados: 7 });
-      if (s > DE && cabo(s) > NIVEL_DA_PONTE + 3) for (const k of [-0.25, 0.25]) aco.tubo([d, NIVEL_DA_PONTE, k], [d, cabo(s), k], 0.05, ESCURO, { lados: 4 });
+      aco.em(s, 0, 0).tubo([d, cabo(s), 0], [lado * fora(ate), cabo(ate), ate - s], 0.46, '#5e2220', { lados: 7 });
+      if (s > DE && cabo(s) > NIVEL_DA_PONTE + 3) for (const k of [-0.25, 0.25]) aco.tubo([d, NIVEL_DA_PONTE, k], [d, cabo(s), k], 0.05, CABOS, { lados: 4 });
     }
     const d = lado * (fora(ANCORA) + 0.6);
     pedra.em(ANCORA, 0, 0).caixa({ d: [d - 2.2, d + 2.2], y: [40, NIVEL_DA_PONTE + 3.4], f: [-3, 12], cor: '#8d8c98' }).caixa({ d: [d - 2.5, d + 2.5], y: [NIVEL_DA_PONTE + 3.4, NIVEL_DA_PONTE + 4.1], f: [-3.4, 12.4], cor: '#a5a4b0', fundo: true });
@@ -89,7 +90,7 @@ export function erguerPonte(pista: Percurso, m: Materiais): Group {
     }
     for (let s = DE; s < 560; s += 50) aco.em(s, 0).caixa({ d: [lado * 13.75 - 0.07, lado * 13.75 + 0.07], y: [1.7, 1.84], f: [0, 50], cor: VERMELHO }).caixa({ d: [lado * 14 - 0.4, lado * 14 + 0.4], y: [-7.6, -6.8], f: [0, 50], cor: ESCURO, fundo: true });
   }
-  g.add(aco.pronto(m.metal), pedra.pronto(m.concreto));
+  g.add(aco.pronto(m.ponteAcima), pedra.pronto(m.concreto));
 
   const postes = new Bloco(pista);
   for (let s = DE + 20; s < 1390; s += 45) {

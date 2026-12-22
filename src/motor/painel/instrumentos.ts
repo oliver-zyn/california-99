@@ -1,5 +1,5 @@
 import { noMapa, relevoDaCalifornia } from '../california';
-import { TAU, entradaSaida, limitar, misturar } from '../contas';
+import { TAU, entradaSaida, giroCurto, limitar, misturar } from '../contas';
 import { escrever } from './fonte';
 
 /** Tamanho do quadro vertical, em unidades do painel (a tela tem 1080 de altura). */
@@ -21,6 +21,38 @@ export interface Instrumento {
   /** A esfera flutua sem o quadro em volta. */
   semMoldura?: boolean;
   desenhar(g: CanvasRenderingContext2D, dt: number): void;
+  /** O motor chama logo antes de cada passo da fase: guarde os campos que o desenho mistura. */
+  guardar?(): void;
+  /** Põe nos campos o ponto entre o passo anterior e o atual e devolve quem os traz de volta. */
+  entre?(alfa: number): () => void;
+}
+
+/** Medidor em que o motor mistura, entre dois passos, os campos numéricos de `misturados`. */
+abstract class Medidor implements Instrumento {
+  protected abstract readonly misturados: readonly string[];
+  #antes: Record<string, number> = {};
+
+  abstract desenhar(g: CanvasRenderingContext2D, dt: number): void;
+
+  protected diferenca(antes: number, agora: number): number {
+    return agora - antes;
+  }
+
+  #ler(): Record<string, number> {
+    return Object.fromEntries(this.misturados.map(campo => [campo, this[campo as keyof this] as number]));
+  }
+
+  guardar(): void {
+    this.#antes = this.#ler();
+  }
+
+  entre(alfa: number): () => void {
+    const agora = this.#ler();
+    for (const [campo, antes] of Object.entries(this.#antes)) {
+      Object.assign(this, { [campo]: agora[campo]! - this.diferenca(antes, agora[campo]!) * (1 - alfa) });
+    }
+    return () => Object.assign(this, agora);
+  }
 }
 
 function caixa(g: CanvasRenderingContext2D, x: number, y: number, l: number, a: number, raio: number): void {
@@ -192,7 +224,8 @@ export class Mapa implements Instrumento {
 }
 
 /** Malha do relevo à frente, com régua de altura, ângulo e velocidade. Usada na neve e na ponte. */
-export class Malha implements Instrumento {
+export class Malha extends Medidor {
+  protected readonly misturados: readonly string[] = ['nivel'];
   angulo = 0;
   velocidade = 0;
   /** Marca amarela da régua, de 0 (embaixo) a 1. */
@@ -202,7 +235,9 @@ export class Malha implements Instrumento {
   /** Metros entre as linhas. */
   espaco = 6;
 
-  constructor(private readonly altura: (x: number, z: number) => number) {}
+  constructor(private readonly altura: (x: number, z: number) => number) {
+    super();
+  }
 
   desenhar(g: CanvasRenderingContext2D): void {
     const x0 = 33;
@@ -280,6 +315,114 @@ export interface Contato {
   tipo?: 'pessoa' | 'obstaculo';
 }
 
+const GRAU = Math.PI / 180;
+/** Metros que um ponto do radar anda no máximo em um passo, contando o giro de quem olha. */
+const MAIOR_PASSO_NO_RADAR = 2;
+
+type Ponto = Contato | readonly number[];
+type Lista = readonly (Ponto | readonly Ponto[])[];
+
+const ehPonto = (v: Lista[number]): v is Ponto => !Array.isArray(v) || typeof v[0] === 'number';
+const numero = (antes: number, agora: number, alfa: number) =>
+  Math.abs(agora - antes) > MAIOR_PASSO_NO_RADAR ? agora : misturar(antes, agora, alfa);
+
+/** Pares de direita e frente do ponto, vistos depois de girar a bússola: `s` e `c` são o seno e o cosseno do giro. */
+function lugares(ponto: Ponto, s: number, c: number): number[] {
+  const v = 'x' in ponto ? [ponto.x, ponto.z] : [...ponto];
+  for (let i = 0; i + 1 < v.length; i += 2) {
+    const [x, z] = [v[i]!, v[i + 1]!];
+    v[i] = x * c - z * s;
+    v[i + 1] = z * c + x * s;
+  }
+  return v;
+}
+
+const copiar = (l: Lista): Lista => l.map(v => (ehPonto(v) ? ('x' in v ? { ...v } : [...v]) : (copiar(v) as Ponto[])));
+
+const ladrilho = (v: number) => Math.floor(v / MAIOR_PASSO_NO_RADAR);
+const chave = (i: number, j: number) => i * 4096 + j;
+
+/**
+ * Para cada ponto de agora, qual era o dele antes (-1 se acabou de entrar) e quanto os pares ficaram longe, somados.
+ * São centenas de paredes, e a conta cai toda em um quadro: cada ponto só é comparado com os dos ladrilhos em volta.
+ */
+function parear(antes: readonly Ponto[], agora: readonly Ponto[], giro: number): { par: number[]; erro: number } {
+  const [s, c] = [Math.sin(giro), Math.cos(giro)];
+  const de = antes.map(p => lugares(p, s, c));
+  const ladrilhos = new Map<number, number[]>();
+  de.forEach((p, k) => {
+    const onde = chave(ladrilho(p[0]!), ladrilho(p[1]!));
+    const nele = ladrilhos.get(onde);
+    if (nele) nele.push(k);
+    else ladrilhos.set(onde, [k]);
+  });
+  const menor = new Float64Array(antes.length).fill(Infinity);
+  const candidatos = agora.map(b => {
+    const q = lugares(b, 0, 1);
+    const [i, j] = [ladrilho(q[0]!), ladrilho(q[1]!)];
+    const achados: { k: number; d: number }[] = [];
+    for (let n = 0; n < 9; n++) {
+      for (const k of ladrilhos.get(chave(i - 1 + (n % 3), j - 1 + Math.floor(n / 3))) ?? []) {
+        const p = de[k]!;
+        if (p.length !== q.length) continue;
+        let d = 0;
+        for (let m = 0; m < q.length && d < MAIOR_PASSO_NO_RADAR; m++) d = Math.max(d, Math.abs(p[m]! - q[m]!));
+        if (d >= MAIOR_PASSO_NO_RADAR) continue;
+        const a = antes[k]!;
+        if ('x' in a !== 'x' in b || ('x' in a && 'x' in b && (a.tipo !== b.tipo || a.raio !== b.raio))) continue;
+        achados.push({ k, d });
+        menor[k] = Math.min(menor[k]!, d);
+      }
+    }
+    return achados;
+  });
+  const usados = new Set<number>();
+  let erro = 0;
+  const par = candidatos.map(achados => {
+    let melhor = -1;
+    let perto = MAIOR_PASSO_NO_RADAR;
+    for (const { k, d } of achados) {
+      // Só se ninguém está mais perto dele: quem entra ao lado de outro não toma o lugar do vizinho.
+      if (d < perto && d <= menor[k]! + 1e-9 && !usados.has(k)) [melhor, perto] = [k, d];
+    }
+    usados.add(melhor);
+    erro += perto;
+    return melhor;
+  });
+  return { par, erro };
+}
+
+/**
+ * Onde estava cada item da lista de agora. A fase refaz a lista com quem está no alcance, e o lugar nela não diz
+ * quem é quem: formam par os mais próximos. Numa curva fechada o vizinho chega mais perto que o próprio ponto, por
+ * isso o giro da bússola é descontado; há radar que não gira com ela, e vale a conta que casa melhor.
+ */
+function casar(antes: Lista, agora: Lista, giro: number): (Lista[number] | undefined)[] {
+  if (!agora.every(ehPonto)) {
+    return agora.map((v, i) => {
+      const linha = antes[i];
+      return linha && !ehPonto(v) && !ehPonto(linha) ? (casar(linha, v, giro) as Ponto[]) : undefined;
+    });
+  }
+  const pontos = antes.filter(ehPonto);
+  let melhor = parear(pontos, agora, giro);
+  if (Math.abs(giro) > 1e-3) {
+    const parado = parear(pontos, agora, 0);
+    if (parado.erro < melhor.erro) melhor = parado;
+  }
+  return melhor.par.map(k => pontos[k]);
+}
+
+function lista(antes: readonly (Lista[number] | undefined)[], agora: Lista, alfa: number): Lista {
+  return agora.map((b, i) => {
+    const a = antes[i];
+    if (!a) return b;
+    if (!ehPonto(b)) return lista(a as Ponto[], b, alfa) as Ponto[];
+    if ('x' in b) return { ...b, x: misturar((a as Contato).x, b.x, alfa), z: misturar((a as Contato).z, b.z, alfa) };
+    return b.map((v, n) => misturar((a as readonly number[])[n]!, v, alfa));
+  });
+}
+
 /** Radar redondo com bússola em cima. */
 export class Radar implements Instrumento {
   /** Rumo em graus: 0 é norte. */
@@ -288,6 +431,36 @@ export class Radar implements Instrumento {
   /** Metros do centro à borda. */
   alcance = 40;
   #tempo = 0;
+  /** Números e listas de pontos, inclusive os que a fase acrescenta, como paredes e trilhos: andam juntos. */
+  #antes: Record<string, unknown> = {};
+  #casado = false;
+
+  guardar(): void {
+    // Cópia: a fase pode refazer a mesma lista no lugar.
+    this.#antes = {};
+    for (const [campo, v] of Object.entries(this)) {
+      if (typeof v === 'number') this.#antes[campo] = v;
+      else if (Array.isArray(v)) this.#antes[campo] = copiar(v as Lista);
+    }
+    this.#casado = false;
+  }
+
+  entre(alfa: number): () => void {
+    const agora = { ...this };
+    const antes = this.#antes;
+    const giro = typeof antes['rumo'] === 'number' ? giroCurto(antes['rumo'] * GRAU, agora.rumo * GRAU) : 0;
+    for (const [campo, valor] of Object.entries(agora)) {
+      const de = antes[campo];
+      if (typeof valor === 'number' && typeof de === 'number') Object.assign(this, { [campo]: numero(de, valor, alfa) });
+      else if (Array.isArray(valor) && Array.isArray(de)) {
+        if (!this.#casado) antes[campo] = casar(de as Lista, valor as Lista, giro);
+        Object.assign(this, { [campo]: lista(antes[campo] as Lista, valor as Lista, alfa) });
+      }
+    }
+    this.#casado = true;
+    this.rumo = agora.rumo - (giro / GRAU) * (1 - alfa);
+    return () => Object.assign(this, agora);
+  }
 
   desenhar(g: CanvasRenderingContext2D, dt: number): void {
     this.#tempo += dt;
@@ -377,7 +550,8 @@ export class Radar implements Instrumento {
 }
 
 /** Oxigênio que resta (vermelho) e profundidade (amarelo), em duas cunhas. */
-export class Oxigenio implements Instrumento {
+export class Oxigenio extends Medidor {
+  protected readonly misturados: readonly string[] = ['oxigenio', 'profundidade'];
   /** De 0 a 1. */
   oxigenio = 1;
   profundidade = 0;
@@ -443,7 +617,8 @@ export class Oxigenio implements Instrumento {
 }
 
 /** Velocímetro em leque com MPH e giro do motor. */
-export class Velocimetro implements Instrumento {
+export class Velocimetro extends Medidor {
+  protected readonly misturados: readonly string[] = ['velocidade', 'giro'];
   velocidade = 0;
   giro = 0;
   maximo = 160;
@@ -511,12 +686,17 @@ export class Velocimetro implements Instrumento {
 type Ponto3 = [number, number, number];
 
 /** Esfera de navegação: bola de vidro com dois anéis que seguem a inclinação do voo. */
-export class Esfera implements Instrumento {
+export class Esfera extends Medidor {
+  protected readonly misturados: readonly string[] = ['arfagem', 'rolagem', 'rumo'];
   semMoldura = true;
   /** Radianos. */
   arfagem = 0;
   rolagem = 0;
   rumo = 0;
+
+  protected override diferenca(antes: number, agora: number): number {
+    return giroCurto(antes, agora);
+  }
 
   desenhar(g: CanvasRenderingContext2D): void {
     const cx = LARGURA / 2;
@@ -631,6 +811,8 @@ export class Sismografo implements Instrumento {
       this.#historico.unshift(onda * surto * (this.forca / 10) ** 1.5 * 100);
     }
     this.#historico.length = Math.min(this.#historico.length, 170);
+    // O papel anda também entre duas leituras, senão ele desce aos pulos.
+    const desceu = this.#sobra * 90;
     g.strokeStyle = 'rgba(200,210,190,.22)';
     g.lineWidth = 1;
     g.beginPath();
@@ -649,7 +831,7 @@ export class Sismografo implements Instrumento {
     g.beginPath();
     g.moveTo(LARGURA / 2, ALTURA - 18);
     for (let i = this.#historico.length - 1; i >= 0; i--) {
-      g.lineTo(LARGURA / 2 + limitar(this.#historico[i]!, -100, 100), 20 + i * 1.75);
+      g.lineTo(LARGURA / 2 + limitar(this.#historico[i]!, -100, 100), 20 + (i + desceu) * 1.75);
     }
     g.stroke();
     escrever(g, this.forca.toFixed(1), LARGURA - 18, ALTURA - 82, {
@@ -662,7 +844,8 @@ export class Sismografo implements Instrumento {
 }
 
 /** Corte da Terra: um ponto desce da crosta ao núcleo, com a profundidade embaixo. */
-export class CorteDaTerra implements Instrumento {
+export class CorteDaTerra extends Medidor {
+  protected readonly misturados: readonly string[] = ['avanco', 'profundidade'];
   titulo = 'DEPTH';
   /** De 0 (superfície) a 1 (núcleo). */
   avanco = 0;

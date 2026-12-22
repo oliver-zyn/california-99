@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, type ColorRepresentation, type 
 import { limitar } from '../../../motor/contas';
 import { abertura } from '../transito';
 import { fita, type OpcoesDaFita } from '../fita';
-import { FIM, type Percurso } from '../percurso';
+import { ESQUINA, FIM, type Percurso } from '../percurso';
 
 /** Tira de asfalto com a posição na pista em cada vértice, para o material riscar as faixas. */
 export function asfaltar(pista: Percurso, material: Material, o: Omit<OpcoesDaFita, 'uv'>, centro: (s: number) => number = () => 0): Mesh {
@@ -29,8 +29,10 @@ export function fixar(malha: Mesh, projeta: boolean): Mesh {
 export const vaos = (de: number, ate: number, n: number) => Array.from({ length: n + 1 }, (_, i) => de + ((ate - de) * i) / n);
 
 const media = (pista: Percurso, s: number) => {
+  // Cada lado da esquina tem a direção dele: misturar as duas dobraria o chão sobre si mesmo.
+  const [de, ate] = s < ESQUINA.de - 11 ? [-190, ESQUINA.de - 12] : s > ESQUINA.ate + 11 ? [ESQUINA.ate + 12, FIM - 3] : [s, s];
   let soma = 0;
-  for (let k = -5; k <= 5; k++) soma += pista.rumo(limitar(s + k * 32, -190, FIM - 3));
+  for (let k = -5; k <= 5; k++) soma += pista.rumo(limitar(s + k * 32, de, ate));
   return soma / 11;
 };
 

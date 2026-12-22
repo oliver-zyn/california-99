@@ -15,9 +15,10 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { degrau, limitar } from '../../motor/contas';
+import { degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura, repetir } from '../../motor/efeitos/texturas';
 import { fractal, ruido } from '../../motor/sorteio';
+import { covinhas } from './materiais';
 import { PENHASCO, type Relevo, TUNEL } from './relevo';
 
 const RAIO_DO_TUNEL = 8;
@@ -30,10 +31,10 @@ export function criarVale(relevo: Relevo, montanha: MeshLambertMaterial): Group 
   const chao = relevo.altura(0, TUNEL - 40);
 
   const asfalto = pintarTextura(128, 256, (u, v) => {
-    const g = 0.17 + 0.05 * ruido(u * 60, v * 120, 3, 0);
+    const g = 0.33 + 0.07 * ruido(u * 60, v * 120, 3, 0);
     const faixa = Math.abs(u - 0.5) < 0.012 && v < 0.55;
     const borda = Math.abs(Math.abs(u - 0.5) - 0.42) < 0.01;
-    const k = faixa || borda ? 0.62 : g;
+    const k = faixa || borda ? 0.78 : g;
     return [k, k * 0.98, k * 0.94];
   });
   const comprimento = TUNEL - PENHASCO + COMPRIMENTO_DO_TUNEL;
@@ -64,14 +65,15 @@ function criarParedao(chao: number, material: MeshLambertMaterial): Mesh {
   const linhas = 44;
   const posicoes: number[] = [];
   const indices: number[] = [];
-  const dentro = (x: number, y: number) => Math.hypot(x, y) < RAIO_DO_TUNEL + 0.4;
+  const dentro = (x: number, y: number) => Math.hypot(x, y) < RAIO_DO_TUNEL + 1.5;
   for (let j = 0; j <= linhas; j++) {
     for (let i = 0; i <= colunas; i++) {
       const x = (i / colunas - 0.5) * 124;
       const topo = 84 * (1 - 0.62 * (x / 62) ** 2) * (0.86 + 0.2 * ruido(x / 13, 2.7, 403));
       const y = -2 + (j / linhas) * topo;
       const longe = degrau(RAIO_DO_TUNEL + 1, 24, Math.hypot(x, y));
-      const dobra = fractal(x / 17, y / 17, 5, 401) * 9 + Math.abs(ruido(x / 7, y / 9, 402)) * 2.4;
+      // Quinas para fora e grotas fundas, para a luz de lado desenhar a parede.
+      const dobra = (0.5 - Math.abs(fractal(x / 26, y / 40, 4, 401)) * 2.6) * 15 + Math.abs(ruido(x / 6, y / 8, 402)) * 2.2;
       posicoes.push(x, chao + y, TUNEL + 1.2 + (y * 0.2 + Math.max(0, y - 45) * 0.5) * longe + dobra * longe + Math.max(0, Math.abs(x) - 36) ** 1.3 * 0.6);
       if (i === colunas || j === linhas) continue;
       const passo = 124 / colunas;
@@ -101,12 +103,14 @@ function criarBoca(chao: number): Mesh {
   fora.lineTo(-RAIO_DO_TUNEL, -3);
   fora.absarc(0, 0, RAIO_DO_TUNEL, Math.PI, 0, true);
   fora.lineTo(RAIO_DO_TUNEL, -3);
-  const pedra = pintarTextura(128, 128, (u, v) => {
-    const g = 0.42 + 0.3 * fractal(u * 24, v * 24, 3, 8, 24);
-    return [g, g * 0.99, g * 0.96];
+  // Concreto velho: manchado, com buraquinhos.
+  const furos = covinhas(46, 0.4);
+  const pedra = pintarTextura(256, 256, (u, v) => {
+    const g = (0.46 + 0.16 * fractal(u * 5, v * 5, 5, 8, 5)) * (1 + 1.3 * furos(u, v));
+    return [g, g * 0.98, g * 0.94];
   });
   const g = new ExtrudeGeometry(fora, { depth: 5, bevelEnabled: false, curveSegments: 40 });
-  const boca = new Mesh(g, new MeshLambertMaterial({ map: repetir(pedra, 0.22) }));
+  const boca = new Mesh(g, new MeshLambertMaterial({ map: repetir(pedra, 0.16) }));
   boca.position.set(0, chao, TUNEL - 3);
   return boca;
 }
@@ -145,17 +149,17 @@ function criarTunel(chao: number): Group {
   const fundo = new Mesh(new PlaneGeometry(20, 20).rotateY(Math.PI), new MeshBasicMaterial({ color: '#000000' }));
   fundo.position.set(0, chao + 4, TUNEL + COMPRIMENTO_DO_TUNEL - 1);
   const piso = new Mesh(
-    new PlaneGeometry(RAIO_DO_TUNEL * 2 + 1, COMPRIMENTO_DO_TUNEL + 12).rotateX(-Math.PI / 2),
+    new PlaneGeometry(RAIO_DO_TUNEL * 2 + 1, COMPRIMENTO_DO_TUNEL + 3).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: '#1c0f07' }),
   );
-  piso.position.set(0, chao + 0.05, TUNEL + COMPRIMENTO_DO_TUNEL / 2 - 6);
+  piso.position.set(0, chao + 0.05, TUNEL + COMPRIMENTO_DO_TUNEL / 2 - 1.5);
   tunel.add(parede, lampadas, fundo, piso);
   return tunel;
 }
 
-export const TANQUE = { raio: 1.9, eixo: 2.7, modulo: 21, modulos: 4, comprimento: 84 };
+export const TANQUE = { raio: 2.35, eixo: 3.1, modulo: 21, modulos: 4, comprimento: 84 };
 /** Escotilhas do teto, em metros a partir da traseira. */
-export const ESCOTILHAS = Array.from({ length: 9 }, (_, i) => 17 + i * 7.4);
+export const ESCOTILHAS = Array.from({ length: 6 }, (_, i) => 19 + i * 11.5);
 export const RAIO_DA_ESCOTILHA = 0.75;
 export const ALTURA_DA_ESCOTILHA = 0.34;
 
@@ -257,7 +261,7 @@ export function criarPrancha(): Mesh<BufferGeometry, MeshLambertMaterial> {
   return prancha;
 }
 
-/** Faixa que a prancha deixa na neve. */
+/** Sulco que a prancha deixa na neve: fundo na sombra e uma beira clara. */
 export class Rastro extends Mesh<BufferGeometry, MeshBasicMaterial> {
   static readonly #TAMANHO = 260;
   readonly #posicoes: Float32Array;
@@ -270,33 +274,48 @@ export class Rastro extends Mesh<BufferGeometry, MeshBasicMaterial> {
     const g = new BufferGeometry();
     const posicoes = new Float32Array(n * 6);
     const cores = new Float32Array(n * 8);
+    const uvs = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) uvs.set([0, i / 7, 1, i / 7], i * 4);
     g.setAttribute('position', new BufferAttribute(posicoes, 3));
     g.setAttribute('color', new BufferAttribute(cores, 4));
+    g.setAttribute('uv', new BufferAttribute(uvs, 2));
     const indices: number[] = [];
     for (let i = 0; i < n; i++) {
       const [a, b] = [i * 2, ((i + 1) % n) * 2];
       indices.push(a, b, a + 1, a + 1, b, b + 1);
     }
     g.setIndex(indices);
+    const corte = pintarTextura(64, 64, (u, v) => {
+      const x = u + 0.05 * ruido(u * 4, v * 9, 51, 0);
+      const morto = degrau(0, 0.12, u) * (1 - degrau(0.88, 1, u));
+      const sombra = Math.exp(-(((x - 0.3) / 0.1) ** 2)) * 0.62 + Math.exp(-(((x - 0.68) / 0.07) ** 2)) * 0.34;
+      const beira = Math.exp(-(((x - 0.44) / 0.06) ** 2)) * 0.5 + Math.exp(-(((x - 0.84) / 0.06) ** 2)) * 0.6;
+      const claro = beira / (sombra + beira + 0.001);
+      return [misturar(0.13, 1, claro), misturar(0.13, 1, claro), misturar(0.2, 1, claro), Math.max(sombra, beira) * morto];
+    });
     super(
       g,
-      new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: 2 }),
+      new MeshBasicMaterial({ map: corte, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: 2 }),
     );
     this.#posicoes = posicoes;
     this.#cores = cores;
     this.frustumCulled = false;
   }
 
-  /** Chame a cada passo com a prancha no chão; `forca` 0 interrompe a faixa. */
+  /** Chame a cada passo com a prancha no chão; `forca` 0 interrompe o sulco. */
   marcar(p: Vector3, rumo: number, meia: number, forca: number, altura: (x: number, z: number) => number): void {
     if (this.#ultimo.distanceToSquared(p) < 0.16) return;
+    // Depois de um voo começa outro sulco: nada de risco no ar até aqui.
+    const emenda = this.#ultimo.distanceToSquared(p) < 4;
     this.#ultimo.copy(p);
     const n = Rastro.#TAMANHO;
     const i = this.#n % n;
     const [dx, dz] = [Math.cos(rumo) * meia, -Math.sin(rumo) * meia];
     const borda = (lado: number) => [p.x + dx * lado, altura(p.x + dx * lado, p.z + dz * lado) + 0.012, p.z + dz * lado];
     this.#posicoes.set([...borda(-1), ...borda(1)], i * 6);
-    this.#cores.set([0.12, 0.12, 0.17, forca, 0.12, 0.12, 0.17, forca], i * 8);
+    const a = emenda ? forca : 0;
+    if (!emenda) this.#cores[((i + n - 1) % n) * 8 + 3] = this.#cores[((i + n - 1) % n) * 8 + 7] = 0;
+    this.#cores.set([1, 1, 1, a, 1, 1, 1, a], i * 8);
     // O próximo trecho do anel é o mais velho: apagado, não vira um risco até aqui.
     const proximo = (i + 1) % n;
     this.#cores[proximo * 8 + 3] = this.#cores[proximo * 8 + 7] = 0;
@@ -311,4 +330,3 @@ export class Rastro extends Mesh<BufferGeometry, MeshBasicMaterial> {
     this.geometry.attributes['color']!.needsUpdate = true;
   }
 }
-

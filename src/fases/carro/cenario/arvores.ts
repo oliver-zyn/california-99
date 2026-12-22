@@ -12,6 +12,8 @@ export interface Planta {
   y: number;
   z: number;
   altura: number;
+  /** Contra a luz, no morro do letreiro: azul quase preta. */
+  escura?: boolean;
 }
 
 /** Ramo com folhas soltas pintadas uma a uma: a borda fica recortada, sem cara de cartão. */
@@ -178,7 +180,7 @@ export function plantar(plantas: readonly Planta[], semente: number, material: {
       const gordo = s.entre(0.85, 1.25);
       m.compose(v.set(p.x, p.y, p.z), q, e.set(p.altura * gordo, p.altura, p.altura * gordo));
       folhas.setMatrixAt(i, m);
-      folhas.setColorAt(i, cor.set(s.escolher(TINTAS[especie])).multiplyScalar(s.entre(0.8, 1.15)));
+      folhas.setColorAt(i, cor.set(p.escura ? '#12244a' : s.escolher(TINTAS[especie])).multiplyScalar(s.entre(0.8, 1.15)));
       paus?.setMatrixAt(i, m);
     });
     for (const malha of [folhas, paus]) {

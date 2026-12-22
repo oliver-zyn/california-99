@@ -164,7 +164,6 @@ export class Cubo {
   readonly #eixo = new Vector3(0, 1, 0);
   /** 0 é a tela cheia; 1, no canto. */
   #abertura = 1;
-  #quadro = 0;
 
   constructor(elenco: Elenco) {
     const sol = new DirectionalLight('#fff2dc', 3.9);
@@ -256,15 +255,12 @@ export class Cubo {
         this.#mapas.forEach((mapa, i) => (mapa.value = this.#alvos[i]!.texture));
       }
     }
-    for (const p of this.#banda.values()) p.atualizar(dt);
 
-    // A imagem do cubo é pequena: um quadro sim, um não já basta quando ele está parado no canto.
-    const girando = this.#giro < 1;
-    this.#quadro++;
-    if (girando || this.abrindo || this.#quadro % 2 === 0) {
-      this.#filmar(renderer, this.#plano, 0);
-      if (girando) this.#filmar(renderer, (this.#plano + 1) % PLANOS.length, 1);
-    }
+    const planos = [this.#plano];
+    if (this.#giro < 1) planos.push((this.#plano + 1) % PLANOS.length);
+    // Só quem aparece se mexe: os outros retomam de onde pararam quando chega a vez deles.
+    for (const id of new Set(planos.map(i => PLANOS[i]!.quem))) this.#banda.get(id)!.atualizar(dt);
+    planos.forEach((indice, face) => this.#filmar(renderer, indice, face));
 
     const largura = 1080 * aspecto;
     this.#lente.aspect = aspecto;
