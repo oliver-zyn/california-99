@@ -85,19 +85,22 @@ export interface Clima {
   forcaChave: number;
   /** Do chão para a luz principal. */
   direcao: Lugar;
-  /** Contraluz rasante, que vem de onde a câmera olha e só acende as bordas. */
+  /** Segunda direcional. Nas salas é contraluz: vem de onde a câmera olha e só acende as bordas. */
   contorno: string;
   forcaContorno: number;
+  /** De onde ela vem, em radianos a partir do rumo da câmera. */
+  ladoContorno: number;
   /** Luz curta ao lado da câmera: a pele de quem joga se lê, o cenário segue escuro. */
   rosto: number;
 }
 
 export const CLIMAS: Record<IdSala, Clima> = {
-  patio: { ambiente: '#7c88b0', forcaAmbiente: 0.46, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.3, 0.88, 0.3], contorno: '#c0ccf0', forcaContorno: 0.14, rosto: 0.22 },
-  espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.2, rosto: 0.42 },
-  cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.16, rosto: 0.22 },
-  castelo: { ambiente: '#586088', forcaAmbiente: 0.17, chave: '#8c9ce0', forcaChave: 0.05, direcao: [-0.55, 0.75, -0.3], contorno: '#b0bcff', forcaContorno: 0.22, rosto: 0.4 },
-  atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.18, rosto: 0.34 },
+  // Na rua a segunda luz vem de trás, pela direita: clareia os galpões da esquerda e deixa os da direita no escuro.
+  patio: { ambiente: '#8c94b4', forcaAmbiente: 0.5, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.3, 0.88, 0.3], contorno: '#c0ccf0', forcaContorno: 0.42, ladoContorno: -2.3, rosto: 0.22 },
+  espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.2, ladoContorno: 0.7, rosto: 0.42 },
+  cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.16, ladoContorno: 0.7, rosto: 0.22 },
+  castelo: { ambiente: '#586088', forcaAmbiente: 0.17, chave: '#8c9ce0', forcaChave: 0.05, direcao: [-0.55, 0.75, -0.3], contorno: '#b0bcff', forcaContorno: 0.22, ladoContorno: 0.7, rosto: 0.4 },
+  atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.18, ladoContorno: 0.7, rosto: 0.34 },
 };
 
 const ORDEM: readonly IdSala[] = ['patio', 'espaco', 'cozinha', 'castelo', 'atelie'];
@@ -218,7 +221,7 @@ export class Luzes {
     this.#chave.seguir(this.#sala === 'patio' ? foco : LONGE);
     this.#contorno.color.lerp(tinta.set(c.contorno), k);
     this.#contorno.intensity = ir(this.#contorno.intensity, c.forcaContorno);
-    this.#contorno.position.set(Math.sin(rumo + 0.7), 0.42, Math.cos(rumo + 0.7));
+    this.#contorno.position.set(Math.sin(rumo + c.ladoContorno), 0.42, Math.cos(rumo + c.ladoContorno));
     this.#rosto.position.copy(olho).y += 0.25;
     this.#rosto.intensity = ir(this.#rosto.intensity, c.rosto * 1.9);
 
