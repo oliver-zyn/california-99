@@ -36,7 +36,9 @@ const AVISO_DA_PLACA = 40;
 const DURA_O_VENTO = 1.15;
 const VELOCIDADE_DO_CAMINHAO = 24;
 const TEMPO_DO_SALTO = 1.5;
-const DURA_O_TETO = 3.1;
+const DURA_O_TETO = 3.2;
+/** Quando a câmera larga o rosto dele pelo conversível. */
+const CORTE_DO_TETO = 1.4;
 /** Segundos de câmera de frente depois de um pouso de torre. */
 const CLOSE = 1.35;
 
@@ -56,12 +58,13 @@ export default function ponte(ctx: Contexto): Fase {
   /** Clareia o corpo quando a câmera olha contra o sol. */
   const rebatedor = new PointLight('#e3e6ff', 0, 8, 1);
   const lente = new Lente(SOL);
-  const faiscas = new Faiscas(600);
+  const faiscas = new Faiscas(1000);
   const nevoa = new Nevoa(percurso.rajadas);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   let ceu: Ceu;
   let mar: ReturnType<typeof criarMar>;
   let transito: Transito;
+  let obstaculos: ReturnType<typeof criarObstaculos>;
   let gaivotas: Gaivotas;
   let caminhao: Mesh;
   const conversivel = new CarroDaChegada();
@@ -86,6 +89,8 @@ export default function ponte(ctx: Contexto): Fase {
   /** Radianos de cambalhota que o salto limpo dá sozinho. */
   let pirueta = 0;
   let piruetaLimpa = false;
+  /** Meia-volta a mais, em radianos, para o salto de torre acabar com ele olhando para a frente. */
+  let acerto = 0;
   let rajada: { lado: number; tempo: number } | null = null;
   let deslize = 0;
   let cabecas = false;
@@ -104,7 +109,6 @@ export default function ponte(ctx: Contexto): Fase {
   const antes = { posicao: new Vector3(), giro: new Quaternion(), pes: new Vector3() };
   const agora = { posicao: new Vector3(), giro: new Quaternion(), pes: new Vector3() };
   const visto = new Vector3();
-  const olhado = new Vector3();
   const q = new Quaternion();
   const v = new Vector3();
   const w = new Vector3();
@@ -148,7 +152,7 @@ export default function ponte(ctx: Contexto): Fase {
 
   function faiscar(quantas: number, forca: number, lado = 0): void {
     const s = ladeira(agora.posicao.z);
-    for (let i = 0; i < quantas; i++) {
+    for (let i = 0; i < quantas * 1.8; i++) {
       const atras = sorteio.entre(-0.8, 0.1);
       v.copy(agora.posicao);
       v.x += lado * 0.12 + sorteio.entre(-0.12, 0.12);
@@ -166,7 +170,11 @@ export default function ponte(ctx: Contexto): Fase {
     const daTorre = torre >= 0;
     torre = -1;
     pirueta = 0;
-    if (daTorre) pousado = 0;
+    if (daTorre) {
+      pousado = 0;
+      acerto = 0;
+      prancha.trocada = false;
+    }
     som.tocar('lataria', { volume: 0.15 + forte * 0.5, tom: 1.5 });
     som.tocar('pouso', { volume: 0.2 + forte * 0.6 });
     camera.tremer(0.08 + forte * 0.4);
@@ -242,7 +250,11 @@ export default function ponte(ctx: Contexto): Fase {
     if (noAr) normalVista.lerp(CIMA, 1 - Math.exp(-1.4 * dt)).normalize();
     else normalVista.lerp(prancha.normal, 1 - Math.exp(-18 * dt)).normalize();
     // Freando, a prancha atravessa o cabo; andando, ela procura o equilíbrio com o bico.
-    const alvo = prancha.giro + (prancha.trocada ? Math.PI : 0) + prancha.freando * 1.1 + (noAr ? 0 : limitar(-va * 0.5 - a * 0.35, -0.5, 0.5));
+    if (torre >= 0 && salto) {
+      const impar = (Math.round(prancha.giro / Math.PI) + (prancha.trocada ? 1 : 0)) % 2;
+      acerto = aproximar(acerto, salto.segundos - desdeATorre < 0.75 && impar ? Math.PI : 0, 7, dt);
+    }
+    const alvo = prancha.giro + acerto + (prancha.trocada ? Math.PI : 0) + prancha.freando * 1.1 + (noAr ? 0 : limitar(-va * 0.5 - a * 0.35, -0.5, 0.5));
     rumoVisto += giroCurto(rumoVisto, alvo) * (noAr ? 1 : 1 - Math.exp(-12 * dt));
     corpo = aproximar(corpo, noAr ? 0 : a + va * 0.12, 14, dt);
 
@@ -275,6 +287,8 @@ export default function ponte(ctx: Contexto): Fase {
       const abre = degrau(1.7, 2.3, desdeATorre) * (1 - degrau(2.7, 3.1, desdeATorre));
       return personagem.misturar({ prancha_pegada: pega + 0.01, prancha_ar: abre + 0.01, prancha_agachar: Math.max(0.01, 1 - pega - abre) }, 0.2);
     }
+    // De frente para a lente ele abre os braços.
+    if (pousado < CLOSE && pousado > 0.25) return personagem.misturar({ prancha_base: 0.45, prancha_agachar: 0.2, prancha_ar: 0.35 }, 0.4);
     if (momento === 'salto') return personagem.misturar({ prancha_ar: 0.6, prancha_agachar: 0.4 }, 0.15);
     if (momento === 'teto') {
       const baixo = limitar(1 - tempo * 1.6, 0, 1);
@@ -449,6 +463,8 @@ export default function ponte(ctx: Contexto): Fase {
     if (!folga) return;
     folga = false;
     protegido = Math.max(protegido, 0.4);
+    // O corte esconde a troca: ele volta a andar de frente.
+    prancha.trocada = false;
     tela.cortar(vista());
   }
 
@@ -493,9 +509,10 @@ export default function ponte(ctx: Contexto): Fase {
     normalVista.lerp(CIMA, 1 - Math.exp(-4 * dt)).normalize();
     agora.posicao.copy(prancha.posicao);
     agora.pes.copy(prancha.posicao);
-    // Um giro inteiro até o teto.
-    const giro = TAU * degrau(0.1, TEMPO_DO_SALTO - 0.15, tempo);
-    agora.giro.setFromUnitVectors(CIMA, normalVista).multiply(q.setFromAxisAngle(CIMA, giro + (prancha.trocada ? Math.PI : 0)));
+    // Uma volta até o teto, ou meia se ele vinha de costas.
+    const saida = prancha.trocada ? Math.PI : 0;
+    const giro = saida + (TAU - saida) * degrau(0.1, TEMPO_DO_SALTO - 0.15, tempo);
+    agora.giro.setFromUnitVectors(CIMA, normalVista).multiply(q.setFromAxisAngle(CIMA, giro));
     if (tempo < TEMPO_DO_SALTO) return;
     momento = 'teto';
     tempo = 0;
@@ -512,8 +529,8 @@ export default function ponte(ctx: Contexto): Fase {
 
   function passoDoTeto(dt: number): void {
     caminhaoZ += caminhaoV * dt;
-    // Chega depressa por trás e emparelha com a cabine.
-    const alvo = 3.4 - 19 * Math.exp(-tempo * 1.5);
+    // Vem depressa por trás, passa ao lado e sai da sombra do baú.
+    const alvo = 17 - 34 * Math.exp(-tempo * 0.62);
     conversivelV = caminhaoV + (alvo - conversivelZ) / dt;
     conversivelZ = alvo;
     teto.vs *= Math.exp(-2.2 * dt);
@@ -521,7 +538,7 @@ export default function ponte(ctx: Contexto): Fase {
     prancha.posicao.set(FAIXAS[0], BAU.topo + 0.03, caminhaoZ + teto.s);
     agora.posicao.copy(prancha.posicao);
     agora.pes.copy(prancha.posicao);
-    agora.giro.setFromAxisAngle(CIMA, (prancha.trocada ? Math.PI : 0) + 0.7 * degrau(0, 0.5, tempo));
+    agora.giro.setFromAxisAngle(CIMA, 0.45 * degrau(0, 0.5, tempo));
     if (!cabecas && tempo > 1.9) {
       cabecas = true;
       painel.cabecas(personagem.id);
@@ -592,18 +609,14 @@ export default function ponte(ctx: Contexto): Fase {
       camera.mirar({ posicao: v, olhar: visto, campo: 62, taxa: 5, taxaOlhar: 12 }, dt);
       return;
     }
-    if (momento === 'teto') {
-      // Do rosto dele para o conversível que passa ao lado, pela beira do teto.
-      const k = degrau(0.85, 1.95, tempo);
-      if (k > 0) {
-        tela.filmar(camera, visto, tela.vista, 3, 0, 0);
-        const c = conversivel.position;
-        v.lerpVectors(camera.posicao, w.set(c.x + 1.35, c.y + 1.15, c.z + 5), k);
-        v.y += Math.sin(k * Math.PI) * 0.9;
-        w.set(visto.x, visto.y + 1.4, visto.z).lerp(olhado.set(c.x - 0.35, c.y + 0.95, c.z), degrau(0, 0.8, k));
-        camera.mirar({ posicao: v, olhar: w, campo: 50 + 6 * k, taxa: Infinity }, dt);
-        return;
-      }
+    if (momento === 'teto' && tempo > CORTE_DO_TETO) {
+      // Ao lado da cabine: o conversível passa rente e segue na luz, para a frente.
+      const k = degrau(CORTE_DO_TETO, DURA_O_TETO, tempo);
+      const c = conversivel.position;
+      v.set(FAIXAS[0] + 1.85, 1.75 + 0.5 * k, caminhao.position.z + 4.4 + k);
+      w.set(c.x - 0.2, c.y + 0.85, c.z + 0.4);
+      camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: Infinity }, dt);
+      return;
     }
     const treme = degrau(0.34, LIMITE, Math.abs(a)) * 0.05 + limitar((prancha.rapidez - 24) / 12, 0, 1) * 0.03;
     if (!prancha.noAr && momento === 'cabo') camera.tremer(treme * dt * 14);
@@ -619,12 +632,13 @@ export default function ponte(ctx: Contexto): Fase {
       const aco = materialDaPonte();
       cena.add(criarCabos(), criarTorres(aco));
       await pausa(0.3);
-      cena.add(criarPista(aco), criarObstaculos(percurso.obstaculos));
+      obstaculos = criarObstaculos(percurso.obstaculos);
+      cena.add(criarPista(aco), obstaculos);
       await pausa(0.55);
       mar = criarMar(SOL);
       cena.add(mar, criarCosta(), criarBarcos(semente));
       await pausa(0.8);
-      ceu = criarCeu({ topo: '#86a5f7', horizonte: LONGE, sombraDaNuvem: '#95a8f2', nuvem: '#c3d0fc', cobertura: 0.46, sol: SOL, corDoSol: '#e6d2b4', repeticao: 2 });
+      ceu = criarCeu({ topo: '#90aefa', horizonte: LONGE, sombraDaNuvem: '#95a8f2', nuvem: '#c3d0fc', cobertura: 0.46, sol: SOL, corDoSol: '#e6d2b4', repeticao: 2 });
       // Vira o céu até o sol ficar num trecho limpo: nuvem na frente dele estoura em mancha.
       ceu.material.uniforms['deslocar']!.value = 0.3;
       ceu.material.uniforms['forcaDoSol']!.value = 0.38;
@@ -738,6 +752,9 @@ export default function ponte(ctx: Contexto): Fase {
         personagem.girarOsso('braco_D', FRENTE, -aperto * (0.5 + 0.7 * Math.sin(t + 1.9)));
         personagem.girarOsso('braco_D', ESQUERDA, aperto * 0.8 * Math.cos(t + 1.9));
       }
+      // E levanta o rosto, que a aba do chapéu esconderia.
+      const olha = momento === 'cabo' && torre < 0 && pousado <= CLOSE ? degrau(0.1, 0.5, pousado) : 0;
+      if (olha > 0) personagem.girarOsso('pescoco', ESQUERDA, -0.4 * olha);
       const resto = (1 - alfa) / 60;
       caminhao.position.set(FAIXAS[0], 0, caminhaoZ - caminhaoV * resto);
       conversivel.position.set(FAIXAS[1], 0.02, caminhaoZ + conversivelZ - conversivelV * resto);
@@ -748,6 +765,10 @@ export default function ponte(ctx: Contexto): Fase {
       nevoa.atualizar(dt);
       filmar(dt);
       const c = camera.three.position;
+      percurso.obstaculos.forEach(({ tipo, z }, i) => {
+        // A placa que ele acabou de passar sumiria atravessando a lente.
+        if (tipo === 'placa') obstaculos.children[i]!.visible = !(visto.z > z + 0.2 && z > c.z && z - c.z < 2.5);
+      });
       const contraOSol = degrau(0.1, 0.8, camera.three.getWorldDirection(v).setY(0).normalize().dot(w.copy(SOL).setY(0).normalize()));
       rebatedor.position.copy(c);
       rebatedor.position.y += 0.6;
@@ -757,7 +778,7 @@ export default function ponte(ctx: Contexto): Fase {
       agua['tempo']!.value += dt;
       espuma = aproximar(espuma, pousado < CLOSE + 0.1 ? 1 : 0, 5, dt);
       agua['riscos']!.value = espuma;
-      agua['corrida']!.value = (agua['corrida']!.value + espuma * dt * 130) % 138_600;
+      agua['corrida']!.value = (agua['corrida']!.value + espuma * dt * 130) % 14_000;
       ceu.material.uniforms['deslocar']!.value += dt * 0.0008;
       v.set(visto.x + 2, visto.y - 1, visto.z + 14);
       sol.seguir(v);

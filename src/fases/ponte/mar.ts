@@ -25,7 +25,7 @@ import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { FIM, MAR } from './cabo';
 
 /** Cor em que tudo se perde ao longe: a mesma do pé do céu. */
-export const LONGE = '#8da9fb';
+export const LONGE = '#8eabfb';
 
 /** Metros em que a névoa cobre dois terços do que está atrás dela. */
 const NEVOA = 1150;
@@ -108,11 +108,11 @@ export function criarMar(sol: Vector3): Mesh<PlaneGeometry, ShaderMaterial> {
         // Na descida, a espuma corre para trás e estica como num borrão.
         if (riscos > 0.003) {
           vec2 e = vec2(p.x, p.y + corrida);
-          float fio = texture2D(ondas, vec2(e.x / 26.0, e.y / 420.0)).y;
-          float corte = texture2D(ondas, vec2(e.x / 90.0 + 0.31, e.y / 330.0)).x;
-          float onde = smoothstep(0.52, 0.66, texture2D(ondas, vec2(e.x / 610.0, e.y / 900.0 + 0.2)).x);
-          float espuma = smoothstep(0.6, 0.86, fio) * smoothstep(0.42, 0.62, corte) * (0.25 + 0.75 * onde);
-          cor = mix(cor, vec3(0.93, 0.92, 1.0), espuma * riscos * 0.9 * (1.0 - smoothstep(260.0, 620.0, d)));
+          float fio = texture2D(ondas, vec2(e.x / 88.0, e.y / 1400.0)).x;
+          float corte = texture2D(ondas, vec2(e.x / 210.0 + 0.31, e.y / 700.0)).y;
+          float onde = smoothstep(0.42, 0.62, texture2D(ondas, vec2(e.x / 1900.0, e.y / 2800.0 + 0.2)).x);
+          float espuma = smoothstep(0.56, 0.74, fio) * smoothstep(0.4, 0.56, corte) * (0.3 + 0.7 * onde);
+          cor = mix(cor, vec3(0.93, 0.92, 1.0), espuma * riscos * 0.9 * (1.0 - smoothstep(500.0, 1700.0, d)));
         }
         gl_FragColor = vec4(cor, 1.0);
       }`,
@@ -144,7 +144,7 @@ const COLINAS: Colina[] = [
   { x: -980, z: 620, largura: 520, fundura: 300, altura: 15 },
 ];
 const MATA = new Color('#232c4e');
-const CAMPO = new Color('#7f8f9c');
+const CAMPO = new Color('#5d7480');
 const AREIA = new Color('#e6ecf6');
 
 function criarColina(c: Colina, n: number): BufferGeometry {
@@ -170,7 +170,7 @@ function criarColina(c: Colina, n: number): BufferGeometry {
     p.setY(i, y);
     const mancha = fractal((mx + 90) / 210, mz / 150, 5, 73);
     cor.copy(MATA).lerp(CAMPO, degrau(-0.16, 0.3, mancha));
-    cor.lerp(AREIA, (1 - degrau(1.5, 5, y)) * 0.9 + 0.5 * degrau(0.32, 0.5, mancha));
+    cor.lerp(AREIA, (1 - degrau(0.4, 1.6, y)) * 0.85 + 0.22 * degrau(0.3, 0.5, mancha));
     cor.toArray(cores, i * 3);
   }
   g.setAttribute('color', new BufferAttribute(cores, 3));

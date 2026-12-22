@@ -7,6 +7,7 @@ import {
   ExtrudeGeometry,
   Group,
   InstancedMesh,
+  LatheGeometry,
   Matrix4,
   Mesh,
   MeshLambertMaterial,
@@ -15,6 +16,7 @@ import {
   PlaneGeometry,
   Quaternion,
   Shape,
+  Vector2,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -100,17 +102,11 @@ function criarTubo(x: number, lados: number, passo: number, material: MeshPhongM
   return tubo;
 }
 
-/**
- * Braçadeira que segura os pendurais: duas meias-canas grossas, com aba e parafusos dos lados.
- * Em cima ela é aberta, para a prancha passar sem atravessar o aço.
- */
+/** Braçadeira que segura os pendurais: duas meias-canas, com aba e parafusos dos lados. */
 function criarBracadeira(): BufferGeometry {
-  const perfil = new Shape();
-  const [dentro, fora, abertura] = [RAIO - 0.02, RAIO + 0.085, 0.62];
-  perfil.absarc(0, 0, fora, Math.PI / 2 + abertura, Math.PI * 2.5 - abertura, false);
-  perfil.absarc(0, 0, dentro, Math.PI * 2.5 - abertura, Math.PI / 2 + abertura, true);
-  const cinta = new ExtrudeGeometry(perfil, { depth: 0.62, bevelEnabled: true, bevelSize: 0.022, bevelThickness: 0.05, bevelSegments: 1, curveSegments: 13 }).translate(0, 0, -0.31);
-  const partes: BufferGeometry[] = [cinta];
+  const fora = RAIO + 0.045;
+  const perfil = [[RAIO - 0.02, -0.36], [RAIO + 0.02, -0.355], [fora, -0.32], [fora, 0.32], [RAIO + 0.02, 0.355], [RAIO - 0.02, 0.36]] as const;
+  const partes: BufferGeometry[] = [new LatheGeometry(perfil.map(([r, z]) => new Vector2(r, z)), 32).rotateX(Math.PI / 2)];
   for (const lado of [-1, 1]) {
     partes.push(caixa(0.12, 0.05, 0.66, lado * (fora + 0.05), 0.045, 0), caixa(0.12, 0.05, 0.66, lado * (fora + 0.05), -0.045, 0));
     for (const z of [-0.2, 0, 0.2]) partes.push(new CylinderGeometry(0.03, 0.03, 0.2, 6).translate(lado * (fora + 0.06), 0, z));
