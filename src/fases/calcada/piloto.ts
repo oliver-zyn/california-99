@@ -22,7 +22,11 @@ export class Piloto {
     this.#pisca = !this.#pisca;
     if (j.estado === 'preso') return { pular: this.#pisca };
     const { x, z, y } = j.posicao;
-    if (j.noAr) return { x: limitar((x - this.#x) * 1.5, -1, 1), y: 1, pular: this.#segurar-- > 0 };
+    if (j.noAr) {
+      // Quem se soltou de um agente com um pulinho, parado, não cai na frente do carro que esperava passar.
+      const espera = j.rapidez < 3 && this.transito.chegada(x, z) > 1.2 && this.transito.chegada(x, z + 1.2) < 1.2;
+      return { x: limitar((x - this.#x) * 1.5, -1, 1), y: espera ? 0 : 1, pular: this.#segurar-- > 0 };
+    }
 
     // Espera na beira da rua se um carro vai cruzar junto.
     for (const f of [1.2, 2.2, 3.2]) {

@@ -153,4 +153,23 @@ export class Mundo {
     });
     return livre;
   }
+
+  /** Quanto a câmera em `p` anda de lado para passar rente a uma quina. Começa antes de chegar nela, para não dar tranco. */
+  desvio(p: Vector3, folga = 0.1): number {
+    let [menos, mais] = [0, 0];
+    this.perto(p.x, p.z, 2.7, s => {
+      if (Math.max(s.hx, s.hz) < FINO) return;
+      const lado = Math.sign(p.x - s.x) || 1;
+      const fundo = s.hx + folga - Math.abs(p.x - s.x);
+      const fim = Math.min(1, s.hx + folga);
+      if (fundo <= 0 || fundo >= fim) return;
+      const longe = Math.max(0, Math.abs(p.z - s.z) - s.hz - folga);
+      const fora = Math.max(0, p.y - s.topo - folga, (s.base ?? 0) - folga - p.y);
+      // Muito para dentro não é raspão: quem resolve é `alcance`, e o desvio some aos poucos.
+      const anda = Math.min(fundo, fim - fundo) - longe * 0.2 - fora;
+      if (lado > 0) mais = Math.max(mais, anda);
+      else menos = Math.max(menos, anda);
+    });
+    return mais - menos;
+  }
 }

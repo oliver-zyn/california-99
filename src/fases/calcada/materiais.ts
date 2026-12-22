@@ -65,10 +65,6 @@ export function vestirKit(doKit: ReadonlyMap<string, Material>, reflexo: Texture
           ...comum, color: '#20283a', specular: '#ffffff', shininess: 120, envMap: reflexo, reflectivity: 0.75, combine: AddOperation, transparent: true, opacity: 0.2, depthWrite: false,
         }));
         break;
-      case 'dentro':
-        // A vitrine tem luz própria: não escurece quando o sol sai.
-        prontos.set(nome, new MeshBasicMaterial({ ...comum, color: '#c4bccc' }));
-        break;
       case 'folha':
         prontos.set(nome, new MeshPhongMaterial({ ...comum, alphaTest: 0.5, specular: '#3a4a20', shininess: 14, emissive: '#1a2208' }));
         break;

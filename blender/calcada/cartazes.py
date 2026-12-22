@@ -104,13 +104,12 @@ class Folha:
         cam.data.type, cam.data.ortho_scale = "ORTHO", max(self.larg, self.alt)
         cam.location, s.camera = (self.larg / 2, -self.alt / 2, 100), cam
         cam.data.clip_end = 500
-        arq = Path(tempfile.gettempdir()) / "folha-de-cartazes.png"
-        s.render.filepath = str(arq)
         bpy.context.window.scene = s
-        bpy.ops.render.render(write_still=True, scene=s.name)
-        i = bpy.data.images.load(str(arq))
         px = np.empty(self.larg * self.alt * 4, "f4")
-        i.pixels.foreach_get(px)
+        with tempfile.TemporaryDirectory() as pasta:
+            s.render.filepath = str(Path(pasta) / "folha.png")
+            bpy.ops.render.render(write_still=True, scene=s.name)
+            bpy.data.images.load(s.render.filepath).pixels.foreach_get(px)
         img = px.reshape(self.alt, self.larg, 4)[..., :3].astype(float)
         for (x, y, l, a), f in self.depois:
             u, v = malha_uv(l, a)
@@ -118,7 +117,6 @@ class Folha:
             c, m = f(u, v)
             img[base:base + a, x:x + l] = misturar(img[base:base + a, x:x + l], c, m) if np.ndim(c) == 1 else img[base:base + a, x:x + l] * (1 - m[..., None]) + c * m[..., None]
         bpy.data.scenes.remove(s)
-        arq.unlink()
         return img
 
 
@@ -158,24 +156,87 @@ def moldura(f, l, a, fundo, borda, g=6, raio=0):
     f.retangulo(g, g, l - 2 * g, a - 2 * g, fundo, .1, raio)
 
 
-def marquise(f, nome, linhas, l=640, a=256):
-    """Painel de cinema: letras pretas soltas em trilhos sobre fundo branco."""
+def marquise(f, nome, linhas, l=680, a=470, semente=1):
+    """Painel de cinema gasto: letras pretas soltas em trilhos, cada uma um pouco torta, com faltas. O espaço é uma falta."""
     f.lugar(nome, l, a)
-    f.retangulo(0, 0, l, a, "#f4f1ea")
+    f.retangulo(0, 0, l, a, "#f1ece0")
+    rnd = np.random.default_rng(semente)
     total = sum(p for _, p in linhas)
-    y = 8
-    for i, (t, p) in enumerate(linhas):
-        h = (a - 16) * p / total
-        f.retangulo(0, y + h - 3, l, 3, "#8f8c88", .1)
-        f.texto(t, l / 2 + (i % 2) * 6 - 3, y + h / 2 - 2, l - 40, h * .66, "#17120f", .012, junto=1.16)
+    y = 14
+    for t, p in linhas:
+        h = (a - 28) * p / total
+        f.retangulo(0, y + h - 5, l, 4, "#6d6860", .1), f.retangulo(0, y + h - 9, l, 2, "#fffdf4", .1)
+        passo = min((l - 50) / len(t), h * .80)
+        x = l / 2 - passo * (len(t) - 1) / 2
+        for letra in t:
+            if letra != " ":
+                f.texto(letra, x + rnd.uniform(-.03, .03) * passo, y + h / 2 - 4 + rnd.uniform(-.02, .02) * h, passo * .84, h * .70, "#0c0a0a", .035)
+            x += passo
         y += h
+    sujo = np.random.default_rng(semente + 9).uniform(0, 50)
+
+    def gasto(u, v):
+        p = np.stack([u * 13 + sujo, v * 1.3, u * 0], -1)
+        q = np.stack([u * 4 + sujo, v * 3, u * 0], -1)
+        m = .10 + .36 * rampa(ruido(p, 1, 3), .52, .78) * (.4 + .6 * v) + .22 * rampa(ruido(q, 2, 8), .5, .8)
+        borda = np.minimum(np.minimum(u, 1 - u) * 1.45, np.minimum(v, 1 - v))
+        return cor("#6a5636"), np.clip(m + .45 * rampa(borda, .06, .0) + .5 * (np.abs(u * 4 % 1 - .5) > .494), 0, 1)
+    f.pintar(gasto)
+
+
+VERTICAIS = ("ASTROLOGY",)
+
+
+def folha_dos_letreiros():
+    """Segunda folha: marquises de cinema, letras do letreiro vertical e o mural de retratos."""
+    f = Folha(2048, 1024)
+    marquise(f, "marquise1", [("CASTING", 1.45), ("CALL", 1.45), ("LOO ING FOR", 1), ("NEW   FACES", 1)], semente=1)
+    marquise(f, "marquise2", [("NOW", 1.1), ("PLAYING", 1.4), ("THE LAST WA E", 1), ("ALL  SEATS  5", 1)], semente=4)
+    marquise(f, "marquise3", [("CALIFORN A", 1.5), ("END OF", 1.2), ("THE RO D", 1.2), ("TICKETS 9 99", .9)], semente=7)
+    for letra in sorted(set("".join(VERTICAIS))):
+        f.lugar(f"neon_{letra}", 128, 112)
+        f.retangulo(0, 0, 128, 112, "#5a35d8")
+        for g, tom in ((.16, "#8a66f4"), (.10, "#c4aefc"), (.05, "#ffffff")):
+            f.texto(letra, 64, 56, 100, 78, tom, g, z=.5 + (.16 - g) * 4)
+    f.lugar("mural", 640, 440)
+    f.pintar(retratos(5, 3, 8))
+    f.lugar("mural_topo", 384, 72)
+    f.retangulo(0, 0, 384, 72, "#f4f1e8"), f.texto("MORE STARS INSIDE", 192, 36, 340, 34, "#16161a", .03)
+    img = f.fechar()
+    u, v = malha_uv(2048, 1024)
+    return img * desgaste(u * 4, v * 2, .05)
+
+
+def retratos(n, m, semente):
+    """Mural de fotos de estrelas inventadas: preto e branco e cores fortes, meio tortas sobre papel claro."""
+    def f(u, v):
+        rnd = np.random.default_rng(semente)
+        img = np.ones((*u.shape, 3)) * cor("#d9d4c8")
+        for i in range(n):
+            for j in range(m):
+                a0 = rnd.uniform(-.07, .07)
+                x, y = u * n - i - .5, (v * m - j - .5)
+                x, y = x * np.cos(a0) - y * np.sin(a0), x * np.sin(a0) + y * np.cos(a0)
+                dentro, foto = (np.abs(x) < .47) & (np.abs(y) < .47), (np.abs(x) < .43) & (np.abs(y) < .43)
+                fundo, pele, veste, cabelo = [cor(c) for c in (("#26262a", "#e6e2dc", "#f4f2ee", "#0c0c0e"), ("#c8c4bc", "#f2eee6", "#141416", "#1c1c20"), ("#c81e2c", "#f0c8a8", "#1a1a20", "#2a1810"),
+                                                               ("#1f58b8", "#e8b898", "#f0f0ec", "#e0b84a"), ("#e8a81c", "#c88a64", "#7a1a2a", "#120c0a"))[rnd.integers(5)]]
+                c = np.ones_like(img) * fundo * (1.1 - .5 * np.hypot(x, y - .1))[..., None]
+                for q in range(rnd.integers(1, 4)):
+                    px, py, r = rnd.uniform(-.26, .26), rnd.uniform(-.02, .14), rnd.uniform(.10, .16)
+                    c = np.where((((x - px) / (r * 1.7)) ** 2 + ((y - py + r * 2.4) / (r * 1.6)) ** 2 < 1)[..., None], veste, c)
+                    c = np.where((np.hypot((x - px) / 1.12, y - py - r * .22) < r * 1.05)[..., None], cabelo, c)
+                    c = np.where((np.hypot((x - px) * 1.25, y - py + r * .10) < r * .84)[..., None], pele * (.72 + .5 * (x - px < r * .15))[..., None], c)
+                    for s in (-1, 1):
+                        c = np.where((np.hypot((x - px - s * r * .32) / 1.6, y - py - r * .05) < r * .10)[..., None], cabelo, c)
+                    c = np.where((np.hypot((x - px) / 2.4, y - py + r * .45) < r * .09)[..., None], cor("#7a1a22"), c)
+                img = np.where(dentro[..., None], cor("#fbfaf4"), img)
+                img = np.where(foto[..., None], c, img)
+        return np.clip(img, 0, 1), np.ones(u.shape)
+    return f
 
 
 def folha_da_rua():
     f = Folha()
-    marquise(f, "marquise1", [("AUDITIONS", 1.5), ("TODAY", 1.5), ("BRING YOUR", 1), ("OWN STAR", 1)])
-    marquise(f, "marquise2", [("NOW PLAYING", 1.1), ("THE LAST WAVE", 1.4), ("AND THE MAN", 1), ("WHO RAN  WEST", 1)])
-    marquise(f, "marquise3", [("CALIFORNIA", 1.7), ("END OF THE ROAD", 1.1), ("TICKETS  9 99", 1)])
     f.lugar("estacionar", 128, 192)
     moldura(f, 128, 192, "#f2f4ef", "#1f8a4a", 0)
     f.retangulo(5, 5, 118, 182, "#1f8a4a", .2, 12), f.retangulo(9, 9, 110, 174, "#f2f4ef", .3, 9)
@@ -183,21 +244,10 @@ def folha_da_rua():
         f.texto(t, 64, 38 + i * 34, 96, 22, "#1f8a4a", .02)
     f.texto("<   >", 64, 154, 88, 26, "#1f8a4a", .04)
 
-    fachadas = [
-        ("SOUVENIRS", "#ffffff", "#c81e2c"), ("SUNNY DONUTS", "#fff2d8", "#e8468c"), ("STAR WIGS", "#1b1230", "#ff9ad0"), ("VINYL PARADISE", "#121214", "#f4c21a"),
-        ("LUCKY PAWN", "#e8b81a", "#18181c"), ("STAR MAPS & TOURS", "#1f4fb0", "#ffffff"), ("PALM COFFEE", "#1d5a3a", "#f4ead0"), ("NEON JEANS", "#2a2f6a", "#7af0ff"),
-        ("HOTEL MIRADOR", "#5a1420", "#f4d890"), ("BOOKS & COMICS", "#e2562a", "#fff6e0"), ("1 HOUR PHOTO", "#f4f4f0", "#1a3fae"), ("COLD DRINKS  ICE", "#e4f2f8", "#1473b8"),
-    ]
-    for t, fundo, letra in fachadas:
-        f.lugar(t, 512, 72)
-        f.retangulo(0, 0, 512, 72, fundo)
-        f.retangulo(0, 3, 512, 3, letra, .1), f.retangulo(0, 66, 512, 3, letra, .1)
-        f.texto(t, 256, 36, 430, 38, letra, .03, junto=1.08)
-
     f.lugar("cavalete1", 160, 224)
     f.retangulo(0, 0, 160, 224, "#f2dc1a")
-    f.texto("Star", 80, 42, 120, 34, "#1aa0b8", .03, inclina=.3), f.retangulo(0, 78, 160, 58, "#7a35c8", .1)
-    f.texto("HOMES", 80, 107, 136, 32, "#ffffff", .03), f.texto("Tour $12", 80, 172, 128, 30, "#1aa0b8", .03, inclina=.3)
+    f.texto("Free", 80, 42, 120, 44, "#0f4fd0", .07, inclina=.3), f.retangulo(0, 78, 160, 58, "#f2dc1a", .1)
+    f.texto("STAR CHART", 80, 107, 148, 42, "#5a12b8", .07), f.texto("Reading", 80, 176, 138, 44, "#0f4fd0", .07, inclina=.3)
     f.lugar("cavalete2", 160, 224)
     f.retangulo(0, 0, 160, 224, "#fbf6ea")
     f.texto("2 FOR 1", 80, 44, 130, 34, "#d8242c", .04), f.texto("T SHIRTS", 80, 100, 130, 26, "#16161a", .02), f.texto("TODAY ONLY", 80, 140, 130, 18, "#16161a", .02)
@@ -209,6 +259,28 @@ def folha_da_rua():
     f.lugar("postais", 256, 224), f.pintar(postais(6, 5, 1))
     f.lugar("postais2", 256, 224), f.pintar(postais(5, 4, 2))
     f.lugar("revistas", 256, 224), f.pintar(postais(8, 3, 5))
+    f.lugar("cartaz1", 160, 240)
+    f.retangulo(0, 0, 160, 240, "#e8632a"), f.texto("THE LAST", 80, 170, 130, 22, "#fff2c8", .03), f.texto("WAVE", 80, 204, 130, 34, "#fff2c8", .05)
+    f.pintar(lambda u, v: (cor("#ffd84a"), (np.hypot(u - .5, (v - .66) * 1.5) < .26) & (np.sin(v * 90) > -.6 * (v > .62) - .1)))
+    f.lugar("cartaz2", 160, 240)
+    f.retangulo(0, 0, 160, 240, "#1a2a6a"), f.texto("RUN", 80, 40, 130, 44, "#7af0ff", .06), f.texto("WEST", 80, 92, 130, 44, "#ff7ab0", .06)
+    f.pintar(lambda u, v: (cor("#0a0c1c"), (v < .30 + .16 * np.abs(np.sin(u * 5 + 1)) + .05 * np.sin(u * 23))))
+    f.lugar("cartaz3", 160, 240)
+    f.retangulo(0, 0, 160, 240, "#f4ead2"), f.texto("NO EXIT", 80, 40, 130, 26, "#b3182a", .04), f.texto("ON FRIDAYS", 80, 74, 130, 18, "#17120f", .02)
+    f.pintar(lambda u, v: (cor("#b3182a"), (np.abs(u - .5) < .28 * (1 - np.abs(v - .32) / .26)) & (np.abs(v - .32) < .26)))
+
+    fachadas = [
+        ("SOUVENIRS", "#ffffff", "#c81e2c"), ("SUNNY DONUTS", "#fff2d8", "#e8468c"), ("STAR WIGS", "#1b1230", "#ff9ad0"), ("VINYL PARADISE", "#121214", "#f4c21a"),
+        ("LUCKY PAWN", "#e8b81a", "#18181c"), ("STAR MAPS & TOURS", "#1f4fb0", "#ffffff"), ("PALM COFFEE", "#1d5a3a", "#f4ead0"), ("NEON JEANS", "#2a2f6a", "#7af0ff"),
+        ("HOTEL MIRADOR", "#5a1420", "#f4d890"), ("BOOKS & COMICS", "#e2562a", "#fff6e0"), ("1 HOUR PHOTO", "#f4f4f0", "#1a3fae"), ("COLD DRINKS  ICE", "#e4f2f8", "#1473b8"),
+        ("RODEO GOWNS", "#141218", "#c8a8ff"), ("MELROSE STYLE", "#e8e6ea", "#141218"),
+    ]
+    for t, fundo, letra in fachadas:
+        f.lugar(t, 512, 72)
+        f.retangulo(0, 0, 512, 72, fundo)
+        f.retangulo(0, 3, 512, 3, letra, .1), f.retangulo(0, 66, 512, 3, letra, .1)
+        f.texto(t, 256, 36, 430, 38, letra, .03, junto=1.08)
+
     f.lugar("jornal", 128, 112)
     f.retangulo(0, 0, 128, 112, "#ecebe4"), f.texto("COAST NEWS", 64, 14, 116, 13, "#111111", .02), f.retangulo(8, 26, 70, 48, "#7a7f8a", .1)
     f.pintar(lambda u, v: (cor("#55555a"), ((np.floor(v * 56) % 2 == 0) & (((u > .66) & (v < .76)) | (v < .30)) & (u > .06) & (u < .94)) * .7))
@@ -222,15 +294,6 @@ def folha_da_rua():
     f.lugar("propaganda", 640, 128)
     f.retangulo(0, 0, 640, 128, "#0f8fb0"), f.retangulo(0, 88, 640, 40, "#f2c21a", .1)
     f.texto("BIG SUR COLA", 330, 44, 470, 50, "#ffffff", .05, inclina=.25), f.texto("TASTE THE WAVE", 330, 108, 330, 22, "#b3182a", .03)
-    f.lugar("cartaz1", 160, 240)
-    f.retangulo(0, 0, 160, 240, "#e8632a"), f.texto("THE LAST", 80, 170, 130, 22, "#fff2c8", .03), f.texto("WAVE", 80, 204, 130, 34, "#fff2c8", .05)
-    f.pintar(lambda u, v: (cor("#ffd84a"), (np.hypot(u - .5, (v - .66) * 1.5) < .26) & (np.sin(v * 90) > -.6 * (v > .62) - .1)))
-    f.lugar("cartaz2", 160, 240)
-    f.retangulo(0, 0, 160, 240, "#1a2a6a"), f.texto("RUN", 80, 40, 130, 44, "#7af0ff", .06), f.texto("WEST", 80, 92, 130, 44, "#ff7ab0", .06)
-    f.pintar(lambda u, v: (cor("#0a0c1c"), (v < .30 + .16 * np.abs(np.sin(u * 5 + 1)) + .05 * np.sin(u * 23))))
-    f.lugar("cartaz3", 160, 240)
-    f.retangulo(0, 0, 160, 240, "#f4ead2"), f.texto("NO EXIT", 80, 40, 130, 26, "#b3182a", .04), f.texto("ON FRIDAYS", 80, 74, 130, 18, "#17120f", .02)
-    f.pintar(lambda u, v: (cor("#b3182a"), (np.abs(u - .5) < .28 * (1 - np.abs(v - .32) / .26)) & (np.abs(v - .32) < .26)))
     f.lugar("pare", 96, 96)
     f.retangulo(0, 0, 96, 96, "#c8202a"), f.texto("STOP", 48, 48, 80, 30, "#ffffff", .03)
     f.lugar("sentido", 192, 64)

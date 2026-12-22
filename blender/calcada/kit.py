@@ -14,6 +14,7 @@ import numpy as np
 AQUI = Path(__file__).parent
 sys.path[:0] = [str(AQUI), str(AQUI.parent / "personagens")]
 import cartazes  # noqa: E402
+import vitrines  # noqa: E402
 from obra import CARTAZES, Obra, cor, exportar, giro, malha_uv, material, misturar, rampa, ruido, ruido2  # noqa: E402
 
 SAIDA = AQUI.parents[1] / "public" / "modelos" / "calcada" / "kit.glb"
@@ -69,43 +70,38 @@ def tex_predio():
     return misturar(img, [.60, .60, .62], (v > .985) * 1.0)
 
 
-def _dentro_da_estrela(x, y, r):
-    a = np.arctan2(x, y)
-    t = np.abs((a / (2 * np.pi / 5) + .5) % 1 - .5) * 2 * np.pi / 5
-    d = np.hypot(x, y)
-    # Reta entre a ponta (raio r) e o vale (raio .40 r).
-    rv = r * .40
-    px, py, qx, qy = r, 0, rv * np.cos(np.pi / 5), rv * np.sin(np.pi / 5)
-    X, Y = d * np.cos(t), d * np.sin(t)
-    return ((qx - px) * (Y - py) - (qy - py) * (X - px)) / np.hypot(qx - px, qy - py)
-
-
 def tex_calcada():
-    """Placa de granilite escuro de 3,8 m por 3,8 m, com juntas claras e duas estrelas cor de salmão."""
+    """Granilite preto polido, 3,8 m por 3,8 m, em quatro placas de tons diferentes com juntas finas."""
     n = 1024
     u, v = malha_uv(n, n)
     M = 3.8
     fino, grosso = ruido2(u, v, 420, 1), ruido2(u, v, 210, 2)
-    img = np.ones((n, n, 3)) * cor("#2b282c") * (.78 + .30 * ruido2(u, v, 6, 9))[..., None]
-    img = misturar(img, cor("#6d6870"), rampa(fino, .74, .86) * .75)
-    img = misturar(img, cor("#121014"), rampa(grosso, .74, .84) * .7)
-    img = misturar(img, cor("#8a7468"), rampa(ruido2(u, v, 300, 7), .80, .88) * .6)
-    x, y = u * M, v * M
-    for c in (M * .25, M * .75):
-        # Distância ao centro da estrela dando a volta na borda, para a textura emendar.
-        dx, dy = (x - c + M / 2) % M - M / 2, (y - c + M / 2) % M - M / 2
-        e, r = _dentro_da_estrela(dx, dy, .80), np.hypot(dx, dy)
-        img = np.where((e > 0)[..., None], cor("#e0705c") * (.86 + .20 * fino)[..., None], img)
-        img = misturar(img, cor("#c9a860"), (np.abs(e) < .011) * 1.0)
-        img = misturar(img, cor("#c9a860"), rampa(np.abs(r - .125), .014, .008))
-        img = misturar(img, cor("#7a4a3a"), (r < .112) * .55)
-        img = misturar(img, cor("#e6c988"), (_dentro_da_estrela(dx, dy, .085) > 0) * 1.0)
-        # Nome gravado: riscos de latão, sem letra que se leia.
-        letra = (np.abs(dy - .235) < .020) & (np.abs(dx) < .20) & (np.sin(dx * 130) + .4 * np.sin(dx * 53) > -.35)
-        img = misturar(img, cor("#e6c988"), letra * .85)
-    junta = np.minimum.reduce([np.abs(x - k * M / 2) for k in (0, 1, 2)] + [np.abs(y - k * M / 2) for k in (0, 1, 2)])
-    img = misturar(img, cor("#a39c98"), rampa(junta, .014, .008) * .85)
-    return img
+    placa = np.floor(u * 2) + 2 * np.floor(v * 2)
+    img = np.ones((n, n, 3)) * cor("#2a2324") * (.70 + .34 * ruido2(u, v, 7, 9))[..., None] * np.choose(placa.astype(int), [1.0, .84, .90, 1.08])[..., None]
+    img = misturar(img, cor("#8c7c7c"), rampa(fino, .77, .88) * .7)
+    img = misturar(img, cor("#0c0a0c"), rampa(grosso, .72, .82) * .8)
+    img = misturar(img, cor("#9a5a4c"), rampa(ruido2(u, v, 300, 7), .80, .88) * .55)
+    # Manchas de uso e chiclete pisado.
+    img *= (1 - .32 * rampa(ruido2(u, v, 11, 21), .60, .80))[..., None]
+    rnd = np.random.default_rng(3)
+    for _ in range(26):
+        x, y, r = rnd.random(), rnd.random(), rnd.uniform(.003, .007)
+        d = np.hypot((u - x + .5) % 1 - .5, (v - y + .5) % 1 - .5)
+        img = misturar(img, cor("#0e0c0f"), rampa(d, r, r * .6) * .7)
+    junta = np.minimum.reduce([np.abs(u * M - k * M / 2) for k in (0, 1, 2)] + [np.abs(v * M - k * M / 2) for k in (0, 1, 2)])
+    img = misturar(img, cor("#0a080a"), rampa(junta, .030, .012) * .7)
+    return misturar(img, cor("#877c7c"), rampa(junta, .011, .006) * (.45 + .5 * ruido2(u, v, 30, 11)))
+
+
+def tex_estrela():
+    """Pedra vermelha das estrelas: granilite gasto, com o meio mais pisado."""
+    u, v = malha_uv(512, 512)
+    fino = ruido2(u, v, 210, 4)
+    img = np.ones((512, 512, 3)) * (.80 + .22 * ruido2(u, v, 9, 6) + .20 * (fino - .5))[..., None]
+    img = misturar(img, [.42, .36, .36], rampa(ruido2(u, v, 14, 8), .56, .78) * .75)
+    img = misturar(img, [1.0, .95, .9], rampa(fino, .80, .90) * .5)
+    risco = rampa(np.abs(ruido2(u, v, 8, 12) - .5), .008, .002)
+    return misturar(img, [.25, .2, .2], risco * .5)
 
 
 def tex_asfalto():
@@ -143,99 +139,29 @@ def tex_tronco():
 
 
 def tex_mato():
-    u, v = malha_uv(256, 256)
-    r = ruido2(u, v, 34, 2) * .6 + ruido2(u, v, 90, 3) * .4
-    img = np.ones((256, 256, 3)) * cor("#a08a48") * (.75 + .4 * ruido2(u, v, 60, 5))[..., None]
-    return misturar(img, cor("#3e5a24") * 1.0, rampa(r, .46, .58) * .9)
+    """Copas vistas de longe: bolas de folha com luz de um lado e sombra funda entre elas."""
+    n = 1024
+    u, v = malha_uv(n, n)
+    img = np.ones((n, n, 3)) * cor("#0c1408")
+    rnd = np.random.default_rng(5)
+    for k in range(1500):
+        r = rnd.uniform(.012, .034) * (1.25 - .5 * k / 1500)
+        x, y = rnd.random(2)
+        i0, j0, m = int(x * n), int(y * n), int(r * n) + 2
+        ii, jj = np.arange(i0 - m, i0 + m) % n, np.arange(j0 - m, j0 + m) % n
+        a, b = np.meshgrid(np.arange(-m, m) / n / r, np.arange(-m, m) / n / r)
+        d = np.hypot(a, b) + .28 * (np.sin(a * 9 + k) * np.sin(b * 11 + k * 2))
+        luz = np.clip(.42 - .42 * a + .55 * b, .05, 1.1) * (.75 + .5 * rnd.random((2 * m, 2 * m)))
+        tom = cor(["#4c7a22", "#6f9a2a", "#8aa632", "#35601e", "#a8a83c"][rnd.integers(5)])
+        q = img[np.ix_(jj, ii)]
+        img[np.ix_(jj, ii)] = np.where((d < 1)[..., None], tom * luz[..., None], q)
+    return np.clip(img, 0, 1)
 
 
 # ---------------------------------------------------------------- lojas
 
 BRANCO, PRATA, PRETO, AMARELO = "#e9e8ea", "#b9bcc6", "#1c1b20", "#e8c21c"
-ROUPAS = ["#d8283a", "#f2c02a", "#2f7fd0", "#f4f0e8", "#1f9f6a", "#f07ab0", "#6a3ab0", "#1a1a20", "#f0782a", "#7ad0e0"]
-
-
-def camiseta(o, x, y, z, tom, larg=.5, alt=.62):
-    """Roupa pendurada de frente para a rua, recortada em chapas."""
-    contorno = [(-.30, -1), (.30, -1), (.28, -.42), (.50, -.52), (.58, -.30), (.24, 0), (.10, -.03), (-.10, -.03), (-.24, 0), (-.58, -.30), (-.50, -.52), (-.28, -.42)]
-    p = [np.array([x, y + b * alt, z - a * larg]) for a, b in contorno]
-    for q in ((0, 1, 2, 11), (2, 3, 4, 5), (11, 8, 9, 10), (11, 2, 5, 6), (11, 6, 7), (11, 7, 8)):
-        o.face([p[i] for i in q], tom)
-    o.caixa((x + .004, y - alt * .55, z), (.003, .09, .10), ROUPAS[(ROUPAS.index(tom) + 3) % 10])
-
-
-def manequim(o, x, z, saia, blusa, pele="#d8b8a0", g=0):
-    o.em(x, .55, z, vira=g)
-    o.torno([(.05, 0), (.06, .42), (.085, .82)], (-.0, 0, .075), pele, n=7)
-    o.torno([(.05, 0), (.06, .42), (.085, .82)], (-.0, 0, -.075), pele, n=7)
-    o.torno([(.20, .62), (.155, .86), (.12, 1.0)], (0, 0, 0), saia, n=10)
-    o.torno([(.12, .98), (.15, 1.2), (.17, 1.34), (.06, 1.42), (.045, 1.5)], (0, 0, 0), blusa, n=10)
-    o.torno([(.02, 1.48), (.075, 1.56), (.085, 1.66), (.05, 1.76), (.01, 1.78)], (0, 0, 0), pele, n=9)
-    for s in (1, -1):
-        o.cano([(0, 1.34, s * .16), (.03, 1.1, s * .24), (.12, .92, s * .20)], [.04, .034, .026], pele, n=6)
-    o.em()
-
-
-def recheio(o, tipo, z0, z1, piso=.55, teto=2.9, fundo=-1.25):
-    """O que aparece atrás do vidro, entre z0 e z1."""
-    rnd = np.random.default_rng(abs(hash_(tipo)) + int(z0 * 10) + 50)
-    c = (z0 + z1) / 2
-    larg = z1 - z0
-    if tipo == "roupa":
-        for z in np.arange(z0 + .35, z1 - .2, .55):
-            camiseta(o, fundo + .12, teto - .25, z, ROUPAS[rnd.integers(10)])
-            camiseta(o, fundo + .14, teto - 1.05, z + .1, ROUPAS[rnd.integers(10)])
-        for z in np.arange(z0 + .55, z1 - .3, 1.05):
-            manequim(o, -.50, z, ROUPAS[rnd.integers(10)], ROUPAS[rnd.integers(10)], g=rnd.uniform(-25, 25))
-    elif tipo == "perucas":
-        for y in (1.05, 1.62, 2.19):
-            o.caixa((fundo + .28, y, c), (.24, .02, larg / 2 - .05), "#e8dff0")
-            for z in np.arange(z0 + .3, z1 - .15, .42):
-                t = ["#f2d060", "#e0463a", "#ff8ad0", "#5ad0ff", "#3a2010", "#9a5ae0", "#f4f0f0"][rnd.integers(7)]
-                o.torno([(.05, 0), (.045, .08), (.085, .16), (.09, .26), (.05, .35), (.005, .37)], (fundo + .32, y, z), "#e6c8b0", n=8)
-                o.torno([(.13, .04), (.135, .18), (.125, .30), (.08, .39), (.005, .41)], (fundo + .28, y, z), t, n=9)
-    elif tipo == "discos":
-        for y in (1.0, 1.55, 2.1):
-            for z in np.arange(z0 + .25, z1 - .1, .46):
-                t = ROUPAS[rnd.integers(10)]
-                o.caixa((fundo + .1, y + .2, z), (.012, .19, .19), t)
-                o.torno([(.13, 0), (.13, .012)], (fundo + .118, y + .2, z), ROUPAS[rnd.integers(10)], n=12, g=giro(z=-90), tampas=True)
-        o.caixa((-.55, .82, c), (.42, .28, larg / 2 - .15), "#3a2a20", topo="#4a3628")
-        for z in np.arange(z0 + .25, z1 - .2, .075):
-            o.caixa((-.55, 1.16, z), (.30, .15, .012), ROUPAS[rnd.integers(10)], g=giro(x=14))
-    elif tipo == "rosquinhas":
-        for y in (.95, 1.45):
-            o.caixa((-.5, y, c), (.36, .02, larg / 2 - .1), "#f4f0f4")
-            for z in np.arange(z0 + .3, z1 - .15, .26):
-                for x in (-.66, -.36):
-                    a = np.arange(8) * np.pi / 4
-                    tom = ["#f2589c", "#6a3a1c", "#f6e6c0", "#7ad0e0"][rnd.integers(4)]
-                    o.torno([(.045, .0), (.10, .0), (.115, .035), (.10, .065), (.045, .06), (.035, .03)], (x, y + .02, z), [cor("#c98a45")] * 2 + [cor(tom)] * 4, n=len(a))
-        o.caixa((fundo + .05, 2.2, c), (.02, .5, larg / 2 - .2), "#ffd0e4")
-    elif tipo == "bebidas":
-        for y in (.75, 1.25, 1.75, 2.25):
-            o.caixa((fundo + .32, y, c), (.28, .015, larg / 2 - .05), "#d8e8f0")
-            for z in np.arange(z0 + .15, z1 - .08, .13):
-                o.torno([(.045, 0), (.045, .2), (.018, .28), (.018, .33)], (fundo + .46, y + .015, z), ["#c8202a", "#1f8a4a", "#e8a020", "#1a4ab0", "#e8e8f0"][int(z * 1.7) % 5], n=6)
-    elif tipo == "livros":
-        for y in (.7, 1.15, 1.6, 2.05, 2.5):
-            o.caixa((fundo + .22, y, c), (.2, .016, larg / 2 - .04), "#6a4a30")
-            z = z0 + .1
-            while z < z1 - .12:
-                e = rnd.uniform(.02, .05)
-                o.caixa((fundo + .24, y + .016 + .15, z + e), (.13, rnd.uniform(.11, .16), e * .92), ROUPAS[rnd.integers(10)], sem="xy")
-                z += 2 * e
-    elif tipo == "saguao":
-        o.caixa((fundo + .06, 1.7, c), (.03, .8, larg / 2 - .3), "#7a2028")
-        for z in (z0 + .5, z1 - .5):
-            o.torno([(.16, 0), (.2, .32), (.17, .4)], (-.5, .55, z), "#d8a030", n=10)
-            for k in range(7):
-                a = k * .9
-                o.cano([(-.5, .9, z), (-.5 + .12 * np.cos(a), 1.35, z + .12 * np.sin(a)), (-.5 + .34 * np.cos(a), 1.6, z + .34 * np.sin(a))], [.02, .035, .004], "#3c7a34", n=4)
-
-
-def hash_(t):
-    return sum(ord(x) * (i + 3) for i, x in enumerate(t))
+ROUPAS = ["#e0202c", "#101014", "#1f58d8", "#e9e7e2", "#12a08a", "#f0308a", "#101014", "#c8f02a", "#e9e7e2", "#7a2fc0"]
 
 
 def toldo(o, tipo, z0, z1, a, b, y=3.05, sai=1.25):
@@ -282,24 +208,23 @@ def loja(nome, letreiro, tema, moldura_, recheios, porta=0, toldo_=None, rodape=
     o.caixa((.05, alto + .06, 0), (.25, .08, 4), pilar, sem="xy")
     o.placa((.075, (alto + vao + .1) / 2 + .02, 0), 6.6, .93, letreiro, mat="cartaz")
     o.caixa((.03, (alto + vao + .1) / 2 + .02, 0), (.04, .5, 3.36), moldura_, sem="x")
-    # Caixa de dentro
-    fundo, zp = -1.35, porta * 2.6
+    # Vitrine: a foto fica um palmo atrás do vidro, entre paredes de verdade.
+    fundo, zp = -.42, porta * 2.6
     larg_porta = .62
-    cor_dentro = {"roupa": "#e8e2ee", "perucas": "#c77ab8", "discos": "#d8a040", "rosquinhas": "#f6b8d4", "bebidas": "#a8d4ea", "livros": "#c8a070", "saguao": "#d8b070"}
     vaos = [(-3.56, zp - larg_porta), (zp + larg_porta, 3.56)]
     for (z0, z1), r in zip(vaos, recheios):
         if z1 - z0 < .7:
             continue
         c, m = (z0 + z1) / 2, (z1 - z0) / 2
-        dentro = cor(cor_dentro[r])
-        o.face([(fundo, .5, z1), (fundo, .5, z0), (fundo, vao, z0), (fundo, vao, z1)], dentro, "dentro")
-        o.face([(fundo, .5, z0), (fundo, .5, z1), (0, .5, z1), (0, .5, z0)], dentro * .8, "dentro")
-        o.face([(0, vao, z0), (0, vao, z1), (fundo, vao, z1), (fundo, vao, z0)], np.minimum(dentro * 1.25, 1), "dentro")
-        o.face([(fundo, .5, z0), (0, .5, z0), (0, vao, z0), (fundo, vao, z0)], dentro * .85, "dentro")
-        o.face([(0, .5, z1), (fundo, .5, z1), (fundo, vao, z1), (0, vao, z1)], dentro * .85, "dentro")
-        antes = len(o.faces)
-        recheio(o, r, z0, z1)
-        o.faces[antes:] = [("dentro" if f[0] == "liso" else f[0], *f[1:]) for f in o.faces[antes:]]
+        # O vão largo mostra as duas fotos, para nada esticar.
+        fotos = [(z1, z1 - 3.1, recheios[0]), (z1 - 3.1, z0, recheios[1])] if z1 - z0 > 3.2 else [(z1, z0, r)]
+        for a, b, foto in fotos:
+            u0, v0, u1, v1 = vitrines.lugar(foto)
+            ua, ub = u0, u0 + (u1 - u0) * (a - b) / 3.1
+            o.face([(fundo, .5, a), (fundo, .5, b), (fundo, vao, b), (fundo, vao, a)], "#ffffff", "vitrine", [(ua, v0), (ub, v0), (ub, v1), (ua, v1)])
+        for q in ([(fundo, .5, z0), (fundo, .5, z1), (0, .5, z1), (0, .5, z0)], [(0, vao, z0), (0, vao, z1), (fundo, vao, z1), (fundo, vao, z0)],
+                  [(fundo, .5, z0), (0, .5, z0), (0, vao, z0), (fundo, vao, z0)], [(0, .5, z1), (fundo, .5, z1), (fundo, vao, z1), (0, vao, z1)]):
+            o.face(q, "#2c2630")
         o.caixa((-.06, .25, c), (.14, .25, m), rodape, "liso", sem="xy")
         o.caixa((.02, .52, c), (.10, .03, m), moldura_, "metal", sem="x")
         for z in (z0 + .035, z1 - .035):
@@ -326,18 +251,20 @@ def loja(nome, letreiro, tema, moldura_, recheios, porta=0, toldo_=None, rodape=
 
 
 def lojas():
-    loja("loja_roupa", "SOUVENIRS", ("#e6e6ea", "#d8d8de"), PRATA, ("roupa", "roupa"), 0)
-    loja("loja_rosquinha", "SUNNY DONUTS", ("#f6d8a8", "#f6e6c8"), "#e8468c", ("rosquinhas", "rosquinhas"), -1, ("reto", "#f2589c", "#fdf4ec"))
-    loja("loja_perucas", "STAR WIGS", ("#4a3a78", "#6a5a9a"), BRANCO, ("perucas", "perucas"), 1, ("gomos", "#6a2fa8", "#f2eef6"))
-    loja("loja_discos", "VINYL PARADISE", ("#6a2a22", "t#a04a38"), "#c9a24a", ("discos", "discos"), 0)
-    loja("loja_penhor", "LUCKY PAWN", ("#5a5a60", "t#8a7a68"), PRETO, ("livros", "discos"), -1)
-    loja("loja_mapas", "STAR MAPS & TOURS", ("#2a5a9a", "#d8e0ea"), BRANCO, ("livros", "roupa"), 1, ("reto", "#1f4fb0", "#f4f4f8"))
-    loja("loja_cafe", "PALM COFFEE", ("#2f4a3a", "#e4d8b8"), "#3a2a1c", ("bebidas", "saguao"), 0, ("gomos", "#1d6a3a", "#f0ead8"))
-    loja("loja_jeans", "NEON JEANS", ("#2a2c48", "#3f4470"), "#7af0ff", ("roupa", "perucas"), -1)
-    loja("loja_hotel", "HOTEL MIRADOR", ("#c8b48c", "#e0cfa8"), "#c9a24a", ("saguao", "saguao"), 0, ("reto", "#7a1a28", "#8a2434"))
-    loja("loja_livros", "BOOKS & COMICS", ("#8a3a2a", "t#b8604a"), "#f0e6d0", ("livros", "livros"), 1, ("reto", "#e2562a", "#fff0d8"))
-    loja("loja_fotos", "1 HOUR PHOTO", ("#dcdce2", "#c8ccd8"), "#1a3fae", ("discos", "bebidas"), 0)
-    loja("loja_bebidas", "COLD DRINKS  ICE", ("#d0dce2", "#e4ecf0"), "#c8202a", ("bebidas", "bebidas"), -1, ("reto", "#1473b8", "#f4f8fa"))
+    loja("loja_roupa", "SOUVENIRS", ("#e6e6ea", "#d8d8de"), PRATA, ("roupa_0", "lembrancas_0"), 0)
+    loja("loja_rosquinha", "SUNNY DONUTS", ("#f6d8a8", "#f6e6c8"), "#e8468c", ("rosquinhas_0", "rosquinhas_1"), -1, ("reto", "#f2589c", "#fdf4ec"))
+    loja("loja_perucas", "STAR WIGS", ("#4a3a78", "#6a5a9a"), BRANCO, ("perucas_0", "perucas_1"), 1, ("gomos", "#6a2fa8", "#f2eef6"))
+    loja("loja_discos", "VINYL PARADISE", ("#6a2a22", "t#a04a38"), "#c9a24a", ("discos_0", "discos_1"), 0)
+    loja("loja_penhor", "LUCKY PAWN", ("#5a5a60", "t#8a7a68"), PRETO, ("penhor_0", "penhor_0"), -1)
+    loja("loja_mapas", "STAR MAPS & TOURS", ("#2a5a9a", "#d8e0ea"), BRANCO, ("lembrancas_1", "vestidos_2"), 1, ("reto", "#1f4fb0", "#f4f4f8"))
+    loja("loja_cafe", "PALM COFFEE", ("#2f4a3a", "#e4d8b8"), "#3a2a1c", ("bebidas_1", "saguao_0"), 0, ("gomos", "#1d6a3a", "#f0ead8"))
+    loja("loja_jeans", "NEON JEANS", ("#2a2c48", "#3f4470"), "#7af0ff", ("jeans_0", "jeans_1"), -1)
+    loja("loja_hotel", "HOTEL MIRADOR", ("#c8b48c", "#e0cfa8"), "#c9a24a", ("saguao_1", "saguao_0"), 0, ("reto", "#7a1a28", "#8a2434"))
+    loja("loja_livros", "BOOKS & COMICS", ("#8a3a2a", "t#b8604a"), "#f0e6d0", ("livros_0", "livros_1"), 1, ("reto", "#e2562a", "#fff0d8"))
+    loja("loja_fotos", "1 HOUR PHOTO", ("#dcdce2", "#c8ccd8"), "#1a3fae", ("fotos_0", "roupa_3"), 0)
+    loja("loja_vestidos", "RODEO GOWNS", ("#1a1820", "#2a2630"), PRATA, ("vestidos_0", "vestidos_1"), 0, ("gomos", "#4a3fc0", "#f2f0fa"))
+    loja("loja_moda", "MELROSE STYLE", ("#8a8a94", "t#b04a34"), PRETO, ("roupa_1", "roupa_2"), 1)
+    loja("loja_bebidas", "COLD DRINKS  ICE", ("#d0dce2", "#e4ecf0"), "#c8202a", ("bebidas_0", "bebidas_1"), -1, ("reto", "#1473b8", "#f4f8fa"))
 
 
 def andares():
@@ -419,46 +346,71 @@ def predios():
 
 
 def colinas():
-    """Morros verdes no fim da rua, com o letreiro."""
+    """Morros de mata fechada no fim da rua, com o letreiro pequeno e torto perto do topo."""
     o = obra("colinas", False)
-    nx, nz = 46, 14
+    nx, nz = 110, 34
     X, Z = np.linspace(-420, 420, nx), np.linspace(0, 330, nz)
     gx, gz = np.meshgrid(X, Z)
-    r = ruido(np.stack([gx / 90, gz / 90, gx * 0], -1), 1, 4)
-    r2 = ruido(np.stack([gx / 34, gz / 34, gx * 0], -1), 1, 5)
+    zero = gx * 0
     s = gz / 330
-    h = np.sin(np.clip(s * 1.18, 0, 1) * np.pi * .62) * (62 + 80 * r) + 14 * r2 * np.sin(s * np.pi) - 3
+    grande = ruido(np.stack([gx / 130, gz / 200, zero], -1), 1, 4)
+    # Grotas que descem a encosta: o vinco é o módulo do ruído, esticado para baixo.
+    vinco = np.abs(ruido(np.stack([gx / 46 + gz / 160, gz / 210, zero], -1), 1, 9) - .5) * 2
+    miudo = ruido(np.stack([gx / 17, gz / 17, zero], -1), 2, 5)
+    h = np.sin(np.clip(s * 1.15, 0, 1) * np.pi * .60) * (58 + 74 * grande) + (30 * np.sqrt(vinco) - 14 + 9 * miudo) * np.sin(np.clip(s * 1.3, 0, 1) * np.pi) - 3
     p = np.stack([gx, h, gz], -1)
-    c = np.ones((nz, 3)) * cor("#c8d0b0")
-    o.grade(p[:, ::-1], c, "mato", uv=lambda i, j: (j * 1.5, i * 2.1), fechada=False)
-    # Letras de madeira branca sobre a encosta.
-    bpy.context.view_layer.update()
-    x = 78
+    # A luz entra na cor: crista clara, grota quase preta, manchas de capim seco.
+    seco = rampa(ruido(np.stack([gx / 60, gz / 50, zero], -1), 2, 31), .52, .68)
+    tom = misturar(np.ones((nz, nx, 3)) * cor("#c8dc8c"), cor("#f2e49a"), seco * .8) * (.34 + .85 * np.clip(vinco * 1.5, 0, 1) * (.65 + .5 * miudo))[..., None]
+    o.grade(p[:, ::-1], np.clip(tom[:, ::-1], 0, 1), "mato", uv=lambda i, j: (j * .24, i * .33), fechada=False)
+    # Letras de madeira branca sobre a encosta, cada uma num prumo.
+    rnd = np.random.default_rng(2)
+    x = 128.0
     for t in "CALIFORNIA":
         cu = bpy.data.curves.new("l", "FONT")
         cu.font = cartazes.fonte()
-        cu.body, cu.size, cu.extrude, cu.resolution_u = t, 21, .7, 2
+        cu.body, cu.size, cu.extrude, cu.resolution_u, cu.offset = t, 15, .5, 2, .12
         cu.align_x = "CENTER"
         ob = bpy.data.objects.new("l", cu)
         bpy.context.scene.collection.objects.link(ob)
         me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-        ix, iz = np.argmin(np.abs(X - x)), 7
-        base = h[iz, ix] - 1.5
+        iz = 13
+        base = np.interp(x, X, h[iz]) + 2.5 + rnd.uniform(-1.2, 1.2)
         v = np.array([q.co[:] for q in me.vertices])
-        v = np.stack([-v[:, 0] + x, v[:, 1] + base, -v[:, 2] + Z[iz] - 4], 1)
+        v = np.stack([-v[:, 0] + x, v[:, 1] + base, -v[:, 2] + Z[iz] - 5], 1)
         for f in me.polygons:
             o.face(v[list(f.vertices)], "#fbf6ee")
-        x -= 17 if t not in "IL" else 13
+        x -= 12.6 if t not in "IL" else 9.4
         bpy.data.objects.remove(ob)
 
 
 # ---------------------------------------------------------------- chão
 
 def chao():
-    o = obra("calcada", False)  # 7,6 m de largura por 7,6 m
-    for x0, x1 in ((-3.8, 0), (0, 3.8)):
-        for z0 in (-3.8, 0):
-            o.face([(x0, 0, z0), (x0, 0, z0 + 3.8), (x1, 0, z0 + 3.8), (x1, 0, z0)], "#ffffff", "chao", uv=[(1, 0), (1, 1), (0, 1), (0, 0)])
+    o = obra("calcada", False)  # 5,7 m de largura por 7,6 m, em placas de 1,9 m
+    rnd = np.random.default_rng(6)
+    for i in range(3):
+        for j in range(4):
+            x0, z0 = -2.85 + i * 1.9, -3.8 + j * 1.9
+            q = [(x0, 0, z0), (x0, 0, z0 + 1.9), (x0 + 1.9, 0, z0 + 1.9), (x0 + 1.9, 0, z0)]
+            a, b = rnd.integers(2) * .5, rnd.integers(2) * .5
+            o.face(q, np.ones(3) * rnd.uniform(.78, 1), "chao", uv=[(a, b), (a, b + .5), (a + .5, b + .5), (a + .5, b)])
+    for k in range(4):  # estrela de pedra com borda de latão, solta: o jogo escolhe a placa
+        o = obra(f"estrela_{k}", False)
+        gasta = (.95, .72, .84, .60)[k]
+        y = .004
+
+        def ponta(r, e, h=y):
+            return np.array([(r * (1 if q % 2 == 0 else .40) * np.sin(q * np.pi / 5), h, -r * (1 if q % 2 == 0 else .40) * np.cos(q * np.pi / 5)) for q in range(10)]) * e
+        for r, e, tom, mat in ((.80, 1, cor("#8c7440") * gasta, "estrela"), (.77, 1, cor("#c8543f") * gasta, "estrela")):
+            p = ponta(r, 1)
+            p[:, 1] = y + (.80 - r) * .05
+            for q in range(10):
+                tri = [np.array([0, p[0, 1], 0]), p[(q + 1) % 10], p[q]]
+                o.face(tri, tom, mat, uv=[(w[0] * .5 + .5 + k * .23, w[2] * .5 + .5 + k * .37) for w in tri])
+        for r, tom in ((.125, "#8c7440"), (.108, "#5a2a22")):
+            p = [np.array([r * np.sin(g), y + .006 - r * .03, r * np.cos(g)]) for g in np.arange(14) * 2 * np.pi / 14]
+            o.face(p, cor(tom) * gasta, "estrela", uv=[(w[0], w[2]) for w in p])
     o = obra("meio_fio", False)
     o.caixa((0, -.07, 0), (.14, .072, 3.8), "#9a9490", "liso", sem="xyzZ")
     o.caixa((.26, -.1385, 0), (.16, .0, 3.8), "#6a666a", sem="xyzZX")
@@ -539,9 +491,9 @@ def moveis():
     o.caixa((0, 1.28, -.082), (.05, .04, .01), "#e8e8d8")
     o.caixa((0, 1.17, -.09), (.03, .03, .01), "#c8202a")
     o = obra("placa")
-    o.cano([(0, 0, 0), (0, 3.02, 0)], .028, "#7c7e88", "metal", n=6)
+    o.cano([(0, 0, 0), (0, 3.25, 0)], .034, "#7c7e88", "metal", n=6)
     for s in (1, -1):
-        o.placa((0, 2.52, -s * .035), .56, .84, "estacionar", (0, 0, -s))
+        o.placa((0, 2.62, -s * .04), .80, 1.20, "estacionar", (0, 0, -s))
     for i, nome in enumerate(("cavalete1", "cavalete2", "cavalete3")):
         o = obra(f"cavalete_{i}")
         c = ("#f2dc1a", "#e8e2d4", "#20242c")[i]
@@ -559,6 +511,14 @@ def moveis():
         o.placa((s * .315, .98, 0), .05, 1.5, "postais2", (s, 0, 0))
         o.caixa((s * .33, .95, 0), (.02, .84, .04), PRATA, "metal")
     o.caixa((0, 1.77, 0), (.34, .02, .05), PRATA, "metal")
+    o = obra("mural")  # quadro de retratos em pé, 1,7 m em X, visto dos dois lados
+    o.caixa((0, .82, 0), (.86, .66, .03), "#b8802c")
+    for s in (1, -1):
+        o.placa((0, .76, -s * .036), 1.60, 1.10, "mural", (0, 0, -s), "letreiro")
+        o.placa((0, 1.39, -s * .036), 1.0, .17, "mural_topo", (0, 0, -s), "letreiro")
+        for x in (-.80, .80):
+            o.caixa((x, .80, s * .02), (.035, .80, .035), "#7a5018")
+            o.caixa((x, .04, s * .16), (.03, .04, .2), "#7a5018")
     o = obra("araras")  # arara de roupas, comprida em Z
     for z in (-.72, .72):
         o.cano([(-.28, .06, z), (.28, .06, z)], .02, PRATA, "metal")
@@ -697,26 +657,37 @@ def alto():
             g = giro(z=rnd.uniform(0, 180))
             o.caixa((.85 + r * np.cos(a), r * np.sin(a), s * .135), (.045, .013, .02), ["#ffe14a", "#5ad0ff", "#ffffff", "#8ee06a"][rnd.integers(4)], g=g)
     o.cano([(0, 0, 0), (.2, 0, 0)], .05, "#3a3d46")
+    o = obra("letreiro", False)  # torre de letras acesas com uma esfera embaixo, 1,3 m para fora da fachada
+    texto, passo = cartazes.VERTICAIS[0], .74
+    alto_ = passo * len(texto) + .5
+    o.caixa((.95, alto_ / 2, 0), (.50, alto_ / 2, .17), "#37209a", topo="#5a40d0")
+    for s in (1, -1):
+        o.caixa((.95, alto_ / 2, s * .175), (.46, alto_ / 2 - .05, .01), "#5a35d8", "luz")
+        for k, letra in enumerate(texto):
+            o.placa((.95, alto_ - .62 - k * passo, s * .19), .86, passo * .98, f"neon_{letra}", (0, 0, s), "letreiro_luz")
+    o.torno([(.02, -.62), (.30, -.52), (.46, -.26), (.50, 0), (.46, .20), (.30, .34)], (.95, -.05, 0), "#141020", "brilho", n=20)
+    for y in (.8, alto_ - .8):
+        o.cano([(0, y, 0), (.5, y, 0)], .05, "#1c1a24", "metal")
+    o = obra("bolhas", False)  # toldos de lona em bolha, um por andar, 3,4 m de frente
+    for k in range(3):
+        toldo(o, "gomos", -1.7, 1.7, "#4636c4", "#f0eefc", y=.2 + k * 2.3, sai=1.0 - k * .08)
     for i, nome in enumerate(("marquise1", "marquise2", "marquise3")):
-        o = obra(f"marquise_{i}", False)  # sai 3,3 m da fachada, a 3,3 m do chão
-        L, w = 3.3, 3.4
+        o = obra(f"marquise_{i}", False)  # sai 4,2 m da fachada e tem 5,4 m de frente; a base fica em y = 0
+        L, w, h = 4.2, 5.4, 2.75
         for s in (1, -1):
-            o.placa((L / 2 + .05, 1.0, s * (w / 2 + .012)), L - .2, 1.62, nome, (0, 0, s), "cartaz_luz")
-            o.caixa((L / 2, 1.0, s * (w / 2 - .05)), (L / 2, 1.0, .05), "#e4e2e6", sem="x")
-        o.placa((L + .012, 1.0, 0), w - .2, 1.62, nome, (1, 0, 0), "cartaz_luz")
-        o.caixa((L / 2, 1.0, 0), (L / 2, .99, w / 2 - .08), "#8a2030", sem="x")
-        o.caixa((L / 2, 2.05, 0), (L / 2 + .06, .06, w / 2 + .06), "#c8283a", sem="x")
-        o.caixa((L / 2, -.04, 0), (L / 2 + .06, .06, w / 2 + .06), "#c8283a", sem="x")
-        for x in np.arange(.3, L, .42):
-            for z in np.arange(-1.5, 1.6, .5):
-                o.torno([(.045, 0), (.03, -.05), (.002, -.06)][::-1], (x, -.10, z), "#fff0b8", "luz", n=6)
-        for x in np.arange(.15, L + .1, .22):
-            for s in (1, -1):
-                o.torno([(.002, -.03), (.03, 0), (.002, .03)], (x, 2.05, s * (w / 2 + .08)), "#ffe49a", "luz", n=5)
-                o.torno([(.002, -.03), (.03, 0), (.002, .03)], (x, -.04, s * (w / 2 + .08)), "#ffe49a", "luz", n=5)
-        for z in np.arange(-w / 2, w / 2 + .1, .22):
-            for y in (2.05, -.04):
-                o.torno([(.002, -.03), (.03, 0), (.002, .03)], (L + .08, y, z), "#ffe49a", "luz", n=5)
+            o.placa((L / 2 + .05, h / 2, s * (w / 2 + .012)), L - .14, h - .16, nome, (0, 0, s), "letreiro_luz")
+            o.caixa((L / 2, h / 2, s * (w / 2 - .05)), (L / 2, h / 2, .05), "#8a8478", sem="x")
+        o.placa((L + .012, h / 2, 0), w - .2, h - .16, nome, (1, 0, 0), "letreiro_luz")
+        o.caixa((L / 2, h / 2, 0), (L / 2, h / 2 - .01, w / 2 - .08), "#3a0c14", sem="x")
+        for y in (h + .05, -.05):
+            o.caixa((L / 2, y, 0), (L / 2 + .07, .08, w / 2 + .07), "#a81c2a", sem="x")
+        for x in np.arange(.3, L, .56):
+            for z in np.arange(-w / 2 + .3, w / 2 - .1, .6):
+                o.torno([(.05, 0), (.034, -.055), (.002, -.07)][::-1], (x, -.13, z), "#fff0b8", "luz", n=6)
+        pontos = [(x, s * (w / 2 + .10)) for x in np.arange(.15, L + .1, .27) for s in (1, -1)] + [(L + .10, z) for z in np.arange(-w / 2, w / 2 + .1, .27)]
+        for x, z in pontos:
+            for y in (h + .05, -.05):
+                o.torno([(.002, -.036), (.036, 0), (.002, .036)], (x, y, z), "#ffe49a", "luz", n=5)
 
 
 def letras(o, texto, centro, alto_, s, tom, vertical=False, mat="luz", raio=.016):
@@ -910,6 +881,38 @@ def onibus():
         o.placa((0, 1.18, z + s * .025), 1.5, .28, "propaganda", (0, 0, s)) if s < 0 else None
 
 
+def caminhao():
+    """Caminhão de baú de 9 m virado para +Z, escuro, com degraus e tanque do lado da calçada."""
+    o = obra("caminhao")
+    hl, azul = 1.22, "#1c2036"
+    o.caixa((0, 2.05, -1.25), (hl, 1.30, 3.2), "#3a3e52", "brilho")
+    for z in np.arange(-4.2, 1.9, .55):
+        for s in (1, -1):
+            o.caixa((s * (hl + .012), 2.05, z), (.014, 1.24, .03), "#555a70", "metal")
+    for y in (.80, 3.30):
+        o.caixa((0, y, -1.25), (hl + .03, .06, 3.23), "#8a8e9c", "metal")
+    o.caixa((0, .62, -.6), (.42, .12, 3.9), "#0c0c10")
+    linhas = [[(x * hl * e, y, z) for x, y in ((-1, .55), (-1, 1.5), (-.96, 2.35), (-.80, 2.62), (.80, 2.62), (.96, 2.35), (1, 1.5), (1, .55))] for z, e in ((2.15, 1), (3.1, 1), (3.5, .985))]
+    o.grade(linhas, azul, "pintura", fechada=False, avesso=True)
+    o.face([p for p in linhas[0]], azul, "pintura")
+    o.caixa((0, 1.05, 3.85), (hl * .95, .52, .42), azul, "pintura")
+    o.face([(-hl * .93, 1.56, 4.0), (hl * .93, 1.56, 4.0), (hl * .80, 2.6, 3.5), (-hl * .80, 2.6, 3.5)], "#1a2230", "janela")
+    o.caixa((0, 1.0, 4.28), (.62, .34, .02), "#c8cad2", "metal")
+    o.caixa((0, .56, 4.28), (hl, .12, .09), "#c8cad2", "metal")
+    for s in (1, -1):
+        o.caixa((s * (hl + .004), 1.95, 2.85), (.012, .34, .42), "#26303c", "janela")
+        o.caixa((s * .95, 1.0, 4.28), (.17, .13, .03), "#fff6d8", "luz_do_carro")
+        o.caixa((s * .95, .95, -4.47), (.12, .08, .03), "#d01a1a", "luz_do_carro")
+        for k in range(3):  # degraus da cabine
+            o.caixa((s * (hl - .10 + .02 * (2 - k)), .42 + k * .28, 2.35), (.16, .025, .32), "#9a9eac", "metal")
+        o.torno([(.02, -.62), (.30, -.60), (.31, .60), (.02, .62)], (s * .86, .74, 1.0), "#a8acb8", "metal", n=16, g=giro(x=90))
+        for z in (3.55, -2.4, -3.5):
+            o.torno([(.0, -.17), (.45, -.17), (.52, -.12), (.52, .12), (.45, .17), (.31, .17), (.29, .07), (.13, .09), (.11, .20), (.02, .21)], (s * (hl - .12), .52, z), [cor(q) for q in ["#0e0e12"] * 6 + ["#8a8e9a"] * 4], "liso", n=22, g=giro(z=-90 * s))
+            for k in range(8):
+                a = k * np.pi / 4
+                o.torno([(.022, 0), (.022, .03)], (s * (hl + .0), .52 + .22 * np.cos(a), z + .22 * np.sin(a)), "#c8cad2", "metal", n=5, g=giro(z=-90 * s), tampas=True)
+
+
 def carros():
     carro("carro_0", 4.7, 1.82, 1.36, ((-1.75, -1.05, .28, .98), 1.38, .70))
     carro("carro_1", 4.4, 1.78, 1.30, ((-1.55, -.75, .20, .95), 1.28, .66))
@@ -922,12 +925,13 @@ def carros():
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    folha = cartazes.folha_da_rua()
-    lojas(), andares(), predios(), chao(), moveis(), banca(), alto(), palmeira(), carros(), onibus()
+    folha, letreiros = cartazes.folha_da_rua(), cartazes.folha_dos_letreiros()
+    fotos = vitrines.folha(folha, "--refazer" in sys.argv)
+    lojas(), andares(), predios(), chao(), moveis(), banca(), alto(), palmeira(), carros(), caminhao(), onibus()
     for o in OBRAS:
         if o.nome.startswith(("loja", "andar")):
             o.subdividir(1.4, ("tijolo", "reboco", "liso"))
-        o.sombrear(raios=16)
+        o.sombrear(raios=16, fora=("luz", "cartaz_luz", "letreiro_luz", "vitrine", "estrela", "vidro", "folha", "chao"))
     colinas()
     mats = {
         "liso": material("liso", tex_liso(), .85), "pintura": material("pintura", None, .22), "brilho": material("brilho", None, .3),
@@ -935,11 +939,14 @@ def main():
         "luz": material("luz", None), "luz_do_carro": material("luz_do_carro", None, .2),
         "tijolo": material("tijolo", tex_tijolo(), .9), "reboco": material("reboco", tex_reboco(), .9), "predio": material("predio", tex_predio(), .7),
         "chao": material("chao", tex_calcada(), .35), "asfalto": material("asfalto", tex_asfalto(), .8), "folha": material("folha", tex_folha(), .7, dupla=True),
-        "tronco": material("tronco", tex_tronco(), .95), "mato": material("mato", tex_mato(), .95),
+        "tronco": material("tronco", tex_tronco(), .95), "mato": material("mato", tex_mato(), .95), "estrela": material("estrela", tex_estrela(), .5),
+        "vitrine": material("vitrine", fotos, .5), "letreiro_luz": material("letreiro_luz", letreiros, .5),
     }
     mats["cartaz"] = material("cartaz", folha, .5)
-    textura = lambda nome: next(n for n in mats[nome].node_tree.nodes if n.type == "TEX_IMAGE").image  # noqa: E731
-    mats["cartaz_luz"], mats["dentro"] = material("cartaz_luz", textura("cartaz"), .5), material("dentro", textura("liso"), .9)
+    imagem_do_cartaz = next(n for n in mats["cartaz"].node_tree.nodes if n.type == "TEX_IMAGE").image
+    mats["cartaz_luz"] = material("cartaz_luz", imagem_do_cartaz, .5)
+    # Peças da segunda folha que não têm luz própria.
+    mats["letreiro"] = material("letreiro", next(n for n in mats["letreiro_luz"].node_tree.nodes if n.type == "TEX_IMAGE").image, .6)
     exportar(OBRAS, mats, SAIDA)
 
 

@@ -47,6 +47,8 @@ export class Corredor {
   empurrando = 0;
   /** Segundos em que nada derruba de novo. */
   protegido = 0;
+  /** Acima de 1, passos mais curtos e mais rápidos na mesma velocidade. */
+  cadencia = 1;
 
   aoBater: (batida: Batida, forca: number) => void = () => undefined;
   aoPousar: (impacto: number) => void = () => undefined;
@@ -233,7 +235,7 @@ export class Corredor {
 
     if (!this.noAr && this.rapidez > 1) {
       this.#passada += this.rapidez * dt;
-      const comprimento = this.rapidez > 3 ? 2.6 : 0.75;
+      const comprimento = (this.rapidez > 3 ? 2.6 : 0.75) / this.cadencia;
       if (this.#passada > comprimento) {
         this.#passada = 0;
         this.aoPisar(this.rapidez);
@@ -260,8 +262,11 @@ export class Corredor {
     } else if (rapidez < 0.35) tocar('parado', 0.2);
     else {
       this.#tocando = '';
-      personagem.misturar({ [rapidez < 2.8 ? 'andar' : rapidez < 7.7 ? 'correr' : 'correr_rapido']: 1 }, 0.18);
-      personagem.acompanhar(rapidez);
+      const passada = rapidez < 2.8 ? 'andar' : rapidez < 7.7 ? 'correr' : 'correr_rapido';
+      // Um pouco de `parado` encurta o balanço da perna; o relógio acelera na mesma conta, e o pé não escorrega.
+      const curta = passada === 'andar' ? 0 : this.cadencia - 1;
+      personagem.misturar(curta > 0 ? { [passada]: 1, parado: curta } : { [passada]: 1 }, 0.18);
+      personagem.acompanhar(rapidez * (1 + curta));
     }
   }
 

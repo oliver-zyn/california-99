@@ -81,7 +81,7 @@ class Obra:
             self.face(p @ r.T + centro, topo if topo is not None and lado == "Y" else c, mat, escala=escala)
 
     def grade(self, linhas, c, mat="liso", uv=None, fechada=True, liso=True, avesso=False):
-        """Pele entre linhas de pontos de mesmo tamanho. `uv(i, j)` de 0 a 1."""
+        """Pele entre linhas de pontos de mesmo tamanho. `uv(i, j)` de 0 a 1. `c`: uma cor, uma por linha ou uma por ponto."""
         p = np.asarray(linhas, float)
         nl, nc = p.shape[:2]
         ult = nc if fechada else nc - 1
@@ -102,7 +102,7 @@ class Obra:
                 if avesso:
                     q, u = q[::-1], u and u[::-1]
                 pts = [p[a] for a in q]
-                self.face(pts, [cs[a[0]] for a in q], mat, u, normais=[ns[a] * (-1 if avesso else 1) for a in q] if liso else None)
+                self.face(pts, [cs[a] if cs.ndim == 3 else cs[a[0]] for a in q], mat, u, normais=[ns[a] * (-1 if avesso else 1) for a in q] if liso else None)
 
     def torno(self, perfil, centro, c, mat="liso", n=12, g=None, uv=None, liso=True, tampas=False):
         """`perfil`: (raio, altura) de baixo para cima."""
