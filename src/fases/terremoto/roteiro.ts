@@ -165,8 +165,10 @@ export function sortearPercurso(semente: number): Percurso {
 
   // DUTCH: o prédio cai atrás dele e a rua acaba.
   plano(dutch(-9), dutch(1), 'lado');
-  perigos.push({ tipo: 'predio', s: dutch(11), u: 0, lado: lado(), gatilho: 14, dura: 0 });
-  plano(dutch(13), dutch(29), 'frente');
+  l = lado();
+  perigos.push({ tipo: 'predio', s: dutch(11), u: 0, lado: l, gatilho: 14, dura: 0 });
+  // Do lado do prédio que cai, a câmera olha para o de vidro que ondula, na outra calçada.
+  plano(dutch(13), dutch(29), 'frente', l);
   cruza(dutch(44));
   poste(dutch(58, 1));
   tombos.push({ s: dutch(82), lado: lado() });

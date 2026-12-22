@@ -675,9 +675,9 @@ export default function terremoto(ctx: Contexto): Fase {
       entulho.desenhar(alfa);
       visto.copy(foco);
       filmar(dt);
-      // De perto ela estoura a pele; com o ônibus atrás, estoura a lataria.
+      // De perto ela estoura a pele; com o ônibus por perto, estoura a lataria.
       const perto = limitar(camera.three.position.distanceTo(visto) * 1.45, 0, 7) * (rua === 2 ? 0.45 : 1);
-      const comOnibus = momento === 'corrida' && planoEm(percurso, quem.s)?.angulo === 'onibus';
+      const comOnibus = rua === 1 && s < abalos.achar('onibus').p.s + 8;
       lanterna.intensity = aproximar(lanterna.intensity, abalos.porDentro ? 0.4 : comOnibus ? 1.8 : perto, 9, dt);
       lanterna.position.copy(camera.three.position).lerp(visto, 0.35).y += 0.9;
       // Clarão da lava por baixo quando há uma racha aberta perto.
