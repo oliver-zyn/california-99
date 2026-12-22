@@ -1,9 +1,14 @@
+import { type BufferAttribute, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { CameraJogo } from '../src/motor/camera';
 import { giroCurto, Mola } from '../src/motor/contas';
 import { texturaDeNuvens } from '../src/motor/efeitos/ceu';
+import { Discos } from '../src/motor/efeitos/particulas';
 import { semZonaMorta } from '../src/motor/entrada';
 import { carregarCodigo, FASES, faseDepoisDe, primeiraFase } from '../src/motor/fases';
 import { Laco, PASSO } from '../src/motor/laco';
+import { Sol } from '../src/motor/luz';
+import { Personagem } from '../src/motor/personagem';
 import { Placar, relogio } from '../src/motor/placar';
 import { fractal, ruido, Sorteio } from '../src/motor/sorteio';
 import { PERSONAGENS } from '../src/motor/tipos';
@@ -46,6 +51,77 @@ describe('laço', () => {
     expect(passo).not.toHaveBeenCalled();
     laco.quadro(PASSO);
     expect(passo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('taxa do monitor', () => {
+  const TAXAS = [60, 144, 240];
+
+  /** Um segundo da câmera atrás de quem anda a 30 m/s. */
+  const perseguir = (hz: number) => {
+    const camera = new CameraJogo();
+    for (let i = 0; i <= hz; i++) {
+      const t = i / hz;
+      camera.mirar({ posicao: new Vector3(0, 2, t * 30), olhar: new Vector3(0, 1, t * 30 + 5), campo: 60 + t * 4, rolagem: t * 0.1, taxa: 4 }, i && 1 / hz);
+    }
+    return camera.three;
+  };
+
+  it('a câmera atrasa o mesmo tanto a 60, 144 e 240 Hz', () => {
+    const [base, ...outras] = TAXAS.map(perseguir);
+    for (const c of outras) {
+      expect(c.position.distanceTo(base!.position)).toBeLessThan(1e-6);
+      expect(c.quaternion.angleTo(base!.quaternion)).toBeLessThan(1e-6);
+      expect(c.fov).toBeCloseTo(base!.fov, 2);
+    }
+  });
+
+  it('a sombra do que está parado não se mexe enquanto o sol segue o jogador', () => {
+    const sol = new Sol({ direcao: new Vector3(0.4, 0.8, 0.3) });
+    const onde = Array.from({ length: 240 }, (_, i) => {
+      sol.seguir(new Vector3(i * 0.031, Math.sin(i / 40), i * 0.125));
+      sol.updateMatrixWorld();
+      sol.shadow.updateMatrices(sol);
+      // Fração do pixel do mapa de sombra em que o ponto cai: se muda, a borda da sombra treme.
+      const p = new Vector3(2, 0, 15).applyMatrix4(sol.shadow.matrix).multiplyScalar(sol.shadow.mapSize.x);
+      return [p.x, p.y].map(v => v - Math.floor(v));
+    });
+    for (const eixo of [0, 1]) {
+      for (const p of onde) {
+        const d = Math.abs(p[eixo]! - onde[0]![eixo]!);
+        expect(Math.min(d, 1 - d)).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it('partículas e animação chegam ao mesmo lugar a 60, 144 e 240 Hz', () => {
+    const correr = (hz: number) => {
+      const nuvem = new Discos(1);
+      nuvem.emitir({ posicao: new Vector3(), velocidade: new Vector3(4, 6, 1), vida: 5 });
+      const corpo = new Personagem('buck');
+      corpo.tocar('correr', { transicao: 0.2 });
+      for (let i = 0; i < hz; i++) {
+        nuvem.atualizar(1 / hz);
+        corpo.atualizar(1 / hz);
+      }
+      return { disco: new Vector3().fromBufferAttribute(nuvem.geometry.attributes['position'] as BufferAttribute, 0), mao: corpo.posicaoDoOsso('mao_D') };
+    };
+    const [base, ...outras] = TAXAS.map(correr);
+    for (const o of outras) {
+      expect(o.disco.distanceTo(base!.disco)).toBeLessThan(1e-3);
+      expect(o.mao.distanceTo(base!.mao)).toBeLessThan(1e-3);
+    }
+  });
+
+  it('a batida segura o jogo no mesmo ponto do passo em qualquer monitor', () => {
+    const alfas = TAXAS.map(hz => {
+      let passos = 0;
+      let alfa = 0;
+      const laco: Laco = new Laco(() => void (++passos === 7 && laco.congelar(0.06)), a => void (alfa = a));
+      while (passos < 7) laco.quadro(1 / hz);
+      return alfa;
+    });
+    for (const alfa of alfas) expect(alfa).toBe(0);
   });
 });
 

@@ -88,6 +88,11 @@ export interface Estilo {
   /** Fio escuro em volta da letra, para ela se ler também sobre neve, espuma e nuvem. */
   fio?: string;
   alinhar?: 'esquerda' | 'centro' | 'direita';
+  /**
+   * Quantas vezes maior que o normal a letra está neste instante, se ela cresce ou encolhe. A imagem
+   * é feita no tamanho normal e esticada: uma por tamanho seriam dezenas, e a letra mudaria aos pulos.
+   */
+  ampliado?: number;
 }
 
 const letrasDe = (texto: string) =>
@@ -141,7 +146,9 @@ let rascunho: HTMLCanvasElement | undefined;
 /** Altitude, coordenada, velocidade: mudam a cada quadro. */
 const NUMERO = /^[-+\d.,:° ]{2,}$/;
 
-function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLCanvasElement {
+type Pintura = Required<Omit<Estilo, 'alinhar' | 'ampliado'>>;
+
+function pintar(texto: string, estilo: Pintura): HTMLCanvasElement {
   const { altura, cor, tipo, peso, brilho, relevo, fio } = estilo;
   const e = altura / 6;
   const borda = Math.ceil(altura * MARGEM);
@@ -221,9 +228,11 @@ function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLC
  */
 export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, y: number, estilo: Estilo): void {
   if (!texto) return;
-  const { a, b } = g.getTransform();
-  const escala = Math.hypot(a, b) || 1;
-  const pixels = Math.max(4, Math.round(estilo.altura * escala));
+  // Pela altura: na troca de instrumento o quadro só estreita, e medir a largura refaria cada letra em todo quadro.
+  const { c, d } = g.getTransform();
+  const escala = (Math.hypot(c, d) || 1) / (estilo.ampliado ?? 1);
+  // A folga evita que a letra ampliada oscile entre dois tamanhos quando o normal dela cai em meio pixel.
+  const pixels = Math.max(4, Math.round(estilo.altura * escala + 1e-6));
   const largura = (larguraDoTexto(texto, pixels) + pixels * INCLINACAO) / escala;
   const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
   const completo = {
@@ -244,7 +253,7 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
   }
 }
 
-function imagemDe(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLCanvasElement {
+function imagemDe(texto: string, estilo: Pintura): HTMLCanvasElement {
   const chave = `${texto}|${Object.values(estilo).join('|')}`;
   let imagem = guardados.get(chave);
   if (!imagem) {

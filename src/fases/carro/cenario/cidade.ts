@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshLambertMaterial, PlaneGeometry } from 'three';
 import { Sorteio } from '../../../motor/sorteio';
-import { COLINA, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, MEIO_FIO, PARQUE, type Percurso, ROSQUINHA, SAIDA, SALTO } from '../percurso';
+import { COLINA, CRUZAMENTO, CRUZAMENTOS, ESQUINA, LADEIRAS, MEIO_FIO, PARQUE, type Percurso, ROSQUINHA, SAIDA, SALTO } from '../percurso';
 import { TRAVESSA } from '../transito';
 import type { Planta } from './arvores';
 import { Bloco } from './bloco';
@@ -27,10 +27,10 @@ export class Quarteirao {
     this.remates = novo();
   }
 
-  /** Prédio de frente para a rua: térreo com vitrine, janelas salientes, cornija e caixa-d'água. */
-  predio(estilo: Estilo, onde: number, lado: number, frente: number, fundo: number, altura: number, recuo = FACHADA): void {
+  /** Prédio de frente para a rua: térreo com vitrine, janelas salientes, cornija e caixa-d'água. `avanca`: metros em linha reta a partir de `onde`, para fachada que não segue a curva. */
+  predio(estilo: Estilo, onde: number, lado: number, frente: number, fundo: number, altura: number, recuo = FACHADA, avanca = 0): void {
     const { pista, s } = this;
-    const [y0, y1] = [pista.chao(onde - frente / 2), pista.chao(onde + frente / 2)];
+    const [y0, y1] = [pista.chao(onde + avanca - frente / 2), pista.chao(onde + avanca + frente / 2)];
     const baixo = Math.min(y0, y1) - 1.2;
     const terreo = Math.max(y0, y1) + 0.1;
     const topo = terreo + altura;
@@ -38,7 +38,7 @@ export class Quarteirao {
     const comJanelas = { uv: estilo.startsWith('torre') ? ([14, 14] as const) : ([13.2, 13.2] as const), partes: estilo.startsWith('torre') ? ([8, 4] as const) : ([4, 4] as const), uvTopo: 60, topo: '#6d6c78' };
     // Todas as peças usam `d` para longe da rua e `f` ao longo dela.
     const d = (a: number, b: number): readonly [number, number] => (lado > 0 ? [a, b] : [-b, -a]);
-    const f: readonly [number, number] = [-frente / 2, frente / 2];
+    const f: readonly [number, number] = [avanca - frente / 2, avanca + frente / 2];
     const parede = this.paredes[estilo].em(onde, lado * recuo, 0);
     parede.caixa({ d: d(0, fundo), y: [terreo + 4.4, topo], f, cor, pe: 0.12, ...comJanelas });
     // Na ladeira, cada vitrine desce até a calçada dela.
@@ -81,16 +81,54 @@ export class Quarteirao {
 /** Fileira de prédios de `de` até `ate` nos dois lados, com outra mais alta atrás. */
 function encher(q: Quarteirao, s: Sorteio, de: number, ate: number, altos: readonly [number, number]): void {
   for (const lado of [-1, 1]) {
-    let onde = de;
+    let [onde, n] = [de, s.inteiro(0, 2)];
     while (ate - onde > 9) {
       const resta = ate - onde;
       const frente = resta < 26 ? resta : s.entre(13, Math.min(21, resta - 10));
       const estilo = s.escolher(['tijolo', 'tijolo', 'tijoloEscuro', 'pedra', 'tijolo', 'torreAzul'] as const);
-      q.predio(estilo, onde + frente / 2, lado, frente - 0.1, 14, s.entre(...altos));
-      if (s.chance(0.75)) q.predio(s.escolher(['torreAzul', 'torreClara', 'tijolo', 'pedra'] as const), onde + frente / 2, lado, frente, 17, s.entre(altos[0] * 1.3, altos[1] * 2), FACHADA + 24);
+      // O sol entra pela direita: um prédio baixo entre dois altos deixa uma faixa de luz na rua.
+      const baixo = lado > 0 && altos[1] > 20 && n % 3 === 2;
+      n++;
+      q.predio(estilo, onde + frente / 2, lado, frente - 0.1, 14, baixo ? 4.6 : s.entre(...altos));
+      if (!baixo && s.chance(0.75)) q.predio(s.escolher(['torreAzul', 'torreClara', 'tijolo', 'pedra'] as const), onde + frente / 2, lado, frente, 17, s.entre(altos[0] * 1.3, altos[1] * 2), FACHADA + 24);
       onde += frente;
     }
   }
+}
+
+/** Pé das ladeiras: um paredão de tijolo de frente para quem desce, e a rua que dobra à direita. */
+function erguerEsquina(pista: Percurso, s: Sorteio): Quarteirao {
+  const q = new Quarteirao(pista, s);
+  const saida = ESQUINA.ate + 12;
+  // Altos e colados: do último salto até a curva, a rua acaba neles.
+  for (const [avanca, frente, altura, estilo] of [[-1, 17, 27, 'tijolo'], [-19.5, 20, 41, 'tijolo'], [-39.5, 20, 35, 'tijolo'], [-59, 19, 44, 'tijoloEscuro']] as const) q.predio(estilo, saida, -1, frente, 16, altura, FACHADA, avanca);
+  for (const [avanca, altura] of [[-28, 68], [-58, 82], [6, 56]] as const) q.predio('torreClara', saida, -1, 24, 18, altura, FACHADA + 26, avanca);
+  // Os dois cantos da rua que chega.
+  const chega = CRUZAMENTOS[5]! + CRUZAMENTO;
+  q.predio('pedra', chega, -1, 17, 14, 18, FACHADA, 11);
+  q.predio('tijolo', chega, -1, 17, 14, 25, FACHADA, 28.2);
+  q.predio('tijoloEscuro', chega, 1, 13, 16, 15, FACHADA, 9);
+  for (const [avanca, altura] of [[18, 13], [36, 10]] as const) q.predio('tijolo', saida, 1, 17, 13, altura, FACHADA, avanca - 9);
+  return q;
+}
+
+/** Placa de curva fechada no pé do paredão, com setas para a direita. */
+function setasDaEsquina(pista: Percurso, m: Materiais): Group {
+  const g = new Group();
+  const chapa = new Bloco(pista);
+  const setas = new Bloco(pista);
+  const fim = ESQUINA.ate + 12;
+  for (const avanca of [-52, -42, -32, -22]) {
+    const [d, f] = [-(FACHADA - 0.9), avanca];
+    chapa.em(fim, 0, pista.chao(fim)).caixa({ d: [d - 0.05, d + 0.05], y: [0.7, 2.5], f: [f - 2.6, f + 2.6], cor: '#14141a', fundo: true });
+    for (const p of [f - 2.1, f + 2.1]) chapa.caixa({ d: [d - 0.06, d + 0.02], y: [0, 0.8], f: [p - 0.06, p + 0.06], cor: '#6b6e7c' });
+    setas.em(fim, 0, pista.chao(fim));
+    for (const k of [-1.65, 0, 1.65]) {
+      for (const [y0, y1] of [[1.6, 0.95], [1.6, 2.25]] as const) setas.quadro([[d + 0.07, y0, f + k + 0.62], [d + 0.07, y1, f + k - 0.1], [d + 0.07, y1, f + k - 0.62], [d + 0.07, y0, f + k + 0.1]], [1, 0, 0], '#ffd21e', [0, 0, 1, 0, 1, 1, 0, 1]);
+    }
+  }
+  g.add(chapa.pronto(m.liso), setas.pronto(m.aceso, { projeta: false, recebe: false }));
+  return g;
 }
 
 /** Rua do pouso, ladeiras até o parque e a outra margem do rio até a colina. */
@@ -138,12 +176,13 @@ export function erguerCidade(pista: Percurso, m: Materiais, semente: number, pla
   // O pouso é mais aberto; as ladeiras, apertadas; perto do parque os prédios baixam.
   const trechos: [number, number, readonly [number, number]][] = [[SALTO + 40, LADEIRAS - 3, [16, 30]]];
   CRUZAMENTOS.slice(0, -1).forEach((c, i) => trechos.push([c + CRUZAMENTO + 2.6, CRUZAMENTOS[i + 1]! - 2.6, i < 3 ? [15, 33] : [12, 25]]));
-  trechos.push([CRUZAMENTOS[5]! + CRUZAMENTO + 2.6, PARQUE - 2, [11, 20]], [ROSQUINHA + 13, TRAVESSA - 2.6, [9, 20]], [TRAVESSA + CRUZAMENTO + 2.6, COLINA - 26, [8, 16]]);
+  trechos.push([ROSQUINHA + 13, TRAVESSA - 2.6, [9, 20]], [TRAVESSA + CRUZAMENTO + 2.6, COLINA - 26, [8, 16]]);
   for (let i = 0; i < trechos.length; i += 2) {
     const q = new Quarteirao(pista, s);
     for (const [de, ate, altos] of trechos.slice(i, i + 2)) encher(q, s, de, ate, altos);
     g.add(...q.prontos(m));
   }
+  g.add(...erguerEsquina(pista, s).prontos(m), setasDaEsquina(pista, m));
   // Fundo das travessas: uma torre de cada lado fecha a vista.
   const fundos = new Quarteirao(pista, s);
   for (const c of [...CRUZAMENTOS.slice(0, 5), TRAVESSA]) {

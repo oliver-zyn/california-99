@@ -7,6 +7,8 @@ import { abrirModelo, enxugar, materiaisDoCarro } from './modelos';
 export const BANCO = new Vector3(0.38, 0.12, -0.36);
 /** O elenco tem 1,80 m: um pouco menor, ele cabe atrás do para-brisa. */
 export const ESCALA = 0.93;
+/** Folga da carroceria acima das rodas, em metros. */
+const ERGUIDO = 0.06;
 
 interface Pose {
   sobe: number;
@@ -28,6 +30,7 @@ export class Conversivel extends Group {
   async montar(reflexo: Texture): Promise<void> {
     this.name = 'conversivel';
     this.add(this.corpo);
+    this.corpo.position.y = ERGUIDO;
     const modelo = await abrirModelo('conversivel');
     const partes = modelo ? this.#doModelo(modelo, reflexo) : this.#deCaixas();
     this.corpo.add(...partes.corpo, this.#direcao);
@@ -44,7 +47,7 @@ export class Conversivel extends Group {
         if (x < 0) face.rotation.y = Math.PI;
         roda.add(face);
         manga.add(roda);
-        manga.position.set((x * CARRO.bitola) / 2, CARRO.raio, (z * CARRO.entreEixos) / 2);
+        manga.position.set((x * (z > 0 ? CARRO.bitola : CARRO.bitolaDeTras)) / 2, CARRO.raio, (z * CARRO.entreEixos) / 2);
         this.#rodas.push(manga);
         this.add(manga);
       }
@@ -81,7 +84,7 @@ export class Conversivel extends Group {
   atualizar(carro: Carro, alfa: number): void {
     const entre = (k: keyof Pose) => this.#antes[k] + (this.#agora[k] - this.#antes[k]) * alfa;
     const [sobe, arfa, rola, volante] = [entre('sobe'), entre('arfa'), entre('rola'), entre('volante')];
-    this.corpo.position.y = sobe;
+    this.corpo.position.y = ERGUIDO + sobe;
     this.corpo.rotation.set(arfa, 0, rola);
     this.#direcao.rotation.set(0.49, 0, volante * 0.5);
     this.#rodas.forEach((manga, i) => {

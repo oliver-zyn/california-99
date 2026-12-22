@@ -9,7 +9,7 @@ import { luzAmbiente, Sol } from '../../../motor/luz';
 import { fractal, ruido } from '../../../motor/sorteio';
 import type { PerspectiveCamera } from 'three';
 import { semTela } from '../modelos';
-import { COLINA, LADEIRAS, NIVEL_DO_RIO, RIO, SAIDA } from '../percurso';
+import { COLINA, LADEIRAS, NIVEL_DO_RIO, PARQUE, RIO, SAIDA, SALTO } from '../percurso';
 import { relevoDaAgua } from './tintas';
 
 /** Alto e atrás de quem dirige, um pouco à direita: a traseira do carro fica clara e a rua, na sombra dos prédios. */
@@ -26,10 +26,13 @@ interface Clima {
 const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number): Clima => ({ nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
 
 const CLIMAS = {
-  ponte: clima('#9aa7f3', 50, 1050, '#c8ccf2', 0.6, 0.8),
-  cidade: clima('#97a4f1', 25, 620, '#b8bdee', 0.53, 0.86),
-  colina: clima('#8fa4ee', 60, 1100, '#b9bee6', 0.5, 0.86),
-  fundo: clima('#0c1a5c', 1, 74, '#4f6ad0', 0.72, 0.34),
+  ponte: clima('#96a3f0', 60, 1050, '#aeb4ea', 0.4, 0.96),
+  cidade: clima('#97a4f1', 40, 620, '#a4abe8', 0.36, 0.98),
+  // Entre os prédios a sombra é quase preta, e o fundo da rua estoura de claro.
+  ladeiras: clima('#a3a6ee', 45, 520, '#8188cc', 0.16, 1.08),
+  parque: clima('#97a4f1', 40, 620, '#9aa2e0', 0.3, 0.98),
+  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.36, 0.92),
+  fundo: clima('#30356e', 3, 105, '#5a66aa', 0.44, 0.12),
 };
 
 /** Silhuetas de arranha-céus na neblina, em três distâncias. */
@@ -58,11 +61,11 @@ function pintarCidadeAoLonge(): Texture {
 }
 
 /** Mar e rio numa superfície só: roxo-azulado, com manchas claras e o sol quebrado nas ondas. */
-function criarAgua(): Mesh<PlaneGeometry, ShaderMaterial> {
+function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderMaterial> {
   const ondas = relevoDaAgua();
   const material = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { ondas: { value: ondas }, tempo: { value: 0 }, sol: { value: SOL }, longe: { value: new Color() }, alcance: { value: 900 }, fundo: { value: CLIMAS.fundo.nevoa } },
+    uniforms: { ondas: { value: ondas }, cidade: { value: cidade }, saida: { value: saida }, tempo: { value: 0 }, sol: { value: SOL }, longe: { value: new Color() }, alcance: { value: 900 } },
     vertexShader: /* glsl */ `
       varying vec3 vMundo;
       void main() {
@@ -71,9 +74,9 @@ function criarAgua(): Mesh<PlaneGeometry, ShaderMaterial> {
         gl_Position = projectionMatrix * viewMatrix * m;
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D ondas;
+      uniform sampler2D ondas, cidade;
       uniform float tempo, alcance;
-      uniform vec3 sol, longe, fundo;
+      uniform vec3 sol, longe, saida;
       varying vec3 vMundo;
       vec3 onda(vec2 p, float metros, vec2 corrente) { return texture2D(ondas, p / metros + corrente * tempo).xyz * 2.0 - 1.0; }
       void main() {
@@ -85,23 +88,33 @@ function criarAgua(): Mesh<PlaneGeometry, ShaderMaterial> {
         vec3 b = onda(p.yx, 47.0, vec2(-0.018, 0.013));
         vec3 c = onda(p, 230.0, vec2(0.004, 0.0024));
         if (cameraPosition.y < 0.0) {
-          // Por baixo: a claridade só entra pela janela em cima da cabeça.
-          float cima = pow(max(-v.y, 0.0), 1.7);
-          float brilho = 0.5 + 0.9 * a.x + 0.7 * b.y;
-          vec3 cor = mix(vec3(0.07, 0.13, 0.5), vec3(0.42, 0.6, 1.0), clamp(cima * 1.25 + (brilho - 0.5) * 0.34, 0.0, 1.0));
-          cor += vec3(0.6, 0.72, 0.9) * smoothstep(0.82, 1.25, brilho) * cima;
-          gl_FragColor = vec4(mix(cor, fundo, smoothstep(6.0, 74.0, d)), 1.0);
+          // Por baixo: a superfície é o que há de claro. A cidade e o céu atravessam, tremidos pelas ondas.
+          vec3 olha = -v;
+          float raso = length(olha.xz);
+          float treme = a.x * 0.6 + b.y * 0.5;
+          float alto = olha.y / max(raso, 0.001);
+          vec3 cor = mix(vec3(0.27, 0.3, 0.62), vec3(0.115, 0.125, 0.33), smoothstep(0.0, 1.1, alto));
+          vec2 onde = vec2(atan(olha.z, olha.x) * 0.477465 + treme * 0.0025, clamp(alto * 0.95 + (a.y + b.x) * 0.02, 0.0, 1.0));
+          float predio = 0.0;
+          for (int i = -3; i <= 3; i++) predio += texture2D(cidade, onde + vec2(float(i) * 0.0022, float(i * i) * 0.004 - 0.012)).a / 7.0;
+          cor *= 1.0 - 0.34 * predio * smoothstep(0.98, 0.7, onde.y);
+          // Riscos deitados, mais finos ao longe.
+          float risco = onda(p * vec2(0.55, 1.6), 21.0, vec2(0.03, 0.05)).x + 0.6 * onda(p * vec2(1.7, 0.6), 60.0, vec2(-0.02, 0.012)).y;
+          cor += vec3(0.1, 0.11, 0.17) * smoothstep(0.05, 0.75, risco) + vec3(-0.03, -0.03, -0.05) * smoothstep(0.0, -0.7, risco);
+          // Onde a rampa sai da água a luz do dia entra.
+          cor += vec3(0.42, 0.46, 0.6) * exp(-dot(vMundo.xz - saida.xz, vMundo.xz - saida.xz) / 260.0);
+          gl_FragColor = vec4(mix(cor, vec3(0.25, 0.28, 0.58), smoothstep(30.0, 260.0, d) * 0.7), 1.0);
           return;
         }
         float perto = exp(-d / 130.0);
         vec2 r = a.xy * (0.02 + 0.16 * perto) + b.xy * 0.1 + c.xy * 0.06;
         vec3 n = normalize(vec3(r.x, 1.0, r.y));
         float rasante = pow(1.0 - max(dot(n, v), 0.0), 3.4);
-        vec3 cor = mix(vec3(0.075, 0.07, 0.4), vec3(0.16, 0.17, 0.62), 0.5 + 1.1 * r.y + 0.6 * r.x);
+        vec3 cor = mix(vec3(0.15, 0.155, 0.41), vec3(0.27, 0.285, 0.62), 0.5 + 1.1 * r.y + 0.6 * r.x);
         cor = mix(cor, vec3(0.46, 0.53, 0.95), clamp(rasante * 0.8, 0.0, 1.0));
         // Manchas claras e compridas, como os riscos de luz do clipe.
         float risco = smoothstep(0.16, 0.6, b.x * 0.6 + a.x * 0.35 + c.y * 0.4);
-        cor = mix(cor, vec3(0.62, 0.68, 0.99), risco * 0.34);
+        cor = mix(cor, vec3(0.66, 0.72, 0.99), risco * 0.5);
         vec3 meio = normalize(v + sol);
         cor += vec3(1.0, 0.97, 0.92) * (pow(max(dot(n, meio), 0.0), 170.0) * 1.3 + pow(max(dot(normalize(vec3(r.x * 0.35, 1.0, r.y * 0.35)), meio), 0.0), 50.0) * 0.14);
         cor = mix(cor, longe, smoothstep(alcance * 0.12, alcance * 1.6, d));
@@ -122,14 +135,18 @@ export class Ambiente extends Group {
   readonly #nevoa = new Fog('#98a6f2', 90, 1500);
   readonly #ceu: Ceu = criarCeu({ topo: '#6f86ea', horizonte: '#a3b0f6', nuvem: '#dfe4ff', sombraDaNuvem: '#9aa6ee', cobertura: 0.36, sol: SOL, repeticao: 2 });
   readonly #cidade: Mesh<CylinderGeometry, ShaderMaterial>;
-  readonly #agua = criarAgua();
+  readonly #agua: ReturnType<typeof criarAgua>;
   readonly #lente = new Lente(SOL);
   readonly #foco = new Vector3();
   submersa = false;
 
-  constructor() {
+  /** `saida`: onde a rampa deixa o rio. */
+  constructor(saida: Vector3) {
     super();
     const mapa = pintarCidadeAoLonge();
+    this.#agua = criarAgua(mapa, saida);
+    // Primeiro a água, depois o resto: de baixo, o que está acima dela aparece através da superfície.
+    this.#agua.renderOrder = -800;
     // Um cilindro que anda com a câmera e fica atrás de tudo.
     this.#cidade = new Mesh(
       new CylinderGeometry(100, 100, 24, 64, 1, true),
@@ -153,7 +170,9 @@ export class Ambiente extends Group {
   #clima(s: number): Clima {
     if (this.submersa) return CLIMAS.fundo;
     if (s < 560) return CLIMAS.ponte;
-    return s < COLINA ? CLIMAS.cidade : CLIMAS.colina;
+    if (s < SALTO + 34) return CLIMAS.cidade;
+    if (s < PARQUE - 26) return CLIMAS.ladeiras;
+    return s < COLINA - 20 ? CLIMAS.parque : CLIMAS.colina;
   }
 
   atualizar(s: number, carro: Vector3, frente: Vector3, camera: PerspectiveCamera, dt: number): void {
@@ -161,7 +180,7 @@ export class Ambiente extends Group {
     const corte = afundou !== this.submersa;
     this.submersa = afundou;
     const c = this.#clima(s);
-    const k = corte ? 1 : 1 - Math.exp(-0.9 * dt);
+    const k = corte ? 1 : 1 - Math.exp(-1.6 * dt);
     this.#nevoa.color.lerp(c.nevoa, k);
     this.#nevoa.near = misturar(this.#nevoa.near, c.perto, k);
     this.#nevoa.far = misturar(this.#nevoa.far, c.longe, k);
@@ -169,6 +188,7 @@ export class Ambiente extends Group {
     this.#luz.intensity = misturar(this.#luz.intensity, c.forca * Math.PI, k);
     this.sol.intensity = misturar(this.sol.intensity, c.sol * Math.PI, k);
     this.#ceu.visible = this.#cidade.visible = !afundou;
+    this.#agua.material.depthWrite = !afundou;
     // Fora do rio a água só aparece de cima da ponte; o chão da cidade cobre o resto.
     this.#agua.position.x = Math.round(camera.position.x / 50) * 50;
     this.#agua.position.z = Math.round(camera.position.z / 50) * 50;
