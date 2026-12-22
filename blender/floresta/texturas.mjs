@@ -73,7 +73,7 @@ cor('brown_mud_leaves_01', 'terra.webp', [0.82, 0.8, 0.6], { contraste: 1.2, bri
 cor('mossy_rock', 'pedra.webp', [1.12, 0.92, 0.66], { contraste: 1.2, saturacao: 0.8 });
 relevo('mossy_rock', 'pedra_relevo.webp');
 // O líquen branco vira pedra clara: na mina não nasce nada.
-cor('lichen_rock', 'mina.webp', [1.7, 1.36, 1.02], { contraste: 1.05, brilho: 0.08, saturacao: 0.7, curva: '0/0 0.25/0.33 0.45/0.42 0.7/0.46 1/0.5' });
+cor('lichen_rock', 'mina.webp', [1.5, 1.36, 1.18], { contraste: 1.15, brilho: 0.08, saturacao: 0.45, curva: '0/0 0.25/0.33 0.45/0.42 0.7/0.46 1/0.5' });
 relevo('lichen_rock', 'mina_relevo.webp');
 cor('old_planks_02', 'tabua.webp', [1.1, 0.98, 0.84], { contraste: 1.25, lado: 512 });
 relevo('old_planks_02', 'tabua_relevo.webp', 512);

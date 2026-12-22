@@ -31,10 +31,10 @@ const FRENTE = new Vector3(0, 0, 1);
 const ESQUERDA = new Vector3(1, 0, 0);
 
 const VISTA = {
-  trilha: { volta: 0.12, distancia: 3.7, altura: 1.95, mira: 1.2, desvio: 0.45, campo: 54 },
+  trilha: { volta: 0.12, distancia: 3, altura: 1.8, mira: 1.2, desvio: 0.4, campo: 54 },
   fuga: { volta: 0.52, distancia: 5.4, altura: 2.6, mira: 1.05, desvio: 0.2, campo: 60 },
   roda: { volta: 0.15, distancia: 5, altura: 2.5, mira: 1.1, desvio: 0.3, campo: 58 },
-  mina: { volta: 0, distancia: 4.7, altura: 2.35, mira: 1.25, desvio: 0.25, campo: 62 },
+  mina: { volta: 0, distancia: 4.3, altura: 2.3, mira: 1.25, desvio: 0.25, campo: 62 },
   voo: { volta: 0.25, distancia: 5.6, altura: 1.4, mira: 1.7, desvio: 0.3, campo: 60 },
 } satisfies Record<string, Vista>;
 

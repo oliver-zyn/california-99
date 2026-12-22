@@ -193,7 +193,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     grupo.children.forEach(c => {
       if (c instanceof Mesh && !(c instanceof InstancedMesh)) c.castShadow = c.receiveShadow = true;
     });
-    grupo.add(criarParede(mapa, parede, z0 - 6, z1 + 6, qual === 'primeira' ? 23 : 11));
+    grupo.add(criarParede(mapa, parede, z0 - 6, z1 + 6, qual === 'primeira' ? 20 : 9));
     if (qual === 'segunda') grupo.add(...criarGigante(mapa, casca, copa));
     return grupo;
   };
@@ -280,17 +280,25 @@ function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number, alto: nu
   const pontos: [number, number][] = [];
   for (let z = z0; z <= z1; z += 8) pontos.push([mapa.centro(z) + MATA + 5, z]);
   const outro = pontos.map(([x, z]): [number, number] => [x - 2 * (MATA + 5), z]).reverse();
-  const volta = [...pontos, ...outro, pontos[0]!];
+  const cantos = [...pontos, ...outro, pontos[0]!];
   let andou = 0;
-  volta.forEach(([x, z], i) => {
-    const antes = volta[i - 1];
-    if (antes) andou += Math.hypot(x - antes[0], z - antes[1]);
-    const y = mapa.altura(x, z);
-    // Desce até o chão do meio: nas pontas a parede cruza a trilha, bem abaixo das encostas.
-    m.ponto(x, mapa.altura(mapa.centro(z), z) - 3, z, andou / 30, 0, [0.5, 0.5, 0.5]);
-    m.ponto(x, y + alto + 5 * ruido(x * 0.07 + 3, z * 0.07, 14), z, andou / 30, 1, [1, 1, 1]);
+  let colunas = 0;
+  cantos.forEach(([x1, z1], i) => {
+    const [x0, z0] = cantos[i - 1] ?? [x1, z1];
+    const comprimento = Math.hypot(x1 - x0, z1 - z0);
+    const partes = Math.max(1, Math.round(comprimento / 1.6));
+    for (let k = 1; k <= partes; k++, colunas++) {
+      const [x, z] = [misturar(x0, x1, k / partes), misturar(z0, z1, k / partes)];
+      andou += comprimento / partes;
+      const baixo = mapa.altura(mapa.centro(z), z);
+      // Recorte de pontas de conífera: uma linha reta contra o céu entregaria o cenário.
+      const ponta = (colunas % 2 ? 2.6 : 0) + 3.2 * ruido(colunas * 0.37, 3, 14);
+      // Desce até o chão do meio: nas pontas a parede cruza a trilha, bem abaixo das encostas.
+      m.ponto(x, baixo - 3, z, andou / 30, 0, [0.5, 0.5, 0.5]);
+      m.ponto(x, Math.max(baixo + 9, mapa.altura(x, z)) + alto + ponta, z, andou / 30, 1, [1, 1, 1]);
+    }
   });
-  m.grade(0, 2, volta.length, true);
+  m.grade(0, 2, colunas, true);
   const malha = new Mesh(m.geometria(), mat);
   malha.name = 'parede';
   return malha;
