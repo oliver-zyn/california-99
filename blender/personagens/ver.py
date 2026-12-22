@@ -94,7 +94,6 @@ class Boneco:
                 arq = Path(bpy.app.tempdir) / f"{nome}_{mat['name']}.jpg"
                 arq.write_bytes(g.bin[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]])
                 m = bpy.data.materials.new(f"{nome}_{mat['name']}")
-                m.use_nodes = True
                 b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
                 tex = m.node_tree.nodes.new("ShaderNodeTexImage")
                 tex.image = bpy.data.images.load(str(arq))
@@ -137,7 +136,6 @@ class Boneco:
 
 def material(nome, cor):
     m = bpy.data.materials.new(nome)
-    m.use_nodes = True
     next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (*cor, 1)
     return m
 
@@ -157,7 +155,6 @@ def cena(centro, largura, res, fundo=(0.10, 0.12, 0.30), sol=(52, -38), cima=0.0
     sc = bpy.context.scene
     w = sc.world or bpy.data.worlds.new("w")
     sc.world = w
-    w.use_nodes = True
     next(n for n in w.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = (*fundo, 1)
     luz = bpy.data.lights.new("sol", "SUN")
     luz.energy, luz.angle = 4.2, 0.02

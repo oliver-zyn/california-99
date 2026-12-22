@@ -63,7 +63,6 @@ def objeto(peca, nome, arm):
     img.pixels.foreach_set(px.ravel())
     img.pack()
     mat = bpy.data.materials.new(peca.nome)
-    mat.use_nodes = True
     mat.use_backface_culling = not peca.dupla
     nos = mat.node_tree.nodes
     bsdf = next(n for n in nos if n.type == "BSDF_PRINCIPLED")

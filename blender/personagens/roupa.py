@@ -20,7 +20,7 @@ def _pesos_cos(c, p, faces, voltas=1):
     return m.suavizar(m.transferir(p, c.bvh, c.v, c.f, c.w), m.vizinhos(len(p), faces), voltas)
 
 
-def _pesos_calca(c, p, faces, lado, cintura, gancho):
+def _pesos_calca(c, p, faces, lado, cintura, gancho, barra):
     """Pesos só pela posição, contínuos do cós à barra. `lado`: 1 e -1 nas pernas, 0 no quadril e na costura.
 
     Copiar da pele mais próxima daria a perna errada na parte de dentro, onde as duas quase se encostam.
@@ -38,9 +38,12 @@ def _pesos_calca(c, p, faces, lado, cintura, gancho):
     canela = rampa(y, joelho + 0.07, joelho - 0.07)
     w = np.zeros((len(p), m.N_OSSOS))
     w[:, INDICE["quadril"]] = 1 - coxa
+    # A barra comprida descansa no pé: presa só na canela, ela entra no chão quando a perna inclina.
+    pe = 0.85 * rampa(y, barra + 0.16, barra + 0.02) * (barra < 0.12)
     for l, k in (("E", esquerda), ("D", 1 - esquerda)):
         w[:, INDICE[f"coxa_{l}"]] = coxa * k * (1 - canela)
-        w[:, INDICE[f"canela_{l}"]] = coxa * k * canela
+        w[:, INDICE[f"canela_{l}"]] = coxa * k * canela * (1 - pe)
+        w[:, INDICE[f"pe_{l}"]] = coxa * k * canela * pe
     alto = rampa(y, cintura - 0.110, cintura - 0.060)[:, None]
     return m.limitar(w * (1 - alto) + _pesos_cos(c, p, faces) * alto)
 
@@ -148,7 +151,7 @@ def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None,
                 uv += cc
     v = np.concatenate(verts)
     lado = np.repeat([0, 1, -1], [(linhas_q + 1) * 2 * LADO + PONTE, len(legs) * n_perna, len(legs) * n_perna])
-    w = _pesos_calca(c, v, f, lado, cintura, gancho)
+    w = _pesos_calca(c, v, f, lado, cintura, gancho, barra)
     w[:2 * LADO] = w[2 * LADO:4 * LADO]
     p = Peca("calca", v, f, uv, w, aspereza=0.85, dupla=True)
     p.n = m.normais(v, f)

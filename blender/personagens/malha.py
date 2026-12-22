@@ -69,9 +69,8 @@ def suavizar(x, viz, vezes, forca=0.5):
 
 def limitar(w, n=4):
     """No máximo `n` ossos por vértice, somando 1."""
-    w = w.copy()
-    corte = np.sort(w, axis=1)[:, -n][:, None]
-    w[w < np.maximum(corte, 0.01)] = 0
+    w = np.where(w < 0.01, 0, w)
+    np.put_along_axis(w, np.argsort(w, axis=1, kind="stable")[:, :-n], 0, axis=1)
     return w / np.maximum(w.sum(1, keepdims=True), 1e-9)
 
 
