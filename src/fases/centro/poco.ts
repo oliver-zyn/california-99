@@ -22,6 +22,7 @@ import { degrau, limitar, misturar, TAU } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, Sorteio } from '../../motor/sorteio';
 import { corDoCarro, Garagem } from '../terremoto/carros';
+import { tapaALente } from './camera';
 import { Fluxo } from './fluxo';
 import { clima, cristal, cristalino, FOCOS, incandescente, pedregulho, type Pedraria, rochoso, tufoDeCristais, vigaDePedra } from './rocha';
 import { alturaDe, ALTO, BOCA, CRISTAIS, type Descida, GARGANTA, type Perigo, RAIO, RAIO_DA_BOCA } from './roteiro';
@@ -274,7 +275,7 @@ export class Poco extends Group {
     for (const m of this.#pedacos) m.visible = m.position.y < olho.y + 26 && m.position.y + PEDACO > Math.max(boca - 2, y - 170);
     for (const { o, objeto, gira, foco } of this.#coisas) {
       const alto = alturaDe(o, y);
-      objeto.visible = alto < y + 14 && alto > y - 175;
+      objeto.visible = alto < y + 14 && alto > y - 175 && !tapaALente(o, y, olho);
       if (!objeto.visible) {
         if (foco && o.tipo === 'brasa') foco.y = -1e4;
         continue;

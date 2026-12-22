@@ -20,6 +20,8 @@ export const VAOS = [
   { de: CRISTAIS + 32, corte: CRISTAIS + 2, ate: CRISTAIS - 42 },
   { de: GARGANTA + 32, corte: GARGANTA + 2, ate: GARGANTA - 42 },
 ] as const;
+/** Metros abaixo do corte em que já pode vir uma estrela. */
+export const DEPOIS_DO_CORTE = 34;
 /** Meia largura em que o jogador se move dentro do poço. */
 export const RAIO_LIVRE = 6.6;
 export const LAVA = -0.75;
@@ -107,7 +109,10 @@ export function sortearDescida(semente: number): Descida {
     const antes = perigos.findLast(p => p.y >= alvo) ?? perigos[0]!;
     const a = antes.y;
     const b = perigos.find(p => p.y < alvo)?.y ?? a - 36;
-    return { ...noPoco(4.5), y: (a + b) / 2 };
+    const y = (a + b) / 2;
+    // Onde a câmera filma de lado não se vê o que vem: a estrela espera mais de um segundo depois do corte.
+    const vao = VAOS.find(v => y < v.de && y > v.corte - DEPOIS_DO_CORTE);
+    return { ...noPoco(4.5), y: vao ? vao.corte - DEPOIS_DO_CORTE : y };
   });
   return { perigos, estrelas };
 }

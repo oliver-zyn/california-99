@@ -1,6 +1,6 @@
 import { type Material, type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { filmarQueda } from '../src/fases/centro/camera';
+import { filmarQueda, tapaALente } from '../src/fases/centro/camera';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
 import { alturaDe, ALTO, ateALava, ateBater, BOCA, CORPO, livre, MERGULHO, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from '../src/fases/centro/roteiro';
 import { retratar } from '../src/fases/centro/retrato';
@@ -108,8 +108,11 @@ it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
   const vel = new Vector3();
   const lugar = new Vector3();
   let pior = Infinity;
+  const escondidos = new Set<string>();
+  let total = 0;
   for (const semente of sementes) {
     const { perigos } = sortearDescida(semente);
+    total += perigos.length;
     const camera = new CameraJogo();
     camera.intensidade = 0;
     // Passa sempre rente: vai e volta na velocidade do jogo, e o que encosta o empurra para fora.
@@ -131,11 +134,14 @@ it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
       const c = camera.three.position;
       expect(Math.hypot(c.x, c.z)).toBeLessThan(8);
       if (encostou) continue;
-      // `ateBater` conta o raio do corpo; a lente fica fora da pedra com folga para o plano de corte.
-      for (const o of perigos) pior = Math.min(pior, ateBater(o, c.x, c.y, c.z, fora, alturaDe(o, y)) + CORPO);
+      // O que cobriria a lente não é desenhado. Do resto ela fica fora, com folga para o plano de corte.
+      for (const o of perigos) if (tapaALente(o, y, c)) escondidos.add(`${semente} ${o.y}`);
+      else pior = Math.min(pior, ateBater(o, c.x, c.y, c.z, fora, alturaDe(o, y)) + CORPO);
     }
   }
   expect(pior).toBeGreaterThan(0.12);
+  // Esconder é o último recurso, mesmo para quem passa raspando em tudo.
+  expect(escondidos.size / total).toBeLessThan(0.25);
 });
 
 it('a boca de lava cresce a queda inteira e chega sem salto à altura de verdade', () => {

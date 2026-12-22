@@ -251,8 +251,10 @@ export default function centro(ctx: Contexto): Fase {
           bater(o);
           if (momento !== 'queda') return;
         }
-        posicao.x -= fora.x * d;
-        posicao.z -= fora.y * d;
+        // Carro e cristal pegam o corpo já bem dentro: ele escorrega para fora em vez de pular de lugar.
+        const sai = Math.min(-d, 18 * dt);
+        posicao.x += fora.x * sai;
+        posicao.z += fora.y * sai;
       } else if (d < 1.1 && !passados.has(o) && protegido <= 0) {
         passados.add(o);
         som.tocar('zunido', { volume: 0.9 });
@@ -277,7 +279,6 @@ export default function centro(ctx: Contexto): Fase {
     }
   }
 
-  /** O fim da queda: ele ainda empurra para os lados, e o vento o leva até a plataforma. */
   /** O rodopio da batida se gasta, e ele volta de frente pelo lado mais curto. */
   function desfazerOGiro(dt: number): void {
     rodopio *= Math.exp(-1.9 * dt);
@@ -285,6 +286,7 @@ export default function centro(ctx: Contexto): Fase {
     if (Math.abs(rodopio) < 1.5) girado += giroCurto(girado, 0) * (1 - Math.exp(-2.5 * dt));
   }
 
+  /** O fim da queda: ele ainda empurra para os lados, e o vento o leva até a plataforma. */
   function passoDoPouso(dt: number): void {
     placar.devolverTempo(dt);
     const k = tempo / POUSO;

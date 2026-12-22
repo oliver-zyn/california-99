@@ -35,7 +35,7 @@ const LUZES: readonly (readonly [number, number, number, number, number, number,
 ];
 /** Ângulo, distância do cubo, altura do topo e largura de cada rocha do primeiro plano. */
 const DA_FRENTE: readonly [number, number, number, number][] = [
-  [1.52, 4.7, 0.78, 0.5], [2.3, 4.75, 1.02, 0.3], [2.95, 4.7, 0.62, 0.62], [3.75, 4.8, 1.15, 0.3], [4.5, 4.7, 0.7, 0.55], [5.4, 4.75, 1.0, 0.34],
+  [1.2, 4.7, 0.78, 0.5], [2.3, 4.75, 1.02, 0.3], [2.76, 4.7, 0.62, 0.62], [3.75, 4.8, 1.15, 0.3], [4.34, 4.7, 0.7, 0.55], [5.4, 4.75, 1.0, 0.34],
 ];
 /** Cristais soltos em volta da roda: poucos e grandes perto, os outros ao fundo. */
 const CRISTAIS = { perto: 20, longe: 34 };
