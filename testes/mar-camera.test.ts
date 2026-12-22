@@ -6,9 +6,9 @@ import { CorpoDeTubarao } from '../src/fases/mar/bicho';
 import { criarFundo, materialDoFundo } from '../src/fases/mar/cenario';
 import { BAIA, Fundo } from '../src/fases/mar/fundo';
 import { criarAlgas } from '../src/fases/mar/plantas';
-import { linhaDaEspuma } from '../src/fases/mar/onda';
-import { ALCANCE, APROXIMACAO, Surfista } from '../src/fases/mar/surfe';
+import { ALCANCE, APROXIMACAO, COMODO, DURACAO, Surfista } from '../src/fases/mar/surfe';
 import { abrirCaminho, Moradores } from '../src/fases/mar/vida';
+import { limitar } from '../src/motor/contas';
 import { Sorteio } from '../src/motor/sorteio';
 
 describe('cenário do mar', () => {
@@ -138,14 +138,33 @@ describe('barbatanas do surfe', () => {
       expect(barbatanas.length).toBeGreaterThanOrEqual(4);
       for (const e of barbatanas) {
         s.tempo = e.quando;
-        const encosta = s.distancia(e) - ALCANCE;
-        const segundos = (encosta - linhaDaEspuma(e.f) - 0.6) / APROXIMACAO;
-        expect(segundos, `semente ${semente}, ${e.quando}`).toBeGreaterThanOrEqual(1);
+        expect(s.aVista(e) - ALCANCE / APROXIMACAO, `semente ${semente}, ${e.quando}`).toBeGreaterThanOrEqual(1);
         const juntas = barbatanas.filter(o => Math.abs(o.quando - e.quando) < 0.6);
         const livre = Array.from({ length: 68 }, (_, i) => 0.07 + i * 0.01).some(f => juntas.every(o => Math.abs(o.f - f) > 0.17));
         expect(livre, `semente ${semente}, ${e.quando}`).toBe(true);
       }
     }
+  });
+
+  it('nem quem surfa colado na espuma bate numa que acabou de aparecer', () => {
+    let batidas = 0;
+    let perto = 0;
+    for (let semente = 1; semente <= 60; semente++) {
+      const s = new Surfista(new Sorteio(semente));
+      s.aoEncontrar = e => {
+        if (e.tipo !== 'barbatana') return;
+        batidas++;
+        if (s.d < COMODO - 2) perto++;
+        expect(s.aVista(e), `semente ${semente}, ${s.tempo.toFixed(1)}`).toBeGreaterThanOrEqual(1);
+      };
+      // Vai ao encontro de cada uma, sem nunca se afastar da quebra.
+      while (s.tempo < DURACAO) {
+        const alvo = s.encontros.find(e => e.tipo === 'barbatana' && !e.feito)?.f ?? 0.4;
+        if (s.passo(1 / 60, limitar(8.2 - s.d, -1, 1), limitar((alvo - s.f) * 6, -1, 1), false)) s.recomecar();
+      }
+    }
+    expect(batidas).toBeGreaterThan(60);
+    expect(perto).toBeGreaterThan(20);
   });
 
   it('nenhuma vem colada numa estrela', () => {

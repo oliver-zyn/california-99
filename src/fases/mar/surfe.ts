@@ -16,6 +16,9 @@ const BARBATANA_MAIS_ALTA = 0.62;
 /** Metros à frente e atrás do jogador em que se encosta em algo. */
 export const ALCANCE = 1.3;
 
+/** A cortina de espuma passa isto da linha que engole. */
+export const CORTINA = 0.6;
+
 export interface Encontro {
   tipo: 'barbatana' | 'estrela';
   /** Segundo do percurso em que chega até o jogador, se ele estiver em `COMODO`. */
@@ -85,6 +88,11 @@ export class Surfista {
     return COMODO - (e.quando - this.tempo) * APROXIMACAO;
   }
 
+  /** Há quantos segundos o encontro saiu da cortina de espuma; negativo enquanto ela o esconde. */
+  aVista(e: Encontro): number {
+    return (this.distancia(e) - linhaDaEspuma(e.f) - CORTINA) / APROXIMACAO;
+  }
+
   /** 0 longe da quebra, 1 com a espuma nas costas. */
   get perigo(): number {
     return 1 - degrau(0.4, 4.6, this.d - linhaDaEspuma(this.f));
@@ -143,6 +151,8 @@ export class Surfista {
         e.feito = true;
         continue;
       }
+      // Quem surfa colado na espuma também tem um segundo para ver a barbatana antes de ela valer.
+      if (e.tipo === 'barbatana' && this.aVista(e) < 1) continue;
       const alcance = e.tipo === 'estrela' ? 0.2 : 0.1;
       const alto = e.tipo === 'estrela' ? 3 : 1;
       if (Math.abs(falta) < ALCANCE && Math.abs(e.f - this.f) < alcance && this.h < alto) {
