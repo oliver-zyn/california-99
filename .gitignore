@@ -11,3 +11,5 @@ coverage/
 # Material de referência, nunca publicado
 referencias/
 *.mp4
+__pycache__/
+*.blend1
