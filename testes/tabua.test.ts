@@ -1,12 +1,15 @@
 import { type BufferGeometry, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { Borrifo } from '../src/fases/neve/borrifo';
 import { criarCordilheira } from '../src/fases/neve/montanha';
 import { PENHASCO, Relevo, TUNEL } from '../src/fases/neve/relevo';
 import { criarPrancha, TABUA } from '../src/fases/neve/tabua';
-import { alturaDaAbobada, chapaDoTanque, TANQUE } from '../src/fases/neve/vale';
-import { alturaSobreOCabo } from '../src/fases/ponte/cabo';
+import { alturaDaAbobada, chapaDoTanque, criarCarreta, ESCOTILHAS, TANQUE } from '../src/fases/neve/vale';
+import { alturaSobreOCabo, BRACADEIRA, PASSO_DO_PENDURAL } from '../src/fases/ponte/cabo';
+import { criarCabos } from '../src/fases/ponte/estrutura';
 import { Faiscas } from '../src/fases/ponte/faiscas';
 import { CameraJogo } from '../src/motor/camera';
+import { Flocos } from '../src/motor/efeitos/particulas';
 import { PASSO } from '../src/motor/laco';
 import { correr } from './robo';
 
@@ -98,9 +101,11 @@ describe('prancha no chão', () => {
     let pior = -Infinity;
     let encostada = 0;
     const naFrente: number[] = [];
+    let dentroDoCabo = 0;
     let cauda = -Infinity;
     const emitir = vi.spyOn(Faiscas.prototype, 'emitir').mockImplementation(q => {
       if (q.z > cauda) naFrente.push(q.z - cauda);
+      if (alturaSobreOCabo(q) < 0) dentroDoCabo++;
     });
     await correr('ponte', semente, (_, { fase, cena, personagem }) => {
       fase.desenhar(1, PASSO);
@@ -121,8 +126,36 @@ describe('prancha no chão', () => {
     expect(encostada).toBeGreaterThan(1000);
     expect(pior).toBeLessThan(0.012);
     expect(faiscas).toBeGreaterThan(1000);
+    expect(dentroDoCabo).toBe(0);
     expect(Math.max(0, ...naFrente)).toBeLessThan(0.05);
   }, 60_000);
+});
+
+/** O ponto mais alto da malha em cima de cada `z`, pelo raio que desce. */
+function topos(malha: Object3D, x: number, zs: number[], topo: number): number[] {
+  malha.updateMatrixWorld(true);
+  const raio = new Raycaster();
+  return zs.map(z => {
+    raio.set(new Vector3(x, topo, z), new Vector3(0, -1, 0));
+    return raio.intersectObject(malha)[0]!.point.y;
+  });
+}
+
+// O apoio da prancha confia nestas contas: aqui elas são cobradas contra a malha desenhada, não contra si mesmas.
+it('o cabo e o tanque desenhados, com braçadeira e anel, nunca passam da altura em que a prancha se apoia', () => {
+  const passos = (de: number, n: number, passo: number) => Array.from({ length: n }, (_, i) => de + i * passo);
+  const cabos = criarCabos();
+  for (const x of [0, 0.12]) {
+    const zs = passos(PASSO_DO_PENDURAL * 10 - 1.5, 61, 0.05);
+    const sobra = topos(cabos, x, zs, 200).map((y, i) => alturaSobreOCabo({ x, y, z: zs[i]! }));
+    expect(Math.max(...sobra)).toBeLessThan(0.006);
+    expect(Math.min(...sobra)).toBeGreaterThan(-BRACADEIRA.grossura - 0.02);
+  }
+  const zs = passos(1.013, 640, 0.03).filter(z => ESCOTILHAS.every(e => Math.abs(z - e) > 1));
+  for (const x of [0, 0.3]) {
+    const sobra = topos(criarCarreta(), x, zs, 20).map((y, i) => y - chapaDoTanque(zs[i]!, x));
+    expect(Math.max(...sobra)).toBeLessThan(0.006);
+  }
 });
 
 it('no túnel há sempre tijolo em cima da câmera e do jogador, mesmo pulando sem parar, e nada do lado de fora aparece', async () => {
@@ -130,6 +163,7 @@ it('no túnel há sempre tijolo em cima da câmera e do jogador, mesmo pulando s
   const relevo = new Relevo(3);
   const vale = relevo.altura(0, PENHASCO + 60);
   let quadros = 0;
+  let flocosParam = false;
   let folga = Infinity;
   let cabeca = -Infinity;
   const semTeto: number[] = [];
@@ -147,6 +181,7 @@ it('no túnel há sempre tijolo em cima da câmera e do jogador, mesmo pulando s
       const raio = new Raycaster(lente.clone(), new Vector3(0, 1, 0));
       if (!raio.intersectObject(cena.getObjectByName('abobada')!).length) semTeto.push(lente.z);
       cena.traverseVisible(o => {
+        if (o instanceof Flocos) flocosParam = /step\(p\.z, 14\d\d\.0\)/.test(o.material.vertexShader);
         if (o instanceof Mesh && o.geometry.attributes['rocha']) deFora.add(o.uuid);
       });
     }
@@ -160,6 +195,27 @@ it('no túnel há sempre tijolo em cima da câmera e do jogador, mesmo pulando s
   expect(folga).toBeGreaterThan(0.5);
   expect(cabeca).toBeLessThan(-0.3);
   expect([...deFora]).toEqual([]);
+  expect(flocosParam).toBe(true);
+}, 60_000);
+
+it('o pó de neve nasce rente à cauda, reto ou em curva', async () => {
+  const nascem: number[] = [];
+  const po = Borrifo.prototype.po;
+  let cauda: Vector3 | null = null;
+  vi.spyOn(Borrifo.prototype, 'po').mockImplementation(function (this: Borrifo, ...a) {
+    cauda = a[0].clone();
+    po.apply(this, a);
+    cauda = null;
+  });
+  const emitir = Borrifo.prototype.emitir;
+  vi.spyOn(Borrifo.prototype, 'emitir').mockImplementation(function (this: Borrifo, e) {
+    if (cauda) nascem.push(cauda.distanceTo(e.posicao));
+    emitir.call(this, e);
+  });
+  await correr('neve', 3, (_, { fase }) => fase.piloto());
+  vi.restoreAllMocks();
+  expect(nascem.length).toBeGreaterThan(1000);
+  expect(Math.max(...nascem)).toBeLessThan(0.6);
 }, 60_000);
 
 it('a serra do horizonte não tem fileira de dentes', () => {
