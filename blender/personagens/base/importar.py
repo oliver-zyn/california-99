@@ -5,7 +5,7 @@ S√≥ precisa rodar de novo se a base mudar. Os arquivos gerados ficam no reposit√
     blender --background --factory-startup --python blender/personagens/base/importar.py -- \\
         <pasta do makehuman> <UAL1_Standard.glb> <UAL2_Standard.glb>
 
-A pasta do MakeHuman tem base.obj, default.mhskel, default_weights.mhw e alvos/*.target.
+A pasta do MakeHuman tem base.obj, default_weights.mhw e alvos/*.target.
 """
 import collections
 import json

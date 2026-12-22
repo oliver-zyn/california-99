@@ -7,6 +7,9 @@ RAY, DUTCH, MILO, BUCK e as 34 animações, feitos por script no Blender 5.3 (se
 blender --background --factory-startup --python blender/personagens/gerar.py
 ```
 
+No Windows o instalador não põe o Blender no `PATH`: troque `blender` por
+`"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"` (no PowerShell, com `&` antes).
+
 Para refazer só uma parte: `... gerar.py -- milo animacoes`. A mesma entrada gera sempre os mesmos arquivos.
 
 O teste do contrato não usa Blender nem dependências:
