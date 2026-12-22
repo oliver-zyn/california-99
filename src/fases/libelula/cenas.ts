@@ -62,14 +62,14 @@ export const CENAS: readonly Cena[] = [
     ],
   },
   // A nave-mãe com BUCK despencando dela, e MILO na máquina de madeira: a câmera é da fase.
-  { s0: NAVE_MAE - 46, s1: NAVE_MAE + 118, planos: [] },
-  { s0: MAQUINA - 88, s1: MAQUINA + 22, planos: [] },
+  { s0: NAVE_MAE - 46, s1: NAVE_MAE + 106, planos: [] },
+  { s0: MAQUINA - 104, s1: MAQUINA + 26, planos: [] },
 ];
 export const CENA_DA_NAVE = 4;
 export const CENA_DA_MAQUINA = 5;
 
-/** Trechos em que o grupo passa na sombra e vira silhueta contra a cidade clara. */
-export const SILHUETAS: readonly (readonly [s0: number, s1: number])[] = [[292, 336], [1388, 1462]];
+/** Trechos em que o grupo passa na sombra e vira silhueta: contra a parede branca e, atrás do dirigível, contra o céu. */
+export const SILHUETAS: readonly (readonly [s0: number, s1: number])[] = [[292, 336], [1904, 1938]];
 
 /** Em que cena e em que plano o voo está; -1 fora delas. */
 export function planoEm(s: number): { cena: number; plano: number; k: number } {

@@ -270,7 +270,9 @@ export function materialDoAco(sombra: SombraDaCidade): MeshPhongMaterial {
     p.fragmentShader = p.fragmentShader.replace(
       '#include <opaque_fragment>',
       `float claro = solNaCidade(vMundo, vec3(0.0));
-      outgoingLight = (reflectedLight.directDiffuse * 1.2 + reflectedLight.directSpecular) * mix(0.12, 1.0, claro) + reflectedLight.indirectDiffuse;
+      outgoingLight = (reflectedLight.directDiffuse * 1.2 + reflectedLight.directSpecular) * mix(0.12, 1.0, claro) + reflectedLight.indirectDiffuse
+        // Tinta viva: de dentro da sombra e contra o sol, verde e laranja ainda são verde e laranja.
+        + diffuseColor.rgb * 0.3;
       #include <opaque_fragment>`,
     );
   };

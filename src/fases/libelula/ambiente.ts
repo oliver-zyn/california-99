@@ -32,7 +32,8 @@ const escala = new Vector3();
 
 /** Pedras do desfiladeiro, por onde o voo começa. `s`, `u`, altura e tamanho. */
 const PEDRAS: readonly (readonly [s: number, u: number, meiaLargura: number, alto: number, meioFundo: number])[] = [
-  [-46, 27, 13, 84, 22], [-42, -28, 13, 96, 24], [4, 29, 13, 70, 20], [10, -27.5, 11, 58, 18], [48, 32, 13, 54, 18], [54, -31, 13, 76, 17], [90, 38, 12, 44, 14], [84, -36, 10, 40, 13],
+  // Baixas dali para a frente: do salto já se veem a torre branca e o guindaste.
+  [-46, 27, 13, 72, 22], [-42, -28, 13, 74, 24], [4, 30, 13, 60, 20], [10, -28.5, 11, 52, 18], [48, 34, 13, 46, 18], [54, -33, 13, 48, 17], [90, 38, 12, 40, 14], [84, -36, 10, 38, 13],
   [30, 4, 14, 33, 17], [-90, 6, 30, 118, 14],
 ];
 
@@ -128,7 +129,7 @@ export function criarDesfiladeiro(t: Trajeto, semente: number): Group {
     const risco = ruido(u * 40 + veio * 6, v * 6, 8, 40) * 0.3;
     const k = limitar(0.5 + veio * 0.55 + risco, 0, 1);
     const barro = degrau(0.05, 0.45, fractal(u * 4, v * 8, 4, 91, 4));
-    return [misturar(0.13, 0.44, k) + barro * 0.2, misturar(0.1, 0.33, k) + barro * 0.08, misturar(0.09, 0.27, k)];
+    return [misturar(0.05, 0.22, k) + barro * 0.13, misturar(0.045, 0.16, k) + barro * 0.05, misturar(0.05, 0.15, k)];
   });
   const material = new MeshLambertMaterial();
   material.userData['texturas'] = [rocha];

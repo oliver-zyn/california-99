@@ -92,6 +92,8 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   };
 
   // Cada obstáculo da cidade, na ordem em que o clipe os mostra, e por onde se passa.
+  // O do salto de RAY: alto demais para bater, com a lança na frente da torre branca.
+  estruturas.push({ tipo: 'guindaste', s: 64, lado: 1, u: 23, y: t.altura(64) + 29, alcance: 62, giro: -0.12, carga: 4, cor: 'verde' });
   {
     const l = lado();
     const v = s.entre(5.5, 8);
@@ -485,17 +487,25 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
     const { v } = caminho(k);
     return { u: (s.chance(0.5) ? 1 : -1) * s.entre(48, 160), v: v + s.entre(-40, 55) };
   };
-  const livre = (k: number, u: number, v: number, raio: number) => {
+  const longeDoCaminho = (k: number, u: number, v: number, raio: number) => {
     for (let d = -raio - 8; d <= raio + 8; d += 4) {
       const c = caminho(k + d);
       if (Math.hypot(c.u - u, c.v - v, d) < raio + 5.5) return false;
     }
-    return voadores.every(o => Math.hypot(o.s - k, o.u - u, o.v - v) > raio + (o.tipo === 'dirigivel' ? DIRIGIVEL.meio * o.tamanho : o.raio) + 3);
+    return true;
+  };
+  const livre = (o: Voador, raio: number) => {
+    // O dirigível é comprido e atravessado: confere do bico à cauda.
+    const giro = o.tipo === 'dirigivel' ? o.giro : 0;
+    const pontas = o.tipo === 'dirigivel' ? [-1, -0.5, 0, 0.5, 1].map(j => j * DIRIGIVEL.meio * o.tamanho) : [0];
+    const grosso = o.tipo === 'dirigivel' ? DIRIGIVEL.raio * o.tamanho : raio;
+    if (!pontas.every(d => longeDoCaminho(o.s + Math.cos(giro) * d, o.u + Math.sin(giro) * d, o.v, grosso))) return false;
+    return voadores.every(b => Math.hypot(b.s - o.s, b.u - o.u, b.v - o.v) > raio + (b.tipo === 'dirigivel' ? DIRIGIVEL.meio * b.tamanho : b.raio) + 3);
   };
   const tentar = (criar: () => Voador, raio: (o: Voador) => number) => {
     for (let i = 0; i < 40; i++) {
       const o = criar();
-      if (!livre(o.s, o.u, o.v, raio(o))) continue;
+      if (!livre(o, raio(o))) continue;
       voadores.push(o);
       return;
     }
@@ -504,7 +514,7 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
   const mae = caminho(NAVE_MAE);
   voadores.push({ tipo: 'disco', s: NAVE_MAE, u: mae.u * 0.4, v: mae.v - 17, raio: 24, sorte: 0.3 });
   // Ao lado da cena do dirigível e atrás do salto: sempre no mesmo lugar, para a câmera achar.
-  voadores.push({ tipo: 'dirigivel', s: 1890, u: 33, v: caminho(1890).v - 9, giro: 0.2, tamanho: 1.1 });
+  voadores.push({ tipo: 'dirigivel', s: 1890, u: caminho(1865).u + 36, v: caminho(1865).v - 9, giro: 0.2, tamanho: 1.1 });
   voadores.push({ tipo: 'balao', s: SALTO + 34, u: caminho(SALTO + 34).u - 27, v: caminho(SALTO + 34).v + 1, raio: 14, cor: 1, sorte: 0.2 });
   voadores.push({ tipo: 'dirigivel', s: SALTO + 230, u: -70, v: -14, giro: 1.3, tamanho: 1.1 });
   for (const [k, tamanho] of [[1660, 1], [2060, 1.1], [2390, 1]] as const) {
