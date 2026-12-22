@@ -75,6 +75,8 @@ export default function flores(ctx: Contexto): Fase {
   let vizinho: Object3D;
   let ultima: ReturnType<typeof criarEstrela>;
   let brilho: Sprite;
+  /** Clarão verde onde o próximo broto vai furar. */
+  let alerta: Sprite;
   let sons: Record<'vento' | 'terra', ReturnType<typeof som.continuo>>;
 
   let momento: Momento = 'abertura';
@@ -691,13 +693,18 @@ export default function flores(ctx: Contexto): Fase {
       ultima.position.set(mata.ultima.x, mata.ultima.altura, mata.ultima.z);
       ultima.scale.setScalar(0.85);
       rubro.position.copy(ultima.position);
-      const halo = pintarTextura(128, 128, (u, y) => {
-        const r = Math.hypot(u - 0.5, y - 0.5) * 2;
-        return [1, 0.05 + 0.25 * limitar(1 - r * 2.5, 0, 1), 0.02, limitar(1 - r, 0, 1) ** 2.2];
-      });
-      brilho = new Sprite(new SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }));
+      const halo = (vermelho: number, verde: number) => {
+        const map = pintarTextura(128, 128, (u, y) => {
+          const r = Math.hypot(u - 0.5, y - 0.5) * 2;
+          return [vermelho, verde + 0.25 * limitar(1 - r * 2.5, 0, 1), 0.02, limitar(1 - r, 0, 1) ** 2.2];
+        });
+        return new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }));
+      };
+      brilho = halo(1, 0.05);
+      alerta = halo(0.35, 0.75);
+      alerta.material.opacity = 0;
       brilho.position.copy(ultima.position);
-      cena.add(...estrelasDoCeu, ...estrelasDoChao, ultima, brilho);
+      cena.add(...estrelasDoCeu, ...estrelasDoChao, ultima, brilho, alerta);
       cena.add(sol, sol.target, ambiente, lanterna, rubro, petalas, riscos);
       cena.fog = nevoa;
       cena.add(personagem.raiz);
@@ -826,6 +833,17 @@ export default function flores(ctx: Contexto): Fase {
           });
         }
       }
+      let clareia = 0;
+      for (const { a, k } of brotos) {
+        const idade = floresta.idade(k);
+        if (idade < -AVISO_DO_BROTO || idade > 0.5) continue;
+        clareia = degrau(-AVISO_DO_BROTO, -AVISO_DO_BROTO + 0.2, idade) * (1 - degrau(0, 0.5, idade));
+        const largo = misturar(1.9, 3.1, degrau(-AVISO_DO_BROTO, 0.1, idade)) * (1 + 0.1 * Math.sin(idade * 30));
+        alerta.scale.setScalar(largo);
+        // Quase todo acima do chão, para não ser cortado por ele.
+        alerta.position.set(a.x, largo * 0.42, a.z);
+      }
+      alerta.material.opacity = clareia * 0.8;
       petalas.atualizar(dt);
       filmagem.filmar(camera, { momento, tempo, corpo: visto, vel, desce, dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
       iluminar(dt);

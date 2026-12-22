@@ -64,6 +64,15 @@ it('broto e espinheiro sempre deixam um lado livre no caminho', () => {
   }
 });
 
+it('nenhuma estrela da mata chama o jogador para cima de um perigo', () => {
+  for (const semente of SEMENTES) {
+    const { arvores, espinheiros, estrelas } = sortearMata(semente);
+    for (const e of estrelas) {
+      for (const o of [...arvores.filter(a => a.broto), ...espinheiros]) expect(Math.hypot(o.x - e.x, o.z - e.z) - o.raio).toBeGreaterThan(0.75);
+    }
+  }
+});
+
 it('a câmera só sai das costas onde não há perigo por perto', () => {
   for (const semente of SEMENTES) {
     const { perigos } = sortearCeu(semente);
@@ -125,13 +134,18 @@ it('sem vida, a queda acaba o jogo', async () => {
 it('o pouso cansa, mas não acaba com quem está quase sem vida', async () => {
   const placar = new Placar();
   let noChao = 0;
-  const { fim } = await correr('flores', 1, (passo, { fase, personagem }) => {
+  let floriu = 0;
+  const { fim } = await correr('flores', 1, (passo, { fase, cena, personagem }) => {
     const { y } = personagem.raiz.position;
     if (y > 110) placar.vida = 0.1;
-    if (!noChao && passo > 60 && y === 0) noChao = placar.vida;
+    if (!noChao && passo > 60 && y === 0) {
+      noChao = placar.vida;
+      floriu = (cena.children.find(o => o instanceof Campo) as Campo).uniformes.florada.value;
+    }
     return fase.piloto();
   }, { placar });
   expect(noChao).toBeCloseTo(0.1);
+  expect(floriu).toBe(1);
   expect(fim).toBe('concluir');
 }, 60_000);
 

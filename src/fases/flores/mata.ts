@@ -69,11 +69,14 @@ export function sortearMata(semente: number): Mata {
     else brotos.push({ x: caminho(z, semente) + lado * s.entre(0.5, 1), z });
   }
 
+  // A estrela do meio fica do lado livre do perigo mais próximo: mostra por onde passar.
+  const [perto] = [...espinheiros, ...brotos].sort((a, b) => Math.abs(a.z - 97) - Math.abs(b.z - 97));
+  const foge = perto && Math.abs(perto.z - 97) < 5 ? -1.6 * Math.sign(perto.x - caminho(perto.z, semente)) : 0;
   const desvio = (s.chance(0.5) ? 1 : -1) * s.entre(4.2, 5.4);
   const estrelas: Lugar[] = [
     // Fora do caminho, numa clareira: quem quer desvia.
     { x: caminho(44, semente) + desvio, z: 44, altura: 1.2 },
-    { x: caminho(97, semente), z: 97, altura: 1.3 },
+    { x: caminho(97, semente) + foge, z: 97, altura: 1.3 },
   ];
 
   const arvores: Mata['arvores'] = [];
