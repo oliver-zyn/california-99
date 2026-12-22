@@ -93,7 +93,7 @@ export function abrirCaminho(p: Vector3, camera: Vector3, jogador: Vector3, folg
   P.copy(p).sub(camera);
   const ao = P.dot(D);
   // Mais atrás da câmera ou mais à frente do jogador, a folga some aos poucos.
-  const perto = degrau(-folga, 0, ao) * degrau(comprimento + folga * 1.6, comprimento + folga * 0.4, ao);
+  const perto = degrau(-folga, 0, ao) * degrau(comprimento + folga * 3.2, comprimento + folga * 0.6, ao);
   if (perto <= 0) return;
   P.addScaledVector(D, -ao);
   const d = P.length();
