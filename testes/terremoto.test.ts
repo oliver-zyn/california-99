@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { type Buraco, Corredor, type Ordens, PULO, TROTE } from '../src/fases/terremoto/corredor';
 import { type Caixa, caixasDe, DISPARADA, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { PASSO } from '../src/motor/laco';
+import { PAINEL_NULO } from '../src/motor/painel/painel';
+import { Placar } from '../src/motor/placar';
+import { correr as jogar } from './robo';
 
 const PARADO: Ordens = { x: 0, y: 0, pular: false, segurandoPulo: false, rolar: false, disparar: false };
 
@@ -120,6 +124,11 @@ describe('corrida', () => {
     expect(rolando.c.s).toBeGreaterThan(33);
   });
 
+  it('quem para na viga não escorrega para a parede, e rolar dali ainda passa', () => {
+    expect(Math.abs(correr(() => ({}), [viga], [], 400).c.u)).toBeLessThan(0.1);
+    expect(correr((_, i) => ({ rolar: i === 400 }), [viga], [], 460).c.s).toBeGreaterThan(33);
+  });
+
   it('quem não pula cai na racha; quem pula passa', () => {
     const racha = [{ s: 32, meia: 1.6, fase: 0 }];
     expect(correr(() => ({}), [], racha, 120).quedas).toBe(1);
@@ -139,4 +148,95 @@ describe('corrida', () => {
 it('as ruas não se cruzam', () => {
   const pontos = TRECHOS.flatMap((t, i) => Array.from({ length: 12 }, (_, k) => ({ i, ...noMundo(t.de + (k / 11) * t.rua.comprimento, 0) })));
   for (const a of pontos) for (const b of pontos) if (Math.abs(a.i - b.i) > 1) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(60);
+});
+
+describe('fase inteira', () => {
+  /** Placar que anota cada soma de pontos e cada perda de vida. */
+  const espiao = () => {
+    const placar = new Placar();
+    const [somas, danos]: [number[], number[]] = [[], []];
+    const [somar, ferir] = [placar.somar.bind(placar), placar.ferir.bind(placar)];
+    placar.somar = n => (somas.push(n), somar(n));
+    placar.ferir = n => (danos.push(n), ferir(n));
+    return { placar, somas, danos };
+  };
+
+  it('passa a vez pelos quatro, junta estrelas, devolve tempo e paga cada desvio uma vez só', async () => {
+    const { placar, somas } = espiao();
+    const cabecas: (string | null)[] = [];
+    const corrida = await jogar('terremoto', 1, (_, { fase }) => ({ ...fase.piloto(), y: -1 }), {
+      placar, painel: { ...PAINEL_NULO, cabecas: id => void cabecas.push(id) },
+    });
+    expect(corrida.fim).toBe('concluir');
+    expect(corrida.segundos).toBeGreaterThan(60);
+    expect(corrida.segundos).toBeLessThan(150);
+    expect(cabecas).toEqual(['milo', 'ray', 'buck', 'dutch', null]);
+    expect(placar.estrelas).toBeGreaterThanOrEqual(3);
+    expect(placar.tempo).toBeGreaterThan(300 - corrida.segundos + 24);
+    const valem = sortearPercurso(1).perigos.filter(p => p.gatilho && p.tipo !== 'vidro' && p.tipo !== 'predio').length;
+    const pagos = somas.filter(n => n === 100).length;
+    expect(pagos).toBeGreaterThan(valem / 2);
+    expect(pagos).toBeLessThanOrEqual(valem);
+  }, 60_000);
+
+  it('quem cai na racha perde vida e volta poucos metros antes dela', async () => {
+    const { placar, danos } = espiao();
+    const racha = sortearPercurso(1).perigos.find(p => p.tipo === 'racha')!;
+    const beira = noMundo(racha.s, 0);
+    const longe = (p: { x: number; z: number }) => Math.hypot(p.x - beira.x, p.z - beira.z);
+    let caiu = false;
+    const corrida = await jogar('terremoto', 1, (_, { fase, personagem }) => {
+      const { position } = personagem.raiz;
+      caiu ||= position.y < -1;
+      const c = fase.piloto();
+      return !caiu && longe(position) < 12 ? { ...c, pular: false } : c;
+    }, { placar });
+    expect(caiu).toBe(true);
+    expect(danos).toContain(0.16);
+    const fundo = corrida.trilha.findIndex(p => p.y < -1);
+    const volta = corrida.trilha.slice(fundo).find(p => p.y >= 0)!;
+    expect(longe(volta)).toBeGreaterThan(racha.tipo === 'racha' ? racha.largura / 2 : 0);
+    expect(longe(volta)).toBeLessThan(12);
+    expect(corrida.fim).toBe('concluir');
+  }, 60_000);
+
+  it('quem tromba perde vida, e sem vida a fase acaba', async () => {
+    const { placar, danos } = espiao();
+    placar.vida = 0.3;
+    const { fim } = await jogar('terremoto', 1, () => ({}), { placar });
+    expect(danos).toContain(0.13);
+    expect(placar.vida).toBe(0);
+    expect(placar.tempo).toBeGreaterThan(0);
+    expect(fim).toBe('falhar');
+  }, 60_000);
+
+  it('parado na viga, o aviso volta até o jogador rolar', async () => {
+    let parado = 0;
+    let onde = { x: 0, z: 0 };
+    const { avisos, fim } = await jogar('terremoto', 1, (passo, { fase, personagem }) => {
+      const { x, z } = personagem.raiz.position;
+      if (passo % 60 === 0) {
+        if (passo > 60 && Math.hypot(x - onde.x, z - onde.z) < 0.5) parado++;
+        onde = { x, z };
+      }
+      const c = fase.piloto();
+      return parado < 6 ? { ...c, acao: false } : c;
+    });
+    expect(fim).toBe('concluir');
+    // Uma por viga, mais as repetidas enquanto ele esperava.
+    expect(avisos.filter(a => a === 'ROLL!').length).toBeGreaterThanOrEqual(4);
+  }, 60_000);
+
+  it('o relógio não acaba depois que o jogador já não manda mais', async () => {
+    let ultimo = 0;
+    const beira = noMundo(FENDA - 20, 0);
+    await jogar('terremoto', 1, (passo, { fase, personagem }) => {
+      const { x, z } = personagem.raiz.position;
+      if (!ultimo && Math.hypot(x - beira.x, z - beira.z) < 3) ultimo = passo;
+      return fase.piloto();
+    });
+    const placar = new Placar();
+    placar.tempo = ultimo * PASSO + 0.5;
+    expect((await jogar('terremoto', 1, undefined, { placar })).fim).toBe('concluir');
+  }, 60_000);
 });

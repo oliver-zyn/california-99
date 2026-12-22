@@ -87,6 +87,9 @@ export default function centro(ctx: Contexto): Fase {
   /** Quadros já desenhados: nos dois primeiros o que só aparece no fim passa pela placa de vídeo. */
   let quadros = 0;
   let bonusDeTempo = 0;
+  /** Pontos desse bônus que já entraram no placar. */
+  let bonusPago = 0;
+  let resta = 0;
   const posicao = new Vector3();
   const vel = new Vector3();
   const chegada = new Vector3();
@@ -252,6 +255,7 @@ export default function centro(ctx: Contexto): Fase {
 
   /** O fim da queda: ele ainda empurra para os lados, e o vento o leva até a plataforma. */
   function passoDoPouso(dt: number): void {
+    placar.devolverTempo(dt);
     const k = tempo / POUSO;
     rodopio = 0;
     girado = aproximar(girado, 0, 3, dt);
@@ -278,11 +282,22 @@ export default function centro(ctx: Contexto): Fase {
     entrada.vibrar(0.6, 0.15);
   }
 
+  /** Como no fim do clipe: o painel some e só ficam o cubo, os pontos e o relógio. */
+  function apagarPainel(): void {
+    painel.instrumento(null);
+    painel.vida(false);
+  }
+
   function passoDaRoda(dt: number): void {
     // O relógio só corre enquanto há o que fazer.
     placar.devolverTempo(dt);
     const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
-    if (pular && tempo < RODA.estouro - 0.75) tempo = RODA.estouro - 0.75;
+    if (pular && tempo < RODA.estouro - 0.75) {
+      // O que ficaria para trás acontece agora: todos de pé e o painel apagado.
+      if (tempo < RODA.apaga) apagarPainel();
+      for (const p of Object.values(quatro)) p.misturar({ parado: 1 }, 0.2);
+      tempo = RODA.estouro - 0.75;
+    }
     const passou = (t: number) => tempo - dt < t && tempo >= t;
     for (const id of ['milo', 'buck'] as const) {
       if (passou(RODA[id])) pousar(id);
@@ -290,11 +305,7 @@ export default function centro(ctx: Contexto): Fase {
     }
     if (passou(0.55)) quatro.ray.misturar({ parado: 1 }, 0.5);
     if (passou(RODA.carga)) som.tocar('carga', { volume: 0.9 });
-    if (passou(RODA.apaga)) {
-      // Como no fim do clipe: o painel some e só ficam o cubo, os pontos e o relógio.
-      painel.instrumento(null);
-      painel.vida(false);
-    }
+    if (passou(RODA.apaga)) apagarPainel();
     if (tempo > RODA.carga) {
       const k = degrau(RODA.carga, RODA.estouro, tempo);
       camera.tremer(dt * (0.8 + k * 1.4));
@@ -306,16 +317,22 @@ export default function centro(ctx: Contexto): Fase {
     som.tocar('estouro');
     camera.tremer(1);
     entrada.vibrar(1, 0.9);
-    bonusDeTempo = placar.tempo;
+    resta = bonusDeTempo = placar.tempo;
     placar.somar(2000);
+  }
+
+  /** Dez pontos por segundo gasto. Soma só a diferença, para o arredondamento não comer nada. */
+  function pagarBonus(gasto: number): void {
+    const pontos = Math.round(gasto * 10);
+    placar.somar(pontos - bonusPago);
+    bonusPago = pontos;
   }
 
   function passoDoFim(dt: number): void {
     depois += dt;
     // O tempo que sobrou vira pontos, com o relógio correndo até zero.
-    const resta = bonusDeTempo * (1 - degrau(1.1, 4, tempo));
-    const gasto = Math.max(0, placar.tempo - Math.max(1e-3, resta));
-    placar.somar(Math.round(gasto * 10));
+    resta = bonusDeTempo * (1 - degrau(1.1, 4, tempo));
+    pagarBonus(bonusDeTempo - resta);
     placar.tempo = Math.max(0.02, resta) + dt;
     if (tempo - dt < 2.4 && tempo >= 2.4) painel.instrumento(creditos);
     creditos.tempo = Math.max(0, tempo - 2.9);
@@ -324,7 +341,7 @@ export default function centro(ctx: Contexto): Fase {
     if (!pular && creditos.tempo < PAGINAS.length * SEGUNDOS_POR_PAGINA) return;
     if (acabou) return;
     acabou = true;
-    placar.somar(Math.round(Math.max(0, resta) * 10));
+    pagarBonus(bonusDeTempo);
     painel.instrumento(null);
     painel.linhas([]);
     ctx.concluir();
@@ -590,8 +607,9 @@ export default function centro(ctx: Contexto): Fase {
         depois += dt;
         saiu = Math.min(1, saiu + dt / 1.5);
         desdeOComeco += dt;
-        placar.tempo = 0;
       }
+      // O motor acaba o jogo com o relógio em zero, então o passo guarda um resto; na tela é 0:00.
+      if (momento === 'fim' && (acabou || resta <= 0)) placar.tempo = 0;
       comum.tempo.value = desdeOComeco - (1 - alfa) / 60;
       const { ray } = quatro;
       ray.raiz.position.lerpVectors(antes.posicao, agora.posicao, alfa);
@@ -640,7 +658,8 @@ export default function centro(ctx: Contexto): Fase {
       cubo?.soltar();
       for (const r of retratos) r.soltar();
       ctx.personagem.raiz.visible = true;
-      comum.forca.value = 0;
+      comum.forca.value = calor.value = 0;
+      endireitar();
     },
 
     piloto() {

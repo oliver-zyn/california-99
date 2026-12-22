@@ -171,9 +171,9 @@ export class Corredor {
         this.aoTrombar(c);
       } else if (contra > 0) {
         this.v = Math.min(this.v, 2.5);
-        // Encostado de frente, escorrega para o lado mais curto.
+        // Encostado de frente, escorrega para o lado mais curto. O que fecha a rua inteira não tem lado.
         const lateral = c.hs * Math.abs(sen) + c.hu * Math.abs(cos);
-        const sair = c.u + lateral > MARGEM - 0.8 ? -1 : c.u - lateral < -MARGEM + 0.8 ? 1 : Math.sign(du) || 1;
+        const sair = lateral > MARGEM ? 0 : c.u + lateral > MARGEM - 0.8 ? -1 : c.u - lateral < -MARGEM + 0.8 ? 1 : Math.sign(du) || 1;
         this.u += sair * 3.4 * dt;
       }
     }

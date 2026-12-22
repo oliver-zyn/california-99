@@ -75,6 +75,7 @@ export default function terremoto(ctx: Contexto): Fase {
   let susto = 0;
   let passo = 0;
   let marcado = 0;
+  let avisado = 0;
   let quedaDoPredio = 0;
   let inclina = 0;
   let desmaiou = false;
@@ -289,7 +290,11 @@ export default function terremoto(ctx: Contexto): Fase {
     if (quem.solto) pularNaRosca(o);
     else {
       Object.assign(o, { x: 0, y: 0, disparar: false, rolar: false });
-      if (faltaDaFenda < SOZINHO) o.pular = false;
+      if (faltaDaFenda < SOZINHO) {
+        o.pular = false;
+        // Daqui até a fenda o jogador só assiste: o relógio espera.
+        placar.devolverTempo(dt);
+      }
     }
     abalos.passo(dt, quem);
     const buracos = fenda.meia > 0 ? [...abalos.buracos, { s: FENDA, meia: fenda.meia, fase: fenda.fase }] : abalos.buracos;
@@ -322,7 +327,17 @@ export default function terremoto(ctx: Contexto): Fase {
       passo += andou / 1.6;
       if (Math.floor(passo) !== Math.floor(p)) som.tocar('passo', { volume: 0.4 });
     }
-    for (const a of abalos.todos) if (!a.passou && a.t >= 0 && a.p.gatilho && a.p.s - quem.s < -1.9) esquivou(a);
+    for (const a of abalos.todos) {
+      if (a.passou || a.t < 0 || !a.p.gatilho || a.p.s - quem.s >= -1.9) continue;
+      a.passou = true;
+      esquivou(a);
+    }
+    // Quem parou na viga não entendeu o aviso: repete.
+    const naViga = quem.v < 3 && abalos.todos.some(a => a.p.tipo === 'viga' && a.feito && a.p.s > quem.s && a.p.s - quem.s < 1.5);
+    if (naViga && quem.tropeco > 1 && desdeOComeco - avisado > 2) {
+      avisado = desdeOComeco;
+      painel.aviso('ROLL!', 1.1);
+    }
     for (const e of estrelas) {
       if (e.pega || Math.abs(e.s - quem.s) > 1.3 || Math.abs(e.u - quem.u) > 1.5 || Math.abs(e.y - quem.y - 0.9) > 1.7) continue;
       e.pega = true;
@@ -524,6 +539,7 @@ export default function terremoto(ctx: Contexto): Fase {
           } else voltar();
         }
       } else if (momento === 'fenda') {
+        placar.devolverTempo(dt);
         quem.vy -= 9 * dt;
         quem.y += quem.vy * dt;
         quem.s = Math.min(FENDA, quem.s + Math.max(1.5, quem.v * Math.exp(-tempo * 1.2)) * dt);
@@ -614,6 +630,7 @@ export default function terremoto(ctx: Contexto): Fase {
       for (const x of Object.values(sons ?? {})) x.parar();
       ctx.personagem.raiz.visible = true;
       comum.forca.value = 0;
+      endireitar();
     },
 
     piloto() {

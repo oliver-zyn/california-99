@@ -38,6 +38,7 @@ await Promise.all(
         const arquivo = join(pasta, `${mapa}.jpg`);
         if (!existsSync(arquivo)) {
           const resposta = await fetch(lista[mapa]['1k'].jpg.url);
+          if (!resposta.ok) throw new Error(`${resposta.url}: ${resposta.status}`);
           writeFileSync(arquivo, Buffer.from(await resposta.arrayBuffer()));
         }
         return arquivo;

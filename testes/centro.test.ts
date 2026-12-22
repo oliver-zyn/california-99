@@ -1,8 +1,12 @@
 import type { Material, Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
-import { PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
+import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
 import { ALTO, ateBater, BOCA, livre, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida } from '../src/fases/centro/roteiro';
 import { retratar } from '../src/fases/centro/retrato';
+import { calor } from '../src/fases/centro/rocha';
+import { PASSO } from '../src/motor/laco';
+import { CorteDaTerra, type Instrumento } from '../src/motor/painel/instrumentos';
+import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Personagem } from '../src/motor/personagem';
 import { Placar } from '../src/motor/placar';
 import { correr, vigiarTremida } from './robo';
@@ -98,6 +102,68 @@ describe('fase inteira', () => {
     expect(corrida.segundos).toBeLessThan(120);
     expect(corrida.placar.tempo).toBeLessThan(1);
     expect(corrida.placar.pontos).toBeGreaterThan(4000);
+  }, 30_000);
+
+  /** Anota o que a fase manda o painel mostrar. */
+  const espiao = () => {
+    const visto: string[] = [];
+    const nome = (i: Instrumento | null) => (i instanceof Creditos ? 'créditos' : i instanceof CorteDaTerra ? 'corte' : 'nada');
+    const painel = { ...PAINEL_NULO, instrumento: (i: Instrumento | null) => void visto.push(nome(i)), vida: (sim: boolean) => void visto.push(`vida ${sim}`), bonus: (t: string) => void visto.push(t) };
+    return { visto, painel };
+  };
+
+  it.each([['vendo', false], ['pulando', true]])('%s a roda, o painel se apaga antes do estouro e os créditos entram depois', async (_, pula) => {
+    const { visto, painel } = espiao();
+    let retratados = 0;
+    let desde = 0;
+    const { fim } = await correr('centro', 2, (passo, { fase, cena }) => {
+      retratados = 0;
+      cena.traverse(o => void (((o as Mesh).material as Material | undefined)?.customProgramCacheKey?.() === 'retrato' && retratados++));
+      if (!visto.includes('LANDING +500')) return fase.piloto();
+      desde ||= passo;
+      return { pular: pula && passo === desde + 40 };
+    }, { painel });
+    expect(fim).toBe('concluir');
+    const so = visto.filter(v => !v.startsWith('STAR') && !v.startsWith('CLOSE'));
+    expect(so).toEqual(['corte', 'LANDING +500', 'nada', 'vida false', 'TIME BONUS', 'créditos', 'nada']);
+    expect(retratados).toBeGreaterThan(0);
+  }, 30_000);
+
+  it.each([[45, true], [48, false], [50, false], [70, false], [300, true]])('com %i s no relógio, cada décimo que sobra vale um ponto', async (tempo, pula) => {
+    const placar = new Placar();
+    placar.tempo = tempo;
+    let antes = 0;
+    let estouro = 0;
+    let sobra = 0;
+    const { fim } = await correr('centro', 2, (passo, { fase, personagem }) => {
+      if (!estouro && placar.pontos - antes >= 2000) [estouro, sobra, antes] = [passo, placar.tempo + PASSO, placar.pontos];
+      if (!estouro) antes = placar.pontos;
+      if (personagem.raiz.position.y > BOCA) return fase.piloto();
+      return { pular: pula && !!estouro && passo === estouro + 150 };
+    }, { placar });
+    expect(fim).toBe('concluir');
+    expect(sobra).toBeGreaterThan(0);
+    expect(placar.pontos - antes).toBe(Math.round(sobra * 10));
+  }, 30_000);
+
+  it('o relógio não acaba enquanto o vento leva RAY até a plataforma', async () => {
+    let chegou = 0;
+    await correr('centro', 1, (passo, { fase, personagem }) => {
+      if (!chegou && passo > 60 && personagem.raiz.position.y < BOCA) chegou = passo;
+      return fase.piloto();
+    });
+    const placar = new Placar();
+    placar.tempo = chegou * PASSO + 0.5;
+    expect((await correr('centro', 1, undefined, { placar })).fim).toBe('concluir');
+  }, 30_000);
+
+  it.each([['vendo', false], ['pulando', true]])('%s a abertura, chega ao fim', async (_, pula) => {
+    const { visto, painel } = espiao();
+    const { fim } = await correr('centro', 3, (passo, { fase }) => (passo < 270 ? { pular: pula && passo === 30 } : fase.piloto()), { painel, quieto: false });
+    expect(fim).toBe('concluir');
+    expect(visto).toContain('LANDING +500');
+    // A próxima partida começa com a rocha fria.
+    expect(calor.value).toBe(0);
   }, 30_000);
 
   it.each(['terremoto', 'centro'])('%s não treme entre dois passos', async id => {
