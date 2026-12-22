@@ -1,10 +1,11 @@
 import { type BufferGeometry, Color, Group, Mesh } from 'three';
-import { TAU } from '../../motor/contas';
+import { degrau, misturar, TAU } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { type Fachada, type Fachadas, MEDIDA } from './fachadas';
+import { SOL } from './materiais';
 import { Montagem } from './montagem';
 import { plantaDa, type Quadra } from './quadras';
-import { TRECHOS } from './trajeto';
+import { PAREDE, TRECHOS } from './trajeto';
 
 /** O que cada rua mostra, na ordem do clipe. `redonda` põe torres de planta circular na mistura. */
 const CARAS: { estilos: readonly Fachada[]; tons: readonly string[]; redonda: number; fecho: Fachada; alto: [number, number] }[] = [
@@ -117,7 +118,7 @@ export class Obra {
 
 const cor = (s: Sorteio, tons: readonly string[]) => new Color(s.escolher(tons)).multiplyScalar(s.entre(0.82, 1.06));
 
-function predio(o: Obra, r: Rect, estilo: Fachada, alto: number, tom: Color, s: Sorteio, redonda: boolean, ondula = 0): void {
+function predio(o: Obra, r: Rect, estilo: Fachada, alto: number, tom: Color, s: Sorteio, redonda: boolean, emU: boolean, ondula = 0): void {
   const mexe = [s.entre(0, TAU), ondula] as const;
   const [meioD, meioU] = [(r.d0 + r.d1) / 2, (r.u0 + r.u1) / 2];
   const pedra = new Color('#b9bfd2').multiplyScalar(s.entre(0.8, 1.05));
@@ -131,7 +132,8 @@ function predio(o: Obra, r: Rect, estilo: Fachada, alto: number, tom: Color, s: 
     o.torre('lisa', -meioU, meioD, raio + 0.25, alto, alto + 1.4, pedra, raso);
     return;
   }
-  o.bloco('loja', encolhe(r, 0.3), 0, TERREO, pedra, raso);
+  // O térreo recua só para dentro: nas laterais ele encosta no vizinho e não sobra fresta de céu.
+  o.bloco('loja', emU ? { ...r, u0: r.u0 + 0.3, u1: r.u1 - 0.3 } : { ...r, d0: r.d0 + 0.3, d1: r.d1 - 0.3 }, 0, TERREO, pedra, raso);
   o.bloco('lisa', encolhe(r, -0.16), TERREO, TERREO + 0.55, pedra, raso, undefined, true);
   // Pilares de pedra nas quinas e recuo no alto: a silhueta não é um caixote.
   const recuo = !ondula && alto > 34 && s.chance(0.5) ? s.entre(0.5, 0.72) : 1;
@@ -173,6 +175,42 @@ function prefeitura(o: Obra, q: Quadra): void {
   }
 }
 
+/** Quanto o material clareia uma parede que olha para `frente`, numa rua que vai para `rumo`. */
+function luzNaParede(frente: Quadra['frente'], rumo: number): number {
+  const lado = frente[1] === '+' ? 1 : -1;
+  const [x, z] = frente[0] === 'd' ? [Math.sin(rumo), Math.cos(rumo)] : [-Math.cos(rumo), Math.sin(rumo)];
+  return misturar(0.62, 1.62, degrau(-0.3, 0.5, lado * (x * SOL.x + z * SOL.z)));
+}
+
+/** Torre estreita, quase branca, que marca o fim de uma rua comprida. */
+function marco(o: Obra, q: Quadra, s: Sorteio, rumo: number): void {
+  // Brilha igual dos dois lados do sol: onde a parede fica na sombra, a tinta compensa.
+  const tom = new Color(1.5, 1.52, 1.55).multiplyScalar(1.62 / luzNaParede(q.frente, rumo));
+  const [d, u] = [(q.d0 + q.d1) / 2, (q.u0 + q.u1) / 2];
+  const alto = s.entre(84, 104);
+  const mexe = [s.entre(0, TAU), 0] as const;
+  for (const [corte, y0, y1] of [[1, 0, alto * 0.72], [0.8, alto * 0.72, alto], [0.5, alto, alto + 7]] as const) {
+    const [md, mu] = [((q.d1 - q.d0) / 2) * corte, ((q.u1 - q.u0) / 2) * corte];
+    o.bloco('claro', { d0: d - md, d1: d + md, u0: u - mu, u1: u + mu }, y0, y1, tom, mexe);
+  }
+}
+
+/** Prédio que tomba sobre a rua quando o jogador chega perto. */
+export interface Tombo {
+  /** Metros a partir do começo da rua. */
+  d: number;
+  lado: -1 | 1;
+  /** Em vez de tombar, ele é só mais baixo: é de cima dele que a torre escorrega. */
+  corta?: number;
+}
+/** O prédio pronto para tombar: gira em volta da quina de baixo, na beira da calçada. */
+export interface Tombado extends Tombo {
+  /** Onde a fachada dele começa e acaba, no mesmo eixo de `d`. */
+  fachada: [number, number];
+  grupo: Group;
+  alto: number;
+}
+
 export interface Ondulado {
   /** Lado e trecho, em `d`, do prédio que ondula. */
   lado: -1 | 1;
@@ -181,16 +219,17 @@ export interface Ondulado {
 }
 
 /** Todos os prédios de uma rua, no espaço do grupo dela. */
-export function criarPredios(rua: number, fachadas: Fachadas, semente: number, ondulado: Ondulado | null): Group {
+export function criarPredios(rua: number, fachadas: Fachadas, semente: number, ondulado: Ondulado | null, tombos: readonly Tombo[] = []): Group & { tombados: Tombado[] } {
   const s = new Sorteio(semente * 31 + rua * 7 + 3);
   const cara = CARAS[rua]!;
   const o = new Obra();
+  const tombados: Tombado[] = [];
   let vez = s.inteiro(0, cara.estilos.length - 1);
   for (const q of plantaDa(rua).quadras) {
     if (q.fecho) {
-      const naFrente = rua === 1 ? q.d1 <= 0 : false;
-      if (naFrente || (rua === 1 && q.d0 > TRECHOS[1]!.rua.comprimento - 20)) prefeitura(o, q);
-      else predio(o, q, cara.fecho, s.entre(56, 84), cor(s, cara.tons), s, false);
+      if (q.fecho === 'prefeitura') prefeitura(o, q);
+      else if (q.fecho === 'marco') marco(o, q, s, TRECHOS[rua]!.rumo);
+      else predio(o, q, cara.fecho, s.entre(56, 84), cor(s, cara.tons), s, false, q.frente[0] === 'u');
       continue;
     }
     const emU = q.frente[0] === 'u';
@@ -201,17 +240,32 @@ export function criarPredios(rua: number, fachadas: Fachadas, semente: number, o
       const r: Rect = emU ? { d0: a, d1: b, u0: q.u0, u1: q.u1 } : { d0: q.d0, d1: q.d1, u0: a, u1: b };
       const daRua = emU && ondulado && Math.sign(q.u0 + q.u1) === ondulado.lado && b > ondulado.de && a < ondulado.ate;
       if (daRua) {
-        predio(o, r, 'vidro', 40, new Color('#c3d0f6'), s, false, 1);
+        predio(o, r, 'vidro', 40, new Color('#c3d0f6'), s, false, true, 0.7);
+        continue;
+      }
+      const tomba = tombos.find(t => emU && t.lado === Math.sign(q.u0 + q.u1) && t.d >= a && t.d < b);
+      if (tomba?.corta) {
+        predio(o, r, 'claro', tomba.corta, cor(s, cara.tons), s, false, true);
+        continue;
+      }
+      if (tomba) {
+        const alto = s.entre(38, 46);
+        const solto = new Obra();
+        const beira = tomba.lado * PAREDE;
+        predio(solto, { d0: a - tomba.d, d1: b - tomba.d, u0: q.u0 - beira, u1: q.u1 - beira }, s.escolher(['claro', 'vidro', 'violeta'] as const), alto, cor(s, cara.tons), s, false, true);
+        const grupo = new Group();
+        grupo.position.set(-beira, 0, tomba.d);
+        grupo.add(...solto.malhas(fachadas));
+        tombados.push({ ...tomba, fachada: [a, b], grupo, alto });
         continue;
       }
       const estilo = cara.estilos[vez++ % cara.estilos.length]!;
       const quadrado = Math.abs(b - a - 22) < 5 && emU;
       const redonda = quadrado && i > 0 && i < quantos - 1 && s.chance(cara.redonda * 1.6);
-      predio(o, r, redonda ? 'faixas' : estilo, s.entre(...cara.alto), cor(s, cara.tons), s, redonda);
+      predio(o, r, redonda ? 'faixas' : estilo, s.entre(...cara.alto), cor(s, cara.tons), s, redonda, emU);
     }
   }
   const g = new Group();
-  g.add(...o.malhas(fachadas));
-  return g;
+  g.add(...o.malhas(fachadas), ...tombados.map(t => t.grupo));
+  return Object.assign(g, { tombados });
 }
-

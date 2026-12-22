@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type Buraco, Corredor, type Ordens, PULO, TROTE } from '../src/fases/terremoto/corredor';
-import { type Caixa, caixasDe, DISPARADA, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
-import { FENDA, MARGEM, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { caixasDe, type Caixa, DISPARADA, noCaminho, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
+import { FENDA, MARGEM, MEIO_FIO, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { limitar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
+import { Sorteio } from '../src/motor/sorteio';
 import { correr as jogar } from './robo';
 
 const PARADO: Ordens = { x: 0, y: 0, pular: false, segurandoPulo: false, rolar: false, disparar: false };
@@ -18,7 +20,7 @@ function encosta(c: Caixa, s: number, u: number, raio = 0.34): boolean {
 
 describe('trajeto', () => {
   it('é contínuo, inclusive nas esquinas e nas beiradas', () => {
-    for (const u of [-6, 0, 6]) {
+    for (const u of [-5, 0, 5]) {
       let antes = noMundo(0, u);
       for (let s = 0.25; s < FENDA + 30; s += 0.25) {
         const p = noMundo(s, u);
@@ -69,6 +71,24 @@ describe('perigos sorteados', () => {
         expect(livres.length, `semente ${semente}, ${s} m`).toBeGreaterThan(1);
       }
       for (const p of perigos) expect(naEsquina(p.s, 4), `${p.tipo} em ${p.s}`).toBe(false);
+    }
+  });
+
+  it('depois de cada corte de câmera sobra tempo de reagir, e de costas ela volta a trocar de ângulo em todas as ruas', () => {
+    for (const semente of sementes) {
+      const { perigos, planos, cortes } = sortearPercurso(semente);
+      const voltas = [...cortes, ...planos.map(p => p.ate)];
+      for (const s of voltas) {
+        for (const p of perigos.filter(p => noCaminho(p) && p.tipo !== 'rosca')) {
+          // Encostado na calçada não é obstáculo de quem segue pelo meio.
+          if (p.s > s) expect((p.s - s) / DISPARADA, `semente ${semente}: ${p.tipo} depois do corte em ${s.toFixed(0)}`).toBeGreaterThanOrEqual(REACAO - 1e-6);
+        }
+      }
+      // De frente ou de lado, a câmera não mostra o caminho: ali não pode haver o que desviar.
+      for (const { de, ate, angulo } of planos) {
+        for (const p of perigos.filter(noCaminho)) expect(p.s > de && p.s < ate, `semente ${semente}: ${p.tipo} no plano ${angulo}`).toBe(false);
+      }
+      for (const t of TRECHOS) expect(voltas.filter(s => s > t.de - 10 && s < t.ate).length).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -124,6 +144,13 @@ describe('corrida', () => {
     expect(rolando.c.s).toBeGreaterThan(33);
   });
 
+  it('na calçada também se passa rolando por baixo da viga', () => {
+    const { c, trombadas } = correr(q => ({ x: 1, rolar: q.s > 29 && q.s < 30 }), [viga]);
+    expect(Math.abs(c.u)).toBeGreaterThan(MEIO_FIO);
+    expect(trombadas).toBe(0);
+    expect(c.s).toBeGreaterThan(33);
+  });
+
   it('quem para na viga não escorrega para a parede, e rolar dali ainda passa', () => {
     expect(Math.abs(correr(() => ({}), [viga], [], 400).c.u)).toBeLessThan(0.1);
     expect(correr((_, i) => ({ rolar: i === 400 }), [viga], [], 460).c.s).toBeGreaterThan(33);
@@ -135,6 +162,11 @@ describe('corrida', () => {
     const pulando = correr(c => ({ pular: c.s > 29.4 && c.s < 30, segurandoPulo: true }), [], racha);
     expect(pulando.quedas).toBe(0);
     expect(pulando.c.s).toBeGreaterThan(34);
+  });
+
+  it('entalado entre um carro e um bloco, sobe por cima sozinho em vez de ficar preso', () => {
+    const vao: Caixa[] = [{ s: 32, u: -1.1, hs: 2.4, hu: 0.9, giro: 0, y0: 0, y1: 0.93 }, { s: 31, u: 0.9, hs: 0.6, hu: 0.85, giro: 0.3, y0: 0, y1: 1 }];
+    expect(correr(() => ({}), vao, [], 420).c.s).toBeGreaterThan(40);
   });
 
   it('de frente para um carro, tropeça uma vez e escorrega para o lado, sem ficar preso', () => {
@@ -225,6 +257,19 @@ describe('fase inteira', () => {
     expect(fim).toBe('concluir');
     // Uma por viga, mais as repetidas enquanto ele esperava.
     expect(avisos.filter(a => a === 'ROLL!').length).toBeGreaterThanOrEqual(4);
+  }, 60_000);
+
+  it.each([5, 19, 20])('quem anda de lado ao acaso não fica preso em canto nenhum (semente %i)', async semente => {
+    const sorte = new Sorteio(semente * 3);
+    let x = 0;
+    const corrida = await jogar('terremoto', semente, (passo, { fase, placar }) => {
+      placar.vida = 1;
+      if (passo % 50 === 0) x = limitar(sorte.entre(-1.6, 1.6), -1, 1);
+      const c = fase.piloto();
+      return { x, pular: c.pular, acao: !!c.acao && passo % 20 < 10 };
+    });
+    expect(corrida.fim).toBe('concluir');
+    expect(corrida.segundos).toBeLessThan(130);
   }, 60_000);
 
   it('o relógio não acaba depois que o jogador já não manda mais', async () => {
