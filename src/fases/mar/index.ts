@@ -39,7 +39,7 @@ import { BAIA, FENDA, FIM, FLORESTA, Fundo, NAUFRAGIO, TETO } from './fundo';
 import { buscarModelo, proprio } from './modelos';
 import { MAIOR_SUBIDA, Nadador } from './nado';
 import { aguaEm, andadoNaFace, CORTES_NA_AGUA, Explosao, FRAGMENTO_DE_RESPINGO, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
-import { type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
+import { ALCANCE, APROXIMACAO, type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
 import { desfazer, levarMao } from '../centro/poses';
 import { abrirCaminho, Moradores } from './vida';
 
@@ -786,17 +786,18 @@ export default function mar(ctx: Contexto): Fase {
    */
   const PLANOS_DA_ONDA = [
     { ate: 3.4, giro: 1, distancia: 5.6, altura: 0.5, desvio: 0.1, campo: 50 },
-    { ate: 6.6, giro: 1.12, distancia: 4.4, altura: 0, desvio: -0.1, campo: 52 },
+    { ate: 6.6, giro: 1.16, distancia: 4.7, altura: 0.2, desvio: -0.1, campo: 54 },
     // Aberto: a onda inteira acima dele.
-    { ate: 10.2, giro: 0.95, distancia: 9.4, altura: 2.2, desvio: 0, campo: 50 },
-    { ate: 13.4, giro: 1.14, distancia: 4.7, altura: -0.1, desvio: -0.1, campo: 54 },
-    { ate: Infinity, giro: 0.78, distancia: 7, altura: 0.9, desvio: 0, campo: 52 },
+    { ate: 10.2, giro: 0.68, distancia: 9.4, altura: 2.2, desvio: 0, campo: 50 },
+    { ate: 13.4, giro: 1.04, distancia: 4.7, altura: -0.1, desvio: -0.1, campo: 54 },
+    { ate: Infinity, giro: 0.7, distancia: 7, altura: 0.9, desvio: 0, campo: 52 },
   ] as const;
   let planoDaOnda = 0;
-  /** Barbatana já fora da espuma e ainda atrás dele: não é hora de trocar de plano. */
+  let planoDesde = 0;
+  /** Barbatana a menos de um segundo dele: não é hora de trocar de plano. */
   const vemBarbatana = () => surfista.encontros.some(e => {
     const falta = surfista.d - surfista.distancia(e);
-    return e.tipo === 'barbatana' && !e.feito && falta > -0.5 && falta < 5.5;
+    return e.tipo === 'barbatana' && !e.feito && falta > -0.5 && falta < ALCANCE + APROXIMACAO;
   });
   function filmarOnda(dt: number): void {
     const s = surfista;
@@ -812,8 +813,9 @@ export default function mar(ctx: Contexto): Fase {
       camera.mirar({ posicao: v, olhar: w, campo: 52, rolagem: 0, taxa: misturar(6, 16, k), taxaOlhar: misturar(8, 22, k) }, dt);
       return;
     }
-    if (momento === 'surfe' && s.tempo > PLANOS_DA_ONDA[planoDaOnda]!.ate && !vemBarbatana() && !s.voando) {
+    if (momento === 'surfe' && s.tempo > PLANOS_DA_ONDA[planoDaOnda]!.ate && s.tempo > planoDesde + 2 && !vemBarbatana() && !s.voando) {
       planoDaOnda++;
+      planoDesde = s.tempo;
       camera.cortar();
     }
     const L = PLANOS_DA_ONDA[planoDaOnda]!;

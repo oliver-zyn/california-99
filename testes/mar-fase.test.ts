@@ -92,16 +92,19 @@ describe('cortes de câmera no mar', () => {
 
   it('no surfe a câmera troca de plano e nunca entra na água, nem com ele no alto da parede', async () => {
     let onda: Onda | undefined;
-    let cortes = 0;
+    const cortes: number[] = [];
+    let quadro = 0;
     await filmar(3, ({ partida, camera, cortou }) => {
       if (partida.personagem.raiz.position.z < FIM + 60) return;
       partida.cena.traverse(o => void (o instanceof Onda && (onda = o)));
-      if (cortou) cortes++;
+      quadro++;
+      if (cortou) cortes.push(quadro / 60);
       const p = camera.three.position;
       expect(p.y - aguaEm(p.z - onda!.position.z, p.x)).toBeGreaterThan(0.3);
     }, ({ personagem, fase }) => (personagem.raiz.position.z < FIM + 60 ? fase.piloto() : { ...fase.piloto(), y: 1 }));
-    // A saída da água e os cinco planos.
-    expect(cortes).toBeGreaterThanOrEqual(5);
+    // A saída da água e os cinco planos, sem dois cortes emendados.
+    expect(cortes.length).toBeGreaterThanOrEqual(5);
+    for (let i = 1; i < cortes.length; i++) expect(cortes[i]! - cortes[i - 1]!).toBeGreaterThan(1.9);
   });
 });
 
