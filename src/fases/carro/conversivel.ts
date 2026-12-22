@@ -98,7 +98,7 @@ export class Conversivel extends Group {
       // Quando o corpo afunda ou inclina, a roda fica no chão; no ar, ela cai.
       const canto = sobe - arfa * z * (CARRO.entreEixos / 2) + rola * x * (CARRO.bitola / 2);
       manga.position.y = CARRO.raio + (carro.noAr ? limitar(canto, -0.05, 0.1) - 0.13 : 0);
-      manga.rotation.set(0, i < 2 ? -volante * (0.5 - limitar(carro.rapidez / 160, 0, 0.3)) : 0, 0);
+      manga.rotation.set(0, i < 2 ? -volante * (0.5 - limitar(this.rapidez / 160, 0, 0.3)) : 0, 0);
       manga.children[0]!.rotation.x = entre('rodando');
     });
   }
