@@ -190,8 +190,8 @@ export class Fundo {
     for (const [z, abre] of [[40, 6.6], [92, 9]] as const) {
       const c = this.caminho(z);
       const chao = this.altura(c, z);
-      for (const lado of [-1, 1]) por(c + lado * (abre + 2.4), chao + 3.4, z + lado, 2.5, 6.2, 2.7);
-      por(c, chao + 10.6, z, abre + 3.6, 2.1, 2.6);
+      for (const lado of [-1, 1]) por(c + lado * (abre + 2.8), chao + 4, z + lado, 3, 8, 3.2);
+      por(c, chao + 12, z, abre + 5.5, 3.2, 3.4);
     }
     // Pedras baixas do jardim e da baía: dá para passar por cima.
     for (let z = 4; z < FLORESTA; z += s.entre(5, 9)) {

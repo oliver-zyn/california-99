@@ -25,14 +25,15 @@ import {
   criarEspelho,
   Feixes,
   FRAGMENTO_DE_BOLHA,
-  molhar,
+  molharVivo,
   Plancton,
   SOL_DO_FUNDO,
 } from './agua';
 import { CorpoDeTubarao, COSTAS, criarBarbatana } from './bicho';
 import { Cacador, FOCINHO } from './cacador';
 import { Mergulhadora, type Vista } from './camera';
-import { Cardumes, criarAlgas, criarFundo, criarPedras, materialDoFundo } from './cenario';
+import { Cardumes, criarFundo, criarPedras, materialDoFundo } from './cenario';
+import { criarAlgas, criarFolhas, criarNaufragio } from './plantas';
 import { BAIA, FENDA, FIM, FLORESTA, Fundo } from './fundo';
 import { buscarModelo, proprio } from './modelos';
 import { Nadador } from './nado';
@@ -80,7 +81,7 @@ export default function mar(ctx: Contexto): Fase {
 
   const sol = new Sol({ direcao: SOL_DO_FUNDO, sombra: 46, forca: 1, cor: '#d8fbff' });
   const solDaOnda = new Sol({ direcao: SOL_DA_ONDA, sombra: 14, forca: 0.95, cor: '#fff6e6', resolucao: 1024 });
-  const ambiente = luzAmbiente('#4f7fb0', 0.42);
+  const ambiente = luzAmbiente('#4f86bc', 1.05);
   const embaixo = new Group();
   const emCima = new Group();
   const bolhas = new Discos(500, '#c4ecff');
@@ -243,7 +244,7 @@ export default function mar(ctx: Contexto): Fase {
       v.y += sorteio.entre(-0.3, 0.3);
       v.z += sorteio.entre(-0.4, 0.4);
       w.copy(nadador.velocidade).multiplyScalar(0.35);
-      bolhas.emitir({ posicao: v, velocidade: w, espalhar: forca, vida: 1.7, tamanho: sorteio.entre(0.03, 0.13) * (sorteio.chance(0.12) ? 2.2 : 1) });
+      bolhas.emitir({ posicao: v, velocidade: w, espalhar: forca, vida: 1.7, tamanho: sorteio.entre(0.02, 0.075) * (sorteio.chance(0.1) ? 1.8 : 1) });
     }
   }
 
@@ -367,7 +368,7 @@ export default function mar(ctx: Contexto): Fase {
       e.visible = false;
       ganharEstrela();
     }
-    if (sorteio.chance(0.05 + nadador.forca * 0.15)) {
+    if (sorteio.chance(0.03 + nadador.forca * 0.08)) {
       personagem.posicaoDoOsso('cabeca', u);
       soltarBolhas(sorteio.inteiro(1, 3), 0.5, u);
     }
@@ -672,9 +673,9 @@ export default function mar(ctx: Contexto): Fase {
     const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida';
     const vista: Vista = {
       volta: perigo ? 0.22 * Math.sign(passeio) : 0.5 * passeio,
-      distancia: 2.75 + nadador.forca * 0.4 + nadador.embalo * 0.5,
-      altura: 0.75,
-      desvio: perigo ? 0.75 : 0.55,
+      distancia: 2.15 + nadador.forca * 0.45 + nadador.embalo * 0.5,
+      altura: 0.62,
+      desvio: perigo ? 0.6 : 0.42,
       campo: 60 + nadador.forca * 6,
     };
     tela.mirar(camera, p, nadador.rumo, nadador.subida * 0.75, nadador.rolagem * 0.35, vista, dt);
@@ -716,7 +717,7 @@ export default function mar(ctx: Contexto): Fase {
       const material = materialDoFundo();
       embaixo.add(criarFundo(fundo, material));
       await pausa(0.25);
-      embaixo.add(criarPedras(fundo, material), criarAlgas(fundo));
+      embaixo.add(criarPedras(fundo, material), criarAlgas(fundo), criarFolhas(fundo), criarNaufragio(fundo));
       await pausa(0.45);
       cardumes = new Cardumes(fundo);
       espelho = criarEspelho();
@@ -757,7 +758,7 @@ export default function mar(ctx: Contexto): Fase {
         estrelas.push(e);
         embaixo.add(e);
       }
-      proprio(personagem.raiz, m => molhar(m));
+      proprio(personagem.raiz, m => molharVivo(m));
       cena.add(embaixo, emCima, personagem.raiz, bicho.raiz, bolhas, borrifo, clarao);
       cena.add(sol, sol.target, solDaOnda, solDaOnda.target, ambiente);
       agua.imerso.value = 1;

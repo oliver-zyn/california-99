@@ -13,7 +13,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { aproximar, misturar } from '../../motor/contas';
 import type { Modelo } from '../../motor/modelos';
-import { molhar } from './agua';
+import { molhar, molharVivo } from './agua';
 import { duplicar } from './modelos';
 
 /** Altura das costas do tubarão, logo à frente da barbatana, onde RAY pisa. */
@@ -28,7 +28,7 @@ export class CorpoDeTubarao {
   #curva = 0;
 
   constructor(modelo: Modelo | null, feitos: Map<Material, Material>) {
-    const objeto = modelo ? duplicar(modelo, m => molhar(m), feitos) : simples(feitos);
+    const objeto = modelo ? duplicar(modelo, m => molharVivo(m, 0.45), feitos) : simples(feitos);
     objeto.traverse(o => {
       if (o.name) this.#ossos.set(o.name, o);
       (o as Mesh).frustumCulled = false;

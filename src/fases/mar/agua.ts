@@ -65,7 +65,7 @@ const texturaDaRede = (): DataTexture =>
       const y = v * 7 + ruido(u * 7, v * 7, 82, 7) * 0.55;
       const fio = 1 - Math.min(1, Math.abs(ruido(x, y, 83, 7)) * 2.3);
       const fino = 1 - Math.min(1, Math.abs(ruido(x * 2, y * 2, 84, 14)) * 2);
-      const g = fio ** 5 + fino ** 6 * 0.35;
+      const g = fio ** 2.6 * 0.8 + fino ** 3 * 0.25;
       return [g, g, g];
     }),
   ));
@@ -100,7 +100,8 @@ const DECLARA = /* glsl */ `
     float a = texture2D(mapaDaRede, q / 9.0 + vec2(tempo * 0.021, tempo * 0.013)).r;
     float b = texture2D(mapaDaRede, q / 7.3 + vec2(0.37 - tempo * 0.017, tempo * 0.023)).r;
     float c = texture2D(mapaDaRede, q / 31.0 + vec2(tempo * 0.006, 0.0)).r;
-    return (min(a, b) * 3.4 + a * b * 1.2) * (0.55 + 0.9 * c);
+    float m = min(a, b);
+    return (m * 1.5 + m * m * 1.6) * (0.5 + 1.1 * c);
   }
   vec3 turvar(vec3 cor, vec3 desdeACamera) {
     float d = length(desdeACamera);
@@ -142,6 +143,25 @@ export function molhar<T extends Material>(material: T, mais?: (p: Programa) => 
     mais?.(p);
   };
   return material;
+}
+
+/**
+ * Pele e bicho debaixo d'água. A luz azul que vem de todo lado de cima desenha o corpo, e a cor
+ * quente da pele vira ciano, como no clipe.
+ */
+export function molharVivo<T extends Material>(material: T, forca = 1): T {
+  return molhar(material, p => {
+    p.fragmentShader = p.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      /* glsl */ `
+      vec3 paraCima = normalize(normal * mat3(viewMatrix));
+      float ceuAzul = paraCima.y * 0.5 + 0.5;
+      float beira = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5);
+      vec3 cheia = ${forca.toFixed(2)} * diffuseColor.rgb * vec3(0.42, 0.86, 0.98) * (ceuAzul * ceuAzul * 0.75 + beira * 0.5 * ceuAzul);
+      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + alto * beira * ceuAzul * 0.22, imerso);
+      #include <opaque_fragment>`,
+    );
+  });
 }
 
 const NO_MUNDO = /* glsl */ `

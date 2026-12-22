@@ -310,9 +310,9 @@ def nadadeiras():
     larg, alt = 256, 128
     u, v = comum.coordenadas(larg, alt)
     q = np.stack([u * 3, v * 2, u * 0], -1)
-    img = np.ones((alt, larg, 3)) * cor("#2f78b4")
-    img = misturar(img, cor("#5aa6d6"), rampa(ruido(q, 5, 1), .35, .85) * .5)
-    img = misturar(img, cor("#154a7c"), rampa(v, .55, 1.0) * .6)
+    img = np.ones((alt, larg, 3)) * cor("#2a698e")
+    img = misturar(img, cor("#4f94b5"), rampa(ruido(q, 5, 1), .35, .85) * .5)
+    img = misturar(img, cor("#123f60"), rampa(v, .55, 1.0) * .6)
     img = misturar(img, cor("#12385c"), rampa(u + (ruido(q, 6, 4) - .5) * .12, .74, .96) * .85)
     # Raios da nadadeira, bem de leve.
     img *= (1 - .10 * rampa(np.abs(np.sin(v * 46 + u * 3)), .5, 1) * rampa(v, .25, .8))[..., None]
@@ -363,9 +363,9 @@ def pintar(p):
     q = np.stack([z * 1.0, np.cos(fi) * .7, lado * np.sin(fi) * .7], -1)
     mancha = .55 * ruido(q, 2.2, 1) + .30 * ruido(q, 5, 2) + .15 * ruido(q, 11, 3)
     risco = ruido(q * [.5, 1, 1], 26, 7)
-    img = np.ones((alt, larg, 3)) * cor("#2f80bd")
-    img = misturar(img, cor("#63b4e2"), rampa(mancha, .42, .72) * .55)
-    img = misturar(img, cor("#164e84"), rampa(fi, 2.0, 3.0) * .75)
+    img = np.ones((alt, larg, 3)) * cor("#2b6f96")
+    img = misturar(img, cor("#5b9fbd"), rampa(mancha, .42, .72) * .55)
+    img = misturar(img, cor("#123f5e"), rampa(fi, 2.0, 3.0) * .75)
     img *= (.94 + .12 * risco)[..., None]
     # A divisa sobe no focinho e desce na barriga.
     divisa = 1.12 + .16 * np.sin(z * 2.1 + 1) + (mancha - .5) * .55 - .25 * rampa(z, -1.0, -2.2) + .10 * rampa(z, 1.4, 2.2)

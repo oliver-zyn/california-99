@@ -19,7 +19,7 @@ import { TAU, degrau, limitar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { molhar, pintarGrao } from './agua';
-import { BAIA, FENDA, FIM, FLORESTA, type Fundo } from './fundo';
+import { FIM, type Fundo } from './fundo';
 
 /** Pedra e areia no mesmo material, lidas pela posição: nada estica na parede. */
 export function materialDoFundo(): MeshLambertMaterial {
@@ -66,20 +66,26 @@ export function materialDoFundo(): MeshLambertMaterial {
         vec4 duna = texture2D(areia, noMundo.xz / vec2(26.0, 17.0));
         float veio = pX.b * peso.x + pZ.b * peso.z + pY.b * peso.y;
         float largo = mix(gX.b, gY.b, peso.y);
+        // Fibras compridas em duas direções: o fundo do clipe parece casca rasgada.
+        vec4 f1 = texture2D(pedra, vec2(noMundo.x * 0.94 + noMundo.z * 0.34, noMundo.z * 0.94 - noMundo.x * 0.34) / vec2(3.1, 4.3));
+        vec4 f2 = texture2D(pedra, vec2(noMundo.z * 0.87 - noMundo.x * 0.5, noMundo.x * 0.87 + noMundo.z * 0.5) / vec2(4.4, 5.3) + 0.27);
+        float qual = smoothstep(0.35, 0.65, duna.b + (gY.b - 0.5) * 0.6);
+        float fibra = mix(f1.b, f2.b, qual);
+        vec2 relevoDaFibra = mix(f1.rg, f2.rg, qual) - 0.5;
         // Perto da câmera o grão miúdo enfraquece, para o chão não parecer carpete.
         float deLonge = smoothstep(1.5, 9.0, length(daCamera));
         float ehAreia = smoothstep(0.72, 0.93, nM.y + (duna.b - 0.5) * 0.5 - (largo - 0.5) * 0.7);
         vec3 rocha = mix(vec3(0.07, 0.12, 0.13), vec3(0.50, 0.62, 0.60), smoothstep(0.22, 0.82, veio * 0.75 + largo * 0.4 - 0.08));
         rocha = mix(rocha, vec3(0.16, 0.27, 0.15), 0.55 * smoothstep(0.52, 0.72, largo));
-        vec3 chao = mix(vec3(0.33, 0.42, 0.42), vec3(0.72, 0.80, 0.74), smoothstep(0.2, 0.8, duna.b));
-        chao *= 0.86 + 0.28 * mix(0.5, grao.b, deLonge) + 0.25 * (pY.b - 0.5);
+        vec3 chao = mix(vec3(0.10, 0.17, 0.19), vec3(0.66, 0.78, 0.75), smoothstep(0.24, 0.80, fibra * 0.8 + duna.b * 0.25));
+        chao *= 0.86 + 0.28 * mix(0.5, grao.b, deLonge) + 0.3 * (pY.b - 0.5);
         diffuseColor.rgb = mix(rocha, chao, ehAreia);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
         vec3 ruga = vec3(0.0, pX.r - 0.5, pX.g - 0.5) * peso.x + vec3(pZ.g - 0.5, pZ.r - 0.5, 0.0) * peso.z + vec3(pY.r - 0.5, 0.0, pY.g - 0.5) * peso.y;
-        vec3 grumo = vec3(grao.r - 0.5, 0.0, grao.g - 0.5) * 0.35 * deLonge + vec3(duna.r - 0.5, 0.0, duna.g - 0.5) * 0.5 + ruga * 0.4;
+        vec3 grumo = vec3(grao.r - 0.5, 0.0, grao.g - 0.5) * 0.35 * deLonge + vec3(duna.r - 0.5, 0.0, duna.g - 0.5) * 0.4 + ruga * 0.35 + vec3(relevoDaFibra.x, 0.0, relevoDaFibra.y) * 1.3;
         nM = normalize(nM + mix(ruga * 1.7, grumo, ehAreia));
         normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz);`,
       );
@@ -144,16 +150,18 @@ export function criarFundo(fundo: Fundo, material: MeshLambertMaterial): Group {
 }
 
 const FORMAS = 6;
-/** O desenho da pedra nunca passa da forma que segura o jogador, e fica no máximo 14% para dentro. */
+/** O desenho da pedra nunca passa da forma que segura o jogador, e fica no máximo 24% para dentro. */
 function formaDaPedra(semente: number): BufferGeometry {
-  const g = mergeVertices(new IcosahedronGeometry(1, 12).deleteAttribute('uv').deleteAttribute('normal'));
+  const g = mergeVertices(new IcosahedronGeometry(1, 15).deleteAttribute('uv').deleteAttribute('normal'));
   const p = g.attributes['position']!;
   const v = new Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
     const a = fractal(v.x * 1.7 + v.z * 0.9 + 5, v.y * 1.9 + v.z * 1.3, 4, semente) * 1.4;
     const b = Math.abs(ruido(v.x * 3 + v.y, v.z * 3 - v.y * 1.4, semente + 5));
-    v.multiplyScalar(1 - 0.14 * limitar(0.45 + a * 0.6 + b * 0.35, 0, 1));
+    // Degraus e sulcos, para a silhueta não ser a de um ovo.
+    const c = Math.abs(ruido(v.x * 5.5 + 2, v.y * 7 + v.z * 5, semente + 9));
+    v.multiplyScalar(1 - 0.24 * limitar(0.34 + a * 0.75 + b * 0.4 - c * 0.35, 0, 1));
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
@@ -171,151 +179,6 @@ export function criarPedras(fundo: Fundo, material: MeshLambertMaterial): Group 
     malha.castShadow = malha.receiveShadow = true;
     grupo.add(malha);
   }
-  return grupo;
-}
-
-/** Fita em pé, de altura 1, com `tiras` lâminas cruzadas. */
-function fita(tiras: number, partes: number, largura: number): BufferGeometry {
-  const p: number[] = [];
-  const uv: number[] = [];
-  const n: number[] = [];
-  const indices: number[] = [];
-  for (let t = 0; t < tiras; t++) {
-    const a = (t / tiras) * Math.PI;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const base = p.length / 3;
-    for (let i = 0; i <= partes; i++) {
-      const y = i / partes;
-      for (const lado of [-1, 1]) {
-        p.push(c * lado * largura, y, s * lado * largura);
-        uv.push(lado * 0.5 + 0.5, y);
-        n.push(-s * 0.4 + c * lado * 0.4, 0.75, c * 0.4 + s * lado * 0.4);
-      }
-      if (i === partes) continue;
-      const k = base + i * 2;
-      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  g.setIndex(indices);
-  return g;
-}
-
-/** Balanço de planta presa no chão: a ponta vai mais longe e atrasa em relação à base. */
-const BALANCO = /* glsl */ `
-  float alto = instanceMatrix[1][1];
-  vec3 raizDaPlanta = instanceMatrix[3].xyz;
-  float fase = raizDaPlanta.x * 0.21 + raizDaPlanta.z * 0.17;
-  float h = position.y;
-  float dobra = h * h * alto;
-  vec2 vai = vec2(0.20, 0.13) * dobra * inclina;
-  vai += vec2(sin(tempo * 0.75 + fase - h * 2.6), cos(tempo * 0.6 + fase * 1.3 - h * 2.2)) * dobra * 0.075;
-  vai += vec2(sin(tempo * 1.7 + fase * 3.0 - h * 7.0), 0.0) * h * 0.1;`;
-
-function materialDePlanta(textura: ReturnType<typeof pintarTextura>, inclina: number): MeshLambertMaterial {
-  return molhar(new MeshLambertMaterial({ map: textura, alphaTest: 0.4, side: DoubleSide }), p => {
-    p.uniforms['inclina'] = { value: inclina };
-    p.vertexShader = p.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float tempo, inclina;')
-      .replace(
-        '#include <project_vertex>',
-        `${BALANCO}
-        vec4 noLugar = instanceMatrix * vec4(transformed, 1.0);
-        noLugar.xz += vai;
-        noLugar.y -= dot(vai, vai) / max(alto, 0.5) * 0.35;
-        vec4 mvPosition = modelViewMatrix * noLugar;
-        gl_Position = projectionMatrix * mvPosition;`,
-      );
-    p.fragmentShader = p.fragmentShader.replace(
-      '#include <alphatest_fragment>',
-      `#include <alphatest_fragment>
-      float grade = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-      if (smoothstep(1.0, 3.2, length(vViewPosition)) < grade) discard;`,
-    );
-  });
-}
-
-function plantar(
-  geometria: BufferGeometry,
-  material: MeshLambertMaterial,
-  lugares: { x: number; y: number; z: number; giro: number; alto: number; largo: number; tom: number }[],
-): InstancedMesh {
-  const malha = new InstancedMesh(geometria, material, lugares.length);
-  const m = new Matrix4();
-  const q = new Quaternion();
-  const cima = new Vector3(0, 1, 0);
-  const cores = new Float32Array(lugares.length * 3);
-  lugares.forEach((l, i) => {
-    m.compose(new Vector3(l.x, l.y, l.z), q.setFromAxisAngle(cima, l.giro), new Vector3(l.largo, l.alto, l.largo));
-    malha.setMatrixAt(i, m);
-    cores.set([l.tom, l.tom, l.tom], i * 3);
-  });
-  malha.instanceColor = new InstancedBufferAttribute(cores, 3);
-  malha.frustumCulled = false;
-  return malha;
-}
-
-/** Algas compridas em touceiras, capim no chão e folhas largas nas paredes da fenda. */
-export function criarAlgas(fundo: Fundo): Group {
-  const grupo = new Group();
-  const s = new Sorteio(fundo.semente * 7 + 1);
-  const comprida = pintarTextura(128, 512, (u, v) => {
-    const x = (u - 0.5) * 2;
-    const caule = Math.abs(x + 0.08 * Math.sin(v * 21)) < 0.05 * (1.2 - v);
-    // Folhas que saem do caule para cima, alternadas, de borda rasgada.
-    const lado = x > 0 ? 0 : 0.5;
-    const n = v * 15 + lado;
-    const t = Math.abs(x) * (1.05 + 0.25 * v);
-    const f = (((n - t * 1.7 + ruido(u * 5, v * 20, 6) * 0.12) % 1) + 1) % 1;
-    const dentro = f < 0.42 * (1 - t) + 0.05 && t < 0.96 - 0.3 * v ** 3 + 0.12 * ruido(Math.floor(n) * 3.1, lado * 9, 4);
-    const g = 0.55 + 0.45 * ruido(u * 9, v * 40, 8) + v * 0.35;
-    const claro = 0.8 + 0.5 * (f / 0.42);
-    return [0.20 * g * claro, 0.40 * g * claro, 0.20 * g * claro, caule || dentro ? 1 : 0];
-  });
-  const lamina = pintarTextura(128, 128, (u, v) => {
-    let cheio = false;
-    let luz = 0;
-    for (let k = 0; k < 7; k++) {
-      const meio = 0.1 + k * 0.133 + Math.sin(k * 5.3) * 0.03;
-      const topo = 0.55 + 0.42 * Math.abs(Math.sin(k * 2.7 + 1));
-      const torto = Math.sin(k * 3.1) * 0.13 * v * v;
-      const d = Math.abs(u - meio - torto);
-      if (v < topo && d < 0.042 * (1 - v / topo) + 0.006) {
-        cheio = true;
-        luz = 0.55 + 0.6 * v + 0.1 * Math.sin(k * 7);
-      }
-    }
-    return [0.17 * luz, 0.33 * luz, 0.20 * luz, cheio ? 1 : 0];
-  });
-
-  const altas: Parameters<typeof plantar>[2] = [];
-  const baixas: Parameters<typeof plantar>[2] = [];
-  const touceira = (de: number, ate: number, quantas: number, alto: [number, number], folga: number) => {
-    for (let i = 0; i < quantas; i++) {
-      const meio = fundo.semear(s, de, ate, 0);
-      if (Math.abs(meio.x - fundo.caminho(meio.z)) < folga) continue;
-      for (let k = s.inteiro(3, 7); k > 0; k--) {
-        const x = meio.x + s.entre(-1.6, 1.6);
-        const z = meio.z + s.entre(-1.6, 1.6);
-        const y = fundo.altura(x, z) - 0.3;
-        const h = Math.min(s.entre(...alto), -1.5 - y);
-        altas.push({ x, y, z, giro: s.valor() * TAU, alto: h, largo: s.entre(0.7, 1.15) * (0.7 + h / 22), tom: s.entre(0.6, 1.25) });
-      }
-    }
-  };
-  touceira(-10, FENDA - 6, 44, [5, 12], 3);
-  touceira(BAIA + 14, FLORESTA, 34, [5, 13], 5);
-  touceira(FLORESTA, FIM - 4, 62, [8, 17], 3);
-  for (let i = 0; i < 1500; i++) {
-    const l = fundo.semear(s, -14, FIM, 1);
-    if (ruido(l.x / 7, l.z / 7, fundo.semente + 70) < -0.05) continue;
-    baixas.push({ ...l, y: l.y - 0.08, alto: s.entre(0.5, 1.5), largo: s.entre(0.5, 1), tom: s.entre(0.6, 1.2) });
-  }
-  grupo.add(plantar(fita(2, 14, 0.8), materialDePlanta(comprida, 1), altas));
-  grupo.add(plantar(fita(2, 3, 0.9), materialDePlanta(lamina, 0.6), baixas));
   return grupo;
 }
 
