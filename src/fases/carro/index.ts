@@ -588,7 +588,8 @@ export default function fase(ctx: Contexto): Fase {
       visto.copy(conversivel.position);
       sentar(dt);
       // Fora do carro: se piscasse com ele, mudaria o número de luzes e todos os materiais recompilariam.
-      conversivel.corpo.localToWorld(rebatedor.position.set(0.1, 1.75, 1.2));
+      // No fim a câmera está atrás: a luz passa para as costas de quem levantou.
+      conversivel.corpo.localToWorld(momento === 'voo' ? rebatedor.position.set(0.9, 2, -1.5) : rebatedor.position.set(0.1, 1.75, 1.2));
       faiscas.atualizar(dt);
       poeira.atualizar(dt);
       espuma.atualizar(dt);

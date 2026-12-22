@@ -95,7 +95,8 @@ export class Planos {
         if (noAr && s > RIO - 6 && s < RIO + 12) return por('agua', NA_AGUA);
         const folga = carro.posicao.y - this.pista.chao(s - 1, carro.lugar.u);
         const reto = Math.abs(giroCurto(this.pista.rumo(s), carro.rumo)) < 0.3;
-        if (noAr && folga > CABE && rapidez > 24 && reto) {
+        // O voo precisa durar o bastante para a câmera recuar e subir.
+        if (noAr && folga > CABE && rapidez > 24 && reto && carro.faltaParaPousar > 0.95) {
           const onde = s > SALTO && s < SALTO + 14 ? 'viaduto' : s > SALTO_DA_LADEIRA && s < SALTO_DA_LADEIRA + 18 ? 'ladeira' : null;
           if (onde && this.#uma(onde)) return por('salto', POR_BAIXO);
         }

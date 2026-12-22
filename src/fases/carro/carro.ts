@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, Mola } from '../../motor/contas';
-import { COMECO, type Lugar, naAgua, NIVEL_DO_RIO, type Percurso, SAIDA, SALTO } from './percurso';
+import { COLINA, COMECO, type Lugar, naAgua, NIVEL_DO_RIO, type Percurso, SAIDA, SALTO } from './percurso';
 
 export interface Volante {
   x: number;
@@ -95,6 +95,16 @@ export class Carro {
     const angulo = giroCurto(Math.atan2(x, z), this.rumo);
     // De ré o carro também anda reto: o ângulo conta a partir da traseira.
     return rapidez < 10 && Math.abs(angulo) > Math.PI / 2 ? giroCurto(Math.PI, angulo) : angulo;
+  }
+
+  /** Segundos de voo que restam se o chão seguir com a inclinação de agora. */
+  get faltaParaPousar(): number {
+    const { s, u } = this.lugar;
+    const chao = this.pista.chao(s, u);
+    // Ladeira que foge embaixo do carro alonga o voo; um degrau adiante não conta.
+    const foge = limitar((chao - this.pista.chao(s + 4, u)) / 4, -0.5, 0.5) * Math.hypot(this.velocidade.x, this.velocidade.z);
+    const y = this.velocidade.y + foge;
+    return (y + Math.sqrt(y * y + 2 * GRAVIDADE * Math.max(0, this.posicao.y - chao))) / GRAVIDADE;
   }
 
   por(s: number, u: number, velocidade: number): void {
@@ -351,11 +361,9 @@ export class Carro {
 
   /** Uns 13 graus no meio do salto; volta a zero antes de as rodas chegarem ao chão. */
   #torto(): number {
-    if (!this.noAr || this.submerso) return 0;
-    const alto = this.posicao.y - this.pista.chao(this.lugar.s, this.lugar.u);
-    const { y } = this.velocidade;
-    const falta = (y + Math.sqrt(y * y + 2 * GRAVIDADE * Math.max(0, alto))) / GRAVIDADE;
-    return this.#ladoDoSalto * 0.25 * degrau(0.15, 0.5, this.tempoNoAr) * degrau(0.2, 0.55, falta);
+    // Pela rosquinha ele passa reto, no meio do furo.
+    if (!this.noAr || this.submerso || (this.lugar.s > SAIDA - 20 && this.lugar.s < COLINA)) return 0;
+    return this.#ladoDoSalto * 0.25 * degrau(0.15, 0.5, this.tempoNoAr) * degrau(0.2, 0.55, this.faltaParaPousar);
   }
 
   /** Balanço da carroceria em cima das rodas: metros para cima e radianos. */

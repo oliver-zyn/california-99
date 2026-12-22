@@ -31,7 +31,7 @@ const CLIMAS = {
   // Entre os prédios a sombra é quase preta, e o fundo da rua estoura de claro.
   ladeiras: clima('#a3a6ee', 45, 520, '#8188cc', 0.16, 1.08),
   parque: clima('#97a4f1', 40, 620, '#9aa2e0', 0.3, 0.98),
-  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.24, 0.92),
+  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.36, 0.92),
   fundo: clima('#30356e', 3, 105, '#5a66aa', 0.44, 0.12),
 };
 
