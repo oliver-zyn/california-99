@@ -24,6 +24,11 @@ const CORTE_DE_PE = 0.6;
 const DE_FRENTE = 2.1;
 const VOLTA = 1.5;
 
+/** Quanto a câmera está na frente dele neste segundo da corrida: 1 de frente, 0 às costas. */
+const deFrente = (tempo: number) => 1 - degrau(DE_FRENTE, DE_FRENTE + VOLTA, tempo);
+/** O lado direito da tela, visto por quem corre: -1 com a câmera na frente dele, 1 com ela às costas. */
+export const ladoDaTela = (tempo: number): number => Math.cos(Math.PI * deFrente(tempo));
+
 /** O que a câmera precisa saber da fase neste quadro. */
 export interface Cena {
   momento: Momento;
@@ -196,7 +201,7 @@ export class Filmagem {
     this.#entrar(camera, 'corrida');
     this.#rumo += giroCurto(this.#rumo, rumo) * (1 - Math.exp(-5.5 * dt));
     // De frente enquanto ele começa a andar; depois a câmera dá a volta até as costas.
-    const frente = momento === 'corrida' ? 1 - degrau(DE_FRENTE, DE_FRENTE + VOLTA, tempo) : 0;
+    const frente = momento === 'corrida' ? deFrente(tempo) : 0;
     const lado = emSossego(z) * (1 - frente);
     const corre = degrau(CORRER, DISPARAR, Math.hypot(vel.x, vel.z));
     const volta = misturar(0.14, Math.PI + 0.34, frente) + lado * 1.3;

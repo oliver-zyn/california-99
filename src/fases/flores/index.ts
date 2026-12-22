@@ -9,7 +9,7 @@ import type { Contexto, Fase } from '../../motor/tipos';
 import { Campo, TOQUES } from './campo';
 import { criarCavalo } from './cavalo';
 import { ALCANCE_DO_BANDO, ALCANCE_DO_CAVALO, criarAviao, criarDirigivel, DIRIGIVEL, livre, NEVOA, Nuvens, Passaros, type Perigo, PLANOS, RAIO_DO_POCO, Riscos, sortearCeu, TOPO } from './ceu';
-import { ABERTURA, CORRER, DEITADO, DISPARAR, Filmagem, FREADA, LEVANTA, MERGULHO, type Momento, QUEDA } from './filmagem';
+import { ABERTURA, CORRER, DEITADO, DISPARAR, Filmagem, FREADA, ladoDaTela, LEVANTA, MERGULHO, type Momento, QUEDA } from './filmagem';
 import { Gestos } from './gestos';
 import { RadarDoCampo } from './instrumento';
 import { type Arvore, caminho, FIM, Floresta, LIMITES, SOSSEGO, sortearMata } from './mata';
@@ -29,9 +29,8 @@ const FLORADA = 100;
 const DE_BRUCOS = new Vector3(0, 0.97, 0);
 const DE_COSTAS = new Vector3(0, 0.16, -0.21);
 const ANDAR = 1.05;
-/** A quantos metros um broto acorda, e quanto avisa antes de furar o chão. */
-const ACORDA = 13;
-const AVISO_DO_BROTO = 0.6;
+/** Quantos segundos o chão avisa antes de o broto furar. */
+const AVISO_DO_BROTO = 0.9;
 
 /** Partes do corpo que deitam as plantas, de raio justo: as folhas do lado passam por cima dele. */
 const DEITA = [['cabeca', 0.34], ['peito', 0.42], ['quadril', 0.38], ['mao_E', 0.2], ['mao_D', 0.2], ['pe_E', 0.24], ['pe_D', 0.24]] as const;
@@ -337,7 +336,9 @@ export default function flores(ctx: Contexto): Fase {
   function passoDaCorrida(dt: number): void {
     protegido -= dt;
     trope += dt;
-    const { x, y } = entrada.mover;
+    const y = entrada.mover.y;
+    // De frente para ele, a direita da tela é a esquerda dele.
+    const x = entrada.mover.x * ladoDaTela(tempo);
     const quanto = Math.min(1, Math.hypot(x, y));
     const [s, c] = [Math.sin(rumoVisto), Math.cos(rumoVisto)];
     const rapido = (entrada.segurando('especial') ? DISPARAR : CORRER) * misturar(0.25, 1, degrau(0.35, 1, trope)) * misturar(0.22, 1, degrau(0.7, 3, tempo));
@@ -425,14 +426,16 @@ export default function flores(ctx: Contexto): Fase {
     return false;
   }
 
-  /** O chão estufa e solta pétalas; meio segundo depois o talo fura. Quem está em cima cai. */
+  /** O chão estufa e solta pétalas; quase um segundo depois o talo fura. Quem está em cima cai. */
   function vigiarBrotos(): void {
+    // Acorda a tempo de furar quando o jogador chega: quem segue reto é pego, na velocidade em que vier.
+    const acorda = Math.max(2.4, Math.hypot(vel.x, vel.z) * AVISO_DO_BROTO + 0.6);
     for (const b of brotos) {
       const { a, k } = b;
       const perto = Math.hypot(posicao.x - a.x, posicao.z - a.z);
       const idade = floresta.idade(k);
       if (idade < -10) {
-        if (perto > ACORDA) continue;
+        if (perto > acorda) continue;
         floresta.brotar(k, AVISO_DO_BROTO);
         som.tocar('brotar', { volume: 0.7, tom: 1.5 });
         continue;
@@ -539,7 +542,7 @@ export default function flores(ctx: Contexto): Fase {
   /** Braços abertos enquanto está de costas; um deles sobe para o céu, e no fim vai até a estrela. */
   function gesticular(): void {
     if (momento === 'fim') return gestos.girar(personagem, 'braco_D', ESQUERDA, -degrau(0.05, 0.5, tempo));
-    if (pivo.y !== DE_COSTAS.y || momento === 'corrida') return;
+    if (pivo.y !== DE_COSTAS.y || momento === 'corrida' || (momento === 'desmaio' && brotou >= 0)) return;
     const caiu = momento === 'pouso' ? tempo - pouso.dura : -1;
     const abre = 1 - degrau(DEITADO - 0.1, DEITADO + 0.45, caiu);
     if (abre <= 0) return;
@@ -596,7 +599,7 @@ export default function flores(ctx: Contexto): Fase {
 
   /** Tira a câmera de dentro do dirigível e dos troncos, para fora do casco mais próximo. */
   function livrar(c: Vector3): void {
-    if (momento === 'queda' || momento === 'desmaio') {
+    if (momento === 'queda' || (momento === 'desmaio' && brotou < 0)) {
       for (const o of ceuSorteado.perigos) {
         if (o.tipo !== 'dirigivel' || Math.abs(o.y - c.y) > DIRIGIVEL.raio + 3) continue;
         const dentro = encostar(o, c.x, c.y, c.z, p2) - 0.95;
@@ -633,7 +636,7 @@ export default function flores(ctx: Contexto): Fase {
     sol.intensity = Math.PI * misturar(1, 0.42, sombra);
     ambiente.intensity = Math.PI * misturar(0.36, 0.2, sombra);
     campo.uniformes.breu.value = sombra;
-    campo.uniformes.florada.value = noAr || momento === 'pouso' ? degrau(250, 12, y) : 1;
+    campo.uniformes.florada.value = brotou < 0 ? degrau(250, 12, y) : 1;
     // Ao lado da câmera, não em cima: um lado do corpo fica no escuro.
     lanterna.intensity = momento === 'abertura' ? 4.5 : misturar(noAr ? (y < PLANOS.rosto.de && y > PLANOS.rosto.ate ? 5 : 1.6) : 1.2, 3.6, sombra);
     lanterna.position.copy(camera.three.position).lerp(v.copy(visto).setY(visto.y + 1.3), 0.3);
@@ -872,7 +875,7 @@ export default function flores(ctx: Contexto): Fase {
       const [dx, dz] = [x - posicao.x, z - posicao.z];
       const d = Math.hypot(dx, dz) || 1;
       const [s, c] = [Math.sin(rumoVisto), Math.cos(rumoVisto)];
-      return { x: (-dx * c + dz * s) / d, y: (dx * s + dz * c) / d, pular, especial: posicao.z > SOSSEGO.ate && posicao.z < FIM - 25 };
+      return { x: ((-dx * c + dz * s) / d) * Math.sign(ladoDaTela(tempo)), y: (dx * s + dz * c) / d, pular, especial: posicao.z > SOSSEGO.ate && posicao.z < FIM - 25 };
     },
   };
 }

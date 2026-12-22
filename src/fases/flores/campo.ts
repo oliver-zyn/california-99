@@ -23,9 +23,9 @@ const ALCANCE = [7, 27, 112] as const;
 const VARIANTES = 2;
 /** Canteiros à vista ao mesmo tempo, por nível e variante. */
 const VAGAS = [24, 90, 900] as const;
-/** Pontos do corpo que deitam as flores. */
 /** Altura da câmera em que as plantas começam a sair do chão. */
 const NASCEM = 27;
+/** Pontos que mexem nas plantas: o corpo que as deita e os brotos que as empurram. */
 export const TOQUES = 8;
 
 const criarUniformes = () => ({
@@ -76,7 +76,7 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
       /* glsl */ `
       vec3 transformed = position;
       vec2 pe = (instanceMatrix * vec4(centro.x, 0.0, centro.z, 1.0)).xz;
-            float sorte = fract(sin(dot(pe, vec2(12.9898, 78.233))) * 43758.5453);
+      float sorte = fract(sin(dot(pe, vec2(12.9898, 78.233))) * 43758.5453);
       float aberta = floriu(pe, sorte);
       // No fim do alcance ela murcha: canteiro nenhum aparece de repente.
       float ate = distance(cameraPosition, vec3(pe.x, 0.0, pe.y));

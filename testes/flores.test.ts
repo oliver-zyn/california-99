@@ -1,12 +1,24 @@
-import { Vector2 } from 'three';
+import { Quaternion, Vector2 } from 'three';
 import { expect, it } from 'vitest';
+import { Campo } from '../src/fases/flores/campo';
 import { DIRIGIVEL, livre, PLANOS, sortearCeu, TOPO } from '../src/fases/flores/ceu';
 import { caminho, FIM, LIMITES, SOSSEGO, sortearMata } from '../src/fases/flores/mata';
+import type { Radar } from '../src/motor/painel/instrumentos';
 import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
-import { correr } from './robo';
+import { correr, type Partida } from './robo';
 
 const SEMENTES = Array.from({ length: 40 }, (_, i) => i + 1);
+
+/** Comando que leva o personagem direto a um ponto da mata, com a câmera atrás dele. */
+function rumoA({ personagem, instrumento }: Partida, alvo: { x: number; z: number }) {
+  const { x, z } = personagem.raiz.position;
+  const [dx, dz] = [alvo.x - x, alvo.z - z];
+  const d = Math.hypot(dx, dz) || 1;
+  const olha = (-(instrumento as Radar).rumo * Math.PI) / 180;
+  const [s, c] = [Math.sin(olha), Math.cos(olha)];
+  return { x: (-dx * c + dz * s) / d, y: (dx * s + dz * c) / d };
+}
 
 it('sempre há por onde passar entre os troncos, até a última estrela', () => {
   for (const semente of SEMENTES) {
@@ -152,4 +164,138 @@ it('quem pula na última estrela cai no chão antes do fim', async () => {
   expect(fim).toBe('concluir');
   expect(Math.max(...trilha.slice(-30).map(p => p.y))).toBeGreaterThan(0.3);
   expect(trilha.at(-1)!.y).toBe(0);
+}, 60_000);
+
+/** Leva o robô até perto do primeiro broto e entrega o comando a `perto`, que sabe há quantos passos o chão avisou. */
+async function noBroto(semente: number, perto: (partida: Partida, avisou: number, falta: number) => object) {
+  const { arvores } = sortearMata(semente);
+  const broto = arvores.filter(a => a.broto).sort((a, b) => a.z - b.z)[0]!;
+  const placar = new Placar();
+  let avisou = -1;
+  let antes = 1;
+  const visto = { perda: 0, passos: -1, chegou: 99 };
+  await correr('flores', semente, (_, partida) => {
+    const { x, y, z } = partida.personagem.raiz.position;
+    if (y > 0 || z < broto.z - 11 || visto.passos >= 0) {
+      antes = placar.vida;
+      return partida.fase.piloto();
+    }
+    const falta = Math.hypot(broto.x - x, broto.z - z);
+    // O radar mostra o broto no instante em que o chão começa a estufar.
+    const { contatos } = partida.instrumento as Radar;
+    if (avisou < 0) avisou = contatos.some(c => Math.abs(c.raio - broto.raio * 1.6) < 1e-6 && Math.abs(Math.hypot(c.x, c.z) - falta) < 0.3) ? 0 : -1;
+    else avisou++;
+    if (avisou >= 0) visto.chegou = Math.min(visto.chegou, avisou < 34 ? falta : 99);
+    if (antes - placar.vida > 0.05 || avisou > 90) {
+      Object.assign(visto, { perda: antes - placar.vida, passos: avisou });
+      placar.tempo = 0;
+    }
+    antes = placar.vida;
+    return perto(partida, avisou, falta);
+  }, { placar });
+  return { ...visto, broto };
+}
+
+it('o broto avisa antes de furar e derruba quem segue reto, andando ou em disparada', async () => {
+  for (const [semente, especial] of [[1, true], [2, false], [3, true]] as const) {
+    const alvo = sortearMata(semente).arvores.filter(a => a.broto).sort((a, b) => a.z - b.z)[0]!;
+    const { perda, passos } = await noBroto(semente, p => ({ ...rumoA(p, alvo), especial }));
+    expect(perda).toBeCloseTo(0.1, 1);
+    expect(passos).toBeGreaterThanOrEqual(36);
+  }
+}, 60_000);
+
+it('quem desvia um terço de segundo depois do aviso passa ileso pelo broto', async () => {
+  for (const semente of [1, 2, 3]) {
+    const alvo = sortearMata(semente).arvores.filter(a => a.broto).sort((a, b) => a.z - b.z)[0]!;
+    const lado = -Math.sign(alvo.x - caminho(alvo.z, semente));
+    const { perda } = await noBroto(semente, (p, avisou) => ({ ...rumoA(p, avisou > 20 ? { x: alvo.x + lado * 3, z: alvo.z } : alvo), especial: true }));
+    expect(perda).toBeLessThan(0.01);
+  }
+}, 60_000);
+
+it('antes de furar, o broto não segura ninguém', async () => {
+  const alvo = sortearMata(1).arvores.filter(a => a.broto).sort((a, b) => a.z - b.z)[0]!;
+  const { chegou } = await noBroto(1, (p, avisou) => {
+    const { x, y } = rumoA(p, alvo);
+    return avisou < 0 ? { x: x * 0.3, y: y * 0.3 } : { x, y, especial: true };
+  });
+  expect(chegou).toBeLessThan(0.45);
+}, 60_000);
+
+it('pular encurta o tombo', async () => {
+  const comeca = async (pular: boolean) => {
+    const placar = new Placar();
+    let caiu = 0;
+    let andou = 0;
+    await correr('flores', 1, (passo, { fase, personagem }) => {
+      const { y, z } = personagem.raiz.position;
+      if (!caiu && passo > 60 && y <= 0) caiu = passo;
+      if (caiu && !andou && z > 1) {
+        andou = passo;
+        placar.tempo = 0;
+      }
+      return caiu ? { y: 1, pular: pular && passo - caiu > 30 } : fase.piloto();
+    }, { placar });
+    return andou - caiu;
+  };
+  expect(await comeca(false) - (await comeca(true))).toBeGreaterThan(90);
+}, 60_000);
+
+it('de frente para ele, direita ainda é a direita da tela', async () => {
+  const placar = new Placar();
+  let parado = 0;
+  let de = 0;
+  let ate = 0;
+  await correr('flores', 7, (passo, { fase, personagem }) => {
+    const { x, y, z } = personagem.raiz.position;
+    if (y > 0 || passo < 60) return fase.piloto();
+    if (z < 0.6) {
+      de = x;
+      return { y: 1 };
+    }
+    if (++parado > 60) {
+      ate = x;
+      placar.tempo = 0;
+    }
+    return { x: 1, y: 0.3 };
+  }, { placar });
+  // A câmera está na frente, olhando para trás: a direita dela é o lado de x crescente.
+  expect(ate - de).toBeGreaterThan(0.5);
+}, 60_000);
+
+it('desmaiar na mata não abre os braços de um quadro para o outro', async () => {
+  const placar = new Placar();
+  const espinho = sortearMata(1).espinheiros[0]!;
+  let morreu = 0;
+  let salto = 0;
+  let antes: Quaternion | undefined;
+  await correr('flores', 1, (_, partida) => {
+    const { fase, personagem } = partida;
+    const { y, z } = personagem.raiz.position;
+    if (y > 0 || z < 5) return fase.piloto();
+    if (placar.vida > 0) placar.vida = 0.05;
+    else morreu++;
+    fase.desenhar(1, 1 / 60);
+    const agora = personagem.osso('braco_E')!.quaternion.clone();
+    if (morreu === 1) salto = antes!.angleTo(agora);
+    antes = agora;
+    return morreu ? {} : rumoA(partida, espinho);
+  }, { placar });
+  expect(morreu).toBeGreaterThan(0);
+  expect(salto).toBeLessThan(0.2);
+}, 60_000);
+
+it('desmaiar no céu não pinta o campo de laranja de uma vez', async () => {
+  const placar = new Placar();
+  const valores: number[] = [];
+  const { fim } = await correr('flores', 2, (_, { fase, cena, personagem }) => {
+    placar.vida = personagem.raiz.position.y > 300 ? 1 : Math.min(placar.vida, 0.01);
+    fase.desenhar(1, 0);
+    if (personagem.raiz.position.y < 300) valores.push((cena.children.find(o => o instanceof Campo) as Campo).uniformes.florada.value);
+    return {};
+  }, { placar });
+  expect(fim).toBe('falhar');
+  expect(valores.length).toBeGreaterThan(20);
+  expect(Math.max(...valores.slice(1).map((v, i) => v - valores[i]!))).toBeLessThan(0.1);
 }, 60_000);
