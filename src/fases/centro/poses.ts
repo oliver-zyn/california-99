@@ -8,11 +8,6 @@ import { alcancar } from '../floresta/membros';
  */
 export type Pose = Readonly<Record<string, readonly [number, number, number]>>;
 
-/** Troca esquerda e direita. */
-export function espelho(p: Pose): Pose {
-  return Object.fromEntries(Object.entries(p).map(([n, [x, y, z]]) => [n.endsWith('_E') ? n.replace(/_E$/, '_D') : n.replace(/_D$/, '_E'), [x, -y, -z] as const]));
-}
-
 const lista: { osso: Object3D; giro: Quaternion; lugar: Vector3 }[] = [];
 /** Devolve os ossos como o animador os deixou: ele não reescreve os que estão parados no clipe. */
 export function desfazer(): void {
