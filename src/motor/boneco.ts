@@ -292,8 +292,20 @@ function clipe(nome: string, quadros: Quadro[]): AnimationClip {
     });
     return new QuaternionKeyframeTrack(`${osso}.quaternion`, tempos, valores);
   });
-  const alturas = quadros.flatMap(q => [0, OSSOS['quadril']![2] + (q.y ?? 0), 0]);
-  return new AnimationClip(nome, -1, [...trilhas, new VectorKeyframeTrack('quadril.position', tempos, alturas)]);
+  const quadril = OSSOS['quadril']![2];
+  const alturas = quadros.flatMap(q => [0, quadril + (q.y ?? 0), 0]);
+  // O encaixe dos pés fica no chão e virado para a frente, por mais que o quadril mexa.
+  const pes = quadros.flatMap(q => [0, -quadril - (q.y ?? 0), 0]);
+  const reto = quadros.flatMap(q => {
+    const [x, y, z] = q.pose['quadril'] ?? [0, 0, 0];
+    return new Quaternion().setFromEuler(new Euler(x * grau, y * grau, z * grau, 'YXZ')).invert().toArray();
+  });
+  return new AnimationClip(nome, -1, [
+    ...trilhas,
+    new VectorKeyframeTrack('quadril.position', tempos, alturas),
+    new VectorKeyframeTrack('encaixe_pes.position', tempos, pes),
+    new QuaternionKeyframeTrack('encaixe_pes.quaternion', tempos, reto),
+  ]);
 }
 
 const espelhar = (pose: Pose): Pose =>
@@ -312,10 +324,11 @@ const vaivem = (nome: string, meio: number, a: Pose, b: Pose, ya = 0, yb = ya) =
   ]);
 
 /**
- * Na prancha o personagem fica de lado: olha para +Z e viaja para +X, com o pé esquerdo na frente.
- * O comprimento da prancha corre no eixo X.
+ * Na prancha o personagem viaja para +Z com o corpo de lado: pé esquerdo na frente e peito para a
+ * direita. A prancha vai presa em `encaixe_pes`, com o comprimento no eixo Z e o topo em Y = 0.
  */
 const PRANCHA: Pose = {
+  quadril: [0, -90, 0],
   coluna: [16, 10, 0],
   peito: [10, 22, 0],
   pescoco: [0, 18, 0],
