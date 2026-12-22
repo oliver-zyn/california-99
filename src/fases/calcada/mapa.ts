@@ -169,7 +169,7 @@ export function sortearMapa(semente: number): Mapa {
   const reservado = (z: number, folga = 0) => nas(reservas, z, folga);
   const abertos = TRECHOS.map(({ de, ate }) => [de - 2, ate + DEPOIS_DO_TRECHO] as const);
   /** Onde a câmera pode estar na frente dele: nada no caminho. */
-  const filmado = (z: number) => nas(abertos, z, 0);
+  const filmado = (z: number) => nas(abertos, z, 1);
 
   let ultima: Peca | null = null;
   const sortear = (opcoes: readonly Peca[]): Peca => {
@@ -193,7 +193,7 @@ export function sortearMapa(semente: number): Mapa {
       const meio = z + 3.5;
       if (reservado(meio) || meio > z0 + QUARTEIRAO - 6) continue;
       const peca = sortear(['banco', 'jornais', 'lixeira', 'correio', 'mural', 'banco', 'hidrante', 'cavalete', 'mural']);
-      if (filmado(meio)) por(peca === 'cavalete' ? 'jornais' : peca, peca === 'mural' ? 2.05 : 2.25, meio);
+      if (filmado(meio)) por(peca === 'cavalete' || peca === 'mural' ? 'jornais' : peca, 2.25, meio);
       else por(peca, peca === 'cavalete' ? s.entre(0.9, 1.8) : peca === 'mural' ? 1.95 : peca === 'banco' ? 2.15 : 2.25, meio + s.entre(-0.8, 0.8));
     }
     // Do lado das lojas: expositores que apertam a passagem.
