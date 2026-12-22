@@ -48,6 +48,7 @@ const pilotarAteOFim = (p: Page) =>
     j.piloto(false);
     const fim = j.estado();
     // Num monitor rápido há quadros entre os passos: a cena parada não pode tremer.
+    j.jogo.laco.zerar();
     const lugares = new Set<number>();
     for (let i = 0; i < 6; i++) {
       j.jogo.laco.quadro(1 / 144);
