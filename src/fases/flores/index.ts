@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, Fog, type Group, PointLight, Quaternion, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, Color, Fog, type Object3D, PointLight, Quaternion, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { pintarTextura } from '../../motor/efeitos/texturas';
@@ -6,35 +6,36 @@ import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import type { Contato } from '../../motor/painel/instrumentos';
 import type { Contexto, Fase } from '../../motor/tipos';
-import { Perseguidora, type Vista } from '../neve/camera';
-import { Campo, dentroDaMata } from './campo';
-import { ALCANCE_DO_BANDO, criarAviao, criarDirigivel, DIRIGIVEL, livre, Nuvens, Passaros, type Perigo, RAIO_DO_POCO, Riscos, sortearCeu, TOPO } from './ceu';
+import { Campo, TOQUES } from './campo';
+import { criarCavalo } from './cavalo';
+import { ALCANCE_DO_BANDO, ALCANCE_DO_CAVALO, criarAviao, criarDirigivel, DIRIGIVEL, livre, NEVOA, Nuvens, Passaros, type Perigo, PLANOS, RAIO_DO_POCO, Riscos, sortearCeu, TOPO } from './ceu';
+import { ABERTURA, CORRER, DEITADO, DISPARAR, Filmagem, FREADA, ladoDaTela, LEVANTA, MERGULHO, type Momento, QUEDA } from './filmagem';
+import { Gestos } from './gestos';
 import { RadarDoCampo } from './instrumento';
-import { BORDA, caminho, criarMata, FIM, sortearMata } from './mata';
+import { type Arvore, caminho, FIM, Floresta, LIMITES, SOSSEGO, sortearMata } from './mata';
 import { Petalas } from './petalas';
-
-type Momento = 'abertura' | 'queda' | 'pouso' | 'corrida' | 'fim' | 'desmaio';
 
 const LONGITUDE = -118.4;
 const LATITUDE = 34.72;
 const SOL = new Vector3(0.5, 0.72, -0.48).normalize();
-const CEU = '#7f90ea';
-const BREU = '#06120b';
-const ABERTURA = 2.7;
-/** Metros por segundo: de barriga, de braços abertos e de cabeça. */
-const QUEDA = 42;
-const FREADA = 31;
-const MERGULHO = 62;
+const CEU = '#7495f9';
+const TOPO_DO_CEU = '#6a8bf6';
+const CEU_DO_CAMPO = '#6a7ecb';
+const BREU = '#030a05';
 const PARA_O_LADO = 17;
-/** Altura em que o campo começa a florir. */
-const FLORADA = 120;
-/** Quadril acima da origem do personagem, de barriga para baixo. */
-const QUADRIL = 0.97;
-const DEITADO = 1.5;
-const LEVANTA = 2.2;
-const CORRER = 6.2;
-const DISPARAR = 9.3;
-const LIMITES = { x: 88, z0: -55, z1: FIM + 9 };
+/** Altura em que ele deixa de comandar e a câmera começa a descer até o peito. */
+const FLORADA = 100;
+/** Centro do corpo, medido da origem do personagem: de barriga para baixo no ar e de costas, caído. */
+const DE_BRUCOS = new Vector3(0, 0.97, 0);
+const DE_COSTAS = new Vector3(0, 0.16, -0.21);
+const ANDAR = 1.05;
+/** Quantos segundos o chão avisa antes de o broto furar. */
+const AVISO_DO_BROTO = 0.9;
+
+/** Partes do corpo que deitam as plantas, de raio justo: as folhas do lado passam por cima dele. */
+const DEITA = [['cabeca', 0.34], ['peito', 0.42], ['quadril', 0.38], ['mao_E', 0.2], ['mao_D', 0.2], ['pe_E', 0.24], ['pe_D', 0.24]] as const;
+/** Quanto o corpo deitado afunda nas plantas. */
+const AFUNDA = 0.06;
 
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
@@ -46,26 +47,36 @@ export default function flores(ctx: Contexto): Fase {
   const ceuSorteado = sortearCeu(semente);
   const mata = sortearMata(semente);
   const radar = new RadarDoCampo();
-  const tela = new Perseguidora();
-  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.95, cor: '#fff1dd' });
+  const filmagem = new Filmagem();
+  const gestos = new Gestos();
+  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 1, cor: '#fff1dd' });
   const ambiente = luzAmbiente('#8f98d8', 0.4);
-  const lanterna = new PointLight('#e4e6ff', 0, 11, 1.1);
+  const lanterna = new PointLight('#ffe9d6', 0, 14, 1.2);
+  /** Luz da última estrela. */
+  const rubro = new PointLight('#ff1408', 0, 15, 1.5);
   const petalas = new Petalas(220);
   const riscos = new Riscos();
   const nevoa = new Fog(CEU, 700, 4200);
   const foco = { value: new Vector3(0, 1, 0) };
   const estrelasDoCeu: ReturnType<typeof criarEstrela>[] = [];
   const estrelasDoChao: ReturnType<typeof criarEstrela>[] = [];
-  const veiculos: (Group | null)[] = [];
+  const veiculos: (Object3D | null)[] = [];
+  const asas = { value: 0 };
   const passados = new Set<Perigo>();
+  const brotos = mata.arvores.flatMap((a, k) => (a.broto ? [{ a, k, furou: false }] : []));
+  let floresta: Floresta;
   let campo: Campo;
   let ceu: Ceu;
   let nuvens: Nuvens;
   let passaros: Passaros;
   /** De onde ele cai. */
-  let partida: Group;
+  let partida: Object3D;
+  /** O avião que passa rente na abertura. */
+  let vizinho: Object3D;
   let ultima: ReturnType<typeof criarEstrela>;
   let brilho: Sprite;
+  /** Clarão verde onde o próximo broto vai furar. */
+  let alerta: Sprite;
   let sons: Record<'vento' | 'terra', ReturnType<typeof som.continuo>>;
 
   let momento: Momento = 'abertura';
@@ -86,9 +97,13 @@ export default function flores(ctx: Contexto): Fase {
   let passada = 0;
   let sombra = 0;
   let avisado = false;
+  /** Segundos desde que a mata começou a brotar. */
+  let brotou = -1;
   const posicao = new Vector3(0, TOPO, 0);
   const vel = new Vector3();
-  const pouso = { de: new Vector3(), x: 0, z: 0, dura: 2.6, alto: FLORADA };
+  const pouso = { de: new Vector3(), dura: 2.6, alto: FLORADA };
+  /** Centro do corpo: muda quando ele se vira de costas para o chão. */
+  const pivo = DE_BRUCOS.clone();
   const inclina = { lado: 0, frente: 0 };
   const antes = { posicao: new Vector3(), giro: new Quaternion() };
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
@@ -96,9 +111,11 @@ export default function flores(ctx: Contexto): Fase {
   const q = new Quaternion();
   const v = new Vector3();
   const w = new Vector3();
-  const olhado = new Vector3();
   const p2 = new Vector2();
   const corDoCeu = new Color(CEU);
+  const corDoTopo = new Color(TOPO_DO_CEU);
+  const preto = new Color('#02030a');
+  const corDoCampo = new Color(CEU_DO_CAMPO);
   const corDoBreu = new Color(BREU);
 
   som.receita('folhas', (o, s, t, tom) => {
@@ -118,6 +135,11 @@ export default function flores(ctx: Contexto): Fase {
     });
     o.chiado(o.envelope(s, t, 0.4, 2.2, 0.9), t, 2.2, 'bandpass', 700, 3200, 0.7);
   });
+  som.receita('brotar', (o, s, t, tom) => {
+    o.chiado(o.envelope(s, t, 0.7, 1.5, 0.25), t, 1.5, 'lowpass', 160 * tom, 620 * tom, 1.2);
+    o.chiado(o.envelope(s, t + 0.2, 0.3, 1.2, 0.3), t + 0.2, 1.2, 'bandpass', 900 * tom, 2600 * tom, 1.4);
+    o.nota(o.envelope(s, t, 0.35, 1.3, 0.3), t, 55 * tom, 98 * tom, 1.3, 'triangle');
+  });
   som.receita('terremoto', (o, s, t, tom) => {
     o.chiado(o.envelope(s, t, 1, 2.6, 0.7), t, 2.6, 'lowpass', 130 * tom, 60, 1.5);
     o.nota(o.envelope(s, t, 0.7, 2.6, 0.6), t, 46 * tom, 30, 2.5, 'triangle');
@@ -125,7 +147,7 @@ export default function flores(ctx: Contexto): Fase {
 
   /** Onde o avião ou o bando está quando o jogador passa pela altitude `y`. Todos se cruzam no sorteado. */
   function lugarDoPerigo(o: Perigo, y: number, alvo: Vector3): Vector3 {
-    const passo = o.tipo === 'aviao' ? 0.95 : o.tipo === 'passaros' ? 0.3 : 0.06;
+    const passo = o.tipo === 'aviao' ? 0.95 : o.tipo === 'dirigivel' ? 0.06 : 0.3;
     const falta = (o.y - y) * passo;
     return alvo.set(o.x + Math.sin(o.rumo) * falta, o.y, o.z + Math.cos(o.rumo) * falta);
   }
@@ -151,18 +173,18 @@ export default function flores(ctx: Contexto): Fase {
       const corpo = Math.max(Math.abs(lado) - 1.5, Math.abs(comprido) - 7);
       return Math.min(asa, corpo);
     }
-    return Math.abs(dy) > 2.4 ? Math.abs(dy) : Math.hypot(dx, dz) - ALCANCE_DO_BANDO;
+    return Math.abs(dy) > 2.4 ? Math.abs(dy) : Math.hypot(dx, dz) - (o.tipo === 'cavalo' ? ALCANCE_DO_CAVALO : ALCANCE_DO_BANDO);
   }
 
   function bater(o: Perigo, fora: Vector2): void {
-    const leve = o.tipo === 'passaros';
+    const leve = o.tipo === 'passaros' || o.tipo === 'cavalo';
     passados.add(o);
     protegido = 1.3;
     vel.x = fora.x * (leve ? 9 : 21);
     vel.z = fora.y * (leve ? 9 : 21);
     desce *= leve ? 0.7 : 0.35;
     rodopio = (sorteio.chance(0.5) ? 1 : -1) * (leve ? 6 : 10);
-    som.tocar(leve ? 'bando' : o.tipo === 'dirigivel' ? 'batida' : 'lataria');
+    som.tocar(o.tipo === 'passaros' ? 'bando' : o.tipo === 'cavalo' ? 'batida' : o.tipo === 'dirigivel' ? 'batida' : 'lataria');
     camera.tremer(leve ? 0.35 : 0.65);
     entrada.vibrar(leve ? 0.5 : 1, 0.25);
     ctx.congelar(leve ? 0.03 : 0.06);
@@ -201,13 +223,13 @@ export default function flores(ctx: Contexto): Fase {
     for (const o of ceuSorteado.perigos) {
       const falta = posicao.y - o.y;
       if (falta > 12 || falta < -14) continue;
-      const distancia = encostar(o, posicao.x, posicao.y + QUADRIL, posicao.z, p2);
+      const distancia = encostar(o, posicao.x, posicao.y + pivo.y, posicao.z, p2);
       if (distancia < 0) {
         if (protegido <= 0) {
           bater(o, p2);
           if (momento !== 'queda') return;
         }
-        if (o.tipo !== 'passaros') {
+        if (o.tipo === 'dirigivel' || o.tipo === 'aviao') {
           posicao.x -= p2.x * distancia;
           posicao.z -= p2.y * distancia;
         }
@@ -224,10 +246,20 @@ export default function flores(ctx: Contexto): Fase {
     }
     for (const e of estrelasDoCeu) {
       if (!e.visible) continue;
-      v.copy(posicao).y += QUADRIL;
+      v.copy(posicao).add(pivo);
       if (v.distanceToSquared(e.position) < 3.6 ** 2) pegar(e);
     }
+    if (posicao.y < NEVOA && pivo.y !== DE_COSTAS.y) virarDeCostas();
     if (posicao.y < FLORADA) pousar();
+  }
+
+  /** Sai da névoa de peito para cima, com o corte da câmera por cima da virada. */
+  function virarDeCostas(): void {
+    pivo.copy(DE_COSTAS);
+    personagem.misturar({ caido: 1 }, 0);
+    posar();
+    antes.posicao.copy(agora.posicao);
+    antes.giro.copy(agora.giro);
   }
 
   function pegar(e: ReturnType<typeof criarEstrela>): void {
@@ -243,27 +275,22 @@ export default function flores(ctx: Contexto): Fase {
     rodopio = 0;
     pouso.de.copy(posicao);
     pouso.alto = posicao.y;
-    pouso.x = posicao.x * 0.4;
-    pouso.z = limitar(posicao.z * 0.4 - 6, -18, 8);
-    pouso.dura = (posicao.y * 1.25) / limitar(desce, 34, 48);
+    pouso.dura = (posicao.y * 1.15) / limitar(desce, 36, 46);
     som.tocar('florada');
-    personagem.misturar({ caido: 1 }, 1.1);
   }
 
-  /** O campo abre em volta do ponto da queda e ele cai de costas nas flores. */
+  /** Cai de costas nas flores, estende o braço para o céu e se levanta com a mata brotando em volta. */
   function passoDoPouso(dt: number): void {
     const { dura, de } = pouso;
     const t = tempo / dura;
-    campo.uniformes.florada.value.set(pouso.x, pouso.z, t < 1 ? misturar(0, 150, t ** 0.8) : 150 + (tempo - dura) * 190);
+    girado = aproximar(girado, 0, 3, dt);
     if (t < 1) {
       const lado = degrau(0, 1, t);
-      posicao.set(misturar(de.x, pouso.x, lado), pouso.alto * (1 - t) ** 1.25, misturar(de.z, pouso.z, lado));
-      girado = aproximar(girado, 0, 3, dt);
+      posicao.set(misturar(de.x, 0, lado), pouso.alto * (1 - t) ** 1.15, misturar(de.z, 0, lado));
       return;
     }
     if (tempo - dt < dura) {
-      posicao.set(pouso.x, 0, pouso.z);
-      girado = 0;
+      posicao.set(0, 0, 0);
       vel.set(0, 0, 0);
       som.tocar('pouso');
       som.tocar('folhas');
@@ -273,7 +300,7 @@ export default function flores(ctx: Contexto): Fase {
       painel.bonus('LANDING +500');
       // O tombo cansa, mas nunca acaba com o jogo.
       placar.ferir(Math.min(0.2, Math.max(0, placar.vida - 0.15)));
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 60; i++) {
         const a = sorteio.entre(0, TAU);
         v.set(posicao.x + Math.sin(a) * 0.5, 0.5, posicao.z + Math.cos(a) * 0.9);
         w.set(Math.sin(a) * 2.4, sorteio.entre(1.5, 5), Math.cos(a) * 2.4);
@@ -283,14 +310,18 @@ export default function flores(ctx: Contexto): Fase {
     const caiu = tempo - dura;
     const pular = caiu > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
     if (pular && caiu < DEITADO) tempo = dura + DEITADO;
+    if (caiu >= DEITADO - 0.4 && brotou < 0) {
+      brotou = 0;
+      floresta.nascer(0, 0);
+      som.tocar('brotar');
+      entrada.vibrar(0.4, 1.2);
+    }
     if (tempo >= dura + DEITADO && tempo - dt < dura + DEITADO) personagem.tocar('levantar', { transicao: 0.25 });
-    if (caiu < DEITADO + LEVANTA && !(caiu > DEITADO + 1.3 && Math.hypot(entrada.mover.x, entrada.mover.y) > 0.3)) return;
+    if (caiu < DEITADO + LEVANTA) return;
     momento = 'corrida';
     tempo = 0;
     rumo = rumoVisto = 0;
     painel.aviso('FIND THE STAR!', 2.2);
-    tela.cortar(0, vista());
-    camera.cortar();
   }
 
   function cair(dt: number): void {
@@ -307,10 +338,12 @@ export default function flores(ctx: Contexto): Fase {
   function passoDaCorrida(dt: number): void {
     protegido -= dt;
     trope += dt;
-    const { x, y } = entrada.mover;
+    const y = entrada.mover.y;
+    // De frente para ele, a direita da tela é a esquerda dele.
+    const x = entrada.mover.x * ladoDaTela(tempo);
     const quanto = Math.min(1, Math.hypot(x, y));
     const [s, c] = [Math.sin(rumoVisto), Math.cos(rumoVisto)];
-    const rapido = (entrada.segurando('especial') ? DISPARAR : CORRER) * misturar(0.25, 1, degrau(0.35, 1, trope));
+    const rapido = (entrada.segurando('especial') ? DISPARAR : CORRER) * misturar(0.25, 1, degrau(0.35, 1, trope)) * misturar(0.22, 1, degrau(0.7, 3, tempo));
     v.set(s * y - c * x, 0, c * y + s * x);
     if (quanto > 0.12) v.setLength(quanto * rapido);
     else v.set(0, 0, 0);
@@ -321,7 +354,7 @@ export default function flores(ctx: Contexto): Fase {
     if (rapidez > 0.4) rumo += giroCurto(rumo, Math.atan2(vel.x, vel.z)) * (1 - Math.exp(-12 * dt));
     // A câmera acompanha as curvas, menos quando ele corre de volta para ela.
     const desvio = giroCurto(rumoVisto, rumo);
-    if (rapidez > 1 && Math.abs(desvio) < 2.3) rumoVisto += desvio * (1 - Math.exp(-1.5 * dt)) * degrau(1, 5, rapidez);
+    if (tempo > 2 && rapidez > 1 && Math.abs(desvio) < 2.3) rumoVisto += desvio * (1 - Math.exp(-1.5 * dt)) * degrau(1, 5, rapidez);
 
     if (!noAr && entrada.apertou('pular') && trope > 0.6) {
       noAr = true;
@@ -331,11 +364,12 @@ export default function flores(ctx: Contexto): Fase {
     cair(dt);
     posicao.x += vel.x * dt;
     posicao.z += vel.z * dt;
-    for (const a of mata.arvores) {
+    vigiarBrotos();
+    for (const [k, a] of mata.arvores.entries()) {
       const [dx, dz] = [posicao.x - a.x, posicao.z - a.z];
       const r = a.raio + 0.34;
       const d2 = dx * dx + dz * dz;
-      if (d2 >= r * r) continue;
+      if (d2 >= r * r || floresta.idade(k) < 0) continue;
       const d = Math.sqrt(d2) || 1;
       posicao.x = a.x + (dx / d) * r;
       posicao.z = a.z + (dz / d) * r;
@@ -349,18 +383,7 @@ export default function flores(ctx: Contexto): Fase {
     }
     for (const e of mata.espinheiros) {
       if (posicao.y > 0.55 || protegido > 0 || Math.hypot(posicao.x - e.x, posicao.z - e.z) > e.raio + 0.1) continue;
-      protegido = 1.6;
-      trope = 0;
-      noAr = false;
-      posicao.y = 0;
-      vel.multiplyScalar(0.4);
-      som.tocar('folhas', { volume: 1.6, tom: 0.7 });
-      som.tocar('batida', { volume: 0.35 });
-      camera.tremer(0.35);
-      entrada.vibrar(0.7, 0.2);
-      espalhar(26);
-      personagem.tocar('tropecar', { transicao: 0.08 });
-      if (!placar.ferir(0.08)) return desmaiar();
+      if (!derrubar(0.08)) return;
     }
     const fora = posicao.x < -LIMITES.x || posicao.x > LIMITES.x || posicao.z < LIMITES.z0 || posicao.z > LIMITES.z1;
     if (fora) {
@@ -376,7 +399,7 @@ export default function flores(ctx: Contexto): Fase {
       passada += (rapidez * dt) / 1.55;
       if (Math.floor(passada) !== antesDoPasso) {
         som.tocar('folhas', { volume: 0.35 + rapidez * 0.05 });
-        espalhar(rapidez > 7 ? 5 : 2);
+        espalhar(rapidez > 7 ? 4 : 1);
         placar.somar(rapidez > 7 ? 8 : 5);
       }
     }
@@ -385,6 +408,61 @@ export default function flores(ctx: Contexto): Fase {
     // O chão já treme antes de ele chegar: a fase seguinte é o terremoto.
     if (falta < 42) camera.tremer(dt * 1.5 * (0.2 + 0.32 * degrau(42, 6, falta)));
     if (falta < 1.75) acabarNaEstrela();
+  }
+
+  /** Tropeça e perde vida. Devolve `false` se ela acabou. */
+  function derrubar(dano: number): boolean {
+    protegido = 1.6;
+    trope = 0;
+    noAr = false;
+    posicao.y = 0;
+    vel.multiplyScalar(0.4);
+    som.tocar('folhas', { volume: 1.6, tom: 0.7 });
+    som.tocar('batida', { volume: 0.35 });
+    camera.tremer(0.35);
+    entrada.vibrar(0.7, 0.2);
+    espalhar(26);
+    personagem.tocar('tropecar', { transicao: 0.08 });
+    if (placar.ferir(dano)) return true;
+    desmaiar();
+    return false;
+  }
+
+  /** O chão estufa e solta pétalas; quase um segundo depois o talo fura. Quem está em cima cai. */
+  function vigiarBrotos(): void {
+    // Acorda a tempo de furar quando o jogador chega: quem segue reto é pego, na velocidade em que vier.
+    const acorda = Math.max(2.4, Math.hypot(vel.x, vel.z) * AVISO_DO_BROTO + 0.6);
+    for (const b of brotos) {
+      const { a, k } = b;
+      const perto = Math.hypot(posicao.x - a.x, posicao.z - a.z);
+      const idade = floresta.idade(k);
+      if (idade < -10) {
+        if (perto > acorda) continue;
+        floresta.brotar(k, AVISO_DO_BROTO);
+        som.tocar('brotar', { volume: 0.7, tom: 1.5 });
+        continue;
+      }
+      if (idade < 0.35) soltarPetalas(a, idade < 0 ? 2 : 4);
+      if (b.furou || idade < 0) continue;
+      b.furou = true;
+      camera.tremer(0.3);
+      entrada.vibrar(0.5, 0.15);
+      if (perto < a.raio + 0.75 && protegido <= 0) {
+        if (!derrubar(0.1)) return;
+      } else if (perto < 3.2) {
+        placar.somar(200);
+        painel.bonus('CLOSE +200');
+      }
+    }
+  }
+
+  function soltarPetalas({ x, z }: Arvore, quantas: number): void {
+    for (let i = 0; i < quantas; i++) {
+      const a = sorteio.entre(0, TAU);
+      v.set(x + Math.sin(a) * 0.6, 0.35, z + Math.cos(a) * 0.6);
+      w.set(Math.sin(a) * 1.6, sorteio.entre(2, 5.5), Math.cos(a) * 1.6);
+      petalas.emitir(v, w, 1.3);
+    }
   }
 
   function espalhar(quantas: number): void {
@@ -412,7 +490,7 @@ export default function flores(ctx: Contexto): Fase {
   function animar(dt: number): void {
     const { y } = entrada.mover;
     if (momento === 'queda' || momento === 'abertura') {
-      personagem.misturar({ queda_livre: 1 }, 0.3);
+      if (pivo.y === DE_BRUCOS.y) personagem.misturar({ queda_livre: 1 }, 0.3);
       const mergulha = degrau(QUEDA + 3, MERGULHO, desce);
       inclina.lado = aproximar(inclina.lado, limitar(-vel.x / PARA_O_LADO, -1, 1) * 0.6, 6, dt);
       inclina.frente = aproximar(inclina.frente, (momento === 'queda' ? y * 0.22 : 0) + mergulha * 0.85 - degrau(QUEDA - 3, FREADA, desce) * 0.3, 5, dt);
@@ -424,10 +502,11 @@ export default function flores(ctx: Contexto): Fase {
     const rapidez = Math.hypot(vel.x, vel.z);
     if (noAr) personagem.misturar({ ar: 1 }, 0.12);
     else if (trope > 0.75) {
-      const anda = degrau(0.3, 1.6, rapidez);
+      const mexe = degrau(0.1, 0.7, rapidez);
+      const trota = degrau(1.6, 3.2, rapidez);
       const corre = degrau(CORRER + 0.4, DISPARAR - 0.4, rapidez);
-      personagem.misturar({ parado: 1.001 - anda, correr: anda * (1 - corre) + 0.001, correr_rapido: anda * corre + 0.001 }, 0.15);
-      personagem.acompanhar(Math.max(rapidez, 2));
+      personagem.misturar({ parado: 1.001 - mexe, andar: mexe * (1 - trota) + 0.001, correr: mexe * trota * (1 - corre) + 0.001, correr_rapido: mexe * trota * corre + 0.001 }, 0.15);
+      personagem.acompanhar(Math.max(rapidez, ANDAR * 0.8));
     }
   }
 
@@ -437,14 +516,42 @@ export default function flores(ctx: Contexto): Fase {
       agora.giro.setFromAxisAngle(CIMA, rumo);
       return;
     }
-    // No ar o corpo gira em volta do quadril.
+    // No ar o corpo gira em volta do próprio centro; a inclinação é a da tela, para onde quer que ele esteja virado.
     agora.giro
-      .setFromAxisAngle(CIMA, girado)
-      .multiply(q.setFromAxisAngle(FRENTE, inclina.lado))
-      .multiply(q.setFromAxisAngle(ESQUERDA, inclina.frente));
-    v.set(0, QUADRIL, 0).applyQuaternion(agora.giro);
-    agora.posicao.sub(v);
-    agora.posicao.y += QUADRIL;
+      .setFromAxisAngle(FRENTE, inclina.lado)
+      .multiply(q.setFromAxisAngle(ESQUERDA, inclina.frente))
+      .multiply(q.setFromAxisAngle(CIMA, girado + pose()));
+    agora.posicao.add(pivo).sub(v.copy(pivo).applyQuaternion(agora.giro));
+    if (momento === 'pouso') agora.posicao.y -= AFUNDA * degrau(1.5, 0, posicao.y) * (1 - degrau(DEITADO, DEITADO + 0.7, tempo - pouso.dura));
+  }
+
+  /** Para onde a cabeça aponta em cada altura: solto no céu, atravessado perto da névoa, e de cabeça para a câmera no pouso. */
+  function pose(): number {
+    const { y } = posicao;
+    const solto = 0.5 * Math.sin(desdeOComeco * 0.6) * (1 - degrau(QUEDA + 4, MERGULHO, desce));
+    if (y > NEVOA) return misturar(solto, -1.35, degrau(PLANOS.costas.de + 26, PLANOS.costas.de, y));
+    return -1.35 * degrau(FLORADA + 30, NEVOA, y);
+  }
+
+  /** Na abertura, um avião cruza por trás dele, da direita para a esquerda da tela. */
+  function passarVizinho(): void {
+    const t = tempo - 2.3;
+    vizinho.visible = Math.abs(t) < 0.9;
+    vizinho.position.set(posicao.x - 6 + t * 26, posicao.y + 5.5 - t * 9, posicao.z - 15);
+    vizinho.rotation.set(0.35, Math.PI / 2, 0.5);
+  }
+
+  /** Braços abertos enquanto está de costas; um deles sobe para o céu, e no fim vai até a estrela. */
+  function gesticular(): void {
+    if (momento === 'fim') return gestos.girar(personagem, 'braco_D', ESQUERDA, -degrau(0.05, 0.5, tempo));
+    if (pivo.y !== DE_COSTAS.y || momento === 'corrida' || (momento === 'desmaio' && brotou >= 0)) return;
+    const caiu = momento === 'pouso' ? tempo - pouso.dura : -1;
+    const abre = 1 - degrau(DEITADO - 0.1, DEITADO + 0.45, caiu);
+    if (abre <= 0) return;
+    const ergue = degrau(1.7, 2.5, caiu) * abre;
+    gestos.girar(personagem, 'braco_E', CIMA, 1.25 * abre);
+    gestos.girar(personagem, 'braco_D', CIMA, -1.25 * abre);
+    gestos.girar(personagem, 'braco_D', FRENTE, -1.45 * ergue);
   }
 
   const contatos: Contato[] = [];
@@ -460,14 +567,14 @@ export default function flores(ctx: Contexto): Fase {
       radar.alcance = 44;
       for (const o of ceuSorteado.perigos) {
         const falta = posicao.y - o.y;
-        if (falta < -4 || falta > 190) continue;
+        if (falta < -4 || falta > 170) continue;
         lugarDoPerigo(o, posicao.y, w);
         marcar(w.x, w.z, o.tipo === 'dirigivel' ? DIRIGIVEL.raio : 5, 'obstaculo');
       }
       for (const e of estrelasDoCeu) if (e.visible && posicao.y - e.position.y < 240) marcar(e.position.x, e.position.z, 2, 'pessoa');
     } else {
       radar.alcance = 26;
-      for (const a of mata.arvores) if (Math.hypot(a.x - posicao.x, a.z - posicao.z) < 27) marcar(a.x, a.z, a.raio * 1.6, 'obstaculo');
+      for (const [k, a] of mata.arvores.entries()) if (floresta.idade(k) > -1 && Math.hypot(a.x - posicao.x, a.z - posicao.z) < 27) marcar(a.x, a.z, a.raio * 1.6, 'obstaculo');
       for (const e of estrelasDoChao) if (e.visible) naBorda(e.position.x, e.position.z);
       naBorda(mata.ultima.x, mata.ultima.z);
     }
@@ -487,96 +594,55 @@ export default function flores(ctx: Contexto): Fase {
     const casa = (n: number) => n.toFixed(1).padStart(5, '0');
     painel.linhas([
       [casa(241.5 - posicao.x * 0.12), 'X-COORD'],
-      [casa(150.1 + posicao.y * 0.0125), 'Y-COORD'],
-      [casa(60.1 + (posicao.z - pouso.z) * 0.05), 'Z-COORD'],
+      [casa(150.1 + posicao.y * 0.022), 'Y-COORD'],
+      [casa(60.1 + posicao.z * 0.05), 'Z-COORD'],
     ]);
   }
 
-  function vista(): Vista {
-    const rapidez = Math.hypot(vel.x, vel.z);
-    const k = degrau(CORRER, DISPARAR, rapidez);
-    return {
-      volta: 0.12,
-      distancia: misturar(misturar(3.3, 2.7, sombra), 3.7, k * 0.6),
-      altura: misturar(1.5, 1.35, sombra),
-      mira: 1.02,
-      desvio: 0.55,
-      campo: 58 + k * 8,
-    };
-  }
-
-  function filmar(dt: number): void {
-    const [x, y, z] = [visto.x, visto.y + QUADRIL, visto.z];
-    if (momento === 'abertura') {
-      // De baixo, contra o céu: o dirigível fica para trás e ele passa pela câmera.
-      const k = degrau(0.3, ABERTURA, tempo);
-      const longe = misturar(23, 2.7, k);
-      v.set(x + 0.5 + k * 0.9, y - longe, z - 1.2 - k * 1.2);
-      w.set(x + 0.4, y, z + 0.4);
-      return camera.mirar({ posicao: v, olhar: w, campo: 58, rolagem: 0.5 - k * 0.9, taxa: Infinity }, dt);
-    }
-    if (momento === 'queda' || (momento === 'desmaio' && y > 5)) {
-      // Quase a pino: o que vem de baixo aparece no meio da tela.
-      const k = degrau(QUEDA, MERGULHO, desce);
-      v.set(x - vel.x * 0.03, y + 4.9 + k * 0.8, z - 1.35 - vel.z * 0.03);
-      w.set(x + 0.55 - vel.x * 0.02, y - 1, z - 0.32 - vel.z * 0.02);
-      if (momento === 'desmaio') v.y += tempo * 5;
-      // Raspando no dirigível, a câmera escorrega por fora do casco em vez de entrar nele.
-      const [cx, cz] = [v.x, v.z];
-      olhado.copy(w);
+  /** Tira a câmera de dentro do dirigível e dos troncos, para fora do casco mais próximo. */
+  function livrar(c: Vector3): void {
+    if (momento === 'queda' || (momento === 'desmaio' && brotou < 0)) {
       for (const o of ceuSorteado.perigos) {
-        if (o.tipo !== 'dirigivel' || Math.abs(o.y - v.y) > DIRIGIVEL.raio + 3) continue;
-        const dentro = encostar(o, cx, v.y, cz, p2) - 1.1;
-        if (dentro < 0) v.set(cx - p2.x * dentro, v.y, cz - p2.y * dentro);
+        if (o.tipo !== 'dirigivel' || Math.abs(o.y - c.y) > DIRIGIVEL.raio + 3) continue;
+        const dentro = encostar(o, c.x, c.y, c.z, p2) - 0.95;
+        if (dentro < 0) c.set(c.x - p2.x * dentro, c.y, c.z - p2.y * dentro);
       }
-      w.copy(olhado);
-      return camera.mirar({ posicao: v, olhar: w, campo: 62 + k * 12, rolagem: vel.x * 0.006, taxa: Infinity }, dt);
+      return;
     }
-    if (momento === 'pouso') {
-      const { dura } = pouso;
-      const caiu = tempo - dura;
-      if (caiu < DEITADO) {
-        // De cima, girando devagar: sobe para mostrar o campo que se abre e desce até o rosto.
-        const t = limitar(tempo / dura, 0, 1);
-        const alto = misturar(4.9, 11, degrau(0, 0.5, t)) - 8.3 * degrau(0.55, 1, t) - 0.55 * limitar(caiu / DEITADO, 0, 1);
-        const a = Math.PI + 1.9 * degrau(0, 1, tempo / (dura + DEITADO));
-        v.set(x + Math.sin(a) * alto * 0.2, Math.max(y - QUADRIL * degrau(0.7, 1, t) + alto, 1.2), z + Math.cos(a) * alto * 0.2);
-        // Mira um pouco à esquerda dele, para o corpo não ficar atrás do painel.
-        const fora = alto * 0.13 * degrau(0, 0.3, t);
-        w.set(x - Math.cos(a) * fora, Math.max(y - QUADRIL * degrau(0.7, 1, t), 0.2), z + Math.sin(a) * fora);
-        return camera.mirar({ posicao: v, olhar: w, campo: 60, taxa: tempo < 0.2 ? 5 : 9, taxaOlhar: 20 }, dt);
-      }
-      if (tempo - dt < dura + DEITADO + 0.05) camera.cortar();
-      // Rente às flores, com ele se levantando atrás delas.
-      const k = caiu - DEITADO;
-      v.set(x + 1.75 - k * 0.12, 0.92 + k * 0.1, z - 1.75);
-      w.set(x + 0.25, 0.62 + k * 0.14, z);
-      return camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: 6 }, dt);
+    for (const [k, a] of mata.arvores.entries()) {
+      const [dx, dz] = [c.x - a.x, c.z - a.z];
+      const r = a.raio + 0.4;
+      const d = Math.hypot(dx, dz);
+      if (d >= r || d < 0.01 || floresta.idade(k) < 0) continue;
+      c.x = a.x + (dx / d) * r;
+      c.z = a.z + (dz / d) * r;
     }
-    if (momento === 'fim') {
-      const u = mata.ultima;
-      const a = Math.atan2(u.x - x, u.z - z);
-      v.set(x - Math.sin(a) * 2 - Math.cos(a) * 0.65, 1.7, z - Math.cos(a) * 2 + Math.sin(a) * 0.65);
-      w.set(u.x + Math.cos(a) * 0.3, u.altura, u.z - Math.sin(a) * 0.3);
-      return camera.mirar({ posicao: v, olhar: w, campo: 54 - tempo * 4, taxa: 5 }, dt);
-    }
-    tela.mirar(camera, visto, rumoVisto, vista(), { taxa: 2.6 }, dt);
   }
 
-  /** Céu, névoa e luz conforme ele entra na mata. */
+  /** Céu, névoa e luz: azul liso no alto, o campo quando a névoa se abre, e quase preto na mata. */
   function iluminar(dt: number): void {
-    const noChao = momento !== 'queda' && momento !== 'abertura';
-    sombra = aproximar(sombra, noChao ? dentroDaMata(camera.three.position.x, camera.three.position.z, 6) : 0, 1.6, dt);
-    const baixo = degrau(260, 30, posicao.y);
-    nevoa.color.copy(corDoCeu).lerp(corDoBreu, sombra);
-    nevoa.near = misturar(misturar(90, 60, baixo), 9, sombra);
-    nevoa.far = misturar(misturar(2500, 900, baixo), 80, sombra);
-    sol.intensity = Math.PI * misturar(0.95, 0.5, sombra);
-    ambiente.intensity = Math.PI * misturar(0.4, 0.36, sombra);
-    ceu.material.uniforms['cobertura']!.value = 0.3 * baixo;
-    lanterna.intensity = momento === 'abertura' ? 6 : 5 * sombra;
-    lanterna.position.copy(camera.three.position).lerp(v.copy(visto).setY(visto.y + 1.4), 0.35);
-    lanterna.position.y += 0.7;
+    const noAr = momento === 'queda' || momento === 'abertura';
+    sombra = brotou < 0 ? 0 : aproximar(sombra, degrau(0.3, 1.7, brotou), 5, dt);
+    const { y } = visto;
+    const abriu = noAr && y > NEVOA ? 0 : degrau(NEVOA + 1, NEVOA - 30, y);
+    const baixo = degrau(150, 5, y);
+    const u = ceu.material.uniforms;
+    (u['horizonte']!.value as Color).copy(corDoCeu).lerp(corDoCampo, baixo);
+    (u['topo']!.value as Color).copy(corDoTopo).lerp(corDoCampo, baixo * 0.6);
+    // No fim só a estrela brilha: as frestas de céu se apagam em vez de virar rosa.
+    const apaga = momento === 'fim' ? degrau(0.1, 1.5, tempo) * 0.92 : 0;
+    for (const nome of ['horizonte', 'topo']) (u[nome]!.value as Color).lerp(preto, apaga);
+    nevoa.color.copy(corDoCeu).lerp(corDoCampo, baixo).lerp(corDoBreu, sombra);
+    nevoa.near = misturar(misturar(70, 130, abriu), 9, sombra);
+    nevoa.far = misturar(misturar(310, 1300, abriu), 74, sombra);
+    sol.intensity = Math.PI * misturar(1, 0.42, sombra);
+    ambiente.intensity = Math.PI * misturar(0.36, 0.2, sombra);
+    campo.uniformes.breu.value = sombra;
+    campo.uniformes.florada.value = brotou < 0 ? degrau(250, 12, y) : 1;
+    // Ao lado da câmera, não em cima: um lado do corpo fica no escuro.
+    lanterna.intensity = momento === 'abertura' ? 4.5 : misturar(noAr ? (y < PLANOS.rosto.de && y > PLANOS.rosto.ate ? 5 : 1.6) : 1.2, 3.6, sombra);
+    lanterna.position.copy(camera.three.position).lerp(v.copy(visto).setY(visto.y + 1.3), 0.3);
+    lanterna.position.add(v.set(1.1, 0.7, 0).applyQuaternion(camera.three.quaternion));
   }
 
   return {
@@ -588,15 +654,17 @@ export default function flores(ctx: Contexto): Fase {
       campo = new Campo();
       cena.add(campo);
       await pausa(0.45);
-      cena.add(criarMata(mata, foco));
+      floresta = new Floresta(mata, foco);
+      cena.add(floresta);
       await pausa(0.65);
-      ceu = criarCeu({ topo: '#5f73de', horizonte: CEU, sombraDaNuvem: '#8496ee', nuvem: '#a9b6f6', cobertura: 0.3, sol: SOL, corDoSol: '#dfe2ff', repeticao: 2 });
-      ceu.material.uniforms['forcaDoSol']!.value = 0.25;
+      ceu = criarCeu({ topo: TOPO_DO_CEU, horizonte: CEU, sombraDaNuvem: '#8496ee', nuvem: '#a9b6f6', cobertura: 0, sol: SOL, corDoSol: '#dfe2ff', repeticao: 2 });
+      ceu.material.uniforms['forcaDoSol']!.value = 0;
       nuvens = new Nuvens(ceuSorteado.nuvens);
       passaros = new Passaros(ceuSorteado.perigos.filter(o => o.tipo === 'passaros').length);
       cena.add(ceu, nuvens, passaros);
-      const modelos = { dirigivel: criarDirigivel(), aviao: criarAviao() };
+      const modelos = { dirigivel: criarDirigivel(), aviao: criarAviao(), cavalo: criarCavalo(asas) };
       modelos.aviao.scale.setScalar(1.5);
+      modelos.cavalo.scale.setScalar(1.35);
       for (const o of ceuSorteado.perigos) {
         const veiculo = o.tipo === 'passaros' ? null : modelos[o.tipo].clone();
         if (veiculo) {
@@ -606,8 +674,9 @@ export default function flores(ctx: Contexto): Fase {
         veiculos.push(veiculo);
       }
       partida = modelos.dirigivel.clone();
-      partida.visible = false;
-      cena.add(partida);
+      vizinho = modelos.aviao.clone();
+      partida.visible = vizinho.visible = false;
+      cena.add(partida, vizinho);
       await pausa(0.85);
       for (const lugar of ceuSorteado.estrelas) {
         const e = criarEstrela();
@@ -622,15 +691,21 @@ export default function flores(ctx: Contexto): Fase {
       }
       ultima = criarEstrela();
       ultima.position.set(mata.ultima.x, mata.ultima.altura, mata.ultima.z);
-      ultima.scale.setScalar(1.15);
-      const halo = pintarTextura(128, 128, (u, y) => {
-        const r = Math.hypot(u - 0.5, y - 0.5) * 2;
-        return [1, 0.05 + 0.25 * limitar(1 - r * 2.5, 0, 1), 0.02, limitar(1 - r, 0, 1) ** 2.2];
-      });
-      brilho = new Sprite(new SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }));
+      ultima.scale.setScalar(0.85);
+      rubro.position.copy(ultima.position);
+      const halo = (vermelho: number, verde: number) => {
+        const map = pintarTextura(128, 128, (u, y) => {
+          const r = Math.hypot(u - 0.5, y - 0.5) * 2;
+          return [vermelho, verde + 0.25 * limitar(1 - r * 2.5, 0, 1), 0.02, limitar(1 - r, 0, 1) ** 2.2];
+        });
+        return new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }));
+      };
+      brilho = halo(1, 0.05);
+      alerta = halo(0.35, 0.75);
+      alerta.material.opacity = 0;
       brilho.position.copy(ultima.position);
-      cena.add(...estrelasDoCeu, ...estrelasDoChao, ultima, brilho);
-      cena.add(sol, sol.target, ambiente, lanterna, petalas, riscos);
+      cena.add(...estrelasDoCeu, ...estrelasDoChao, ultima, brilho, alerta);
+      cena.add(sol, sol.target, ambiente, lanterna, rubro, petalas, riscos);
       cena.fog = nevoa;
       cena.add(personagem.raiz);
       sons = { vento: som.continuo('vento'), terra: som.continuo('motor') };
@@ -639,9 +714,10 @@ export default function flores(ctx: Contexto): Fase {
 
     iniciar() {
       livre(TOPO, semente, p2);
-      posicao.set(p2.x, TOPO, p2.y);
+      const alto = TOPO + (ctx.quieto ? 0 : QUEDA * ABERTURA);
+      posicao.set(p2.x, alto, p2.y);
       momento = ctx.quieto ? 'queda' : 'abertura';
-      partida.position.set(p2.x + 9, TOPO + 24, p2.y + 9);
+      partida.position.set(p2.x + 9, alto + 24, p2.y + 9);
       partida.rotation.set(0, -0.75, 0);
       partida.visible = !ctx.quieto;
       posar();
@@ -659,13 +735,13 @@ export default function flores(ctx: Contexto): Fase {
       desdeOComeco += dt;
       if (momento === 'abertura') {
         posicao.y -= QUEDA * dt;
+        passarVizinho();
         if (tempo > ABERTURA || (tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao')))) {
           momento = 'queda';
           tempo = 0;
-          partida.visible = false;
+          partida.visible = vizinho.visible = false;
           painel.aviso('DODGE!', 1.6);
           painel.cabecas(null);
-          camera.cortar();
         }
       } else if (momento === 'queda') passoDaQueda(dt);
       else if (momento === 'pouso') passoDoPouso(dt);
@@ -675,7 +751,7 @@ export default function flores(ctx: Contexto): Fase {
         posicao.addScaledVector(vel, dt);
         cair(dt);
         rumo += giroCurto(rumo, Math.atan2(mata.ultima.x - posicao.x, mata.ultima.z - posicao.z)) * (1 - Math.exp(-8 * dt));
-        camera.tremer(dt * 1.9);
+        camera.tremer(dt * 1.7);
         if (tempo > 2.4) {
           placar.devolverTempo(20);
           ctx.concluir();
@@ -687,11 +763,15 @@ export default function flores(ctx: Contexto): Fase {
         } else if (tempo - dt <= 0) personagem.tocar('cair_no_chao', { transicao: 0.12 });
         if (tempo > 1.3 && acabou) ctx.falhar();
       }
+      if (brotou >= 0) brotou += dt;
+      floresta.andar(dt);
       animar(dt);
       posar();
       rastrear();
       linhas();
-      for (const e of [...estrelasDoCeu, ...estrelasDoChao]) e.rotation.y += dt * 2.6;
+      // No céu a câmera está em cima: a estrela se deita de frente para ela.
+      for (const e of estrelasDoCeu) e.rotation.set(-1.15 + 0.45 * Math.sin(desdeOComeco * 2.6), 0.5 * Math.cos(desdeOComeco * 2.6), 0);
+      for (const e of estrelasDoChao) e.rotation.y += dt * 2.6;
       if (momento === 'fim') ultima.rotation.y += giroCurto(ultima.rotation.y, rumo) * (1 - Math.exp(-6 * dt));
       else ultima.rotation.y += dt * 2.6;
       const noCeu = momento === 'queda' || momento === 'abertura' || (momento === 'pouso' && tempo < pouso.dura);
@@ -707,23 +787,17 @@ export default function flores(ctx: Contexto): Fase {
       // O quadril é o centro no ar: o corpo gira em volta dele e a câmera não balança.
       visto.copy(raiz.position);
       const chao = momento === 'corrida' || momento === 'fim';
-      if (!chao) {
-        v.set(0, QUADRIL, 0).applyQuaternion(raiz.quaternion);
-        visto.add(v);
-        visto.y -= QUADRIL;
-      }
+      if (!chao) visto.add(v.copy(pivo).applyQuaternion(raiz.quaternion));
       raiz.visible = !(protegido > 0 && (momento === 'queda' || momento === 'corrida') && Math.floor(protegido * 12) % 3 === 2);
+      gestos.desfazer();
       personagem.atualizar(dt);
-      if (momento === 'fim') {
-        const k = degrau(0.05, 0.5, tempo);
-        personagem.girarOsso('braco_D', ESQUERDA, -1 * k);
-      }
+      gesticular();
 
       const y = visto.y;
       ceuSorteado.perigos.forEach((o, i) => {
         const veiculo = veiculos[i];
         if (!veiculo) return;
-        veiculo.visible = Math.abs(y - o.y) < 900 && y > 40;
+        veiculo.visible = o.y - y < 40 && y - o.y < 420 && y > 40;
         if (!veiculo.visible) return;
         lugarDoPerigo(o, y, veiculo.position);
         // Depois de passar pela asa ele fica embaixo dela: por um instante o avião taparia a tela.
@@ -738,30 +812,54 @@ export default function flores(ctx: Contexto): Fase {
       }
       passaros.visible = y > 40;
       passaros.atualizar(dt);
+      asas.value += dt;
 
       if (y < 6) {
         const forte = momento === 'pouso' || momento === 'desmaio' ? 1 : 0.9;
-        if (momento === 'corrida' || momento === 'fim') {
-          campo.tocar(0, visto.x, visto.z, 0.75, forte * degrau(0.9, 0.2, y));
-          for (let i = 1; i < 5; i++) campo.tocar(i, 0, 0, 0.001, 0);
+        if (chao) {
+          campo.tocar(0, visto.x, visto.z, 0.6, forte * degrau(0.9, 0.2, y));
+          for (let i = 1; i < TOQUES; i++) campo.tocar(i, 0, 0, 0.001, 0);
+          // O chão estufa em volta de cada broto por perto.
+          let toque = 1;
+          for (const { a, k } of brotos) {
+            const idade = floresta.idade(k);
+            if (toque === TOQUES || idade < -AVISO_DO_BROTO - 0.1 || Math.hypot(a.x - visto.x, a.z - visto.z) > 20) continue;
+            campo.tocar(toque++, a.x, a.z, 1.7, degrau(-AVISO_DO_BROTO, 0.2, idade));
+          }
         } else {
-          (['cabeca', 'quadril', 'pe_E', 'pe_D'] as const).forEach((osso, i) => {
+          DEITA.forEach(([osso, raio], i) => {
             personagem.posicaoDoOsso(osso, w);
-            campo.tocar(i, w.x, w.z, i === 1 ? 0.7 : 0.5, degrau(1.6, 0.3, w.y));
+            campo.tocar(i, w.x, w.z, raio, degrau(1.4, 0.25, w.y));
           });
         }
       }
+      let clareia = 0;
+      for (const { a, k } of brotos) {
+        const idade = floresta.idade(k);
+        if (idade < -AVISO_DO_BROTO || idade > 0.5) continue;
+        clareia = degrau(-AVISO_DO_BROTO, -AVISO_DO_BROTO + 0.2, idade) * (1 - degrau(0, 0.5, idade));
+        const largo = misturar(1.9, 3.1, degrau(-AVISO_DO_BROTO, 0.1, idade)) * (1 + 0.1 * Math.sin(idade * 30));
+        alerta.scale.setScalar(largo);
+        // Quase todo acima do chão, para não ser cortado por ele.
+        alerta.position.set(a.x, largo * 0.42, a.z);
+      }
+      alerta.material.opacity = clareia * 0.8;
       petalas.atualizar(dt);
-      filmar(dt);
+      filmagem.filmar(camera, { momento, tempo, corpo: visto, vel, desce, dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
       iluminar(dt);
-      foco.value.copy(visto).y += 1;
+      foco.value.copy(visto).y += chao ? 1.05 : 0.1;
       riscos.visible = y > 12;
-      riscos.material.uniforms['forca']!.value = 0.12 + 0.3 * degrau(FREADA, MERGULHO, desce);
+      riscos.material.uniforms['forca']!.value = 0.05 + 0.3 * degrau(FREADA, MERGULHO, desce);
       riscos.material.uniforms['comprido']!.value = desce / 28;
       const falta = Math.hypot(visto.x - mata.ultima.x, visto.z - mata.ultima.z);
       const pulsa = 1 + 0.12 * Math.sin(desdeOComeco * 7);
-      brilho.scale.setScalar((3.4 + (momento === 'fim' ? 16 * degrau(1.1, 2.3, tempo) : 0)) * pulsa);
-      brilho.material.opacity = degrau(140, 40, falta) * 0.9;
+      // O clarão nasce da estrela e cresce; em volta continua preto.
+      const clarao = momento === 'fim' ? degrau(0.2, 2.4, tempo) ** 2 : 0;
+      const surge = brotou < 0 ? 0 : degrau(34, 16, falta);
+      brilho.scale.setScalar((2.6 + 2.8 * clarao) * pulsa);
+      brilho.material.opacity = surge * 0.85;
+      ultima.visible = surge > 0;
+      rubro.intensity = surge * (2.2 + 26 * clarao) * pulsa;
       v.set(visto.x, Math.max(0, visto.y), visto.z);
       if (chao) v.addScaledVector(w.set(Math.sin(rumoVisto), 0, Math.cos(rumoVisto)), 12);
       sol.seguir(v);
@@ -781,18 +879,21 @@ export default function flores(ctx: Contexto): Fase {
         return { x: limitar(-(dx * 0.4 - vel.x * 0.06), -1, 1), y: limitar(dz * 0.4 - vel.z * 0.06, -1, 1) };
       }
       if (momento !== 'corrida') return {};
-      const estrela = estrelasDoChao.find(e => e.visible && e.position.z > posicao.z - 1 && e.position.z - posicao.z < 26);
-      const naFrente = Math.min(posicao.z + 5, FIM);
+      const estrela = estrelasDoChao.find(e => e.visible && e.position.z > posicao.z - 1 && e.position.z - posicao.z < 11);
+      const naFrente = Math.min(posicao.z + 4, FIM);
       let [x, z] = estrela ? [estrela.position.x, estrela.position.z] : [caminho(naFrente, semente), naFrente];
-      const espinho = mata.espinheiros.find(e => e.z > posicao.z - 1 && e.z - posicao.z < 7 && Math.abs(e.x - posicao.x) < e.raio + 1.2);
+      const aFrente = (o: { x: number; z: number }, longe: number) => o.z > posicao.z - 0.8 && o.z - posicao.z < longe;
+      const espinho = mata.espinheiros.find(e => aFrente(e, 6) && Math.abs(e.x - posicao.x) < e.raio + 1);
+      const broto = brotos.find(({ a }) => aFrente(a, 9));
       let pular = false;
-      if (espinho && !estrela) x = espinho.x + Math.sign(caminho(espinho.z, semente) - espinho.x) * (espinho.raio + 1);
+      if (broto && !estrela) x = broto.a.x + (Math.sign(caminho(broto.a.z, semente) - broto.a.x) || 1) * 1.7;
+      else if (espinho && !estrela) x = espinho.x + (Math.sign(caminho(espinho.z, semente) - espinho.x) || 1) * (espinho.raio + 1);
       if (espinho && espinho.z - posicao.z < 2.1 && Math.abs(espinho.x - posicao.x) < espinho.raio + 0.5) pular = true;
       if (z >= FIM - 0.01) z = FIM + 1;
       const [dx, dz] = [x - posicao.x, z - posicao.z];
       const d = Math.hypot(dx, dz) || 1;
       const [s, c] = [Math.sin(rumoVisto), Math.cos(rumoVisto)];
-      return { x: (-dx * c + dz * s) / d, y: (dx * s + dz * c) / d, pular, especial: posicao.z > BORDA && posicao.z < FIM - 30 && Math.floor(posicao.z / 30) % 2 === 0 };
+      return { x: ((-dx * c + dz * s) / d) * Math.sign(ladoDaTela(tempo)), y: (dx * s + dz * c) / d, pular, especial: posicao.z > SOSSEGO.ate && posicao.z < FIM - 25 };
     },
   };
 }
