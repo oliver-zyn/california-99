@@ -95,7 +95,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     const grupo = new Group();
     grupo.name = `mata_${qual}`;
     const s = new Sorteio(mapa.semente * 3 + (qual === 'primeira' ? 1 : 2));
-    const [z0, z1] = qual === 'primeira' ? [-34, BOCA - 1.6] : [mapa.saida.z - 1, mapa.saida.z + LONGE.fim + 70];
+    const [z0, z1] = qual === 'primeira' ? [-34, BOCA - 1.6] : [mapa.saida.z - 2.6, mapa.saida.z + LONGE.fim + 70];
     grupo.add(criarChao(mapa, chao, z0, z1));
 
     // Em volta da árvore que se escala as outras são mais baixas: lá de cima se vê a copa delas.
@@ -193,7 +193,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     grupo.children.forEach(c => {
       if (c instanceof Mesh && !(c instanceof InstancedMesh)) c.castShadow = c.receiveShadow = true;
     });
-    grupo.add(criarParede(mapa, parede, z0 - 6, z1 + 6, qual === 'primeira' ? 20 : 9));
+    grupo.add(qual === 'primeira' ? criarParede(mapa, parede, z0 - 6, z1, 20, true) : criarParede(mapa, parede, z0, z1 + 6, 9, false));
     if (qual === 'segunda') grupo.add(...criarGigante(mapa, casca, copa));
     return grupo;
   };
@@ -274,13 +274,13 @@ function fecharAtras(mapa: Mapa, s: Sorteio): Arvore[] {
   return atras;
 }
 
-/** Fecha o horizonte dos dois lados e nas pontas, atrás das coníferas novas. */
-function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number, alto: number): Mesh {
+/** Fecha o horizonte atrás das coníferas novas. Fica aberta do lado da mina, onde o paredão de pedra fecha. */
+function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number, alto: number, abreNoFim: boolean): Mesh {
   const m = new Molde();
   const pontos: [number, number][] = [];
   for (let z = z0; z <= z1; z += 8) pontos.push([mapa.centro(z) + MATA + 5, z]);
   const outro = pontos.map(([x, z]): [number, number] => [x - 2 * (MATA + 5), z]).reverse();
-  const cantos = [...pontos, ...outro, pontos[0]!];
+  const cantos = abreNoFim ? [...outro, ...pontos] : [...pontos, ...outro];
   let andou = 0;
   let colunas = 0;
   cantos.forEach(([x1, z1], i) => {

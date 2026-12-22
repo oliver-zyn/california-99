@@ -207,7 +207,7 @@ export class Cenario {
     this.#alto.desenhar(v.escalada, aquece ? 1 : momento === 'topo' || momento === 'escalada' ? limitar(v.escalada.h - 8, 0, 1) : 0);
     this.#ceu.visible = dentro < 1;
     // De cima, a parede que fecha o horizonte apareceria como um muro atrás das copas.
-    for (const p of this.#paredes) p.visible = aquece || visto.y < base + 9 || momento === 'mata' || naMina;
+    for (const p of this.#paredes) p.visible = aquece || !((momento === 'escalada' || momento === 'topo') && v.escalada.h > 8);
 
     this.#foco.copy(visto).addScaledVector(camera.getWorldDirection(this.#v).setY(0).normalize(), 15);
     this.#sol.seguir(this.#foco);
