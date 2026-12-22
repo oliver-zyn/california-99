@@ -99,20 +99,22 @@ test('o pé apoiado não escorrega, em qualquer velocidade', async ({ jogo: p })
   expect(escorregoes.filter(([, v]) => !(v < 0.12))).toEqual([]);
 });
 
-for (const id of ELENCO) {
-  test(`${id} desce a neve inteira`, async ({ jogo: p }) => {
-    await abrir(p, `fase=neve&semente=5&personagem=${id}`);
-    const fim = await p.evaluate(() => {
-      const j = window.__jogo!;
-      const quem = j.jogo.personagem!.id;
-      j.piloto(true);
-      for (let i = 1; i < 9600 && j.jogo.telaAtual === 'fase'; i++) {
-        if (i % 400) j.jogo.avancar(1);
-        else j.avancar(1);
-      }
-      return { quem, tela: j.jogo.telaAtual, vida: j.jogo.placar.vida };
+for (const [fase, titulo] of [['neve', 'desce a neve inteira'], ['calcada', 'corre a calçada inteira'], ['estudio', 'atravessa o estúdio inteiro']] as const) {
+  for (const id of ELENCO) {
+    test(`${id} ${titulo}`, async ({ jogo: p }) => {
+      await abrir(p, `fase=${fase}&semente=5&personagem=${id}`);
+      const fim = await p.evaluate(() => {
+        const j = window.__jogo!;
+        const quem = j.jogo.personagem!.id;
+        j.piloto(true);
+        for (let i = 1; i < 9600 && j.jogo.telaAtual === 'fase'; i++) {
+          if (i % 400) j.jogo.avancar(1);
+          else j.avancar(1);
+        }
+        return { quem, tela: j.jogo.telaAtual, vida: j.jogo.placar.vida };
+      });
+      expect(fim).toMatchObject({ quem: id, tela: 'fim' });
+      expect(fim.vida).toBeGreaterThan(0);
     });
-    expect(fim).toMatchObject({ quem: id, tela: 'fim' });
-    expect(fim.vida).toBeGreaterThan(0);
-  });
+  }
 }
