@@ -164,16 +164,19 @@ export class Cacador {
         }
         break;
       case 'tonto':
-        // Vem devagar até o jogador, que assim sempre consegue subir.
-        rapidez = this.tempo > 2 ? 1.5 : 0.3;
-        agilidade = 0.5;
+        // Vem cambaleando até o jogador, mais rápido do que ele nada: sempre dá para subir.
+        rapidez = this.tempo > 0.8 ? limitar(this.posicao.distanceTo(j), 7, 12) : 0.3;
+        agilidade = 2.6;
         alvo.copy(j);
         break;
     }
     if (this.estado === 'ronda' && j.z > ULTIMO) this.#descanso = Math.min(this.#descanso, 0.4);
 
     this.#virar(dt, agilidade);
-    this.frente(rota).multiplyScalar(rapidez);
+    // Tonto, deriva direto até o alvo: nadando em curva, ficaria dando voltas em torno dele.
+    if (this.estado === 'tonto') rota.copy(alvo).sub(this.posicao).normalize();
+    else this.frente(rota);
+    rota.multiplyScalar(rapidez);
     this.velocidade.lerp(rota, 1 - Math.exp(-(this.estado === 'investida' ? 5 : 2.4) * dt));
     this.posicao.addScaledVector(this.velocidade, dt);
     this.fundo.empurrar(this.posicao, 1.2);

@@ -186,6 +186,28 @@ describe('tubarão', () => {
   });
 });
 
+describe('carona', () => {
+  it.each([1, 5, 7, 19])('o tubarão tonto alcança quem nem vai atrás dele, na semente %i', async semente => {
+    const passo = Cacador.prototype.passo;
+    let tonto = 0;
+    const espiao = vi.spyOn(Cacador.prototype, 'passo').mockImplementation(function (this: Cacador, dt, j) {
+      passo.call(this, dt, j);
+      if (this.estado === 'tonto') tonto += dt;
+    });
+    // Segue reto até montar; daí em diante o piloto termina a fase.
+    let antes = 0;
+    const { fim } = await correr('mar', semente, (_, { fase }) => {
+      const esperando = tonto > antes;
+      antes = tonto;
+      return esperando ? {} : fase.piloto();
+    });
+    espiao.mockRestore();
+    expect(fim).toBe('concluir');
+    expect(tonto).toBeGreaterThan(0.5);
+    expect(tonto).toBeLessThan(10);
+  });
+});
+
 describe('surfe', () => {
   it('a espuma engole quem fica para trás, e só ele', () => {
     const s = new Surfista(new Sorteio(2));

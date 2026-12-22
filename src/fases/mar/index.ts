@@ -381,7 +381,9 @@ export default function mar(ctx: Contexto): Fase {
         som.tocar('confirmar');
       }
       const perto = nadador.posicao.distanceTo(cacador.posicao);
-      if (cacador.tempo > 0.5 && (perto < 1.9 || (perto < 4 && (entrada.apertou('acao') || entrada.apertou('pular'))))) montar();
+      // Num canto em que o tubarão não cabe, o alcance cresce com a espera.
+      const alcance = 1.9 + limitar(cacador.tempo - 4, 0, 4) * 0.8;
+      if (cacador.tempo > 0.5 && (perto < alcance || (perto < 4 && (entrada.apertou('acao') || entrada.apertou('pular'))))) montar();
     }
   }
 
@@ -679,11 +681,12 @@ export default function mar(ctx: Contexto): Fase {
     }
     // Passeia devagar de um lado para o outro: o corpo aparece de costas e de lado.
     const passeio = Math.sin(total * 0.23 + 0.6);
+    const tonto = cacador.estado === 'tonto';
     const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida';
-    // No anúncio e na investida a câmera vira para o tubarão: quem joga precisa vê-lo para escapar.
+    // A câmera vira para o tubarão quando quem joga precisa vê-lo: para escapar ou para montar.
     const lado = giroCurto(nadador.rumo, Math.atan2(cacador.posicao.x - p.x, cacador.posicao.z - p.z));
     const vista: Vista = {
-      volta: perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : 0.5 * passeio,
+      volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : 0.5 * passeio,
       distancia: 2.15 + nadador.forca * 0.45 + nadador.embalo * 0.5,
       altura: 0.62,
       desvio: perigo ? 0.6 : 0.42,
