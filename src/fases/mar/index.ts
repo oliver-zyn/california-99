@@ -245,13 +245,13 @@ export default function mar(ctx: Contexto): Fase {
   }
 
   function soltarBolhas(quantas: number, forca: number, de = nadador.posicao): void {
-    // Colada na lente, uma bolha tampa a tela.
-    if (camera.three.position.distanceToSquared(de) < 1.6 ** 2) return;
     for (let i = 0; i < quantas; i++) {
       v.copy(de);
       v.x += sorteio.entre(-0.4, 0.4);
       v.y += sorteio.entre(-0.3, 0.3);
       v.z += sorteio.entre(-0.4, 0.4);
+      // Colada na lente, uma bolha tampa a tela: só ela fica de fora, não o jato inteiro.
+      if (camera.three.position.distanceToSquared(v) < 1) continue;
       w.copy(nadador.velocidade).multiplyScalar(0.35);
       bolhas.emitir({ posicao: v, velocidade: w, espalhar: forca, vida: 1.7, tamanho: sorteio.entre(0.02, 0.075) * (sorteio.chance(0.1) ? 1.8 : 1) });
     }

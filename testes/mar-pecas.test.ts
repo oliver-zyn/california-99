@@ -90,7 +90,7 @@ describe('nado', () => {
         for (let i = 0; i < 240; i++) {
           if (i % 20 === 0) c = { x: s.escolher([-1, 0, 1]), y: s.escolher([-1, 0, 1]), arrancar: s.chance(0.4), forte: s.chance(0.4) };
           n.passo(1 / 60, c);
-          const perto = { volta: Math.sin(i / 90), distancia: 2.6, altura: 0.62, desvio: 0.42, campo: 60 };
+          const perto = { volta: Math.sin(i / 90), distancia: 1.15, altura: 0.74, desvio: 0.26, campo: 60, adiante: 0.62 };
           // Metade do tempo num plano do diretor, e às vezes com o tubarão roçando a lente e um quadro perdido.
           const vista = i % 80 < 40 ? perto : PLANOS[Math.floor(i / 80 + z) % PLANOS.length]!;
           if (i % 40 === 0) tela.cortar(n.rumo, n.subida, vista);

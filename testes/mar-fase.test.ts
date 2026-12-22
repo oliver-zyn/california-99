@@ -7,6 +7,7 @@ import { Nadador } from '../src/fases/mar/nado';
 import { aguaEm, Onda } from '../src/fases/mar/onda';
 import { Moradores } from '../src/fases/mar/vida';
 import { CameraJogo } from '../src/motor/camera';
+import { Discos } from '../src/motor/efeitos/particulas';
 import type { Comandos } from '../src/motor/entrada';
 import { Placar, TEMPO_INICIAL } from '../src/motor/placar';
 import { correr, type Partida } from './robo';
@@ -148,6 +149,34 @@ describe('comando e corpo no mar', () => {
     await correr('mar', 5, () => ({ x: 1, especial: true }));
     lados.delete(0);
     expect([...lados]).toEqual([0.123]);
+  });
+
+  it('toda arrancada solta bolhas, com a câmera perto como estiver', async () => {
+    const jatos: number[] = [];
+    let bolhas = 0;
+    const { emitir } = Discos.prototype;
+    vi.spyOn(Discos.prototype, 'emitir').mockImplementation(function (this: Discos, ...a) {
+      bolhas++;
+      emitir.apply(this, a);
+    });
+    const { passo } = Nadador.prototype;
+    const vistos = new WeakSet<Nadador>();
+    vi.spyOn(Nadador.prototype, 'passo').mockImplementation(function (this: Nadador, ...a) {
+      if (!vistos.has(this)) {
+        vistos.add(this);
+        const arrancar = this.aoArrancar;
+        this.aoArrancar = (...b) => {
+          bolhas = 0;
+          arrancar?.(...b);
+          jatos.push(bolhas);
+        };
+      }
+      passo.apply(this, a);
+    });
+    let n = 0;
+    await filmar(3, () => undefined, ({ fase, personagem }) => ({ ...fase.piloto(), ...(n++ % 90 === 0 && personagem.raiz.position.z < 120 ? { pular: true } : {}) }));
+    expect(jatos.length).toBeGreaterThan(8);
+    expect(Math.min(...jatos)).toBeGreaterThan(7);
   });
 
   it('os braços da carona são devolvidos antes de cada quadro e depois dela', async () => {
