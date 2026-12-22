@@ -1,0 +1,163 @@
+"""Desenha os tufos de folha e a parede de copas ao longe, com transparência, para public/modelos/floresta/.
+
+    blender --background --factory-startup --python blender/floresta/folhagem.py [-- tufo parede]
+"""
+import math
+import sys
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+SAIDA = Path(__file__).resolve().parents[2] / "public" / "modelos" / "floresta"
+
+
+def cor(hexa):
+    return [(int(hexa[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)] + [1]
+
+
+def material(nome, base, ponta, varia=0.35):
+    """Do verde de baixo ao da ponta, com um pouco de acaso por ramo. A luz atravessa a folha."""
+    m = bpy.data.materials.new(nome)
+    n, l = m.node_tree.nodes, m.node_tree.links
+    b = next(x for x in n if x.type == "BSDF_PRINCIPLED")
+    atr = n.new("ShaderNodeVertexColor")
+    atr.layer_name = "tom"
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    a_in = [s for s in mix.inputs if s.type == "RGBA"]
+    a_in[0].default_value, a_in[1].default_value = cor(base), cor(ponta)
+    l.new(atr.outputs["Color"], mix.inputs[0])
+    l.new(next(s for s in mix.outputs if s.type == "RGBA"), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.75
+    b.inputs["Transmission Weight"].default_value = 0.0
+    b.inputs["Subsurface Weight"].default_value = 0.0
+    return m
+
+
+class Folhas:
+    """Junta folhas finas numa malha só, com um tom por vértice."""
+
+    def __init__(self, semente):
+        self.r = np.random.default_rng(semente)
+        self.v, self.f, self.t = [], [], []
+
+    def lamina(self, a, b, larg, tom0, tom1, lado=None):
+        d = b - a
+        lado = np.cross(d, self.r.normal(size=3)) if lado is None else lado
+        lado = lado / max(np.linalg.norm(lado), 1e-9) * larg
+        k = len(self.v)
+        self.v += [a - lado * .5, a + lado * .5, a + d * .55 + lado * .6, b, a + d * .55 - lado * .6]
+        self.t += [tom0, tom0, (tom0 + tom1) / 2, tom1, (tom0 + tom1) / 2]
+        self.f.append([k, k + 1, k + 2, k + 3, k + 4])
+
+    def ramo(self, base, direcao, comp, folhas, folha, cai, tom, larg=0.004):
+        """Haste que se curva para baixo com folhinhas dos dois lados."""
+        p, d = np.array(base, float), direcao / np.linalg.norm(direcao)
+        passos = folhas
+        lado = np.cross(d, [0, 0, 1.0]) + self.r.normal(size=3) * 0.25
+        lado /= np.linalg.norm(lado)
+        for i in range(passos):
+            t = i / passos
+            q = p + d * comp / passos
+            self.lamina(p, q, larg * (1.3 - t), tom * 0.5, tom * 0.6)
+            tam = folha * (0.35 + 1.1 * math.sin(math.pi * min(1, 0.12 + t * 0.92)))
+            for s in (1, -1):
+                f = d * 0.75 + lado * s * 0.9 + self.r.normal(size=3) * 0.16
+                f /= np.linalg.norm(f)
+                self.lamina(p, p + f * tam, tam * 0.22, tom * (0.45 + 0.3 * t), min(1, tom * (0.8 + 0.5 * t)))
+            d = d + np.array([0, 0, -cai / passos * (0.4 + t)]) + self.r.normal(size=3) * 0.02
+            d /= np.linalg.norm(d)
+            p = q
+
+    def objeto(self, mat):
+        me = bpy.data.meshes.new("folhas")
+        me.from_pydata([list(map(float, x)) for x in self.v], [], self.f)
+        c = me.color_attributes.new("tom", "FLOAT_COLOR", "POINT")
+        t = np.clip(np.array(self.t), 0, 1)
+        c.data.foreach_set("color", np.stack([t, t, t, np.ones_like(t)], 1).astype("f4").ravel())
+        me.materials.append(mat)
+        ob = bpy.data.objects.new("folhas", me)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+
+
+def cena(larg, alt, escala, centro, ambiente=0.55, sol=3.6, giro=(38, 18, 0)):
+    s = bpy.context.scene
+    s.render.engine = "CYCLES"
+    s.cycles.samples = 48
+    s.cycles.use_denoising = False
+    s.render.film_transparent = True
+    s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = larg, alt, 100
+    s.view_settings.view_transform = "Standard"
+    s.world = bpy.data.worlds.new("mundo")
+    fundo = next(n for n in s.world.node_tree.nodes if n.type == "BACKGROUND")
+    fundo.inputs[0].default_value = (0.72, 0.85, 1, 1)
+    fundo.inputs[1].default_value = ambiente
+    luz = bpy.data.objects.new("sol", bpy.data.lights.new("sol", "SUN"))
+    luz.data.energy = sol
+    luz.data.angle = 0.05
+    luz.rotation_euler = [math.radians(g) for g in giro]
+    cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+    cam.data.type = "ORTHO"
+    cam.data.ortho_scale = escala
+    cam.location = (centro[0], -20, centro[1])
+    cam.rotation_euler = (math.pi / 2, 0, 0)
+    for o in (luz, cam):
+        s.collection.objects.link(o)
+    s.camera = cam
+
+
+def gravar(nome):
+    s = bpy.context.scene
+    s.render.image_settings.file_format = "WEBP"
+    s.render.image_settings.color_mode = "RGBA"
+    s.render.image_settings.quality = 84
+    s.render.filepath = str(SAIDA / f"{nome}.webp")
+    bpy.ops.render.render(write_still=True)
+
+
+def tufo():
+    """Leque de ramos finos: a moita é feita de uns vinte destes."""
+    f = Folhas(3)
+    for i in range(92):
+        a = f.r.uniform(-1.05, 1.05)
+        comp = 0.98 * (1 - 0.30 * abs(a)) * f.r.uniform(0.62, 1.0)
+        d = np.array([math.sin(a), f.r.uniform(-0.35, 0.35), math.cos(a)])
+        f.ramo([f.r.uniform(-0.05, 0.05), f.r.uniform(-0.1, 0.1), 0], d, comp, 34, 0.044, f.r.uniform(0.1, 0.55), f.r.uniform(0.55, 1.0))
+    f.objeto(material("tufo", "#0c2410", "#8cc06a"))
+    cena(512, 512, 1.24, (0, 0.6), 0.8, 3.4)
+    gravar("tufo")
+
+
+def parede():
+    """Copas fechadas ao longe. Repete na horizontal: cada ramo perto da borda aparece dos dois lados."""
+    f = Folhas(9)
+    larg = 8.0
+    for fundo in range(5):
+        for i in range(330):
+            x, z = f.r.uniform(0, larg), f.r.uniform(-0.6, 4.0)
+            a = f.r.uniform(0, 2 * math.pi)
+            tom = f.r.uniform(0.35, 1.0) * (0.35 + 0.16 * fundo)
+            d = np.array([math.cos(a), -0.6, 0.45 * math.sin(a) + 0.12])
+            semente = int(f.r.integers(1 << 30))
+            for dx in (0, larg) if x < 1 else (0, -larg) if x > larg - 1 else (0,):
+                f.r, antes = np.random.default_rng(semente), f.r
+                f.ramo([x + dx, 6 - fundo * 1.4, z], d, 0.75, 15, 0.13, 0.7, tom, 0.012)
+                f.r = antes
+    f.objeto(material("parede", "#04100f", "#4f9488"))
+    fundo = bpy.data.meshes.new("fundo")
+    fundo.from_pydata([(-2, 9, -3), (10, 9, -3), (10, 9, 8), (-2, 9, 8)], [], [[0, 1, 2, 3]])
+    m = bpy.data.materials.new("fundo")
+    next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = cor("#061210")
+    fundo.materials.append(m)
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("fundo", fundo))
+    cena(1024, 512, larg, (larg / 2, 2), 0.7, 3.2)
+    gravar("parede")
+
+
+if __name__ == "__main__":
+    pedidos = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    for nome in pedidos or ["tufo", "parede"]:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        {"tufo": tufo, "parede": parede}[nome]()
