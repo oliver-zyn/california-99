@@ -3,7 +3,7 @@ import { TAU, aproximar, giroCurto, limitar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { type Corredor, RAIO } from './corredor';
 import { AGENTES, type Figura, type Gentes, type IdModelo, PEDESTRES } from './gente';
-import { type Gente, LADO_DIREITO, LADO_ESQUERDO, type PapelNaRua } from './mapa';
+import { colado, DEPOIS_DO_TRECHO, FAIXA, type Gente, LADO_DIREITO, LADO_ESQUERDO, type PapelNaRua, TRECHOS, VAO_DA_FILA } from './mapa';
 import type { Mundo } from './mundo';
 
 type Estado = 'normal' | 'empurrado' | 'caido' | 'levantando' | 'segurando' | 'desistiu';
@@ -15,6 +15,13 @@ const FRENTE = 78;
 /** Altura em que os pés passam por cima da cabeça de alguém. */
 export const POR_CIMA = 1.32;
 const AGARRA = 0.95;
+/** Não saem do lugar quando alguém encosta. */
+const PLANTADOS: ReadonlySet<PapelNaRua> = new Set(['parado', 'fileira']);
+/** Onde a câmera anda na frente do jogador, o pedestre vai pela beirada. */
+const BEIRADA = 1.5;
+const filmado = (z: number) => TRECHOS.some(({ de, ate }) => z > de - 4 && z < ate + DEPOIS_DO_TRECHO);
+
+const DE_PRETO = { cima: ['#0c0b10'], cabelo: ['#d9a84a', '#a84a1c', '#c8781f', '#e0b86a'] };
 
 export class Pessoa {
   readonly posicao = new Vector3();
@@ -44,6 +51,7 @@ export class Pessoa {
     this.rumo = dados.papel === 'fila' ? Math.PI / 2 : dados.sentido > 0 ? 0 : Math.PI;
     // Quem olha a vitrine fica de frente para a loja; os fotógrafos, para o tapete.
     if (dados.papel === 'parado') this.rumo = -Math.PI / 2 + s.entre(-0.6, 0.6);
+    if (dados.papel === 'fileira') this.rumo = Math.PI / 2 + s.entre(-0.3, 0.3);
     this.rumoAntes = this.rumo;
     this.fase = s.valor() * TAU;
     this.raio = RAIOS[dados.papel] ?? 0.32;
@@ -114,23 +122,26 @@ export class Multidao {
     const s = this.#sorteio;
     // Ninguém repete um modelo dos últimos da fila: quem está perto nunca é igual.
     const recentes: IdModelo[] = [];
-    const escolher = (opcoes: readonly IdModelo[], memoria: number): IdModelo => {
-      const livres = opcoes.filter(o => !recentes.slice(-memoria).includes(o));
+    const fila = [...lista].sort((a, b) => a.z - b.z);
+    const escolher = (opcoes: readonly IdModelo[], memoria: number, z: number): IdModelo => {
+      const perto = new Set(recentes.filter(m => opcoes.includes(m)).slice(-memoria));
+      for (const o of fila) if (o.modelo && Math.abs(o.z - z) < 6) perto.add(o.modelo);
+      const livres = opcoes.filter(o => !perto.has(o));
       const modelo = s.escolher(livres.length ? livres : opcoes);
       recentes.push(modelo);
       return modelo;
     };
-    for (const dados of [...lista].sort((a, b) => a.z - b.z)) {
+    for (const dados of fila) {
       const { papel } = dados;
-      const modelo: IdModelo =
-        papel === 'rainha' || papel === 'rosquinha' || papel === 'astronauta'
+      const modelo: IdModelo = dados.modelo ??
+        (papel === 'rainha' || papel === 'rosquinha' || papel === 'astronauta'
           ? papel
           : papel === 'agente' || papel === 'perseguidor'
-            ? escolher(AGENTES, 2)
+            ? escolher(AGENTES, 2, dados.z)
             : papel === 'corredor'
               ? 'skatista'
-              : escolher(PEDESTRES, 5);
-      const p = new Pessoa(dados, gentes.criar(modelo, s), s);
+              : escolher(PEDESTRES, 5, dados.z));
+      const p = new Pessoa(dados, gentes.criar(modelo, s, papel === 'fileira' ? DE_PRETO : undefined), s);
       p.figura.raiz.visible = false;
       cena.add(p.figura.raiz);
       this.pessoas.push(p);
@@ -184,22 +195,21 @@ export class Multidao {
         this.#moverAgente(p, dt, jogador, longe);
         break;
       case 'rainha': {
-        // Gira de braços abertos de um lado ao outro.
-        const alvo = Math.sin(tempo * 0.75 + p.fase) * 1.9;
-        this.#rumar(p, (alvo - q.x) * 2.2, 0, 1.9, dt);
-        p.rumo += Math.sin(tempo * 1.3 + p.fase) * 1.6 * dt;
-        p.tocar('andar');
-        p.figura.corpo?.acompanhar(1.3);
+        // Varre a calçada de braços abertos, de um lado ao outro, e se vira para quem chega.
+        this.#rumar(p, (Math.sin(tempo * 0.75 + p.fase) * 0.95 - q.x) * 2.2, 0, 1.3, dt);
+        const olha = longe < 9 ? Math.atan2(j.x - q.x, ate) : Math.PI + Math.sin(tempo * 0.9 + p.fase) * 0.8;
+        p.rumo += giroCurto(p.rumo, olha) * (1 - Math.exp(-4 * dt));
+        p.tocar('dancar', 0.3, 1.25);
         break;
       }
       case 'rosquinha': {
-        this.#rumar(p, (Math.sin(tempo * 0.55 + p.fase) * 1.5 - q.x) * 1.5, 0, 1.2, dt);
+        this.#rumar(p, (Math.sin(tempo * 0.55 + p.fase) * 0.8 - q.x) * 1.5, 0, 1.2, dt);
         p.rumo = aproximar(p.rumo, Math.PI + Math.sin(tempo * 2) * 0.4, 6, dt);
         p.tocar('cantar');
         break;
       }
       case 'astronauta':
-        this.#rumar(p, (Math.sin(tempo * 0.4 + p.fase) * 1.6 - q.x) * 1.2, 0, 0.9, dt);
+        this.#rumar(p, (Math.sin(tempo * 0.4 + p.fase) * 1.0 - q.x) * 1.2, 0, 0.9, dt);
         p.rumo += giroCurto(p.rumo, Math.atan2(v.x, 0.35)) * 3 * dt;
         p.tocar('andar');
         p.figura.corpo?.acompanhar(0.6);
@@ -208,13 +218,16 @@ export class Multidao {
         // Sobe no ônibus e outro sai da loja: a fila não acaba.
         q.x += p.dados.rapidez * dt;
         if (q.x > LADO_ESQUERDO + 0.95) {
-          q.x -= 7.95;
+          q.x -= VAO_DA_FILA * 5;
           p.antes.copy(q);
         }
         p.andar(p.dados.rapidez);
         break;
       case 'fotografo':
         p.tocar('olhar_em_volta');
+        break;
+      case 'fileira':
+        p.tocar(p.fase > 1.6 ? 'cintura' : 'parado');
         break;
       case 'parado':
         p.tocar(p.fase > 3 ? 'olhar_em_volta' : 'parado');
@@ -248,8 +261,8 @@ export class Multidao {
       if (!livre(p.faixa)) {
         for (let d = 0.4; d < 4.5; d += 0.4) {
           const lado = Math.sin(p.fase * 7) > 0 ? 1 : -1;
-          const a = limitar(p.faixa + d * lado, -2.7, 2.9);
-          const b = limitar(p.faixa - d * lado, -2.7, 2.9);
+          const a = limitar(p.faixa + d * lado, -FAIXA, FAIXA);
+          const b = limitar(p.faixa - d * lado, -FAIXA, FAIXA);
           if (livre(a) || livre(b)) {
             p.faixa = livre(a) ? a : b;
             break;
@@ -259,8 +272,10 @@ export class Multidao {
       // Uma parte das pessoas vê o jogador chegar e abre caminho.
       const vem = (jogador.posicao.z - q.z) * dados.sentido;
       if (longe < 4 && vem > 0 && Math.cos(p.fase) > 0.3) {
-        p.faixa = limitar(q.x + (q.x > jogador.posicao.x ? 0.9 : -0.9), -2.7, 2.9);
+        p.faixa = limitar(q.x + (q.x > jogador.posicao.x ? 0.9 : -0.9), -FAIXA, FAIXA);
       }
+      if (filmado(q.z + dados.sentido * 3) && Math.abs(p.faixa) < BEIRADA) p.faixa = q.x > 0 ? BEIRADA : -BEIRADA;
+      if (colado(q.z + dados.sentido * 3, 3)) p.faixa = Math.max(p.faixa, BEIRADA);
     }
     this.#rumar(p, limitar((p.faixa - q.x) * 1.6, -1.1, 1.1), dados.sentido * dados.rapidez, dados.rapidez + 0.6, dt);
     const { x, z } = p.velocidade;
@@ -282,9 +297,9 @@ export class Multidao {
       if (p.tempo > 16) p.mudar('desistiu');
     } else if (longe < 17 && !passou) {
       // Fecha o caminho de lado e só sai do lugar quando o jogador chega.
-      const quer = p.faixa + limitar(j.x - p.faixa, -1.05, 1.05);
+      const quer = p.faixa + limitar(j.x - p.faixa, -0.6, 0.6);
       vx = limitar((quer - q.x) * 4, -p.dados.rapidez, p.dados.rapidez);
-      if (longe < 4 && Math.abs(j.x - q.x) < 1.6) vz = -1.4;
+      if (longe < 7 && Math.abs(j.x - q.x) < 2.4) vz = -1.4;
     } else if (passou && longe < 7 && p.papel === 'agente') {
       [vx, vz] = [((j.x - q.x) / longe) * 4.6, ((j.z - q.z) / longe) * 4.6];
     }
@@ -293,14 +308,15 @@ export class Multidao {
     const rapidez = Math.hypot(p.velocidade.x, p.velocidade.z);
     if (longe < 24) p.rumo += giroCurto(p.rumo, Math.atan2(j.x - q.x, j.z - q.z)) * (1 - Math.exp(-7 * dt));
     if (p.estado !== 'desistiu') {
-      if (rapidez > 0.5) p.andar(rapidez);
+      if (longe < 22 && !passou && rapidez < 2.6) p.tocar('guarda', 0.3, 1.5);
+      else if (rapidez > 0.5) p.andar(rapidez);
       else p.tocar('parado');
     }
   }
 
   /** Não entra em parede nem sai da calçada. */
   #caber(p: Pessoa): void {
-    if (p.papel === 'fila') return;
+    if (p.papel === 'fila' || p.papel === 'fileira') return;
     this.mundo.resolver(p.posicao, p.raio * 0.8);
     p.posicao.x = limitar(p.posicao.x, LADO_DIREITO + 0.1, LADO_ESQUERDO);
     p.posicao.y = 0;
@@ -310,7 +326,7 @@ export class Multidao {
     const { ativas } = this;
     for (let i = 0; i < ativas.length; i++) {
       const a = ativas[i]!;
-      if (a.papel === 'fila' || a.papel === 'parado') continue;
+      if (a.papel === 'fila' || PLANTADOS.has(a.papel)) continue;
       for (let k = i + 1; k < ativas.length; k++) {
         const b = ativas[k]!;
         if (b.papel === 'fila') continue;
@@ -319,14 +335,16 @@ export class Multidao {
         const junto = (a.raio + b.raio) * 0.95;
         const d = Math.hypot(dx, dz);
         if (d >= junto || d < 1e-5) continue;
-        const k2 = ((junto - d) / d) * (b.papel === 'parado' ? 1 : 0.5);
+        const k2 = ((junto - d) / d) * (PLANTADOS.has(b.papel) ? 1 : 0.5);
         a.posicao.x -= dx * k2;
         a.posicao.z -= dz * k2;
-        if (b.papel === 'parado') continue;
+        if (PLANTADOS.has(b.papel)) continue;
         b.posicao.x += dx * k2;
         b.posicao.z += dz * k2;
       }
     }
+    // O empurrão entre eles não joga ninguém para dentro da loja nem para a rua.
+    for (const p of ativas) if (!PLANTADOS.has(p.papel)) this.#caber(p);
   }
 
   #encostar(p: Pessoa, jogador: Corredor): void {
@@ -410,6 +428,12 @@ export class Multidao {
     p.velocidade.set(-Math.sin(giro) * 2.6, 0, -Math.cos(giro) * 2.6);
     jogador.soltar();
     this.avisos.soltou(p);
+  }
+
+  /** Os agentes param onde estão: a corrida acabou. */
+  desistir(): void {
+    this.largar();
+    for (const p of this.pessoas) if (p.deAgente && !p.fora) p.mudar('desistiu');
   }
 
   /** Larga quem estiver segurando, quando o jogador volta para trás. */
