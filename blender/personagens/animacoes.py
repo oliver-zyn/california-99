@@ -682,7 +682,8 @@ def espalmar(de, ate, fora):
 
 # Clipe: forma das duas mãos, ou (esquerda, direita). Forma pode ser função do tempo, de 0 a 1.
 MAOS = {
-    "correr": MEIA, "correr_rapido": PUNHO, "pular": MEIA, "ar": SOLTA, "rolar": espalmar(0, .45, MEIA), "levantar": espalmar(.05, .75, SOLTA), "tropecar": ABERTA, "empurrar": PUNHO,
+    "correr": MEIA, "correr_rapido": PUNHO, "pular": MEIA, "ar": SOLTA, "rolar": espalmar(0, .45, MEIA),
+    "levantar": espalmar(.05, .75, SOLTA), "tropecar": ABERTA, "empurrar": PUNHO,
     "prancha_ar": SOLTA, "prancha_pegada": (SOLTA, BORDA), "nadar": APOIO, "nadar_rapido": APOIO, "nadar_parado": APOIO,
     "surfar": APOIO, "dirigir": CABO, "montar": CABO, "montar_garupa": MEIA, "escalar": CABO, "queda_livre": ABERTA,
     "vitoria": PUNHO, "tocar_guitarra": (dedilhar, PALHETA), "tocar_baixo": (dedilhar, PALHETA), "tocar_bateria": BAQUETA,
