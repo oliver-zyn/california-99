@@ -82,7 +82,7 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
       float ate = distance(cameraPosition, vec3(pe.x, 0.0, pe.y));
       aberta *= (1.0 - smoothstep(86.0, 106.0, ate)) * step(0.62 * smoothstep(22.0, 75.0, ate) * (1.0 - smoothstep(4.0, 16.0, cameraPosition.y)), fract(sorte * 31.7));
       // Do vermelho ao amarelo, e folhas mais novas ou mais velhas.
-      vColor.rgb *= mix(vec3(mix(0.7, 1.35, fract(sorte * 5.3))), vec3(1.0, mix(0.7, 1.35, pow(fract(sorte * 9.7), 1.8)), 1.0), centro.w);
+      vColor.rgb *= mix(vec3(mix(0.7, 1.35, fract(sorte * 5.3))), vec3(1.0, mix(0.75, 1.3, fract(sorte * 9.7)), 1.0), centro.w);
       // De longe a flor cresce: do tamanho certo, sumiria entre as folhas.
       // Flor colada na lente taparia a tela: ali ela encolhe.
       float naLente = smoothstep(0.2, 0.75, distance(cameraPosition, (instanceMatrix * vec4(centro.xyz, 1.0)).xyz));
@@ -113,7 +113,7 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
     .replace('#include <common>', '#include <common>\nvarying float vSombra, vPetala;\nuniform float breu;')
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vSombra;')
     // A pétala é fina: a luz passa por ela e nem o miolo fica escuro.
-    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vPetala * (0.34 + 0.22 * breu);')
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 1.0 + 0.3 * breu, 1.0) * vPetala * (0.34 + 0.22 * breu);')
     // Os dois lados da pétala e da folha recebem a mesma luz: elas deixam o sol passar.
     .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
 }
@@ -146,7 +146,7 @@ function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes)
       float nivel = max(0.0, mix(0.72 * log2(max(d, 1.0) / 26.0), 1.0 + 0.5 * log2(max(d, 1.0) / 11.0), smoothstep(6.0, 20.0, cameraPosition.y)));
       float n0 = floor(nivel);
       vec3 cor = mix(relva(vChao, n0, flor), relva(vChao, n0 + 1.0, flor), smoothstep(0.2, 1.0, nivel - n0));
-      cor += vec3(1.5, 0.22, 0.0) * max(0.0, cor.r - cor.g) * flor;
+      cor += vec3(1.5, 0.27, 0.0) * max(0.0, cor.r - cor.g) * flor;
       // Manchas de tamanho fixo no chão: são elas que chegam correndo.
       float grande = manchas(vChao / 90.0) * 0.4 + manchas(vChao / 31.0 + 3.0) * 0.32 + manchas(vChao / 9.0 + 9.0) * 0.28;
       cor *= 0.35 + 1.35 * grande;

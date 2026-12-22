@@ -174,7 +174,7 @@ function flor(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): 
         // Escura no pé e no fundo dos vincos, laranja viva na borda.
         const f = degrau(0, 0.6, v);
         const luz = misturar(0.5, 1, f) * (detalhe ? 0.92 : 0.86 + 0.16 * vinco) * (k % 2 ? 0.86 : 1);
-        m.ponto(p, [n[0]! / tamanho, n[1]! / tamanho, n[2]! / tamanho], [misturar(0.72, 1, f) * luz, misturar(0.11, misturar(0.25, 0.43, tom * tom), f) * luz, 0.012 * luz]);
+        m.ponto(p, [n[0]! / tamanho, n[1]! / tamanho, n[2]! / tamanho], [misturar(0.72, 1, f) * luz, misturar(0.12, misturar(0.25, 0.43, tom), f) * luz, 0.012 * luz]);
       }
     }
     m.grade(inicio, colunas, linhas);
@@ -196,7 +196,7 @@ function petalaCaida(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Det
     for (const u of [-1, 0, 1]) {
       const [lado, frente] = [u * meia * (v === 0.5 ? 1 : 0.45), (v - 0.5) * 2 * longa];
       const [px, pz] = [Math.cos(rumo) * lado + Math.sin(rumo) * frente, Math.cos(rumo) * frente - Math.sin(rumo) * lado];
-      m.ponto([x + px, y + px * ix + pz * iz + Math.abs(u) * meia * 0.5, z + pz], [-ix, 1, -iz], [tom, 0.29 * tom, 0.012]);
+      m.ponto([x + px, y + px * ix + pz * iz + Math.abs(u) * meia * 0.5, z + pz], [-ix, 1, -iz], [tom, 0.32 * tom, 0.012]);
     }
   }
   m.grade(inicio, 3, 3);
