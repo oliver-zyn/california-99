@@ -3,8 +3,9 @@ import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio, fractal, ruido } from '../../motor/sorteio';
 import { Molde, costurar, criarCopa, criarCopaCheia } from './arvores';
 import { type Escalada, TOPO, raioDaGigante } from './escalada';
-import type { Mapa } from './mapa';
-import { plantar } from './mata';
+import { type Mapa, noMorro } from './mapa';
+import { COR_DA_COPA, plantar } from './mata';
+import { criarMorro } from './morro';
 import { type Texturas, material, materialDeFolha } from './materiais';
 
 const GALHOS = 4;
@@ -13,6 +14,9 @@ const GALHOS = 4;
 export class Alto {
   readonly raiz = new Group();
   readonly #copas = new Group();
+  /** As copas do lado do morro, que somem quando ele aparece. */
+  readonly #tapa = new Group();
+  readonly #morro: Group;
   readonly #galhos: Group[] = [];
 
   constructor(
@@ -20,11 +24,13 @@ export class Alto {
     escalada: Escalada,
     t: Texturas,
   ) {
-    const casca = material({ map: t.casca, normalMap: t.casca_relevo, vertexColors: true, shininess: 6 });
+    const casca = material({ map: t.casca, normalMap: t.casca_relevo, color: new Color(0.94, 1.07, 0.76), vertexColors: true, shininess: 6 });
     const folha = materialDeFolha(t.ramos, new Color(1.3, 2.1, 2.1), 0);
+    const copa = materialDeFolha(t.copa, COR_DA_COPA, 0);
     this.#criarTocos(escalada, casca);
-    this.#criarCopas(folha);
-    this.#copas.add(criarSerras(mapa));
+    this.#criarCopas(copa);
+    this.#copas.add(criarSerras(mapa), this.#tapa);
+    this.#morro = criarMorro(mapa, t);
     const ramo = criarCopa(9, 26, { cone: 0.2, tamanho: 0.9 });
     const pau = criarPau(2.3, 0.075, 3);
     for (let i = 0; i < GALHOS; i++) {
@@ -39,12 +45,14 @@ export class Alto {
       this.#galhos.push(g);
       this.raiz.add(g);
     }
-    this.raiz.add(this.#copas);
+    this.raiz.add(this.#copas, this.#morro);
   }
 
-  /** `alto` de 0 a 1: quanto a câmera já subiu. */
-  desenhar(escalada: Escalada, alto: number): void {
-    this.#copas.visible = alto > 0;
+  /** `copas`: a câmera já está na altura delas. `morro`: a encosta cortada tomou o lugar das que a tapavam. */
+  desenhar(escalada: Escalada, copas: boolean, tapa: boolean, morro: boolean): void {
+    this.#copas.visible = copas;
+    this.#tapa.visible = tapa;
+    this.#morro.visible = morro;
     const { gigante } = this.mapa;
     const chao = this.mapa.altura(gigante.x, gigante.z);
     this.#galhos.forEach((g, i) => {
@@ -77,7 +85,7 @@ export class Alto {
     const chao = this.mapa.altura(gigante.x, gigante.z);
     const s = new Sorteio(this.mapa.semente + 900);
     // De perto, copas cheias; ao longe, as mesmas com menos folhas.
-    const perto = [criarCopaCheia(21, 74), criarCopaCheia(22, 74, { ponta: 0.6 }), criarCopaCheia(23, 80, { ponta: 0.95, tufo: 0.3 })];
+    const perto = [criarCopaCheia(21, 130, { tufo: 0.27 }), criarCopaCheia(22, 130, { ponta: 0.6, tufo: 0.27 }), criarCopaCheia(23, 120, { ponta: 0.95, tufo: 0.24 })];
     const longe = [criarCopaCheia(24, 30, { folhas: 4, tufo: 0.5 }), criarCopaCheia(25, 30, { folhas: 4, tufo: 0.5, ponta: 0.6 })];
     const lugares: { x: number; z: number; d: number; sobe?: number }[] = [];
     // Do mais perto ao mais longe, cada vez mais espaçadas e largas.
@@ -93,13 +101,14 @@ export class Alto {
     const altas = [[0.42, 15, 7.5], [-0.3, 21, 6.5], [0.95, 13, 3.5], [-0.75, 14, 3]].map(([a, d, sobe]) => ({ x: gigante.x + Math.sin(a!) * d!, z: gigante.z + Math.cos(a!) * d!, d: d!, sobe }));
     lugares.unshift(...altas);
     const LONGE = 75;
-    const grupos = [
+    const naFrente = (l: { x: number; z: number }) => noMorro(this.mapa, l.x, l.z);
+    const grupos = [false, true].flatMap(frente => [
       ...perto.map((forma, k) => ({ forma, onde: lugares.filter((l, i) => l.d < LONGE && i % perto.length === k) })),
       ...longe.map((forma, k) => ({ forma, onde: lugares.filter((l, i) => l.d >= LONGE && i % longe.length === k) })),
-    ];
-    for (const { forma, onde } of grupos) {
+    ].map(g => ({ ...g, frente, onde: g.onde.filter(l => naFrente(l) === frente) })));
+    for (const { forma, onde, frente } of grupos) {
       plantar(
-        this.#copas, forma, folha,
+        frente ? this.#tapa : this.#copas, forma, folha,
         onde.map(({ x, z, d, sobe }) => {
           // Uma ou outra fura o tapete, mais fina.
           const agulha = !sobe && d > 17 && s.valor() < 0.13;
@@ -143,7 +152,7 @@ function criarSerras(mapa: Mapa): Group {
   const grupo = new Group();
   const { gigante } = mapa;
   const chao = mapa.altura(gigante.x, gigante.z) + TOPO;
-  const cores = ['#3a5784', '#4c689c', '#637cb2'];
+  const cores = ['#3f5c58', '#566f78', '#7288a4'];
   cores.forEach((cor, i) => {
     const g = new CylinderGeometry(1, 1, 1, 220, 1, true);
     const p = g.attributes['position'] as BufferAttribute;

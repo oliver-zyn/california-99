@@ -32,7 +32,7 @@ const novoPonto = (): PontoDoTrilho => ({ posicao: new Vector3(), rumo: 0, subid
 
 /** Vão sem trilho, com rampa antes. */
 export const VAO = { rampa: 13, comprimento: 11 };
-const RAMO = { comprimento: 92, abre: 0.5, sobe: 0.055 };
+const RAMO = { comprimento: 84, abre: 0.5, sobe: 0.055 };
 
 /** A linha da mina: um tronco, dois ramos que se juntam de novo, o salto e a saída. Só contas. */
 export class Trilho {
@@ -53,11 +53,11 @@ export class Trilho {
     const g = (graus: number) => (graus * espelho * Math.PI) / 180;
     // comprimento, giro, subida no fim do trecho
     const comum = tracar(inicio, 0, -0.03, [
-      [26, 0, -0.1],
+      [20, 0, -0.1],
       [58, g(62), -0.1],
-      [24, 0, -0.05],
-      [66, g(-88), -0.09],
-      [34, 0, -0.03],
+      [18, 0, -0.05],
+      [64, g(-86), -0.09],
+      [26, 0, -0.03],
     ]);
     this.bifurca = comum.comprimento;
     const bifurcacao = this.#fimDe(comum);
@@ -70,15 +70,15 @@ export class Trilho {
     this.junta = this.bifurca + RAMO.comprimento;
     const volta = this.#fimDe(direita);
     const depois = tracar(volta.posicao, volta.rumo, volta.subida, [
-      [26, 0, -0.15],
+      [22, 0, -0.15],
       [VAO.rampa, 0, 0.17],
       [VAO.comprimento, 0, -0.34],
-      [26, 0, -0.06],
-      [56, g(56), -0.08],
-      [48, g(-30), -0.04],
-      [26, 0, 0.03],
+      [22, 0, -0.06],
+      [54, g(54), -0.08],
+      [36, g(-24), -0.04],
+      [22, 0, 0.03],
     ]);
-    this.vao = this.junta + 26 + VAO.rampa;
+    this.vao = this.junta + 22 + VAO.rampa;
     this.fim = this.junta + depois.comprimento;
     this.#linhas = { comum, esquerda, direita, volta: depois };
     this.ramoDaEstrela = s.chance(0.5) ? 1 : -1;
@@ -86,19 +86,19 @@ export class Trilho {
     const j = this.junta;
     const vao = this.vao + VAO.comprimento;
     this.perigos = [
-      { tipo: 'viga', s: 97 + s.entre(-3, 3) },
+      { tipo: 'viga', s: 87 + s.entre(-2, 2) },
       { tipo: 'pedra', s: this.bifurca - 14 },
       { tipo: this.ramoDaEstrela === 1 ? 'viga' : 'pedra', s: j - 30 },
-      { tipo: 'pedra', s: vao + 34 + s.entre(-2, 2) },
-      { tipo: 'viga', s: vao + 98 + s.entre(-4, 4) },
+      { tipo: 'pedra', s: vao + 31 + s.entre(-2, 2) },
+      { tipo: 'viga', s: vao + 88 + s.entre(-3, 3) },
     ];
     const lampadas: { s: number; ramo: Ramo; lado: Ramo }[] = [];
     let lado: Ramo = 1;
-    for (let m = 5; m < this.fim - 6; m += 13.5) {
+    for (let m = 5; m < this.fim - 6; m += 19) {
       if (m > this.vao - 3 && m < vao + 3) continue;
       lado = lado === 1 ? -1 : 1;
       lampadas.push({ s: m, ramo: 1, lado });
-      if (m > this.bifurca && m < this.junta) lampadas.push({ s: m + 4, ramo: -1, lado: lado === 1 ? -1 : 1 });
+      if (m > this.bifurca && m < this.junta) lampadas.push({ s: m + 6, ramo: -1, lado: lado === 1 ? -1 : 1 });
     }
     this.lampadas = lampadas;
   }

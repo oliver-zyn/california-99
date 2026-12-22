@@ -3,7 +3,7 @@ import type { Sorteio } from '../../motor/sorteio';
 import type { Andarilho } from './andar';
 import { LONGE, type Mapa, RAIO_DA_CLAREIRA, ehMuro, ehTora } from './mapa';
 
-export type EstadoDoLenhador = 'esperando' | 'cercando' | 'avisando' | 'investindo' | 'cansado' | 'em_volta';
+export type EstadoDoLenhador = 'esperando' | 'cercando' | 'avisando' | 'investindo' | 'cansado' | 'fechando' | 'em_volta';
 
 const ANDAR = 4.3;
 /** Correndo para fechar a roda, quando a vaga ficou longe. */
@@ -25,14 +25,22 @@ export interface Lenhador {
   acertou: boolean;
 }
 
-/** Seis lenhadores que saem de trás dos troncos, fecham a roda e investem um de cada vez. */
+/** Quantos lenhadores fecham a roda. */
+export const QUANTOS = 7;
+/** Raio da roda quando se forma e quando as lâminas alcançam o meio. */
+export const RODA = { abre: 3.9, fecha: 1.95 };
+
+/** Saem de trás dos troncos, investem um de cada vez e, perto da árvore, fecham a roda. */
 export class Turma {
   readonly todos: Lenhador[] = [];
   ativa = false;
   aoAvisar: (quem: Lenhador) => void = () => undefined;
   aoAcertar: (dx: number, dz: number) => void = () => undefined;
   #tempo = 0;
-  #proximo = 1.6;
+  #proximo = 1.2;
+  /** A roda que se fecha em volta de quem joga. */
+  roda: { x: number; z: number; raio: number } | null = null;
+  aoFechar: () => void = () => undefined;
   readonly #centro: { x: number; z: number };
 
   constructor(
@@ -41,19 +49,27 @@ export class Turma {
   ) {
     const z = mapa.saida.z + LONGE.clareira;
     this.#centro = { x: mapa.centro(z), z };
-    for (let i = 0; i < 6; i++) {
-      const a = [-2.3, -1.35, -0.55, 0.55, 1.35, 2.3][i]! + sorteio.entre(-0.15, 0.15);
+    for (let i = 0; i < QUANTOS; i++) {
+      const a = [-2.2, -1.5, -0.95, -0.45, 0.6, 1.2, 1.9][i]! + sorteio.entre(-0.12, 0.12);
       const x = this.#centro.x + Math.sin(a) * (RAIO_DA_CLAREIRA + 0.5);
       const zz = z + Math.cos(a) * (RAIO_DA_CLAREIRA + 0.5);
       this.todos.push({
-        x, z: zz, y: mapa.altura(x, zz), rumo: a + Math.PI, estado: 'esperando', tempo: 0, rapidez: 0, vaga: ((i - 2.5) / 6) * TAU, acertou: false,
+        x, z: zz, y: mapa.altura(x, zz), rumo: a + Math.PI, estado: 'esperando', tempo: 0, rapidez: 0, vaga: ((i - 3.5) / QUANTOS) * TAU, acertou: false,
       });
     }
   }
 
   /** Quando o jogador sobe na árvore, ficam em volta dela com a serra no alto. */
   rodear(): void {
+    this.roda = null;
     for (const l of this.todos) this.#mudar(l, 'em_volta');
+  }
+
+  /** Fecham o círculo em volta do ponto dado. */
+  cercar(x: number, z: number): void {
+    this.roda = { x, z, raio: RODA.abre };
+    this.ativa = true;
+    for (const l of this.todos) this.#mudar(l, 'fechando');
   }
 
   recuar(): void {
@@ -70,14 +86,22 @@ export class Turma {
   passo(dt: number, alvo: Andarilho): void {
     const { x, z } = alvo.posicao;
     if (!this.ativa) {
-      if (z < this.#centro.z - RAIO_DA_CLAREIRA + 5) return;
+      if (z < this.#centro.z - RAIO_DA_CLAREIRA + 1) return;
       this.ativa = true;
       for (const l of this.todos) this.#mudar(l, 'cercando');
     }
     this.#tempo += dt;
+    if (this.roda) {
+      // Só aperta depois que todos chegaram ao lugar.
+      if (this.todos.every(l => l.tempo > 0.9)) this.roda.raio -= 0.62 * dt;
+      if (this.roda.raio < RODA.fecha) {
+        this.roda.raio = RODA.abre;
+        this.aoFechar();
+      }
+    }
     this.#proximo -= dt;
     const ocupados = this.todos.filter(l => l.estado === 'avisando' || l.estado === 'investindo').length;
-    if (this.#proximo <= 0 && alvo.firme && alvo.protegido <= 0 && ocupados < (this.#tempo > 5 ? 2 : 1)) {
+    if (!this.roda && this.#proximo <= 0 && alvo.firme && alvo.protegido <= 0 && ocupados < (this.#tempo > 5 ? 2 : 1)) {
       const perto = this.todos
         .filter(l => l.estado === 'cercando')
         .map(l => ({ l, d: Math.hypot(l.x - x, l.z - z) }))
@@ -124,10 +148,18 @@ export class Turma {
       case 'cansado':
         if (l.tempo > 1.4) this.#mudar(l, 'cercando');
         break;
+      case 'fechando': {
+        const roda = this.roda!;
+        ix = roda.x + Math.sin(l.vaga) * roda.raio - l.x;
+        iz = roda.z + Math.cos(l.vaga) * roda.raio - l.z;
+        querida = Math.min(9, Math.hypot(ix, iz) * 5);
+        vira = 9;
+        break;
+      }
       case 'em_volta': {
         const { gigante } = this.mapa;
-        ix = gigante.x + Math.sin(l.vaga) * 4.6 - l.x;
-        iz = gigante.z + Math.cos(l.vaga) * 4.6 - l.z;
+        ix = gigante.x + Math.sin(l.vaga) * 4.9 - l.x;
+        iz = gigante.z + Math.cos(l.vaga) * 4.9 - l.z;
         querida = Math.min(ANDAR, Math.hypot(ix, iz) * 2);
         break;
       }
@@ -146,7 +178,7 @@ export class Turma {
 
     for (const o of this.todos) if (o !== l) this.#empurrar(l, o.x, o.z, RAIO * 2 + 0.5);
     for (const c of this.mapa.perto(l.x, l.z)) if (!ehTora(c) && !ehMuro(c) && c.topo > 0.4) this.#empurrar(l, c.x, c.z, c.raio + RAIO);
-    if (l.estado !== 'investindo') this.#empurrar(l, alvo.posicao.x, alvo.posicao.z, 1.5);
+    if (l.estado !== 'investindo' && l.estado !== 'fechando') this.#empurrar(l, alvo.posicao.x, alvo.posicao.z, 1.5);
     l.y += (this.mapa.altura(l.x, l.z) - l.y) * (1 - Math.exp(-14 * dt));
   }
 
