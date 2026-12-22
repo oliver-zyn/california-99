@@ -37,7 +37,7 @@ Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
 
 ## Feito para este jogo
 
-O urso e a motosserra são modelados por scripts deste repositório. Terreno, pedras, árvores, as demais texturas, letras, painel e efeitos sonoros são gerados pelo código deste repositório.
+Tudo o que não tem autor citado acima (cenários, veículos, bichos, objetos, texturas, letras, painel e efeitos sonoros) é gerado pelos scripts e pelo código deste repositório.
 
 ## Música
 
