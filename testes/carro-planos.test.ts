@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { sortearEstrelas } from '../src/fases/carro/alvos';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
+import { erguerColina } from '../src/fases/carro/cenario/colina';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
 import { erguerRio } from '../src/fases/carro/cenario/rio';
 import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
@@ -366,5 +367,29 @@ describe('carro: materiais', () => {
       // O erro antigo: cor que faltava na lista saía cinza médio.
       expect(cores.filter(([r, g, b]) => [r!, g!, b!].every(x => Math.abs(x - 0.5) < 0.004)), no.name).toEqual([]);
     }
+  });
+});
+
+describe('carro: colina', () => {
+  it('da última curva até o salto, nada do chão tapa o pé das letras', () => {
+    const colina = erguerColina(pista, criarMateriais(), 1, []);
+    colina.updateMatrixWorld(true);
+    const pes = colina.getObjectByName('letreiro')!.userData['pes'] as Vector3[];
+    expect(pes).toHaveLength(30);
+    const chao = colina.children.filter(o => o.name === 'terra');
+    expect(chao.length).toBeGreaterThan(1);
+    const raio = new Raycaster();
+    const [olho, alvo] = [new Vector3(), new Vector3()];
+    const tapados: string[] = [];
+    for (let s = MIRANTE - 140; s <= MIRANTE; s += 10) {
+      pista.ponto(s, 2.7, olho).y += 2.6;
+      pes.forEach((pe, i) => {
+        alvo.copy(pe).setY(pe.y + 1).sub(olho);
+        raio.far = alvo.length() - 0.5;
+        raio.set(olho, alvo.normalize());
+        if (raio.intersectObjects(chao, false).length) tapados.push(`${s - MIRANTE}:${i}`);
+      });
+    }
+    expect(tapados).toEqual([]);
   });
 });

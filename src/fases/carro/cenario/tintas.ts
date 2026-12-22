@@ -138,6 +138,26 @@ export function pintarTorre(laje: string, claro: string, fundo: string, montante
   });
 }
 
+/** Fachada em grade vista de longe, 8 vãos por 8 andares: janela funda, sombra da verga e uma laje a cada andar. */
+export function pintarGrade(parede: string, claro: string, fundo: string, { vidros = [0.2, 0.8, 0.2, 0.8], laje = 1.08, montante = true } = {}): DataTexture {
+  const n = lado(1024);
+  const [p, c1, c0] = [cor(parede), cor(claro), cor(fundo)];
+  const [x0, x1, y0, y1] = vidros as [number, number, number, number];
+  return pintarTextura(n, n, (u, v) => {
+    const [i, j] = [Math.floor(u * 8), Math.floor(v * 8)];
+    const [x, y] = [(u * 8) % 1, (v * 8) % 1];
+    const sujo = 0.95 + fractal(u * 6, v * 6, 4, 151, 6) * 0.14 - Math.max(0, fractal(u * 40, v * 3, 3, 152, 3)) * 0.1;
+    const [vx, vy] = [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)];
+    if (vx <= 0 || vx >= 1 || vy <= 0 || vy >= 1) return vezes(p, sujo * (y < 0.07 ? 0.78 : y > 0.93 ? laje : 1));
+    if (montante && Math.abs(vx - 0.5) < 0.035) return vezes(p, 0.8);
+    const sorte = acaso(i, j, 153);
+    const c = entre(c0, c1, limitar(0.15 + sorte * 0.55 + vy * 0.25, 0, 1));
+    // Persiana em umas, sombra da verga em todas.
+    const persiana = sorte > 0.7 && vy > 1 - (sorte - 0.6) * 2;
+    return vezes(persiana ? entre(c, p, 0.7) : c, 0.6 + 0.4 * degrau(0, 0.22, Math.min(1 - vy, vx * 1.4)));
+  });
+}
+
 /** Térreo com vitrines: 4 vãos de 4 m por 1 andar. */
 export function pintarLoja(): DataTexture {
   const [l, a] = [lado(1024), lado(256)];

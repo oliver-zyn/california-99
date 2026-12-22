@@ -118,8 +118,8 @@ export class Bloco {
     return this;
   }
 
-  /** Cano ou cone entre dois pontos, em metros a partir do lugar marcado. */
-  tubo(de: Ponto, ate: Ponto, raio: number, tinta: ColorRepresentation, { ponta = raio, lados = 8, tampa = false } = {}): this {
+  /** Cano ou cone entre dois pontos, em metros a partir do lugar marcado. `voltas`: vezes que a textura repete em volta e ao comprido. */
+  tubo(de: Ponto, ate: Ponto, raio: number, tinta: ColorRepresentation, { ponta = raio, lados = 8, tampa = false, voltas = [Math.max(1, Math.round(raio * 2)), 0] as readonly [number, number] } = {}): this {
     const p = this.#mundo(de, new Vector3());
     const q = this.#mundo(ate, new Vector3());
     const eixo = q.clone().sub(p).normalize();
@@ -133,10 +133,10 @@ export class Bloco {
     for (let i = 0; i <= lados; i++) {
       const a = (i / lados) * Math.PI * 2;
       n3.set(0, 0, 0).addScaledVector(x, Math.cos(a)).addScaledVector(z, Math.sin(a));
-      for (const [centro, r, v] of [[p, raio, 0], [q, ponta, comprimento / 4]] as const) {
+      for (const [centro, r, v] of [[p, raio, 0], [q, ponta, voltas[1] || comprimento / 4]] as const) {
         this.#p.push(centro.x + n3.x * r, centro.y + n3.y * r, centro.z + n3.z * r);
         this.#n.push(n3.x, n3.y, n3.z);
-        this.#uv.push((i / lados) * Math.max(1, Math.round(raio * 2)), v);
+        this.#uv.push((i / lados) * voltas[0], v);
         this.#c.push(cor.r, cor.g, cor.b);
       }
       if (i === lados) continue;
