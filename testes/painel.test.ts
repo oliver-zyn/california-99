@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera } from 'three';
+import { Creditos } from '../src/fases/centro/creditos';
 import { RadarDoCampo } from '../src/fases/flores/instrumento';
 import { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import {
@@ -53,6 +54,7 @@ describe('instrumentos do painel', () => {
     ['velocímetro', () => preparar(new Velocimetro(), { velocidade: 200, giro: 1 })],
     ['esfera', () => preparar(new Esfera(), { arfagem: 1.4, rolagem: -2, rumo: 7 })],
     ['sismógrafo', () => preparar(new Sismografo(), { forca: 10 })],
+    ['créditos', () => preparar(new Creditos(), { tempo: 4 })],
     ['corte da Terra', () => preparar(new CorteDaTerra(), { avanco: 1, profundidade: 6371 })],
   ];
   it.each(todos)('%s desenha parado, andando e depois de uma travada', (_, criar) => {
