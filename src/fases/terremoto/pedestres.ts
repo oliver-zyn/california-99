@@ -13,6 +13,7 @@ const MODELOS: readonly IdModelo[] = ['rapaz', 'moca_jeans', 'executivo', 'moca_
 const QUANTOS = 16;
 /** Metros atrás do jogador em que a pessoa sai da cena e nasce outra lá na frente. */
 const ATRAS = 9;
+const COLADO = 1.6;
 const DE_LADO = new Vector3(1, 0, 0);
 const DE_FRENTE = new Vector3(0, 0, 1);
 
@@ -89,8 +90,8 @@ export class Pedestres {
     p.rumo = Math.atan2(-p.vu, p.vs || -1);
   }
 
-  /** `buracos` já abertos engolem quem estiver em cima. */
-  desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[]): void {
+  /** `buracos` já abertos engolem quem estiver em cima. Quem chega colado em `lente` some, para não tapar a corrida. */
+  desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[], lente: Vector3): void {
     for (const p of this.#pessoas) {
       if (p.s < jogador.s - ATRAS || p.y < -14) this.#nascer(p, jogador.s, this.#sorteio.entre(34, 66));
       const { raiz } = p.figura;
@@ -102,6 +103,7 @@ export class Pedestres {
       const agacha = p.modo === 'agachado' && p.y > -0.05 ? 0.5 * p.corpo.raiz.scale.y : 0;
       raiz.position.set(this.#lugar.x, p.y - agacha + ondaEm(this.#lugar.x, this.#lugar.z), this.#lugar.z);
       raiz.rotation.y = this.#lugar.rumo + p.rumo;
+      raiz.visible &&= Math.hypot(raiz.position.x - lente.x, raiz.position.z - lente.z) > COLADO;
       if (raiz.visible) this.#animar(p, dt);
     }
   }
