@@ -2,12 +2,13 @@ import { type BufferAttribute, type Mesh, MeshLambertMaterial, MeshPhongMaterial
 import { describe, expect, it } from 'vitest';
 import { molharVivo } from '../src/fases/mar/agua';
 import { Diretor } from '../src/fases/mar/camera';
+import { CorpoDeTubarao } from '../src/fases/mar/bicho';
 import { criarFundo, materialDoFundo } from '../src/fases/mar/cenario';
 import { BAIA, Fundo } from '../src/fases/mar/fundo';
 import { criarAlgas } from '../src/fases/mar/plantas';
 import { linhaDaEspuma } from '../src/fases/mar/onda';
-import { Surfista } from '../src/fases/mar/surfe';
-import { abrirCaminho } from '../src/fases/mar/vida';
+import { ALCANCE, APROXIMACAO, Surfista } from '../src/fases/mar/surfe';
+import { abrirCaminho, Moradores } from '../src/fases/mar/vida';
 import { Sorteio } from '../src/motor/sorteio';
 
 describe('cenário do mar', () => {
@@ -74,6 +75,35 @@ describe('câmera do mar', () => {
     }
   });
 
+  it('quem mora na água e quem passa cruzando saem da frente da lente', () => {
+    const fundo = new Fundo(7);
+    const moradores = new Moradores(fundo, null, null, [], new CorpoDeTubarao(null, new Map()));
+    const [quem, lente, de, d] = [new Vector3(fundo.caminho(90), -28, 90), new Vector3(), new Vector3(), new Vector3()];
+    const parado = new Vector3();
+    let olhados = 0;
+    for (let t = 0; t < 14; t += 0.7) {
+      const atualizar = (dt: number) => moradores.atualizar(t, dt, quem, parado, lente, true);
+      quem.set(fundo.caminho(90), -28, 90);
+      lente.copy(quem).add(d.set(0, 0.6, -2.6));
+      for (let i = 0; i < 7; i++) atualizar(0.1);
+      for (const o of moradores.children.filter(x => x.visible)) {
+        if (o.rotation.x === 0 && o.rotation.z === 0) continue;
+        // Põe a lente e o jogador um de cada lado dele: no mesmo instante, ele tem de sair da linha.
+        de.copy(o.position);
+        quem.copy(de).add(d.set(0, 0, 1.4));
+        lente.copy(de).add(d.set(0, 0, -1.4));
+        atualizar(0);
+        if (!o.visible) continue;
+        olhados++;
+        expect(Math.hypot(o.position.x - de.x, o.position.y - de.y), `t ${t.toFixed(1)}`).toBeGreaterThan(1);
+        quem.set(fundo.caminho(90), -28, 90);
+        lente.copy(quem).add(d.set(0, 0.6, -2.6));
+        atualizar(0);
+      }
+    }
+    expect(olhados).toBeGreaterThan(60);
+  });
+
   it('de frente para a lente, direita continua sendo a direita da tela; quem já vinha virando não é jogado para o outro lado', () => {
     const d = new Diretor();
     expect(d.lateral(1)).toBe(1);
@@ -100,17 +130,31 @@ describe('câmera do mar', () => {
 });
 
 describe('barbatanas do surfe', () => {
-  it('saem da espuma pelo menos 1 s antes de alcançar o jogador, sempre com uma altura livre', () => {
+  // O choque é na beira do alcance, não no centro; e a cortina passa 0,6 m da linha que engole.
+  it('saem da cortina de espuma pelo menos 1 s antes de encostar, sempre com uma altura livre', () => {
     for (let semente = 1; semente <= 60; semente++) {
       const s = new Surfista(new Sorteio(semente));
       const barbatanas = s.encontros.filter(e => e.tipo === 'barbatana');
       expect(barbatanas.length).toBeGreaterThanOrEqual(4);
       for (const e of barbatanas) {
-        s.tempo = e.quando - 1;
-        expect(s.distancia(e), `semente ${semente}, ${e.quando}`).toBeGreaterThan(linhaDaEspuma(e.f));
+        s.tempo = e.quando;
+        const encosta = s.distancia(e) - ALCANCE;
+        const segundos = (encosta - linhaDaEspuma(e.f) - 0.6) / APROXIMACAO;
+        expect(segundos, `semente ${semente}, ${e.quando}`).toBeGreaterThanOrEqual(1);
         const juntas = barbatanas.filter(o => Math.abs(o.quando - e.quando) < 0.6);
         const livre = Array.from({ length: 68 }, (_, i) => 0.07 + i * 0.01).some(f => juntas.every(o => Math.abs(o.f - f) > 0.17));
         expect(livre, `semente ${semente}, ${e.quando}`).toBe(true);
+      }
+    }
+  });
+
+  it('nenhuma vem colada numa estrela', () => {
+    for (let semente = 1; semente <= 60; semente++) {
+      const { encontros } = new Surfista(new Sorteio(semente));
+      for (const e of encontros.filter(x => x.tipo === 'estrela')) {
+        for (const b of encontros.filter(x => x.tipo === 'barbatana' && Math.abs(x.quando - e.quando) < 1.1)) {
+          expect(Math.abs(b.f - e.f), `semente ${semente}, ${e.quando}`).toBeGreaterThan(0.2);
+        }
       }
     }
   });

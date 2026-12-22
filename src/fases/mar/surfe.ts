@@ -11,6 +11,10 @@ export const JANELA_DO_SALTO = 2.6;
 const LONGE_DEMAIS = 14.5;
 /** Dali para cima a parede já dobra em lábio. */
 const MAIS_ALTO = 0.76;
+/** Mais no alto que isto a barbatana sairia da espuma já em cima do jogador. */
+const BARBATANA_MAIS_ALTA = 0.62;
+/** Metros à frente e atrás do jogador em que se encosta em algo. */
+export const ALCANCE = 1.3;
 
 export interface Encontro {
   tipo: 'barbatana' | 'estrela';
@@ -21,12 +25,12 @@ export interface Encontro {
 }
 
 /** Distância da quebra em que o percurso é medido. */
-export const COMODO = 9.5;
+export const COMODO = 10.5;
 /**
  * Metros por segundo com que as coisas alcançam o jogador. Elas saem da espuma, atrás dele: é para lá que a câmera
  * olha, então tudo aparece bem antes de chegar.
  */
-export const APROXIMACAO = 3.2;
+export const APROXIMACAO = 2.75;
 
 /** Surfe nas costas do tubarão: descer a face dá velocidade, o pé da onda freia, a quebra persegue. */
 export class Surfista {
@@ -54,9 +58,9 @@ export class Surfista {
     const por = (tipo: Encontro['tipo'], quando: number, f: number) => this.encontros.push({ tipo, quando, f, feito: false });
     for (let t = 4.6; t < DURACAO - 3; t += sorteio.entre(1.9, 2.6)) {
       // Cada barbatana mira perto de onde o jogador está: a que passou pediu uma altura, a próxima pede outra.
-      const f = limitar(antes + sorteio.entre(-0.28, 0.28), 0.14, 0.66);
+      const f = limitar(antes + sorteio.entre(-0.28, 0.28), 0.14, BARBATANA_MAIS_ALTA);
       por('barbatana', t, f);
-      if (sorteio.chance(0.45)) por('barbatana', t + 0.3, f > 0.4 ? f - 0.3 : f + 0.26);
+      if (sorteio.chance(0.45)) por('barbatana', t + 0.3, f > 0.4 ? f - 0.3 : Math.min(f + 0.26, BARBATANA_MAIS_ALTA));
       antes = f > 0.4 ? sorteio.entre(0.16, 0.34) : sorteio.entre(0.46, 0.62);
     }
     por('estrela', 6.4, sorteio.entre(0.5, 0.66));
@@ -66,7 +70,7 @@ export class Surfista {
     for (const e of this.encontros) {
       if (e.tipo !== 'estrela') continue;
       for (const b of this.encontros) {
-        if (b.tipo === 'barbatana' && Math.abs(b.quando - e.quando) < 1.1 && Math.abs(b.f - e.f) < 0.3) b.f = e.f > 0.4 ? 0.14 : 0.66;
+        if (b.tipo === 'barbatana' && Math.abs(b.quando - e.quando) < 1.1 && Math.abs(b.f - e.f) < 0.3) b.f = e.f > 0.4 ? 0.14 : BARBATANA_MAIS_ALTA;
       }
     }
     this.#medir();
@@ -141,7 +145,7 @@ export class Surfista {
       }
       const alcance = e.tipo === 'estrela' ? 0.2 : 0.1;
       const alto = e.tipo === 'estrela' ? 3 : 1;
-      if (Math.abs(falta) < 1.3 && Math.abs(e.f - this.f) < alcance && this.h < alto) {
+      if (Math.abs(falta) < ALCANCE && Math.abs(e.f - this.f) < alcance && this.h < alto) {
         e.feito = true;
         if (e.tipo === 'barbatana') {
           this.tonto = 1;
