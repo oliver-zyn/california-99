@@ -72,12 +72,21 @@ export interface Salto {
 export function calcularSalto(de: number, vz: number): Salto {
   const y = chaoDoCabo.altura(0, de);
   const torre = TORRES[Math.round(de / VAO)]!;
-  const ate = (torre + 3.5 - de) / vz;
-  const livre = (chaoDoCabo.altura(0, torre) + 1.3 - y + (GRAVIDADE * ate * ate) / 2) / ate;
-  const vy = Math.max(ladeira(de) * vz + SALTO.impulso, livre);
+  // As duas beiradas do aço, com a folga de cada uma.
+  const passar = (z: number, folga: number) => {
+    const ate = (z - de) / vz;
+    return (chaoDoCabo.altura(0, z) + folga - y + (GRAVIDADE * ate * ate) / 2) / ate;
+  };
+  const antes = de < torre - 4 ? passar(torre - 2.8, 0.65) : 0;
+  const vy = Math.max(ladeira(de) * vz + SALTO.impulso, antes, passar(torre + 3.5, 1.3));
   let t = 1;
   while (y + vy * t - (GRAVIDADE * t * t) / 2 > chaoDoCabo.altura(0, de + vz * t)) t += 1 / 60;
   return { de, y, vy, vz, alcance: vz * t, segundos: t };
+}
+
+export function alturaNoSalto(s: Salto, z: number): number {
+  const t = (z - s.de) / s.vz;
+  return s.y + s.vy * t - (GRAVIDADE * t * t) / 2;
 }
 
 /** Quem troca de cabo no ar sai e chega de lado, sem quina. */
@@ -115,8 +124,11 @@ export const LIVRE_DEPOIS = 142;
 const LIVRE_ANTES = 70;
 /** Onde o salto da torre ganha impulso. */
 export const RAMPA = 17;
-/** Metros a mais entre dois perigos, uma vez por vão. */
-const RESPIRO = 32;
+/** Metros sem perigo, uma vez por vão, e o que sobra depois deles para se achar de novo. */
+const RESPIRO = 42;
+const VOLTA = 32;
+/** Metros que cada perigo ainda ocupa depois de passar. A rajada sopra por mais de um segundo. */
+const RASTRO = { vento: 32, pulo: 8, placa: 5 };
 /** Inclinação que livra o corpo da placa, em radianos. */
 export const DESVIO = 0.12;
 
@@ -141,13 +153,15 @@ export function sortearPercurso(semente: number): Percurso {
     const de = TORRES[n]! + (n ? LIVRE_DEPOIS : 112);
     const ate = n < 3 ? TORRES[n + 1]! - LIVRE_ANTES : FIM - 62;
     let quantos = 0;
+    let passou = 0;
     for (let z = de + s.entre(0, 8); z < ate; z += 47 - n * 2 + s.entre(0, 11)) {
       if (++quantos === 3) {
-        p.respiros.push({ de: z - 42, ate: z });
-        z += RESPIRO;
+        p.respiros.push({ de: passou, ate: passou + RESPIRO });
+        z = passou + RESPIRO + VOLTA;
         if (z >= ate) break;
       }
       const qual = proximo();
+      passou = z + RASTRO[qual];
       const lado = s.chance(0.5) ? 1 : -1;
       if (qual === 'vento') p.rajadas.push({ z, lado });
       else if (qual === 'placa') p.obstaculos.push({ z, tipo: 'placa', altura: 2.4, lado });
@@ -167,8 +181,7 @@ export function sortearPercurso(semente: number): Percurso {
   for (const t of [TORRES[1], TORRES[2]]) {
     const z = t + 24;
     const salto = calcularSalto(t - 5, 17);
-    const quando = (z - salto.de) / salto.vz;
-    p.estrelas.push({ z, x: xNoSalto(salto, z), y: salto.y + salto.vy * quando - (GRAVIDADE * quando * quando) / 2 + 0.9 });
+    p.estrelas.push({ z, x: xNoSalto(salto, z), y: alturaNoSalto(salto, z) + 0.9 });
   }
   p.estrelas.sort((a, b) => a.z - b.z);
   return p;

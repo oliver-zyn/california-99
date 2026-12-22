@@ -8,6 +8,13 @@ const v = (volta: number, distancia: number, altura: number, mira: number, desvi
 /** 0 na subida, 1 na descida mais forte. */
 export const abaixo = (ladeira: number) => Math.max(0, -ladeira) / 0.6;
 
+/** Logo depois da queda da abertura: de cima e de fora, com a pista e o outro cabo fugindo para a torre. */
+export const DE_CIMA: Trilho = [
+  [0, v(0.62, 2.9, 2.5, 0.75, 0.2, 62)],
+  [0.8, v(0.42, 2.7, 2.6, 0.8, 0.35, 62)],
+  [1.6, v(0.05, 2.8, 2.2, 0.98, 0.6, 62)],
+];
+
 /** Subindo para cada torre: a câmera sai de trás e abre para o lado, sem perder a torre de vista. */
 export const SUBINDO: readonly Trilho[] = [
   [],

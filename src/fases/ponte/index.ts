@@ -17,7 +17,7 @@ import { Gaivotas } from './gaivotas';
 import { MalhaDaPonte } from './instrumento';
 import { criarBarcos, criarCosta, criarMar, enevoar, LONGE } from './mar';
 import { Filmadora, type Vista } from './planos';
-import { abaixo, depoisDaTorre, NA_CARRETA, PARA_A_CARRETA, RESPIROS, SUBINDO } from './roteiro';
+import { abaixo, DE_CIMA, depoisDaTorre, NA_CARRETA, PARA_A_CARRETA, RESPIROS, SUBINDO } from './roteiro';
 import { BAU, criarCaminhao, Transito } from './transito';
 import { Nevoa } from './vento';
 
@@ -30,6 +30,8 @@ const SOL = new Vector3(-0.62, 0.45, -0.58).normalize();
 /** Inclinação, em radianos a partir do alto do cabo, em que o equilíbrio acaba. */
 const LIMITE = 0.62;
 const ABERTURA = 2.7;
+/** Quando ele despenca do alto do quadro. */
+const QUEDA = 0.6;
 /** Metros antes da rajada em que ela é anunciada. */
 const AVISO_DO_VENTO = 27;
 const AVISO_DA_PLACA = 40;
@@ -95,6 +97,7 @@ export default function ponte(ctx: Contexto): Fase {
   let deslize = 0;
   let cabecas = false;
   const licoes = new Set<number>();
+  let comecando = false;
   let caminhaoV = 0;
   let caminhaoZ = -Infinity;
   /** Metros à frente do caminhão. */
@@ -201,7 +204,7 @@ export default function ponte(ctx: Contexto): Fase {
     torre = -1;
     pirueta = 0;
     pousado = 9;
-    folga = false;
+    comecando = folga = false;
     tela.largar();
     queda.lado = lado;
     queda.giro = 0;
@@ -217,10 +220,12 @@ export default function ponte(ctx: Contexto): Fase {
   }
 
   function recomecar(): void {
-    let z = prancha.posicao.z - 14;
+    const caiu = prancha.posicao.z;
     // Nunca volta para antes de uma torre já saltada nem para cima de um obstáculo.
     const passada = TORRES.filter(t => t < prancha.posicao.z - 4).at(-1) ?? 0;
+    // Volta um pouco; com um obstáculo logo adiante, volta menos, para depois dele, ou mais, para antes.
     const livre = (onde: number) => percurso.obstaculos.every(o => o.z < onde - 1 || o.z > onde + 27);
+    let z = [14, 11, 8, 5, 2].map(m => caiu - m).find(livre) ?? caiu - 17;
     while (!livre(z) && z > passada + 60) z -= 3;
     z = Math.max(z, passada + (passada ? 60 : 20));
     prancha.por(xDoCabo(z), z, 0, 15);
@@ -335,6 +340,8 @@ export default function ponte(ctx: Contexto): Fase {
     vel.set(0, seno, Math.sqrt(1 - seno * seno)).multiplyScalar(rapidez);
   }
 
+  const deFrente = () => (folga && Math.cos(tela.vista.volta) < 0 ? -1 : 1);
+
   function equilibrar(dt: number): void {
     const longe = Math.abs(a);
     const rapidez = prancha.rapidez;
@@ -342,7 +349,7 @@ export default function ponte(ctx: Contexto): Fase {
     const puxa = degrau(0.05, 0.2, longe) * (1.5 + limitar((rapidez - 18) / 14, 0, 1) * 0.7) - 1.1 * (1 - degrau(0.05, 0.2, longe));
     let forca = a * puxa + entrada.mover.x * 4.6;
     // De frente, direita e esquerda trocam: o comando segue a tela.
-    if (folga) forca = -a * 8 + entrada.mover.x * (Math.cos(tela.vista.volta) < 0 ? -2.2 : 2.2);
+    if (folga) forca = -a * 8 + entrada.mover.x * 2.2 * deFrente();
     else if (protegido <= 0) forca += ruido(tempo * 1.1, 3.3, semente) * 0.85;
     if (rajada) {
       rajada.tempo += dt;
@@ -597,9 +604,9 @@ export default function ponte(ctx: Contexto): Fase {
     if (momento === 'abertura') {
       // O horizonte vazio; ele cai de cima do quadro para o cabo.
       const z = agora.posicao.z;
-      const k = degrau(0, 1.5, tempo);
-      v.set(-0.6, eixo(z - 5) + 4.2 + (1 - k) * 2, z - 5.4);
-      w.set(3.4, eixo(z + 6) + 1.4 + (1 - k) * 7.5, z + 6);
+      const k = degrau(0, 1.25, tempo);
+      v.set(-0.9, eixo(z - 4) + 3.3 + (1 - k) * 2.2, z - 3.9);
+      w.set(2.6, eixo(z + 6) + 1.2 + (1 - k) * 8, z + 6);
       camera.mirar({ posicao: v, olhar: w, campo: 60, taxa: Infinity }, dt);
       return;
     }
@@ -668,7 +675,7 @@ export default function ponte(ctx: Contexto): Fase {
       // Chega caindo do céu: em 1,5 s está no cabo.
       prancha.noAr = true;
       prancha.velocidade.set(0, 0, 13);
-      prancha.posicao.y += ctx.quieto ? 4 : 9;
+      prancha.posicao.y += ctx.quieto ? 4 : 7.5;
       posar(1);
       guardar();
       guardar();
@@ -688,7 +695,7 @@ export default function ponte(ctx: Contexto): Fase {
       if (momento === 'abertura') {
         const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
         // O salto só começa quando a câmera já mostrou o mar.
-        if (tempo > 0.9 || pular) {
+        if (tempo > QUEDA || pular) {
           prancha.passo(dt, { x: 0, y: 0, pular: false, pegada: false, encolher: false });
           prancha.posicao.x = 0;
         }
@@ -703,9 +710,17 @@ export default function ponte(ctx: Contexto): Fase {
           protegido = 2;
           painel.aviso('GO!');
           painel.cabecas(null);
-          tela.cortar(vista());
+          tela.percorrer(DE_CIMA, true);
+          comecando = folga = true;
         }
-      } else if (momento === 'cabo') passoDoCabo(dt);
+      } else if (momento === 'cabo') {
+        // O primeiro plano desce sem corte até as costas dele.
+        if (comecando && tempo > 1.5) {
+          comecando = folga = false;
+          tela.largar();
+        }
+        passoDoCabo(dt);
+      }
       else if (momento === 'salto') passoDoSalto(dt);
       else if (momento === 'teto') passoDoTeto(dt);
       else passoDoTombo(dt);
@@ -740,7 +755,7 @@ export default function ponte(ctx: Contexto): Fase {
       // Acabou de voltar de um tombo: pisca enquanto está protegido.
       raiz.visible = !(momento === 'cabo' && placar.vida < 1 && protegido > 0.6 && Math.floor(protegido * 12) % 3 === 2);
       // Até a queda começar, ele não fica pendurado no alto do quadro.
-      if (momento === 'abertura' && tempo < 0.9) raiz.visible = false;
+      if (momento === 'abertura' && tempo < QUEDA) raiz.visible = false;
       visto.lerpVectors(antes.pes, agora.pes, alfa);
       personagem.atualizar(dt);
       // Perto de cair, os braços rodam para achar o equilíbrio.
@@ -802,7 +817,7 @@ export default function ponte(ctx: Contexto): Fase {
       const solta = prancha.rapidez * 0.24;
       const alvos = [...percurso.obstaculos.filter(o => o.tipo !== 'placa').map(o => o.z), ...TORRES.slice(1).map(t => t - 5)];
       const falta = Math.min(...alvos.filter(z => z > p.z).map(z => z - p.z), Infinity);
-      return { x, pular: falta > solta && falta < solta + 12 };
+      return { x: x * deFrente(), pular: falta > solta && falta < solta + 12 };
     },
   };
 }

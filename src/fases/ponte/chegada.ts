@@ -3,7 +3,7 @@ import { carregarModelo, copiarModelo, existeModelo } from '../../motor/modelos'
 import { Personagem } from '../../motor/personagem';
 import { CARRO } from '../carro/carro';
 import { BANCO, Conversivel, ESCALA } from '../carro/conversivel';
-import { pintarReflexo } from '../carro/modelos';
+import { pintarReflexo, semTela } from '../carro/modelos';
 
 /** O conversível da fase seguinte, com RAY ao volante. Passa no fim e puxa a cena. */
 export class CarroDaChegada extends Group {
@@ -32,9 +32,9 @@ export class CarroDaChegada extends Group {
 }
 
 async function criarRay(): Promise<Personagem> {
-  const [corpo, gestos] = ['personagens/ray.glb', 'personagens/animacoes.glb'];
-  if (!existeModelo(corpo!) || !existeModelo(gestos!)) return new Personagem('ray');
-  const [modelo, { animacoes }] = await Promise.all([carregarModelo(corpo!), carregarModelo(gestos!)]);
+  const [corpo, gestos] = ['personagens/ray.glb', 'personagens/animacoes.glb'] as const;
+  if (semTela || !existeModelo(corpo) || !existeModelo(gestos)) return new Personagem('ray');
+  const [modelo, { animacoes }] = await Promise.all([carregarModelo(corpo), carregarModelo(gestos)]);
   const ray = new Personagem('ray', { objeto: copiarModelo(modelo), animacoes });
   ray.raiz.traverse(o => (o.frustumCulled = false));
   return ray;
