@@ -222,7 +222,7 @@ export class Jogo {
           { rotulo: 'Continuar', ...CONTINUAR, aoClicar: escolher(true) },
           { rotulo: 'Jogo novo', ...NOVO, aoClicar: escolher(false) },
         ]);
-        this.#dizer(`California 99. Continuar na fase ${partida.fase} ou começar um jogo novo?`);
+        this.#dizer(`California 99. Continuar na fase ${acharFase(partida.fase)!.nome} ou começar um jogo novo?`);
       } else {
         this.#tela.porBotoes([{ rotulo: 'Jogar', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
         this.#dizer('California 99. Aperte Enter para jogar.');

@@ -150,7 +150,7 @@ test('com o elenco do clipe cada fase traz o seu, e a partida continua depois de
   await naTela(p, 'subida');
   await apertar(p, 'Enter');
   await naTela(p, 'titulo');
-  await expect(voz(p)).toContainText(`Continuar na fase ${salvo.partida.fase}`);
+  await expect(voz(p)).toContainText(`Continuar na fase ${FICHAS.find(f => f.id === salvo.partida.fase)!.nome}`);
   await apertar(p, 'Enter');
   await comecouAFase(p);
   expect(await estado(p)).toMatchObject({ fase: salvo.partida.fase, pontos: salvo.partida.pontos });
@@ -434,6 +434,31 @@ test('música escolhida na pausa toca, e o player do YouTube não cobre os botõ
     const { x, width } = (await b.boundingBox())!;
     expect(x + width).toBeLessThanOrEqual(player.x);
   }
+});
+
+test('em 640 × 480, o player fica no canto da seleção e nada é escrito embaixo dele', async ({ jogo: p }) => {
+  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  await p.goto('/?semente=3');
+  await naTela(p, 'subida');
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  // Um personagem sozinho mostra também os atributos, que começam logo abaixo do player.
+  await apertar(p, 'ArrowRight');
+  await p.waitForTimeout(2000);
+  await quadros(p);
+  expect(await p.locator('.youtube').boundingBox()).toEqual({ x: 440, y: 0, width: 200, height: 200 });
+  const pintados = await p.evaluate(() => {
+    const menu = document.querySelectorAll<HTMLCanvasElement>('#jogo > canvas')[2]!;
+    const d = menu.width / menu.clientWidth;
+    const conta = (x: number, y: number, l: number, a: number) =>
+      menu.getContext('2d')!.getImageData(x * d, y * d, l * d, a * d).data.filter((v, i) => i % 4 === 3 && v > 0).length;
+    // Dez pixels de folga abaixo do player.
+    return { tudo: conta(0, 0, 640, 480), embaixo: conta(440, 0, 200, 210) };
+  });
+  expect(pintados.tudo).toBeGreaterThan(1000);
+  expect(pintados.embaixo).toBe(0);
 });
 
 test('perder o foco ao sair da fase não deixa a pausa presa no menu', async ({ jogo: p }) => {
