@@ -2,7 +2,7 @@
 
 Jogo 3D de navegador com o visual dos jogos do fim dos anos 90: snowboard, corrida, carro e outras fases pela Califórnia.
 
-Por enquanto dá para jogar a calçada, a neve, a floresta, o estúdio, a ponte e as flores. As outras fases estão a caminho.
+Por enquanto dá para jogar a calçada, a neve, o mar, a floresta, o estúdio, a ponte e as flores. As outras fases estão a caminho.
 
 ## Rodar
 
