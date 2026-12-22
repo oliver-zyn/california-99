@@ -343,6 +343,8 @@ export default function centro(ctx: Contexto): Fase {
     }
     if (tempo < RODA.estouro) return;
     irPara('fim');
+    // Quem estoura é o cubo do painel: ele some no clarão.
+    painel.cubo(false);
     for (const p of Object.values(quatro)) p.misturar({ parado: 1 }, 0);
     som.tocar('estouro');
     camera.tremer(1);

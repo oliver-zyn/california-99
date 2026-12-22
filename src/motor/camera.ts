@@ -1,8 +1,21 @@
 import { PerspectiveCamera, Vector3 } from 'three';
-import { aproximar, limitar } from './contas';
+import { limitar } from './contas';
 import { ruido } from './sorteio';
 
 const QUEDA_DO_TREMOR = 1.5;
+
+/**
+ * Pesos de quem persegue um alvo em movimento: `x' = x·fica + alvoAntes·antes + alvo·agora`. É a conta exata
+ * para o alvo andando reto de um quadro ao outro. Só `1 - e^(-taxa·dt)` deixaria a câmera mais perto num monitor
+ * de 60 Hz que num de 240.
+ */
+export function perseguir(taxa: number, dt: number): { fica: number; antes: number; agora: number } {
+  const n = taxa * dt;
+  if (n < 1e-9) return { fica: 1, antes: 0, agora: 0 };
+  const fica = Math.exp(-n);
+  const media = (1 - fica) / n;
+  return { fica, antes: media - fica, agora: 1 - media };
+}
 
 /**
  * Câmera do jogo. A fase diz onde ela deveria estar com `mirar` a cada desenho; a câmera
@@ -17,6 +30,8 @@ export class CameraJogo {
   readonly #olhar = new Vector3();
   #rolagem = 0;
   #campo = 60;
+  /** O que a fase pediu no quadro anterior. */
+  readonly #pedido = { posicao: new Vector3(), olhar: new Vector3(), campo: 60, rolagem: 0 };
   #cortar = true;
   #trauma = 0;
   #empurrao = 0;
@@ -57,11 +72,19 @@ export class CameraJogo {
       this.#rolagem = rolagem;
       this.#cortar = false;
     } else {
-      this.#posicao.lerp(posicao, 1 - Math.exp(-taxa * dt));
-      this.#olhar.lerp(olhar, 1 - Math.exp(-taxaOlhar * dt));
-      this.#campo = aproximar(this.#campo, campo, 4, dt);
-      this.#rolagem = aproximar(this.#rolagem, rolagem, 6, dt);
+      const pedido = this.#pedido;
+      const p = perseguir(taxa, dt);
+      this.#posicao.multiplyScalar(p.fica).addScaledVector(pedido.posicao, p.antes).addScaledVector(posicao, p.agora);
+      const o = perseguir(taxaOlhar, dt);
+      this.#olhar.multiplyScalar(o.fica).addScaledVector(pedido.olhar, o.antes).addScaledVector(olhar, o.agora);
+      const c = perseguir(4, dt);
+      this.#campo = this.#campo * c.fica + pedido.campo * c.antes + campo * c.agora;
+      const r = perseguir(6, dt);
+      this.#rolagem = this.#rolagem * r.fica + pedido.rolagem * r.antes + rolagem * r.agora;
     }
+    this.#pedido.posicao.copy(posicao);
+    this.#pedido.olhar.copy(olhar);
+    Object.assign(this.#pedido, { campo, rolagem });
     this.#tempo += dt;
     this.#trauma = Math.max(0, this.#trauma - QUEDA_DO_TREMOR * dt);
     this.#empurrao *= Math.exp(-dt / 0.22);

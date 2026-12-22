@@ -208,7 +208,7 @@ describe('fase inteira', () => {
   const espiao = () => {
     const visto: string[] = [];
     const nome = (i: Instrumento | null) => (i instanceof Creditos ? 'créditos' : i instanceof CorteDaTerra ? 'corte' : 'nada');
-    const painel = { ...PAINEL_NULO, instrumento: (i: Instrumento | null) => void visto.push(nome(i)), vida: (sim: boolean) => void visto.push(`vida ${sim}`), bonus: (t: string) => void visto.push(t) };
+    const painel = { ...PAINEL_NULO, instrumento: (i: Instrumento | null) => void visto.push(nome(i)), vida: (sim: boolean) => void visto.push(`vida ${sim}`), bonus: (t: string) => void visto.push(t), cubo: (sim: boolean) => void visto.push(`cubo ${sim}`) };
     return { visto, painel };
   };
 
@@ -225,7 +225,7 @@ describe('fase inteira', () => {
     }, { painel });
     expect(fim).toBe('concluir');
     const so = visto.filter(v => !v.startsWith('STAR') && !v.startsWith('CLOSE'));
-    expect(so).toEqual(['corte', 'LANDING +500', 'nada', 'vida false', 'TIME BONUS', 'créditos', 'nada']);
+    expect(so).toEqual(['corte', 'LANDING +500', 'nada', 'vida false', 'cubo false', 'TIME BONUS', 'créditos', 'nada']);
     expect(retratados).toBeGreaterThan(0);
   }, 30_000);
 

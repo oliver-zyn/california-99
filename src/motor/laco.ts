@@ -22,13 +22,7 @@ export class Laco {
 
   quadro(real: number): void {
     const dt = Math.min(real, MAIOR_QUADRO);
-    let tempo = dt;
-    if (this.#congelado > 0) {
-      const parado = Math.min(this.#congelado, tempo);
-      this.#congelado -= parado;
-      tempo -= parado;
-    }
-    this.#resto += tempo * this.velocidade;
+    this.#resto += this.#descongelar(dt) * this.velocidade;
     let passos = 0;
     while (this.#resto >= PASSO - 1e-9) {
       if (passos === MAXIMO_POR_QUADRO) {
@@ -37,9 +31,18 @@ export class Laco {
       }
       this.passo(PASSO);
       this.#resto = Math.max(0, this.#resto - PASSO);
+      // A batida segura já o que sobrou deste quadro: assim ela para no mesmo ponto em qualquer monitor.
+      if (this.#congelado > 0 && this.velocidade > 0) this.#resto = this.#descongelar(this.#resto / this.velocidade) * this.velocidade;
       passos++;
     }
     this.desenhar(Math.min(1, this.#resto / PASSO), dt);
+  }
+
+  /** Gasta a pausa com o tempo dado e devolve o que sobrou dele. */
+  #descongelar(tempo: number): number {
+    const parado = Math.min(this.#congelado, tempo);
+    this.#congelado -= parado;
+    return tempo - parado;
   }
 
   zerar(): void {
