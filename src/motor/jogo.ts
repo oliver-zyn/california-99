@@ -148,7 +148,8 @@ export class Jogo {
     const direto = this.parametros.fase ? acharFase(this.parametros.fase) : undefined;
     if (!direto) {
       etapas.push(
-        () => (this.#subida = new Subida()),
+        async () => (this.#subida = await Subida.criar()),
+        () => this.#subida!.preparar(renderer),
         () => (this.#titulo = new Titulo()),
         () => (this.#selecao = new Selecao(this.#elenco)),
       );
@@ -211,8 +212,7 @@ export class Jogo {
       this.#confirmar();
     };
     if (tela === 'subida') {
-      this.#subida ??= new Subida();
-      this.#subida.iniciar();
+      this.#subida!.iniciar();
       this.#tela.porBotoes([{ rotulo: 'Pular abertura', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
       this.#dizer('Abertura');
     } else if (tela === 'titulo') {
@@ -327,7 +327,12 @@ export class Jogo {
       case 'proxima':
         this.#som.tocar(this.#sim ? 'confirmar' : 'voltar');
         if (this.#perdeu && this.#sim) void this.#trocar(() => this.#continuar());
-        else void this.#trocar(() => this.#irPara(this.#sim ? 'selecao' : 'subida'), '#ffffff');
+        else {
+          void this.#trocar(async () => {
+            if (!this.#sim) this.#subida ??= await Subida.criar();
+            this.#irPara(this.#sim ? 'selecao' : 'subida');
+          }, '#ffffff');
+        }
         break;
     }
   }

@@ -34,13 +34,13 @@ Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
 | Material | Autor | Onde é usado | Licença |
 | --- | --- | --- | --- |
 | [Metasequoia Bark](https://polyhaven.com/a/metasequoia_bark) | Charlotte Baglioni | casca das sequoias | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | musgo do chão | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01) | Rob Tuytel | terra da trilha | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | Rob Tuytel | pedras da mata | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | musgo do chão, também na abertura | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01) | Rob Tuytel | terra da trilha, também na abertura | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | Rob Tuytel | pedras da mata, também na abertura | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Lichen Rock](https://polyhaven.com/a/lichen_rock) | Rico Cilliers | paredes da mina | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Old Planks 02](https://polyhaven.com/a/old_planks_02) | Rob Tuytel | escoras, carrinho e cabana | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel e Rico Cilliers | ramos das copas, das moitas e do horizonte | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel e Rico Cilliers | samambaias | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel e Rico Cilliers | samambaias, também na abertura | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel e Rico Cilliers | capim | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 ## Calçada e estúdio
