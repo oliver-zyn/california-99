@@ -342,6 +342,52 @@ test('dedo nenhum fura a palma', () => {
   }
 })
 
+test('mão e antebraço não entram no tronco', () => {
+  const partes = (pele, qual) => {
+    const dono = Array.from({ length: pele.v.length / 3 }, (_, i) => {
+      const k = [0, 1, 2, 3].reduce((a, b) => (pele.w[i * 4 + b] > pele.w[i * 4 + a] ? b : a))
+      return pele.ossos[pele.j[i * 4 + k]]
+    })
+    return dono.flatMap((osso, i) => (qual.test(osso) ? [i] : []))
+  }
+  for (const nome of NOMES) {
+    const pele = pecas[nome].find((p) => p.nome === 'pele')
+    const tronco = new Set(partes(pele, /^(quadril|coluna|peito)/))
+    const maos = partes(pele, /^(mao|falange|ponta|polegar|antebraco)/).filter((_, i) => i % 3 === 0)
+    const faces = []
+    for (let i = 0; i < pele.indices.length; i += 3) {
+      const f = [0, 1, 2].map((k) => pele.indices[i + k])
+      if (f.every((k) => tronco.has(k))) faces.push(f.map((k) => k * 3))
+    }
+    for (const [n, c] of Object.entries(clipes)) {
+      for (const t of [0, 0.35, 0.7]) {
+        const v = posar(pele, animacoes.mundo(c, c.duracao * t))
+        const caixa = [0, 1, 2].map((e) => {
+          const x = [...tronco].map((i) => v[i * 3 + e])
+          return [Math.min(...x), Math.max(...x)]
+        })
+        for (const i of maos) {
+          const q = [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]
+          if (q.some((x, e) => x < caixa[e][0] || x > caixa[e][1])) continue
+          let [frente, tras] = [0, 0]
+          for (const [a, b, d] of faces) {
+            const area = (v[b] - v[a]) * (v[d + 1] - v[a + 1]) - (v[d] - v[a]) * (v[b + 1] - v[a + 1])
+            if (Math.abs(area) < 1e-12) continue
+            const u = ((q[0] - v[a]) * (v[d + 1] - v[a + 1]) - (v[d] - v[a]) * (q[1] - v[a + 1])) / area
+            const w = ((v[b] - v[a]) * (q[1] - v[a + 1]) - (q[0] - v[a]) * (v[b + 1] - v[a + 1])) / area
+            if (u < 0 || w < 0 || u + w > 1) continue
+            if (v[a + 2] + u * (v[b + 2] - v[a + 2]) + w * (v[d + 2] - v[a + 2]) > q[2]) frente++
+            else tras++
+          }
+          if (frente % 2 === 0 || tras % 2 === 0) continue
+          const fundo = Math.min(...[...tronco].map((k) => Math.hypot(v[k * 3] - q[0], v[k * 3 + 1] - q[1], v[k * 3 + 2] - q[2])))
+          assert.ok(fundo < 0.02, `${nome} em ${n} (${t}): mão ${(fundo * 100).toFixed(1)} cm dentro do tronco`)
+        }
+      }
+    }
+  }
+})
+
 test('o aro do volante passa por dentro da mão', () => {
   const [centro, raio, aro] = [clipes.dirigir.extras.volante, 0.17, 0.014]
   const [cima, longe] = [[0, 0.8820, 0.4711], [0, -0.4711, 0.8820]]
