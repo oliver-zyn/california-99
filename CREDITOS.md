@@ -19,6 +19,14 @@ Todo material de terceiros usado no projeto, com autor, link e licença.
 
 Roupas, cabelos, chapéu, calçados, tatuagens, texturas e as outras 20 animações foram feitos para este projeto.
 
+## Mar
+
+| Material | Autor | Onde é usado | Licença |
+| --- | --- | --- | --- |
+| [MakeHuman](https://github.com/makehumancommunity/makehuman): malha base hm08 e formas femininas | Data Collection AB, Joel Palmius, Jonas Hauquier e comunidade MakeHuman | rosto, braços e tronco das sereias e corpo do mergulhador, modificados | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+O tubarão, a cauda, o corpete e o cabelo das sereias, o escafandro e todas as texturas foram feitos para este projeto.
+
 ## Floresta e mina
 
 Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
@@ -34,6 +42,14 @@ Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
 | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel e Rico Cilliers | ramos das copas, das moitas e do horizonte | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel e Rico Cilliers | samambaias | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel e Rico Cilliers | capim | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+## Calçada e estúdio
+
+| Material | Autor | Onde é usado | Licença |
+| --- | --- | --- | --- |
+| [MakeHuman](https://github.com/makehumancommunity/makehuman): malha base hm08, formas e pesos | Data Collection AB, Joel Palmius, Jonas Hauquier e comunidade MakeHuman | corpo das pessoas da rua e do estúdio, modificado | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Mona Lisa](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg), foto do C2RMF retocada, reduzida e com as cores ajustadas | Leonardo da Vinci | quadro do ateliê, no fim do estúdio | domínio público |
+| [Inter](https://rsms.me/inter/), a fonte que vem no Blender | The Inter Project Authors | letreiros e placas, desenhados em imagem | [OFL 1.1](https://openfontlicense.org/) |
 
 ## Feito para este jogo
 
