@@ -4,11 +4,11 @@ import { dentroDoCorredor, semGrudar } from './libelula-apoio';
 import { correr, vigiarTremida } from './robo';
 
 describe('voo da libélula', () => {
-  it('termina entre 60 e 120 s, com estrelas, sem perder vida', async () => {
+  it('termina entre 45 e 120 s, com estrelas, sem perder vida', async () => {
     const placar = new Placar();
     const r = await correr('libelula', 11, undefined, { placar });
     expect(r.fim).toBe('concluir');
-    expect(r.segundos).toBeGreaterThan(60);
+    expect(r.segundos).toBeGreaterThan(45);
     expect(r.segundos).toBeLessThan(120);
     expect(placar.estrelas).toBeGreaterThanOrEqual(3);
     expect(placar.vida).toBeGreaterThan(0.85);

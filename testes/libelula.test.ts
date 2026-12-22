@@ -40,7 +40,7 @@ describe('bicho e montaria', () => {
     const c = new Vector3();
     for (const volta of [0, 0.8, 1.6, 2.4, 3.1, 4.3, 5.5]) {
       camera.position.set(Math.sin(volta) * 5, 1.4, -Math.cos(volta) * 5);
-      bicho.atualizar(0.016, { vu: 0, vv: 0, acelerando: 0, forca: 1, luz: 1 });
+      bicho.atualizar(0.016, { vu: 0, vv: 0, acelerando: 0, forca: 1, luz: 1, pende: 0 });
       bicho.ordenarAsas(camera);
       const longe = [...bicho.asas].sort((a, b) => a.renderOrder - b.renderOrder).map(m => {
         m.geometry.computeBoundingSphere();

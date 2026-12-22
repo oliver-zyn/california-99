@@ -107,6 +107,32 @@ def equipamento():
     holofote(o, 2.10)
     o.cano([(-.02, 1.5, -.05), (-.16, .8, -.2), (-.1, .05, -.42), (.3, .02, -.9), (-.2, .02, -1.5)], .014, "#0e0e10", n=5)
 
+    o = obra("refletor_grande")  # arco voltaico de aletas, com a lente a 2,5 m
+    tripe(o, 1.95, .56, "#1a1a20", grosso=.032)
+    holofote(o, 2.52, .44, .66, 14)
+    for k in range(9):  # aletas fundas atrás
+        o.torno([(.47, -.012), (.53, -.012), (.53, .012), (.47, .012)], np.array([0, 2.52, 0]) + giro(x=104) @ np.array([0, -.28 + k * .055, 0]), "#5a6076", "metal", n=22, g=giro(x=104))
+    o.caixa((0, 2.98, -.04), (.10, .06, .22), "#4a5064", "metal"), o.caixa((.30, .12, -.30), (.20, .12, .15), "#3f8a94", "brilho")
+    o.cano([(.04, 1.9, -.1), (.22, 1.0, -.25), (.30, .24, -.30), (.1, .02, -.9), (-.3, .02, -1.6)], .018, "#0e0e10", n=5)
+
+    o = obra("bandeira")  # pano preto no tripé, para cortar luz
+    tripe(o, 1.35, .46, "#c8cad2", "brilho", grosso=.022)
+    o.cano([(-.10, 1.40, 0), (.62, 2.32, 0)], .014, "#c8cad2", "metal", n=6)
+    o.caixa((.12, 1.78, .02), (.56, .60, .012), "#08080a")
+    for y in (1.17, 2.39):
+        o.caixa((.12, y, .02), (.58, .012, .016), "#b8bac2", "metal")
+
+    o = obra("escada")  # de abrir, 2,2 m
+    for s in (1, -1):
+        o.cano([(s * .30, .02, .48), (s * .21, 2.2, .02)], .026, "#c8a02a", "brilho", n=6), o.cano([(s * .30, .02, -.48), (s * .21, 2.2, -.02)], .022, "#8a8c94", "metal", n=6)
+        o.cano([(s * .27, .9, .30), (s * .27, .9, -.30)], .010, "#5a5c64", "metal", n=4)
+    for k in range(7):
+        t = (k + 1) / 8
+        o.caixa((0, 2.2 * t, .48 - .46 * t), (.30 - .09 * t, .016, .055), "#b8902a", "brilho")
+    for t in (.25, .55, .85):
+        o.caixa((0, 2.2 * t, -.48 + .46 * t), (.30 - .09 * t, .014, .02), "#8a8c94", "metal")
+    o.caixa((0, 2.22, 0), (.24, .02, .12), "#c8a02a", "brilho")
+
     o = obra("refletor")  # tripé branco com travessa, como os do palco escuro
     tripe(o, 1.95, .50, "#d8dae2", "brilho", grosso=.026)
     o.cano([(-.62, 2.05, 0), (.62, 2.05, 0)], .02, "#c8cad2", "metal", n=6)
@@ -415,6 +441,9 @@ def espaco():
     o.torno([(.05, 0), (.05, .06), (.001, .09)], (0, 1.10, -.06), "#ff4a36", "luz", n=10)
 
     nave()
+    for k, nome in enumerate(("jato_vermelho", "jato_roxo")):  # 1 m por 1 m, virado para +Z; o jogo estica
+        o = obra(nome, False)
+        o.face([(-.5, -.5, 0), (.5, -.5, 0), (.5, .5, 0), (-.5, .5, 0)], "#ffffff", "jato", [(k / 2, 0), (k / 2 + .5, 0), (k / 2 + .5, 1), (k / 2, 1)])
     o = obra("planeta", False)
     t = np.linspace(-np.pi / 2, np.pi / 2, 16)
     faixa = [misturar(cor("#c86a34"), cor("#f0c890"), .5 + .5 * np.sin(k * 2.3)) * (.8 + .2 * np.cos(k)) for k in range(16)]
@@ -829,13 +858,13 @@ def main():
     for o in OBRAS:
         if o.nome in ("arco_da_grade", "arco_do_atelie", "coluna"):
             o.subdividir(1.6, ("pedra", "tijolo"))
-        o.sombrear(raios=16, fora=("luz", "placa_luz", "vidro", "janela"))
+        o.sombrear(raios=16, fora=("luz", "placa_luz", "vidro", "janela", "jato"))
     pele = lambda f, nome, a: material(nome, f(), a)  # noqa: E731
     mats = {n: material(n, None, .6) for n in ("liso", "brilho", "metal", "janela", "luz", "tijolo", "reboco", "pano", "pedregulho", "azulejo")}
-    mats |= {n: pele(getattr(texturas, f), n, .85) for n, f in (("casco", "casco"), ("madeira", "madeira"), ("pedra", "pedra"), ("chapa", "chapa"))}
+    mats |= {n: pele(getattr(texturas, f), n, .85) for n, f in (("casco", "casco"), ("madeira", "madeira"), ("pedra", "pedra"), ("chapa", "chapa"), ("jato", "jato"))}
     # Texturas que só o piso e as paredes montados no jogo usam: vão numa peça sem lugar no cenário.
     o = obra("texturas", False)
-    for k, n in enumerate(("nebulosa", "damasco", "piso_da_cozinha", "paralelepipedo", "concreto")):
+    for k, n in enumerate(("nebulosa", "damasco", "piso_da_cozinha", "paralelepipedo", "concreto", "laje")):
         mats[n] = pele(getattr(texturas, n), n, .8)
         o.caixa((k, 0, 0), (.1, .1, .1), "#ffffff", n, sem="xXyYz")
     mats["placa"] = material("placa", folha, .5)
