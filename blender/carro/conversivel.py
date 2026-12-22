@@ -5,7 +5,8 @@ import malha as m
 from lataria import Forma, barriga, cilindro_do_eixo, cortada, juntar, prisma, uv_de_cima
 
 EIXO = 1.375
-BITOLA = 1.56
+# Distância entre as rodas de cada eixo, na frente e atrás. Igual a `CARRO` no jogo.
+BITOLA = (1.60, 1.76)
 RAIO = 0.355
 DE, ATE = -2.35, 2.35
 MEIA_TEXTURA = 1.0
