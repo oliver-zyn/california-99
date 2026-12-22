@@ -18,6 +18,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar, Mola } from '../../motor/contas';
 import { pintarRelevo, pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { sombrear } from './elenco';
 import { comReflexo, SOL } from './fachadas';
 
 /** Origem no lombo, onde o piloto senta; a cabeça fica em +Z. Metros. */
@@ -264,6 +265,8 @@ export interface EstadoDoVoo {
   forca: number;
   /** Quanto de sol chega nela. */
   luz: number;
+  /** Quanto o rabo pende, de 0 a 1: visto de trás e reto, ele taparia a tela. */
+  pende: number;
 }
 
 const BATIDA = 7.2 * TAU;
@@ -276,6 +279,8 @@ export class Libelula extends Group {
   readonly #rabo = [new Mola(38, 5.5), new Mola(38, 5.5)] as const;
   readonly #solta = [new Mola(52, 5), new Mola(52, 5)] as const;
   #tempo = 0;
+  /** 1 normal, 0 silhueta. */
+  readonly claro = { value: 1 };
   readonly #cabeca = new Group();
 
   constructor(panorama: DataTexture) {
@@ -296,6 +301,7 @@ export class Libelula extends Group {
           outgoingLight += espelho * ${espelho} * (${forca.toFixed(2)} + 0.55 * rasante);
           #include <opaque_fragment>`,
         );
+        sombrear(q, this.claro);
         if (!curva) return;
         q.uniforms['curva'] = this.#curva;
         q.vertexShader = q.vertexShader
@@ -444,7 +450,7 @@ export class Libelula extends Group {
   }
 
   /** Uma vez por desenho, depois de pôr a libélula no lugar. */
-  atualizar(dt: number, { vu, vv, acelerando, forca, luz }: EstadoDoVoo): void {
+  atualizar(dt: number, { vu, vv, acelerando, forca, luz, pende }: EstadoDoVoo): void {
     this.#tempo += dt * (1 + acelerando * 0.45);
     const t = this.#tempo * BATIDA;
     const passos = Math.max(1, Math.ceil(dt / 0.02));
@@ -454,7 +460,7 @@ export class Libelula extends Group {
       this.#solta[0].passo(limitar(-vu * 0.035, -0.6, 0.6), dt / passos);
       this.#solta[1].passo(limitar(-vv * 0.04, -0.6, 0.6), dt / passos);
     }
-    this.#curva.value.set(this.#rabo[0].valor, this.#rabo[1].valor + Math.sin(t) * 0.03);
+    this.#curva.value.set(this.#rabo[0].valor, this.#rabo[1].valor - pende * 0.95 + Math.sin(t) * 0.03);
     this.#cabeca.rotation.set(limitar(-vv * 0.014, -0.2, 0.2), limitar(vu * 0.014, -0.25, 0.25), limitar(vu * 0.008, -0.12, 0.12));
 
     for (const { malha, rastro, lado, par } of this.#asas) {

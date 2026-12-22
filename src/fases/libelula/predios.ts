@@ -6,14 +6,17 @@ import type { Trajeto } from './trajeto';
 
 /** Tamanho de uma janela, em metros. */
 const JANELA: Record<Estilo, number> = {
-  vidro: 3.4, faixas: 3, furos: 3.7, persianas: 3.6, rosa: 3.8, verde: 4.4, marrom: 4, branca: 3.8, terracota: 4.2, noite: 3.8, liso: 3.5,
+  vidro: 2.7, faixas: 2.8, furos: 2.7, persianas: 2.6, rosa: 2.6, verde: 3, marrom: 2.9, branca: 2.7, pilares: 2.8, noite: 2.7, preto: 2.8, liso: 3.5,
 };
 /** Tons por que cada estilo passeia, para dois prédios da mesma família não saírem iguais. */
 const TONS: Record<Estilo, readonly [string, string]> = {
-  vidro: ['#dfe6ff', '#ffffff'], faixas: ['#ffffff', '#dcdcf2'], furos: ['#f2f0ff', '#c9cdf0'], persianas: ['#ffffff', '#cfe0ff'], rosa: ['#ffffff', '#ffd9d0'],
-  verde: ['#ffffff', '#c8f0ff'], marrom: ['#ffffff', '#e8d4c4'], branca: ['#ffffff', '#f4f2ff'], terracota: ['#ffffff', '#e6d6ff'], noite: ['#ffffff', '#b9c4ff'], liso: ['#ffffff', '#dcdcec'],
+  vidro: ['#dfe6ff', '#ffffff'], faixas: ['#ffffff', '#e6e6f4'], furos: ['#ffffff', '#c9cdf0'], persianas: ['#ffffff', '#cfe0ff'], rosa: ['#ffffff', '#ffd9d0'],
+  verde: ['#ffffff', '#c8f0ff'], marrom: ['#ffffff', '#e8d4c4'], branca: ['#ffffff', '#f4f2ff'], pilares: ['#ffffff', '#d8dcf4'], noite: ['#ffffff', '#aab4e8'], preto: ['#ffffff', '#c0c4d8'],
+  liso: ['#ffffff', '#dcdcec'],
 };
-const PEDRA: Partial<Record<Estilo, string>> = { rosa: '#c98f9c', marrom: '#a09496', noite: '#8088b4', terracota: '#c99a86', verde: '#7fb6bd', vidro: '#9aa2cc', persianas: '#8f9cc8' };
+const PEDRA: Partial<Record<Estilo, string>> = {
+  rosa: '#b07a86', marrom: '#8d7f74', noite: '#4a5178', pilares: '#c4c8da', verde: '#5f979e', vidro: '#5d6794', persianas: '#7f8dbc', preto: '#262a3a', branca: '#dcdde4',
+};
 
 const p = new Vector3();
 
@@ -25,7 +28,7 @@ export function levantar(obra: Pedreiro, t: Trajeto, predio: Predio): void {
   const acaso = new Sorteio(Math.floor(sorte * 1e6) + 5);
   const [claro, escuro] = TONS[estilo];
   const tom = new Color(claro).lerp(new Color(escuro), acaso.valor()).multiplyScalar(acaso.entre(0.9, 1.04));
-  const pedra = new Color(PEDRA[estilo] ?? '#d6d8e8').multiplyScalar(acaso.entre(0.88, 1.05));
+  const pedra = new Color(PEDRA[estilo] ?? '#b4b8cc').multiplyScalar(acaso.entre(0.88, 1.05));
   const celula = JANELA[estilo] * acaso.entre(0.92, 1.12);
   const salto = acaso.inteiro(0, 7);
   const [mx, mz] = [fundo / 2, largura / 2];
@@ -111,7 +114,7 @@ export function levantar(obra: Pedreiro, t: Trajeto, predio: Predio): void {
     case 'inclinado': {
       // Bloco de janelas embaixo e, em cima, a parede que se deita para trás.
       const meio = altura * INCLINADO.meio;
-      obra.em('furos', s, tom).prisma(caixa(0), 0, meio, { celula: 3.7, salto, topo: false });
+      obra.em('furos', s, tom).prisma(caixa(0), 0, meio, { celula: JANELA.furos, salto, topo: false });
       laje(caixa(0.4), meio, meio + 1.2);
       const [dx, dz] = girado([[Math.sign(u) * mx * INCLINADO.recua, 0]], 0, 0, giro)[0]!;
       parede(caixa(0), meio + 1.2, altura - 1, { encolhe: INCLINADO.encolhe, desloca: [dx, dz] });

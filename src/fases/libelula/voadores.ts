@@ -135,20 +135,24 @@ function geometriaDoBalao(paleta: number): BufferGeometry {
 
 /** Perfil do disco de raio 1, da borda ao alto: prato em cima, cúpula em degraus e casco raso embaixo. */
 const PRATO: readonly (readonly [number, number])[] = [
-  [0.001, -0.15], [0.3, -0.145], [0.62, -0.11], [0.86, -0.05], [0.965, -0.012], [0.985, 0.0], [0.985, 0.055], [0.93, 0.075], [0.72, 0.125],
+  [0.001, -0.15], [0.16, -0.149], [0.3, -0.145], [0.46, -0.13], [0.62, -0.11], [0.76, -0.08], [0.86, -0.05], [0.965, -0.012], [0.985, 0.0], [0.985, 0.055], [0.93, 0.075], [0.72, 0.125],
   [0.7, 0.14], [0.5, 0.185], [0.34, 0.215], [0.31, 0.222], [0.3, 0.25], [0.27, 0.29], [0.2, 0.33], [0.18, 0.335], [0.17, 0.352], [0.09, 0.375], [0.001, 0.38],
 ];
 
 function geometriaDoDisco(): BufferGeometry {
   // Perfil repetido nas quinas: o Lathe daria normal macia onde o clipe tem aresta.
-  const pontos = PRATO.flatMap(([r, y], i) => (i > 3 && i < PRATO.length - 1 ? [new Vector2(r, y), new Vector2(r + 1e-4, y + 1e-4)] : [new Vector2(r, y)]));
+  const pontos = PRATO.flatMap(([r, y], i) => (i > 6 && i < PRATO.length - 1 ? [new Vector2(r, y), new Vector2(r + 1e-4, y + 1e-4)] : [new Vector2(r, y)]));
   const casco = new LatheGeometry(pontos, 72);
-  const claro = new Color('#565b68');
-  const escuro = new Color('#1f2129');
+  const claro = new Color('#454954');
+  const escuro = new Color('#0d0e13');
   const cor = new Color();
   const partes = [pintada(casco, (x, y, z) => {
     const r = Math.hypot(x, z);
-    if (y < 0) return cor.copy(escuro).lerp(claro, 0.25 + 0.5 * degrau(0.3, 0, r));
+    if (y < 0) {
+      // Quase preto no meio, com a borda e as nervuras apanhando a luz das lâmpadas.
+      const nervura = Math.abs(((Math.atan2(x, z) / TAU + 1) * 24) % 1 - 0.5) > 0.4 ? 1 : 0;
+      return cor.copy(escuro).lerp(claro, 0.95 * degrau(0.55, 0.97, r) * (0.55 + 0.45 * nervura) + 0.12 * nervura + 0.5 * degrau(0.17, 0.1, r));
+    }
     const anel = Math.abs(r - 0.5) < 0.012 || Math.abs(r - 0.71) < 0.02 ? 0.55 : 1;
     return cor.copy(claro).multiplyScalar(anel * misturar(0.74, 1, degrau(0.95, 0.3, r)));
   })];
@@ -156,8 +160,9 @@ function geometriaDoDisco(): BufferGeometry {
 }
 
 /** Luzes do disco: a faixa da borda em gomos que correm e os faróis da cúpula. */
-function materialDasLuzes(tempo: { value: number }): ShaderMaterial {
+function materialDasLuzes(tempo: { value: number }, clarao = false): ShaderMaterial {
   return new ShaderMaterial({
+    ...(clarao && { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }),
     uniforms: { tempo },
     vertexShader: /* glsl */ `
       attribute float farol;
@@ -173,15 +178,25 @@ function materialDasLuzes(tempo: { value: number }): ShaderMaterial {
       uniform float tempo;
       varying vec3 vP;
       varying float vFarol, vSorte;
+      vec3 lampada(float gomo) {
+        float qual = mod(gomo, 3.0);
+        return qual < 0.5 ? vec3(0.62, 0.9, 0.16) : qual < 1.5 ? vec3(0.04, 0.95, 0.2) : vec3(0.34, 0.14, 0.62);
+      }
       void main() {
-        if (vFarol > 0.5) { gl_FragColor = vec4(1.0, 1.0, 0.96, 1.0); return; }
+        if (vFarol > 0.5 && vFarol < 1.5) { gl_FragColor = vec4(1.0, 1.0, 0.96, 1.0); return; }
         float volta = atan(vP.x, vP.z) / 6.2831853 * 24.0 + tempo * 2.2 + vSorte * 24.0;
-        float gomo = floor(volta);
-        float meio = 1.0 - pow(abs(fract(volta) - 0.5) * 2.0, 2.4);
-        float qual = mod(gomo, 4.0);
-        vec3 cor = qual < 0.5 ? vec3(0.1, 1.0, 0.25) : qual < 1.5 ? vec3(0.42, 0.2, 0.72) : qual < 2.5 ? vec3(0.86, 0.95, 0.4) : vec3(0.3, 0.12, 0.5);
-        float pisca = 0.8 + 0.2 * sin(tempo * 5.0 + gomo * 1.7);
-        gl_FragColor = vec4(mix(cor * 0.22, cor * pisca, meio) + vec3(0.25) * meio * meio * step(qual, 0.5), 1.0);
+        // Blocos largos de luz, de borda macia, com um vão escuro entre eles.
+        float meio = smoothstep(0.5, 0.24, abs(fract(volta) - 0.5));
+        vec3 cor = lampada(floor(volta));
+        float brilho = 0.1 + 0.95 * meio;
+        if (vFarol > 1.5) {
+          // Clarão em volta da borda, somado ao céu.
+          float some = pow(max(0.0, 1.0 - abs(vP.y - 0.0275) / 0.13), 2.2);
+          gl_FragColor = vec4(cor * brilho, some * 0.5);
+          return;
+        }
+        float miolo = 1.0 - pow(abs(vP.y - 0.0275) / 0.031, 2.0) * 0.55;
+        gl_FragColor = vec4((cor * brilho + vec3(0.22) * smoothstep(0.32, 0.0, abs(fract(volta) - 0.5))) * miolo, 1.0);
       }`,
   });
 }
@@ -196,6 +211,12 @@ function geometriaDasLuzes(): BufferGeometry {
   const farol = partes.flatMap((g, i) => Array.from({ length: g.attributes['position']!.count }, () => (i ? 1 : 0)));
   const g = mergeGeometries(partes);
   g.setAttribute('farol', new BufferAttribute(new Float32Array(farol), 1));
+  return g;
+}
+
+function geometriaDoClarao(): BufferGeometry {
+  const g = new CylinderGeometry(1.03, 1.03, 0.26, 96, 1, true).translate(0, 0.0275, 0);
+  g.setAttribute('farol', new BufferAttribute(new Float32Array(g.attributes['position']!.count).fill(2), 1));
   return g;
 }
 
@@ -299,9 +320,10 @@ export class Voadores extends Group {
       new InstancedMesh(geometriaDoDisco(), lustroso(panorama, 0.08, 46), quantos),
       new InstancedMesh(geometriaDasLuzes(), materialDasLuzes(this.#tempo), quantos),
       new InstancedMesh(new PlaneGeometry(1, 1), materialDoFacho(), quantos),
+      new InstancedMesh(geometriaDoClarao(), materialDasLuzes(this.#tempo, true), quantos),
     ];
     this.#discos.forEach((malha, k) => this.#juntar(malha, k === 0));
-    this.#discos[2]!.renderOrder = 20;
+    this.#discos[2]!.renderOrder = this.#discos[3]!.renderOrder = 20;
     this.atualizar(0);
   }
 
@@ -535,15 +557,15 @@ export class ParafusoAereo extends Group {
     const veio = pintarTextura(256, 256, (u, v) => {
       const onda = ruido(u * 3, v * 3, 4, 3) * 0.6 + fractal(u * 3, v * 22, 4, 9, 3) * 0.6;
       const k = 0.78 + 0.26 * Math.sin((v * 13 + onda * 2.4) * TAU) * 0.5 + fractal(u * 6, v * 70, 2, 2, 6) * 0.3;
-      return [0.72 * k, 0.58 * k, 0.4 * k];
+      return [0.86 * k, 0.72 * k, 0.5 * k];
     });
     const madeira = new MeshPhongMaterial({ map: veio, shininess: 12, specular: '#3a3024' });
     const escura = new MeshPhongMaterial({ map: veio, color: '#6b4c38', shininess: 14, specular: '#3a3024' });
     const pano = pintarTextura(256, 256, (u, v) => {
-      const k = 0.86 + fractal(u * 6, v * 6, 4, 14, 6) * 0.26 - (fractal(u * 24, v * 24, 2, 3, 24) > 0.3 ? 0.16 : 0);
-      return [0.8 * k, 0.76 * k, 0.66 * k];
+      const k = 0.86 + fractal(u * 6, v * 6, 4, 14, 6) * 0.26 - (fractal(u * 24, v * 24, 2, 3, 24) > 0.42 ? 0.06 : 0);
+      return [0.94 * k, 0.9 * k, 0.8 * k];
     });
-    const vela = new MeshPhongMaterial({ map: pano, side: DoubleSide, shininess: 6, specular: '#222222', emissive: '#1c1a16' });
+    const vela = new MeshPhongMaterial({ map: pano, side: DoubleSide, shininess: 6, specular: '#222222', emissive: '#6f6a5e', emissiveMap: pano });
     const peca = (g: BufferGeometry, m: MeshPhongMaterial, onde: Group = this) => {
       const malha = new Mesh(g, m);
       malha.castShadow = malha.receiveShadow = true;
@@ -551,14 +573,14 @@ export class ParafusoAereo extends Group {
       return malha;
     };
 
-    // Vela: faixa em espiral de duas voltas e meia, esticada entre varas, com barriga entre elas.
-    const [VOLTAS, POR_VOLTA] = [2.4, 48];
+    // Vela: faixa em espiral de três voltas, esticada entre varas, com barriga entre elas.
+    const [VOLTAS, POR_VOLTA] = [3, 48];
     const n = Math.round(VOLTAS * POR_VOLTA);
     const g = new PlaneGeometry(1, 1, n, 8);
     const pos = g.attributes['position']!;
     const uv = g.attributes['uv']!;
-    const raio = (k: number) => misturar(3.5, 2.05, k);
-    const altura = (k: number) => 3.1 + k * 2.7;
+    const raio = (k: number) => misturar(3.7, 2.2, k);
+    const altura = (k: number) => 3.1 + k * 3.4;
     const vara = POR_VOLTA / 7;
     for (let i = 0; i < pos.count; i++) {
       const k = pos.getX(i) + 0.5;
@@ -576,7 +598,7 @@ export class ParafusoAereo extends Group {
       const r = raio(k);
       peca(haste(v3(0, altura(k), 0), v3(Math.cos(a) * r, altura(k) + r * 0.05, Math.sin(a) * r), 0.035, 0.02, 7), madeira, this.#rotor);
     }
-    peca(new CylinderGeometry(0.1, 0.12, 4.4, 14).translate(0, 4.2, 0), madeira, this.#rotor);
+    peca(new CylinderGeometry(0.08, 0.12, 5.2, 14).translate(0, 4.6, 0), madeira, this.#rotor);
     peca(new CylinderGeometry(0.3, 0.3, 0.34, 20).translate(0, 2.55, 0), madeira, this.#rotor);
     this.add(this.#rotor);
 
