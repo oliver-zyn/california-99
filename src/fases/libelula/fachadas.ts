@@ -52,7 +52,7 @@ const PINTURAS: Record<Estilo, Pintura> = {
   faixas(u, v) {
     const { y, j } = celula(u, v, 1, 12);
     const onda = ruido(u * 10, j * 3.1, 4, 10) * 0.05;
-    const luz = y < 0.2 ? misturar(0.4, 0.52, y * 5) : misturar(0.76, 1, degrau(0.2, 0.92, y + onda));
+    const luz = y < 0.2 ? misturar(0.5, 0.62, y * 5) : misturar(0.84, 1.04, degrau(0.2, 0.92, y + onda));
     return [luz * 0.965, luz * 0.97, Math.min(1, luz * 1.03 + 0.04), 0.05];
   },
   /** Concreto lilás com janelas aos pares. */

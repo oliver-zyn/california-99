@@ -311,7 +311,7 @@ export class Libelula extends Group {
 
     const quitina = casca('quitina', { map: pintarTorax(), normalMap: rugas, normalScale: new Vector2(0.22, 0.22), shininess: 58, specular: '#b9b48a' }, 'vec3(0.55, 0.6, 0.5)', 0.2);
     const anelada = casca('abdome', { map: pintarAbdome(), shininess: 64, specular: '#c9c4a2' }, 'vec3(0.6, 0.64, 0.62)', 0.2, true);
-    const metal = casca('cabeca', { color: '#0d4a2e', normalMap: rugas, normalScale: new Vector2(0.6, 0.6), shininess: 60, specular: '#8fd8b0' }, 'vec3(0.3, 0.66, 0.42)', 0.24);
+    const metal = casca('cabeca', { color: '#0c4030', normalMap: rugas, normalScale: new Vector2(0.6, 0.6), shininess: 60, specular: '#8fd8b0' }, 'vec3(0.34, 0.64, 0.5)', 0.24);
     const borda = casca('borda', { color: '#3b2a14', shininess: 60, specular: '#c9a878' }, 'vec3(0.6, 0.5, 0.38)', 0.12);
     const escuro = casca('escuro', { color: '#17170f', shininess: 60, specular: '#8a8a70' }, 'vec3(0.5, 0.52, 0.45)', 0.16);
     const creme = casca('creme', { color: '#96835a', shininess: 46, specular: '#d8cca8' }, 'vec3(0.6, 0.56, 0.42)', 0.14);
@@ -372,9 +372,9 @@ export class Libelula extends Group {
       suavizar(g);
       return g;
     };
-    peca(bloco(0.245, 0.235, 0.15, 0.62, -0.19, 0.36), borda, this.#cabeca);
-    peca(bloco(0.2, 0.128, 0.13, 0.62, -0.235, 0.42), creme, this.#cabeca);
-    peca(bloco(0.19, 0.075, 0.13, 0.66, -0.055, 0.405), creme, this.#cabeca);
+    peca(bloco(0.26, 0.255, 0.15, 0.7, -0.19, 0.36), borda, this.#cabeca);
+    peca(bloco(0.215, 0.14, 0.14, 0.7, -0.245, 0.42), creme, this.#cabeca);
+    peca(bloco(0.2, 0.075, 0.14, 0.72, -0.045, 0.405), creme, this.#cabeca);
     peca(bloco(0.2, 0.1, 0.16, 0.7, -0.42, 0.24), escuro, this.#cabeca);
     for (const l of [-1, 1]) {
       const antena = new CylinderGeometry(0.004, 0.012, 0.3, 6).rotateX(0.9).rotateZ(-l * 0.5).translate(l * 0.13, 0.12, 0.52);

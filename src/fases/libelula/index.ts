@@ -1,4 +1,4 @@
-import { DirectionalLight, Fog, Group, MeshPhongMaterial, PointLight, Quaternion, Vector3 } from 'three';
+import { DirectionalLight, Fog, Group, MeshPhongMaterial, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, Mola, misturar, saidaCubica } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
@@ -6,7 +6,7 @@ import { Discos } from '../../motor/efeitos/particulas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
-import { Esfera } from '../../motor/painel/instrumentos';
+import { ALTURA, Esfera, LARGURA } from '../../motor/painel/instrumentos';
 import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { criarDesfiladeiro, criarNuvens, Ruas } from './ambiente';
@@ -394,14 +394,14 @@ export default function libelula(ctx: Contexto): Fase {
     const k = (voo.s - c.s0) / (c.s1 - c.s0);
     if (c.vista === 'recuo') {
       if (k > 0.8) return { corta: false, taxa: 5 };
-      Object.assign(vista, { volta: 3.02, distancia: 5.2, altura: 1.9, mira: 0.45, desvio: 0.2, campo: 56, gira: 0.7 });
+      Object.assign(vista, { volta: 3.02, distancia: 4.7, altura: 1.75, mira: 0.45, desvio: 0.2, campo: 56, gira: 0.7 });
       return { corta: mudou, taxa: 2 };
     }
     if (c.vista === 'maquina') return { corta: false, taxa: 4 };
     if (k > 0.8) return { corta: false, taxa: 4.4 };
     const lado = c.vista === 'lado' && k < 0.36;
     if (lado) Object.assign(vista, { volta: 1.3, distancia: 4.2, altura: 0.75, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.6 });
-    else Object.assign(vista, { volta: 2.74, distancia: 5.2, altura: 1.35, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.85 });
+    else Object.assign(vista, { volta: 2.74, distancia: 4.7, altura: 1.3, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.85 });
     return { corta: false, taxa: 3.6 };
   }
 
@@ -583,6 +583,26 @@ export default function libelula(ctx: Contexto): Fase {
   }
   let inicioDosJatos = -1;
 
+  /**
+   * Manda malhas e texturas para a placa já no primeiro quadro, coberto pela entrada da fase, e não no meio do voo.
+   * A primeira chamada é a da tela de carregamento, que só compila; a segunda desenha tudo; a terceira volta ao normal.
+   */
+  const foraDaVista: Object3D[] = [];
+  let chamadas = 0;
+  function aquecerPlaca(): void {
+    if (chamadas > 2) return;
+    if (++chamadas > 2) {
+      for (const o of foraDaVista) o.frustumCulled = true;
+      return;
+    }
+    for (const o of [helicoptero, jatos, avioes, buck.raiz]) o.visible = true;
+    cena.traverse(o => {
+      if (!('geometry' in o) || !o.frustumCulled) return;
+      o.frustumCulled = false;
+      foraDaVista.push(o);
+    });
+  }
+
   return {
     async carregar(progresso) {
       const pausa = async (parte: number) => {
@@ -652,6 +672,12 @@ export default function libelula(ctx: Contexto): Fase {
         cena.add(personagem.raiz);
         personagem.raiz.visible = false;
       }
+      // A primeira pintura da esfera custa caro ao navegador: sai aqui, numa tela solta, e não quando ela entra no painel.
+      if (typeof document !== 'undefined') {
+        const solta = Object.assign(document.createElement('canvas'), { width: LARGURA, height: ALTURA }).getContext('2d');
+        if (solta) esfera.desenhar(solta);
+        solta?.getImageData(0, 0, 1, 1);
+      }
       sons = { vento: som.continuo('vento'), asas: som.continuo('motor') };
       progresso(1);
     },
@@ -720,6 +746,7 @@ export default function libelula(ctx: Contexto): Fase {
       lanterna.position.lerpVectors(c, visto.posicao, 0.35).addScaledVector(CIMA, 1.6);
       lanterna.intensity = misturar(4, 2.5, luz);
       lente.atualizar(camera.three, solEm(v3.copy(c)), dt);
+      aquecerPlaca();
     },
 
     encerrar() {
