@@ -135,23 +135,26 @@ function geometriaDoBalao(paleta: number): BufferGeometry {
 
 /** Perfil do disco de raio 1, da borda ao alto: prato em cima, cúpula em degraus e casco raso embaixo. */
 const PRATO: readonly (readonly [number, number])[] = [
-  [0.001, -0.15], [0.16, -0.149], [0.3, -0.145], [0.46, -0.13], [0.62, -0.11], [0.76, -0.08], [0.86, -0.05], [0.965, -0.012], [0.985, 0.0], [0.985, 0.055], [0.93, 0.075], [0.72, 0.125],
+  [0.001, -0.15], [0.16, -0.149], [0.3, -0.145], [0.46, -0.13], [0.62, -0.11], [0.76, -0.08], [0.86, -0.052], [0.92, -0.032], [0.955, -0.016], [0.976, -0.004], [0.985, 0.006], [0.985, 0.049], [0.972, 0.061], [0.93, 0.077], [0.72, 0.125],
   [0.7, 0.14], [0.5, 0.185], [0.34, 0.215], [0.31, 0.222], [0.3, 0.25], [0.27, 0.29], [0.2, 0.33], [0.18, 0.335], [0.17, 0.352], [0.09, 0.375], [0.001, 0.38],
 ];
 
-function geometriaDoDisco(): BufferGeometry {
+export function geometriaDoDisco(): BufferGeometry {
   // Perfil repetido nas quinas: o Lathe daria normal macia onde o clipe tem aresta.
-  const pontos = PRATO.flatMap(([r, y], i) => (i > 6 && i < PRATO.length - 1 ? [new Vector2(r, y), new Vector2(r + 1e-4, y + 1e-4)] : [new Vector2(r, y)]));
-  const casco = new LatheGeometry(pontos, 72);
+  const pontos = PRATO.flatMap(([r, y], i) => (i > 10 && i < PRATO.length - 1 ? [new Vector2(r, y), new Vector2(r + 1e-4, y + 1e-4)] : [new Vector2(r, y)]));
+  const casco = new LatheGeometry(pontos, 120);
   const claro = new Color('#454954');
-  const escuro = new Color('#0d0e13');
+  const fundo = new Color('#a3b0b4');
+  const verde = new Color('#58d468');
   const cor = new Color();
   const partes = [pintada(casco, (x, y, z) => {
     const r = Math.hypot(x, z);
     if (y < 0) {
-      // Quase preto no meio, com a borda e as nervuras apanhando a luz das lâmpadas.
+      // Chapa cinza que clareia para a borda, onde apanha o verde das lâmpadas; as nervuras saltam um pouco.
       const nervura = Math.abs(((Math.atan2(x, z) / TAU + 1) * 24) % 1 - 0.5) > 0.4 ? 1 : 0;
-      return cor.copy(escuro).lerp(claro, 0.95 * degrau(0.55, 0.97, r) * (0.55 + 0.45 * nervura) + 0.12 * nervura + 0.5 * degrau(0.17, 0.1, r));
+      const anel = Math.abs(r - 0.46) < 0.02 || Math.abs(r - 0.76) < 0.02 ? 0.72 : 1;
+      cor.copy(fundo).multiplyScalar((0.62 + 0.5 * degrau(0.1, 0.95, r)) * anel * (1 + 0.16 * nervura) * misturar(1.35, 1, degrau(0.12, 0.17, r)));
+      return cor.lerp(verde, 0.6 * degrau(0.72, 0.98, r));
     }
     const anel = Math.abs(r - 0.5) < 0.012 || Math.abs(r - 0.71) < 0.02 ? 0.55 : 1;
     return cor.copy(claro).multiplyScalar(anel * misturar(0.74, 1, degrau(0.95, 0.3, r)));
@@ -202,7 +205,8 @@ function materialDasLuzes(tempo: { value: number }, clarao = false): ShaderMater
 }
 
 function geometriaDasLuzes(): BufferGeometry {
-  const faixa = new CylinderGeometry(0.992, 0.992, 0.062, 96, 1, true).translate(0, 0.0275, 0);
+  // Cinta abaulada: reta, a borda do disco parecia cortada a faca.
+  const faixa = new LatheGeometry([-1, -0.72, -0.36, 0, 0.36, 0.72, 1].map(k => new Vector2(0.982 + 0.02 * Math.sqrt(1 - 0.92 * k * k), 0.0275 + k * 0.031)), 96);
   const partes: BufferGeometry[] = [faixa];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU;
@@ -300,7 +304,7 @@ export class Voadores extends Group {
     panorama: DataTexture,
   ) {
     super();
-    const brilhante = lustroso(panorama, 0.16, 48);
+    const brilhante = lustroso(panorama, 0.08, 22);
     for (let cor = 0; cor < CORES_DE_BALAO; cor++) {
       const lista = voadores.flatMap((o, i) => (o.tipo === 'balao' && o.cor === cor ? [{ i, o }] : []));
       if (!lista.length) continue;
@@ -547,6 +551,11 @@ export class Passaros extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
 /** Assento do piloto na máquina, a partir da origem dela. */
 export const ASSENTO_DA_MAQUINA = new Vector3(0, 0.62, 1.02);
 
+/** Braço da cadeira, do lado esquerdo: distância do meio e altura do topo. */
+const BRACO_DA_CADEIRA = { x: 0.42, topo: ASSENTO_DA_MAQUINA.y + 0.345 };
+/** Punho de quem segura a ponta dos braços da cadeira, do lado esquerdo; o direito é o espelho. */
+export const PUNHO_NA_CADEIRA = new Vector3(BRACO_DA_CADEIRA.x, BRACO_DA_CADEIRA.topo + 0.055, ASSENTO_DA_MAQUINA.z + 0.17);
+
 /** Parafuso aéreo dos cadernos de Da Vinci: vela em espiral, mastro, pernas, prato e cadeira de madeira. */
 export class ParafusoAereo extends Group {
   readonly #rotor = new Group();
@@ -617,7 +626,7 @@ export class ParafusoAereo extends Group {
     peca(new BoxGeometry(0.98, 1.3, 0.08).rotateX(-0.1).translate(0, y + 0.55, z - 0.36), madeira);
     for (const l of [-1, 1]) {
       peca(haste(v3(l * 0.42, 0.1, z + 0.28), v3(l * 0.42, y + 0.3, z + 0.22), 0.03), madeira);
-      peca(new BoxGeometry(0.08, 0.05, 0.62).translate(l * 0.42, y + 0.32, z - 0.02), madeira);
+      peca(new BoxGeometry(0.08, 0.05, 0.62).translate(l * BRACO_DA_CADEIRA.x, BRACO_DA_CADEIRA.topo - 0.025, z - 0.02), madeira);
       // Correia e roldanas de baixo do prato.
       peca(haste(v3(l * 0.5, -0.5, 0), v3(l * 0.12, -0.42, z + 1.5), 0.012, 0.012, 5), escura);
       peca(new CylinderGeometry(0.17, 0.17, 0.07, 18).rotateZ(Math.PI / 2).translate(l * 0.75, -0.16, -0.9), madeira);

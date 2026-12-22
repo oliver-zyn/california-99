@@ -1,11 +1,12 @@
-import { type BufferAttribute, type Mesh, MeshLambertMaterial, MeshPhongMaterial, ShaderLib, UniformsUtils, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { type BufferAttribute, type InstancedMesh, Matrix4, type Mesh, MeshLambertMaterial, MeshPhongMaterial, ShaderLib, UniformsUtils, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { molharVivo } from '../src/fases/mar/agua';
 import { Diretor } from '../src/fases/mar/camera';
 import { CorpoDeTubarao } from '../src/fases/mar/bicho';
 import { criarFundo, materialDoFundo } from '../src/fases/mar/cenario';
 import { BAIA, Fundo } from '../src/fases/mar/fundo';
-import { criarAlgas } from '../src/fases/mar/plantas';
+import { criarAlgas, criarFiapos } from '../src/fases/mar/plantas';
+import { FRAGMENTO_DE_RESPINGO, Onda } from '../src/fases/mar/onda';
 import { ALCANCE, APROXIMACAO, COMODO, DURACAO, Surfista } from '../src/fases/mar/surfe';
 import { abrirCaminho, Moradores } from '../src/fases/mar/vida';
 import { limitar } from '../src/motor/contas';
@@ -39,12 +40,19 @@ describe('cenário do mar', () => {
     const programa = (m: MeshPhongMaterial | MeshLambertMaterial, base: 'phong' | 'lambert') => {
       const p = { vertexShader: ShaderLib[base].vertexShader, fragmentShader: ShaderLib[base].fragmentShader, uniforms: UniformsUtils.clone(ShaderLib[base].uniforms) };
       m.onBeforeCompile(p as unknown as WebGLProgramParametersWithUniforms, null as unknown as WebGLRenderer);
-      return p.fragmentShader;
+      return { f: p.fragmentShader, v: p.vertexShader };
     };
-    const vivo = programa(molharVivo(new MeshPhongMaterial()), 'phong');
-    const chao = programa(materialDoFundo(), 'lambert');
-    const algas = criarAlgas(new Fundo(7)).children.map(m => programa((m as Mesh).material as MeshLambertMaterial, 'lambert'));
-    for (const f of algas) expect(f).toContain('ateEle * noCaminho');
+    const vivo = programa(molharVivo(new MeshPhongMaterial()), 'phong').f;
+    const chao = programa(materialDoFundo(), 'lambert').f;
+    for (const m of [...criarAlgas(new Fundo(7)).children, criarFiapos(new Fundo(7))]) {
+      const alga = programa((m as Mesh).material as MeshLambertMaterial, 'lambert');
+      expect(alga.v).toContain('float perto = daLinha(');
+      // A largura não pode depender do giro da planta: com o sinal trocado ela fica na frente da lente.
+      expect(alga.v).toMatch(/vInteira = smoothstep\([\d.]+, [\d.]+, perto - length\(instanceMatrix\[0\]\.xyz\)/);
+      expect(alga.f).toMatch(/gl_FragColor\.a \*?= vInteira;/);
+    }
+    expect(chao).toContain('texture2D(lasca');
+    expect(chao).toContain('exp(-0.95 * redeDeLuz');
     for (const f of [vivo, chao]) {
       expect(f).toContain('vec3 noMundo = cameraPosition + daCamera;');
       expect(f).toContain('redeDeLuz(noMundo) * rede');
@@ -55,6 +63,38 @@ describe('cenário do mar', () => {
     expect(vivo).toContain('vec3 contorno');
     expect(chao).toContain('float vazio');
     expect(chao).toContain('vec3 ruga');
+  });
+});
+
+describe('espuma do surfe', () => {
+  it('o respingo é redondo e a beira da espuma é um véu, não um recorte', () => {
+    expect(FRAGMENTO_DE_RESPINGO).toContain('dot(q, q)');
+    expect(FRAGMENTO_DE_RESPINGO).not.toMatch(/atan|sin\(|cos\(/);
+    const [, de, ate] = /float espuma = smoothstep\(([\d.]+), ([\d.]+)/.exec(new Onda().material.fragmentShader)!;
+    expect(Number(ate) - Number(de)).toBeGreaterThan(0.5);
+  });
+});
+
+describe('algas', () => {
+  it.each([1, 7, 23])('nenhuma nasce com a base no ar, na semente %i', semente => {
+    const fundo = new Fundo(semente);
+    const m = new Matrix4();
+    let total = 0;
+    for (const malha of criarAlgas(fundo).children as InstancedMesh[]) {
+      malha.geometry.computeBoundingBox();
+      const caixa = malha.geometry.boundingBox!;
+      for (let i = 0; i < malha.count; i++) {
+        malha.getMatrixAt(i, m);
+        const [x, y, z] = m.elements.slice(12, 15) as [number, number, number];
+        // A beira do pé, não só o meio: é na encosta que a planta parece solta.
+        const raio = Math.min(0.25, Math.hypot(m.elements[0]!, m.elements[2]!) * 0.2);
+        for (const [dx, dz] of [[0, 0], [raio, 0], [-raio, 0], [0, raio], [0, -raio]] as const) {
+          expect(y + caixa.min.y * m.elements[5]!, `planta ${i} em z ${z.toFixed(0)}`).toBeLessThan(fundo.altura(x + dx, z + dz));
+        }
+        total++;
+      }
+    }
+    expect(total).toBeGreaterThan(200);
   });
 });
 
