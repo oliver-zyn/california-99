@@ -46,7 +46,7 @@ export const planoEm = ({ planos }: Percurso, s: number): Plano | null => planos
 /** Quantos cortes por trás já passaram: escolhe o ângulo. */
 export const corteEm = ({ cortes }: Percurso, s: number): number => cortes.filter(c => c <= s).length;
 
-/** De frente para o corredor, a direita da tela é a esquerda dele: o comando segue a tela. */
+/** De frente para o corredor, a direita da tela é a esquerda dele. */
 export const espelho = (percurso: Percurso, s: number): 1 | -1 => (planoEm(percurso, s)?.angulo === 'frente' ? -1 : 1);
 
 export function vistaDoPlano({ de, ate, angulo, lado }: Plano, s: number): Vista {
@@ -56,7 +56,8 @@ export function vistaDoPlano({ de, ate, angulo, lado }: Plano, s: number): Vista
       // Da cintura para cima, girando devagar para o lado.
       return { volta: lado * misturar(2.95, 2.45, k), distancia: misturar(2.15, 2.5, k), altura: 1.42, mira: 1.42, desvio: 0.34, campo: 50 };
     case 'lado':
-      return { volta: lado * misturar(1.95, 1.25, k), distancia: 2.5, altura: 1.2, mira: 1.34, desvio: 0.3, campo: 54 };
+      // Nunca à frente dele: ali a direita do controle iria para a esquerda da tela.
+      return { volta: lado * misturar(1.57, 1.15, k), distancia: 2.5, altura: 1.2, mira: 1.34, desvio: 0.3, campo: 54 };
     case 'onibus':
       // Começa no peito de RAY e recua até o ônibus encher o quadro atrás dele.
       return { volta: -lado * misturar(2.98, 2.72, k), distancia: misturar(2.3, 3.1, degrau(0.2, 0.6, k)), altura: misturar(1.45, 0.95, k), mira: misturar(1.4, 1.5, degrau(0.1, 0.6, k)), desvio: misturar(0.35, 0.5, k), campo: misturar(52, 57, k) };

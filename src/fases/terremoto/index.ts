@@ -205,10 +205,15 @@ export default function terremoto(ctx: Contexto): Fase {
     if (Math.abs(a.p.s - quem.s) < 60) destrocos.assentar(a);
   };
 
+  /** O corte vira a tela, mas não a mão: com a tecla segurada ele segue para onde ia, e só ao soltar o comando vira junto. */
+  let sentido: 1 | -1 = 1;
+  const sentidoDe = (x: number) => (Math.abs(x) < 0.2 ? espelho(percurso, quem.s) : sentido);
+
   function ordens(): Ordens {
     const { x, y } = entrada.mover;
+    sentido = sentidoDe(x);
     return {
-      x: x * espelho(percurso, quem.s), y,
+      x: x * sentido, y,
       pular: entrada.apertou('pular'),
       segurandoPulo: entrada.segurando('pular') || abalos.porDentro,
       rolar: entrada.apertou('acao'),
@@ -709,7 +714,8 @@ export default function terremoto(ctx: Contexto): Fase {
     piloto() {
       if (momento !== 'corrida') return {};
       const c = pilotar(quem, abalos, estrelas);
-      return { ...c, x: (c.x ?? 0) * espelho(percurso, quem.s) };
+      const x = c.x ?? 0;
+      return { ...c, x: x * sentidoDe(x) };
     },
   };
 }

@@ -5,8 +5,8 @@ import { type Abalo, Abalos, QUEBRA_DO_ONIBUS } from '../src/fases/terremoto/aba
 import { abertura, caminhoLivre, espelho, longeDaParede, planoEm, vistaDeCostas, vistaDoPlano } from '../src/fases/terremoto/camera';
 import { Corredor, type Ordens } from '../src/fases/terremoto/corredor';
 import { onda } from '../src/fases/terremoto/onda';
-import { type Caixa, ONIBUS, type Perigo, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
-import { MARGEM, PAREDE, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { type Caixa, caixasDe, DISPARADA, noCaminho, ONIBUS, type Perigo, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
+import { MARGEM, naEsquina, PAREDE, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { limitar } from '../src/motor/contas';
 import type { Comandos } from '../src/motor/entrada';
 import { correr, type Partida } from './robo';
@@ -25,6 +25,16 @@ async function correrVendo(semente: number, mandar: (quem: Corredor, piloto: Par
   });
   const corrida = await correr('terremoto', semente, (_, partida) => mandar(quem, partida.fase.piloto(), partida));
   return { corrida, passos };
+}
+
+/** Empurra para o lado `x` da tela como quem acabou de apertar: solta por um passo antes. */
+function aperta() {
+  let antes = false;
+  return (vale: boolean, x: number, piloto: Partial<Comandos>): Partial<Comandos> => {
+    const comecou = vale && !antes;
+    antes = vale;
+    return vale ? { ...piloto, x: comecou ? 0 : x } : piloto;
+  };
 }
 
 afterEach(() => void vi.restoreAllMocks());
@@ -70,9 +80,17 @@ describe('câmera do terremoto', () => {
   });
 
   it('por baixo de um prédio tombado, corredor e câmera ficam fora da parede inclinada', async () => {
-    const { tombos } = sortearPercurso(1);
+    const percurso = sortearPercurso(1);
+    const { tombos } = percurso;
     for (const lado of [1, -1]) {
-      const { passos } = await correrVendo(1, (quem, piloto) => ({ ...piloto, x: tombos.some(t => t.lado === lado && Math.abs(t.s - quem.s) < 24) ? lado * (planoEm(sortearPercurso(1), quem.s)?.angulo === 'frente' ? -1 : 1) : piloto.x ?? 0 }));
+      const apertar = aperta();
+      let sentido = 1;
+      const { passos } = await correrVendo(1, (quem, piloto) => {
+        const perto = tombos.some(t => t.lado === lado && Math.abs(t.s - quem.s) < 24);
+        const c = apertar(perto, lado * sentido, piloto);
+        if (perto && c.x === 0) sentido = espelho(percurso, quem.s);
+        return c;
+      });
       vi.restoreAllMocks();
       for (const t of tombos.filter(t => t.lado === lado)) {
         const ali = passos.filter(p => Math.abs(p.s - t.s) < 0.4).map(p => p.u * lado);
@@ -98,11 +116,12 @@ describe('comando com a câmera de frente', () => {
   it.each([[10, 1], [16, 1], [6, -1], [10, -1]])('quem anda para o lado num plano, ou logo depois dele, não se machuca no que não vê (semente %i, lado %i)', async (semente, lado) => {
     const { planos } = sortearPercurso(semente);
     const batidas: string[] = [];
+    const apertar = aperta();
     const { corrida, passos } = await correrVendo(semente, (quem, piloto, { placar }) => {
       const noPlano = planos.some(p => quem.s >= p.de && quem.s < p.ate + DEPOIS_DO_PLANO);
       if (noPlano && placar.vida < 1) batidas.push(`s ${quem.s.toFixed(0)} u ${quem.u.toFixed(1)}`);
       placar.vida = 1;
-      return noPlano ? { ...piloto, x: lado } : piloto;
+      return apertar(noPlano, lado, piloto);
     });
     expect(batidas).toEqual([]);
     expect(Math.max(...passos.map(p => Math.abs(p.u)))).toBeGreaterThan(5);
@@ -111,7 +130,8 @@ describe('comando com a câmera de frente', () => {
 
   it('a direita do controle é a direita da tela nos planos de frente', async () => {
     const percurso = sortearPercurso(1);
-    const { passos } = await correrVendo(1, (quem, piloto) => (planoEm(percurso, quem.s) ? { ...piloto, x: 1 } : piloto));
+    const apertar = aperta();
+    const { passos } = await correrVendo(1, (quem, piloto) => apertar(!!planoEm(percurso, quem.s), 1, piloto));
     const deFrente = percurso.planos.filter(p => p.angulo === 'frente');
     expect(deFrente.length).toBeGreaterThanOrEqual(3);
     for (const { de, ate } of deFrente) {
@@ -125,12 +145,89 @@ describe('comando com a câmera de frente', () => {
     }
   }, 60_000);
 
+  it.each([1, -1])('com a tecla segurada desde antes do corte, ele segue para onde ia (lado %i)', async lado => {
+    const planos = sortearPercurso(2).planos.filter(p => p.angulo === 'frente');
+    const fim = new Map<number, number>();
+    await correrVendo(2, (quem, piloto, { placar }) => {
+      placar.vida = 1;
+      const p = planos.find(p => quem.s > p.de - 4 && quem.s < p.ate);
+      if (p) fim.set(p.de, quem.u);
+      return p ? { ...piloto, x: lado } : piloto;
+    });
+    expect(fim.size).toBe(planos.length);
+    for (const [de, u] of fim) expect(u * lado, `plano em ${de.toFixed(0)}`).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('no plano de lado, a câmera nunca passa à frente dele', () => {
+    for (const p of sortearPercurso(1).planos.filter(p => p.angulo === 'lado')) {
+      for (const k of [0, 0.5, 0.99]) expect(Math.cos(vistaDoPlano(p, p.de + (p.ate - p.de) * k).volta)).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   it('RAY não sai do meio enquanto o ônibus vem atrás dele, e depois obedece', async () => {
     const { de } = TRECHOS[1]!;
     const { passos } = await correrVendo(1, (quem, piloto) => (quem.s > de - 1 && quem.s < de + SEM_COMANDO + 8 ? { ...piloto, x: 1 } : piloto));
     const sozinho = passos.filter(p => p.s > de + 6 && p.s < de + SEM_COMANDO - 1);
     expect(Math.max(...sozinho.map(p => Math.abs(p.u)))).toBeLessThan(1);
     expect(Math.max(...passos.filter(p => p.s > de + SEM_COMANDO && p.s < de + SEM_COMANDO + 8).map(p => p.u))).toBeGreaterThan(2);
+  }, 60_000);
+});
+
+describe('o que está fora da tela', () => {
+  it('só raspa perto dos planos: no resto da rua carro parado e bloco derrubam', () => {
+    let [raspam, derrubam] = [0, 0];
+    for (let semente = 1; semente <= 20; semente++) {
+      const { perigos, planos } = sortearPercurso(semente);
+      for (const p of perigos.filter(p => (p.tipo === 'carro' || p.tipo === 'bloco') && !noCaminho(p))) {
+        const raspa = caixasDe(p).map(c => !!c.raspa);
+        if (planos.some(o => p.s >= o.de && p.s <= o.ate + DISPARADA * REACAO)) {
+          expect(raspa, `semente ${semente}: ${p.tipo} em ${p.s.toFixed(0)}`).not.toContain(false);
+          raspam++;
+        } else if (planos.every(o => p.s < o.de - 4 || p.s > o.ate + DISPARADA * REACAO + 4)) {
+          expect(raspa, `semente ${semente}: ${p.tipo} em ${p.s.toFixed(0)}`).not.toContain(true);
+          derrubam++;
+        }
+      }
+    }
+    expect(raspam).toBeGreaterThan(100);
+    expect(derrubam).toBeGreaterThan(raspam);
+  });
+
+  it('o que raspa empurra para o lado e deixa passar', () => {
+    const quem = new Corredor();
+    quem.por(50, 4);
+    let tombos = 0;
+    quem.aoTrombar = () => void tombos++;
+    const carro: Caixa = { s: 56, u: 4.2, hs: 2, hu: 0.9, giro: 0, y0: 0, y1: 2, raspa: true };
+    for (let i = 0; i < 120; i++) quem.passo(1 / 60, { x: 0, y: 0, pular: false, segurandoPulo: false, rolar: false, disparar: false }, { caixas: [carro], buracos: [] });
+    expect(quem.s).toBeGreaterThan(60);
+    expect(tombos).toBe(0);
+  });
+
+  it('a câmera passa por cima da fila de carros, menos enquanto a torre cai', async () => {
+    const percurso = sortearPercurso(1);
+    const torre = percurso.perigos.find(p => p.tipo === 'torre')!;
+    let agora = { s: 0, u: 0 };
+    const [naFila, naTorre]: [number[], number[]] = [[], []];
+    const mirar = Perseguidora.prototype.mirar;
+    vi.spyOn(Perseguidora.prototype, 'mirar').mockImplementation(function (this: Perseguidora, ...a) {
+      const { s, u } = agora;
+      if (Math.abs(Math.abs(u) - 4.9) < 0.5 && !naEsquina(s, 8) && !planoEm(percurso, s)) {
+        if (s > torre.s - 7 && s < torre.s + 6) naTorre.push(a[3].altura);
+        else if (Math.abs(s - torre.s) > 40) naFila.push(a[3].altura);
+      }
+      mirar.apply(this, a);
+    });
+    await correrVendo(1, (quem, piloto, { fase, placar }) => {
+      placar.vida = 1;
+      agora = { s: quem.s, u: quem.u };
+      fase.desenhar(1, 1 / 60);
+      return Math.abs(quem.s - torre.s) < 20 || quem.s > 200 ? { ...piloto, x: limitar(4.9 * (quem.s > 200 ? 1 : torre.lado) - quem.u, -1, 1) } : piloto;
+    });
+    expect(naFila.length).toBeGreaterThan(100);
+    expect(naFila.sort((a, b) => a - b)[naFila.length >> 1]).toBeGreaterThan(2.3);
+    expect(naTorre.length).toBeGreaterThan(10);
+    expect(Math.max(...naTorre)).toBeLessThan(2.1);
   }, 60_000);
 });
 
