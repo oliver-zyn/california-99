@@ -131,7 +131,7 @@ const LAVA_VIVA = new Color('#ff6a14');
 /** O poço inteiro: paredes que se repetem, o que vem de encontro, os cristais, as luzes soltas e o pó. */
 export class Poco extends Group {
   readonly #pedacos: Mesh[] = [];
-  readonly #coisas: { o: Perigo; objeto: Object3D; gira: number; foco: Foco | null }[] = [];
+  readonly #coisas: { o: Perigo; objeto: Object3D; gira: number; foco: Foco | null; sumiu: boolean }[] = [];
   readonly #focos: Foco[] = [];
   readonly #perto: { f: Foco; d: number }[] = [];
   readonly #halo = halo();
@@ -228,7 +228,8 @@ export class Poco extends Group {
         objeto = new Group().add(carro);
         objeto.position.set(o.x, o.y, o.z);
       }
-      this.#coisas.push({ o, objeto, gira: ((i * 0.37) % 1) - 0.5, foco });
+      objeto.name = `perigo_${i}`;
+      this.#coisas.push({ o, objeto, gira: ((i * 0.37) % 1) - 0.5, foco, sumiu: false });
       this.add(objeto);
     });
   }
@@ -273,9 +274,12 @@ export class Poco extends Group {
   /** `y` é a altura de quem cai; `rapidez`, em m/s; `boca`, a altura em que a lava aparece. */
   desenhar(y: number, tempo: number, olho: Vector3, rapidez: number, boca: number): void {
     for (const m of this.#pedacos) m.visible = m.position.y < olho.y + 26 && m.position.y + PEDACO > Math.max(boca - 2, y - 170);
-    for (const { o, objeto, gira, foco } of this.#coisas) {
+    for (const coisa of this.#coisas) {
+      const { o, objeto, gira, foco } = coisa;
       const alto = alturaDe(o, y);
-      objeto.visible = alto < y + 14 && alto > y - 175 && !tapaALente(o, y, olho);
+      // O que some não volta: a lente treme, e a pedra piscaria na frente dela.
+      coisa.sumiu ||= tapaALente(o, y, olho);
+      objeto.visible = alto < y + 14 && alto > y - 175 && !coisa.sumiu;
       if (!objeto.visible) {
         if (foco && o.tipo === 'brasa') foco.y = -1e4;
         continue;
