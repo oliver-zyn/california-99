@@ -204,7 +204,8 @@ export class Luzes {
     const antes = this.#chave;
     this.#chave = this.#chaves[sala];
     this.#chave.color.copy(antes.color);
-    this.#chave.intensity = sala === 'patio' ? CLIMAS.patio.forcaChave * Math.PI : 0;
+    // Quem volta para a rua a vê acender aos poucos; o ponto de volta já nasce com o sol cheio.
+    this.#chave.intensity = sala !== 'patio' ? 0 : jaEstou ? CLIMAS.patio.forcaChave * Math.PI : antes.intensity;
     for (const c of Object.values(this.#chaves)) c.visible = c === this.#chave;
   }
 
