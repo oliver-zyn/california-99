@@ -27,7 +27,7 @@ const RABO = -4.35;
 /** Ombro da asa da frente e da de trás. */
 const OMBROS = [1.36, 0.92] as const;
 const ENVERGADURA = [3.95, 3.7] as const;
-const CORDA = [0.78, 0.94] as const;
+const CORDA = [0.92, 1.12] as const;
 
 type Sdf = (p: Vector3) => number;
 
@@ -89,7 +89,7 @@ function suavizar(g: BufferGeometry): void {
   junta.dispose();
 }
 
-const OCRE = [0.78, 0.66, 0.16] as const;
+const OCRE = [0.62, 0.55, 0.19] as const;
 const PRETO = [0.05, 0.055, 0.035] as const;
 
 function pintarTorax(): DataTexture {
@@ -98,7 +98,7 @@ function pintarTorax(): DataTexture {
     const lado = Math.abs(((u + 0.25) % 1) - 0.5) * 2;
     const torce = fractal(u * 4, v * 4, 4, 31, 4) * 0.42;
     const onda = Math.sin((v * 3.4 + lado * 0.9 + torce) * TAU);
-    const faixa = degrau(0.18, 0.42, onda) * degrau(0.03, 0.12, lado);
+    const faixa = degrau(0.38, 0.6, onda) * degrau(0.03, 0.12, lado);
     const manchado = 0.8 + fractal(u * 14, v * 14, 3, 7, 14) * 0.5;
     const verde = [0.17, 0.19, 0.06] as const;
     return [0, 1, 2].map(i => misturar(misturar(PRETO[i]!, verde[i]!, 0.6 + torce), OCRE[i]! * manchado, faixa)) as [number, number, number];
@@ -111,9 +111,9 @@ function pintarAbdome(): DataTexture {
     const lado = Math.abs(((u + 0.25) % 1) - 0.5) * 2;
     const [anel, a] = [Math.floor(v * 9), (v * 9) % 1];
     const borda = ruido(u * 12, anel, 8, 12) * 0.03;
-    const junta = degrau(0.045, 0.02, Math.abs(a - 0.06 + borda));
-    const mancha = degrau(0.13, 0.08, Math.abs(a - 0.5 + (lado - 0.5) * 0.5 + borda)) * degrau(0.2, 0.3, lado) * degrau(0.86, 0.74, lado) * (anel > 0 ? 1 : 0);
-    const claro = Math.max(junta * 0.9, mancha);
+    const junta = degrau(0.022, 0.008, Math.abs(a - 0.06 + borda * 0.5));
+    const mancha = degrau(0.12, 0.05, Math.abs(a - 0.42 + (lado - 0.5) * 0.5 + borda)) * degrau(0.34, 0.42, lado) * degrau(0.72, 0.62, lado) * (anel > 1 ? 0.85 : 0);
+    const claro = Math.max(junta * 0.8, mancha);
     const grao = 0.85 + fractal(u * 10, v * 40, 3, 12, 10) * 0.3;
     return [0, 1, 2].map(i => misturar(PRETO[i]! * 1.1, OCRE[i]! * 0.95 * grao, claro)) as [number, number, number];
   });
@@ -122,7 +122,7 @@ function pintarAbdome(): DataTexture {
 /** Asa de nervuras: vermelho é a nervura, verde o relevo de cada célula, transparência o recorte. */
 function pintarAsa(semente: number): DataTexture {
   const s = new Sorteio(semente);
-  const [nx, ny] = [58, 13];
+  const [nx, ny] = [92, 21];
   const sementes = Array.from({ length: (nx + 1) * (ny + 1) }, () => [s.entre(0.14, 0.86), s.entre(0.14, 0.86), s.valor()] as const);
   return pintarTextura(1024, 256, (u, w) => {
     const [cheio, borda] = recorteDaAsa(u, w);
@@ -147,7 +147,7 @@ function pintarAsa(semente: number): DataTexture {
         else if (longe < d2) d2 = longe;
       }
     }
-    nervura = Math.max(nervura, degrau(0.13, 0.05, d2 - d1) * 0.62);
+    nervura = Math.max(nervura, degrau(0.12, 0.04, d2 - d1) * 0.5);
     // Mancha escura perto da ponta, como nas libélulas de verdade.
     const pinta = degrau(0.02, 0.01, Math.abs(q - 0.09) - 0.03) * degrau(0.012, 0.004, Math.abs(u - 0.86) - 0.035);
     nervura = Math.max(nervura, pinta * 0.95);
@@ -157,8 +157,10 @@ function pintarAsa(semente: number): DataTexture {
 
 /** Recorte da asa em `u` (ombro à ponta) e `w` (frente a trás): dentro ou fora e distância da borda. */
 function recorteDaAsa(u: number, w: number): [number, number] {
-  const frente = 0.06 + 0.05 * (1 - degrau(0, 0.2, u)) + 0.34 * degrau(0.84, 1, u) ** 1.7;
-  const tras = 0.2 + 0.76 * degrau(-0.02, 0.36, u) - 0.12 * degrau(0.4, 0.95, u) - 0.36 * degrau(0.84, 1, u) ** 1.7;
+  // A ponta fecha em meia elipse, como lâmina de remo.
+  const cheia = Math.sqrt(1 - limitar((u - 0.8) / 0.195, 0, 1) ** 2);
+  const frente = misturar(0.4, 0.06 + 0.05 * (1 - degrau(0, 0.2, u)), cheia);
+  const tras = misturar(0.4, 0.2 + 0.76 * degrau(-0.02, 0.4, u) - 0.1 * degrau(0.5, 0.95, u), cheia);
   const borda = Math.min(w - frente, tras - w);
   return [degrau(0, 0.012, borda), Math.max(0, borda)];
 }
@@ -221,11 +223,11 @@ function materialDaAsa(mapa: DataTexture, panorama: DataTexture): ShaderMaterial
         float batida = abs(dot(n, sol));
         vec3 ceu = textureLod(panorama, vec2(atan(r.x, r.z) / 6.2831853, 0.5 + asin(clamp(r.y, -1.0, 1.0)) / 3.14159265), 3.0).rgb;
         float rasante = pow(1.0 - abs(dot(olhar, n)), 3.0);
-        vec3 membrana = vec3(0.86, 0.88, 0.58) * (0.42 + luz * (0.3 + 0.42 * batida)) * (0.86 + 0.24 * t.g);
-        membrana = mix(membrana, ceu, 0.18 + 0.3 * rasante);
+        vec3 membrana = vec3(0.96, 0.96, 0.74) * (0.74 + luz * (0.16 + 0.32 * batida)) * (0.86 + 0.24 * t.g);
+        membrana = mix(membrana, ceu, 0.08 + 0.24 * rasante);
         vec3 nervura = vec3(0.17, 0.17, 0.07) * (0.7 + 0.5 * luz);
         vec3 cor = mix(membrana, nervura, t.r);
-        float a = mix(0.34 + 0.16 * t.g + 0.2 * rasante, 0.9, t.r);
+        float a = mix(0.44 + 0.16 * t.g + 0.2 * rasante, 0.9, t.r);
         // Contra o sol ou no reflexo dele a asa inteira acende de branco.
         float clarao = clamp(brilho * 1.5 + contraluz * 0.35, 0.0, 1.0);
         cor = mix(cor, vec3(1.0, 1.0, 0.95), clarao * (1.0 - 0.45 * t.r));
@@ -309,9 +311,10 @@ export class Libelula extends Group {
 
     const quitina = casca('quitina', { map: pintarTorax(), normalMap: rugas, normalScale: new Vector2(0.22, 0.22), shininess: 58, specular: '#b9b48a' }, 'vec3(0.55, 0.6, 0.5)', 0.2);
     const anelada = casca('abdome', { map: pintarAbdome(), shininess: 64, specular: '#c9c4a2' }, 'vec3(0.6, 0.64, 0.62)', 0.2, true);
-    const metal = casca('cabeca', { color: '#0c7a52', normalMap: rugas, normalScale: new Vector2(0.85, 0.85), shininess: 70, specular: '#8fe6c0' }, 'vec3(0.2, 0.92, 0.62)', 0.42);
+    const metal = casca('cabeca', { color: '#0d4a2e', normalMap: rugas, normalScale: new Vector2(0.6, 0.6), shininess: 60, specular: '#8fd8b0' }, 'vec3(0.3, 0.66, 0.42)', 0.24);
+    const borda = casca('borda', { color: '#3b2a14', shininess: 60, specular: '#c9a878' }, 'vec3(0.6, 0.5, 0.38)', 0.12);
     const escuro = casca('escuro', { color: '#17170f', shininess: 60, specular: '#8a8a70' }, 'vec3(0.5, 0.52, 0.45)', 0.16);
-    const creme = casca('creme', { color: '#cbb98c', shininess: 40, specular: '#f4ecd0' }, 'vec3(0.7, 0.68, 0.55)', 0.12);
+    const creme = casca('creme', { color: '#96835a', shininess: 46, specular: '#d8cca8' }, 'vec3(0.6, 0.56, 0.42)', 0.14);
     const pele = casca('pata', { color: '#4d4a1c', shininess: 60, specular: '#d9d29a' }, 'vec3(0.6, 0.6, 0.4)', 0.14);
 
     const peca = (g: BufferGeometry, m: MeshPhongMaterial, onde: Group = this) => {
@@ -338,7 +341,7 @@ export class Libelula extends Group {
     const grossura = (z: number) => {
       const k = (z - RABO) / (0.5 - RABO);
       const anel = Math.abs(((k * 9) % 1) - 0.5) * 2;
-      const corpo = 0.15 + 0.055 * degrau(0.72, 0.98, k) + 0.075 * degrau(0.3, 0.02, k);
+      const corpo = 0.15 + 0.055 * degrau(0.72, 0.98, k) + 0.04 * degrau(0.3, 0.04, k);
       const ponta = Math.sqrt(limitar(k / 0.05, 0, 1));
       return corpo * (1 - 0.1 * anel ** 6) * ponta;
     };
@@ -349,11 +352,6 @@ export class Libelula extends Group {
     const abdome = new LatheGeometry(perfil, 24);
     abdome.rotateX(Math.PI / 2).translate(0, -0.2, 0);
     peca(abdome, anelada);
-    // Duas pontinhas no fim do rabo.
-    for (const l of [-1, 1]) {
-      const espinho = new CylinderGeometry(0.008, 0.035, 0.34, 8).rotateX(-Math.PI / 2 + 0.05).rotateY(l * 0.16).translate(l * 0.06, -0.2, RABO - 0.1);
-      peca(espinho, anelada);
-    }
 
     // Cabeça: dois olhos enormes que se encostam no meio, com o focinho creme na frente.
     this.#cabeca.position.set(0, -0.02, CABECA);
@@ -374,10 +372,10 @@ export class Libelula extends Group {
       suavizar(g);
       return g;
     };
-    peca(bloco(0.27, 0.27, 0.15, 0.5, -0.17, 0.36), escuro, this.#cabeca);
-    peca(bloco(0.195, 0.125, 0.13, 0.5, -0.215, 0.425), creme, this.#cabeca);
-    peca(bloco(0.185, 0.062, 0.12, 0.55, -0.035, 0.425), creme, this.#cabeca);
-    peca(bloco(0.2, 0.1, 0.16, 0.7, -0.4, 0.26), escuro, this.#cabeca);
+    peca(bloco(0.245, 0.235, 0.15, 0.62, -0.19, 0.36), borda, this.#cabeca);
+    peca(bloco(0.2, 0.128, 0.13, 0.62, -0.235, 0.42), creme, this.#cabeca);
+    peca(bloco(0.19, 0.075, 0.13, 0.66, -0.055, 0.405), creme, this.#cabeca);
+    peca(bloco(0.2, 0.1, 0.16, 0.7, -0.42, 0.24), escuro, this.#cabeca);
     for (const l of [-1, 1]) {
       const antena = new CylinderGeometry(0.004, 0.012, 0.3, 6).rotateX(0.9).rotateZ(-l * 0.5).translate(l * 0.13, 0.12, 0.52);
       peca(antena, escuro, this.#cabeca);
@@ -402,7 +400,7 @@ export class Libelula extends Group {
         const quadril = new Group();
         const joelho = new Group();
         const pe = new Group();
-        const [femur, tibia] = [0.62 + i * 0.1, 0.66 + i * 0.13];
+        const [femur, tibia] = [0.76 + i * 0.12, 0.84 + i * 0.16];
         quadril.position.set(l * 0.2, -0.58, 1.62 - i * 0.3);
         quadril.rotation.order = 'YXZ';
         joelho.position.y = -femur;

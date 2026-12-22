@@ -5,7 +5,7 @@ import { fractal, ruido } from '../../motor/sorteio';
 import type { Estilo } from './percurso';
 
 /** À frente, alto e à esquerda de quem voa: as asas acendem contra a luz e os vidros devolvem o sol. */
-export const SOL = new Vector3(0.62, 0.66, 0.42).normalize();
+export const SOL = new Vector3(0.62, 0.86, 0.42).normalize();
 
 type Cor = readonly [number, number, number];
 type Pintura = (u: number, v: number) => readonly [number, number, number, number];
@@ -45,14 +45,14 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const { x, y, i, j } = celula(u, v);
     const dentro = borda(x, y, 0.025, 0.03);
     const faixa = j % 4 === 0 && y < 0.34 ? 1 : 0;
-    const cor = vidro([0.27, 0.33, 0.62], i, j, y, 0.3);
-    return [...mescla([0.6, 0.66, 0.88], mescla(cor, [0.2, 0.24, 0.46], faixa), dentro), misturar(0.12, faixa ? 0.4 : 0.85, dentro)];
+    const cor = vidro([0.48, 0.55, 0.78], i, j, y, 0.3);
+    return [...mescla([0.78, 0.82, 0.97], mescla(cor, [0.3, 0.35, 0.58], faixa), dentro), misturar(0.12, faixa ? 0.4 : 0.85, dentro)];
   },
   /** Aletas brancas deitadas, cada uma com luz em cima e sombra funda embaixo. */
   faixas(u, v) {
     const { y, j } = celula(u, v, 1, 12);
     const onda = ruido(u * 10, j * 3.1, 4, 10) * 0.05;
-    const luz = y < 0.2 ? misturar(0.2, 0.34, y * 5) : misturar(0.62, 0.99, degrau(0.2, 0.92, y + onda));
+    const luz = y < 0.2 ? misturar(0.4, 0.52, y * 5) : misturar(0.76, 1, degrau(0.2, 0.92, y + onda));
     return [luz * 0.965, luz * 0.97, Math.min(1, luz * 1.03 + 0.04), 0.05];
   },
   /** Concreto lilás com janelas aos pares. */
@@ -60,17 +60,17 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const { x, y, i, j } = celula(u, v);
     const par = Math.min(borda(x, y, 0.1, 0.2), degrau(0.02, 0.05, Math.abs(x - 0.5)));
     const parede = 0.94 + ruido(u * 32, v * 32, 9, 32) * 0.05 + (y < 0.2 ? 0.1 : 0) - (y > 0.8 && y < 0.86 ? 0.22 : 0);
-    const cor = vidro([0.2, 0.25, 0.42], i * 2 + (x > 0.5 ? 1 : 0), j, y, 0.6);
-    return [...mescla(vezes([0.7, 0.71, 0.83], parede), cor, par), 0.75 * par];
+    const cor = vidro([0.34, 0.4, 0.58], i * 2 + (x > 0.5 ? 1 : 0), j, y, 0.6);
+    return [...mescla(vezes([0.86, 0.86, 0.95], parede), cor, par), 0.75 * par];
   },
   /** Faixas de vidro azul vivo entre lajes escuras, para as torres redondas. */
   persianas(u, v) {
     const { x, y, i, j } = celula(u, v, 16, 8);
     const laje = degrau(0.26, 0.2, y);
     const fio = degrau(0.05, 0.02, Math.min(x, 1 - x));
-    const cor = mescla(vidro([0.26, 0.47, 0.92], i, j, y, 0.2), [0.14, 0.24, 0.56], fio * 0.6);
+    const cor = mescla(vidro([0.36, 0.58, 1], i, j, y, 0.2), [0.2, 0.34, 0.7], fio * 0.6);
     const claro = y > 0.9 ? 1.25 : 1;
-    return [...mescla(vezes(cor, claro), [0.1, 0.14, 0.32], laje), misturar(0.95, 0.25, laje)];
+    return [...mescla(vezes(cor, claro), [0.17, 0.22, 0.44], laje), misturar(0.9, 0.25, laje)];
   },
   /** Reboco rosado com janelas de moldura clara. */
   rosa(u, v) {
@@ -78,14 +78,14 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const moldura = borda(x, y, 0.2, 0.17);
     const dentro = Math.min(borda(x, y, 0.26, 0.23), degrau(0.012, 0.03, Math.abs(y - 0.55)));
     const parede = 0.95 + ruido(u * 24, v * 24, 11, 24) * 0.06 - (y > 0.93 ? 0.13 : 0);
-    const cor = vidro([0.3, 0.38, 0.52], i, j, y, 0.6);
+    const cor = vidro([0.4, 0.5, 0.66], i, j, y, 0.6);
     return [...mescla(mescla(vezes([0.86, 0.57, 0.64], parede), [0.95, 0.9, 0.9], moldura), cor, dentro), 0.7 * dentro];
   },
   /** Vidro verde-mar em quadrados miúdos. */
   verde(u, v) {
     const { x, y, i, j } = celula(u, v, 16, 16);
     const dentro = borda(x, y, 0.07, 0.07);
-    const cor = vidro([0.11, 0.43, 0.52], i, j, y, 0.25);
+    const cor = vidro([0.24, 0.58, 0.66], i, j, y, 0.25);
     return [...mescla([0.5, 0.84, 0.86], cor, dentro), misturar(0.1, 0.7, dentro)];
   },
   /** Pedra castanha com janelas verde-água. */
@@ -94,14 +94,14 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const dentro = Math.min(borda(x, y, 0.15, 0.19), degrau(0.012, 0.03, Math.abs(x - 0.5)));
     const parede = 0.92 + ruido(u * 28, v * 28, 13, 28) * 0.08 + (x < 0.05 || x > 0.95 ? 0.14 : 0) - (y < 0.05 ? 0.2 : 0);
     const cor = vidro([0.36, 0.56, 0.58], i, j, y, 0.5);
-    return [...mescla(vezes([0.45, 0.41, 0.43], parede), cor, dentro), 0.7 * dentro];
+    return [...mescla(vezes([0.66, 0.6, 0.6], parede), cor, dentro), 0.7 * dentro];
   },
   /** Torre clara com fileiras de janelas em pé. */
   branca(u, v) {
     const { x, y, i, j } = celula(u, v, 16, 8);
     const vao = i % 4 === 3 ? 0 : Math.min(borda(x, y, 0.16, 0.2), 1);
     const parede = 0.95 + ruido(u * 20, v * 20, 17, 20) * 0.04 - (y > 0.94 ? 0.16 : 0) - (i % 4 === 3 && Math.abs(x - 0.5) < 0.06 ? 0.2 : 0);
-    const cor = vidro([0.16, 0.19, 0.27], i, j, y, 0.7);
+    const cor = vidro([0.24, 0.28, 0.38], i, j, y, 0.7);
     return [...mescla(vezes([0.97, 0.97, 0.93], parede), cor, vao), 0.6 * vao];
   },
   /** Vidro largo entre colunas de tijolo claro. */
@@ -109,7 +109,7 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const { x, y, i, j } = celula(u, v, 8, 8);
     const coluna = degrau(0.1, 0.07, Math.min(x, 1 - x));
     const viga = degrau(0.2, 0.17, y);
-    const cor = vidro([0.36, 0.42, 0.56], i, j, y, 0.45);
+    const cor = vidro([0.48, 0.55, 0.72], i, j, y, 0.45);
     const fio = degrau(0.02, 0.008, Math.abs(x - 0.5));
     const barro: Cor = [0.83, 0.56, 0.43];
     return [...mescla(mescla(cor, [0.7, 0.62, 0.62], Math.max(viga * 0.85, fio * 0.6)), vezes(barro, 0.96 + ruido(u * 40, v * 10, 19, 40) * 0.08), coluna), misturar(0.75, 0, Math.max(coluna, viga))];
@@ -119,8 +119,8 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const { x, y, i, j } = celula(u, v);
     const dentro = borda(x, y, 0.17, 0.2);
     const junta = degrau(0.03, 0.012, Math.min(x, 1 - x, y, 1 - y));
-    const cor = vidro([0.5, 0.56, 0.74], i, j, y, 0.7);
-    return [...mescla(vezes([0.21, 0.24, 0.42], 1 - junta * 0.45), cor, dentro), misturar(0.28, 0.6, dentro)];
+    const cor = vidro([0.66, 0.73, 0.9], i, j, y, 0.5);
+    return [...mescla(vezes([0.52, 0.55, 0.7], 1 - junta * 0.45), cor, dentro), misturar(0.28, 0.6, dentro)];
   },
   /** Concreto claro, para telhados, pilares e lajes. */
   liso(u, v) {
@@ -209,8 +209,10 @@ export function materialDaFachada(estilo: Estilo, panorama: DataTexture): MeshLa
         // Prédio em volta não está no infinito: o reflexo corre com a posição.
         r = normalize(r + vec3(sin(vMundo.z * 0.021), 0.35 * sin(vMundo.y * 0.017 + vMundo.x * 0.01), sin(vMundo.x * 0.023)) * 0.16);
         float rasante = pow(1.0 - clamp(-dot(olhar, nV), 0.0, 1.0), 3.0);
-        vec3 espelho = refletir(r, 1.2) * mix(vec3(0.62, 0.7, 0.98), vec3(1.0), rasante);
+        vec3 espelho = refletir(r, 1.2) * mix(vec3(0.8, 0.86, 1.02), vec3(1.0), rasante);
         outgoingLight = mix(outgoingLight, espelho, vidro * (0.3 + 0.55 * rasante));
+        // Vista do alto, a cidade se perde na claridade.
+        outgoingLight = mix(outgoingLight, vec3(0.55, 0.7, 1.0), 0.86 * smoothstep(110.0, 300.0, cameraPosition.y - vMundo.y));
         #include <opaque_fragment>`,
       );
   });

@@ -90,7 +90,7 @@ export interface Percurso {
   solidos: Solidos;
 }
 
-const ESTILOS: readonly Estilo[] = ['vidro', 'furos', 'marrom', 'verde', 'faixas', 'rosa', 'terracota', 'noite', 'vidro', 'furos', 'persianas'];
+const ESTILOS: readonly Estilo[] = ['vidro', 'furos', 'marrom', 'verde', 'faixas', 'rosa', 'terracota', 'noite', 'branca', 'furos', 'persianas'];
 
 export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   const s = new Sorteio(semente * 53 + 11);
@@ -135,7 +135,7 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   }
   {
     const u = lado() * s.entre(5, 12);
-    estruturas.push({ tipo: 'fenda', s: 690, u, abertura: 5.6, fundo: 20, altura: 190 });
+    estruturas.push({ tipo: 'fenda', s: 690, u, abertura: 4.6, fundo: 20, altura: 190 });
     const tombo = u > 0 ? 1 : -1;
     passar(664, u, 0, tombo);
     passar(716, u, 0, tombo);
@@ -160,7 +160,7 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
     passar(1030, -l * s.entre(4, 8), s.entre(-4, -1));
   }
   {
-    const [abertura, coluna] = [5.6, 3.6];
+    const [abertura, coluna] = [4.6, 4.2];
     const vao = s.inteiro(-1, 1);
     const u = vao * (abertura + coluna);
     estruturas.push({ tipo: 'colunata', s: 1098, y: t.altura(1098), abertura, coluna, fundo: 13, alto: 17 });

@@ -1,4 +1,4 @@
-import { Fog, Group, MeshPhongMaterial, PointLight, Quaternion, Vector3 } from 'three';
+import { DirectionalLight, Fog, Group, MeshPhongMaterial, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, Mola, misturar, saidaCubica } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
@@ -11,7 +11,7 @@ import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { criarDesfiladeiro, criarNuvens, Ruas } from './ambiente';
 import { CameraDeVoo, DE_COSTAS, type Vista } from './camera';
-import { chamar } from './elenco';
+import { chamar, Gestos } from './elenco';
 import { construir } from './estruturas';
 import { comReflexo, materialDaFachada, materialDoAco, pintarPanorama, SOL } from './fachadas';
 import { Libelula } from './libelula';
@@ -33,6 +33,8 @@ const ENCAIXE = 2.7;
 const DESPEDIDA = 5.6;
 /** Velocidade contra a parede, em m/s, que faz a libélula rodopiar. */
 const BATIDA_FORTE = 17;
+/** Os homens do clipe são grandes perto do bicho: três quartos do molde. */
+const PORTE = 0.74;
 const LUGAR = { dutch: new Vector3(0, -0.46, 0.02), ray: new Vector3(0, -0.47, -0.62) };
 
 const CIMA = new Vector3(0, 1, 0);
@@ -46,10 +48,12 @@ export default function libelula(ctx: Contexto): Fase {
   const voo = new Voo(trajeto);
   const tela = new CameraDeVoo();
   const esfera = new Esfera();
-  const sol = new Sol({ direcao: SOL, sombra: 150, resolucao: 3072, forca: 0.95, cor: '#fff2dc' });
-  const ambiente = luzAmbiente('#8c9be6', 0.62);
+  const sol = new Sol({ direcao: SOL, sombra: 150, resolucao: 3072, forca: 0.85, cor: '#fff2dc' });
+  const ambiente = luzAmbiente('#d3d6ea', 0.9);
+  /** Claridade que volta dos prédios iluminados: dá volume às faces na sombra. */
+  const rebatida = new DirectionalLight('#d6dcff', 0.42 * Math.PI);
   const lanterna = new PointLight('#fff0e0', 0, 13, 1.1);
-  const nevoa = new Fog('#86a8fa', 160, 2300);
+  const nevoa = new Fog('#8fb0fb', 90, 1700);
   const lente = new Lente(SOL);
   const fiapos = new Discos(260, '#ffffff');
   const montaria = new Group();
@@ -87,6 +91,7 @@ export default function libelula(ctx: Contexto): Fase {
   let forcaDasAsas = 1;
   const vista: Vista = { ...DE_COSTAS };
   const bracos = new Mola(60, 11);
+  const gestos = new Gestos();
   const passouPor = new Set<object>();
   const antes = { posicao: new Vector3(), giro: new Quaternion() };
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
@@ -379,21 +384,21 @@ export default function libelula(ctx: Contexto): Fase {
     vista.campo += voo.acelerando * 9;
     if (i < 0) {
       if (!entrada.segurando('acao') || momento !== 'voo') return { corta: false, taxa: 3.4 };
-      Object.assign(vista, { volta: 2.95, distancia: 5.3, altura: 0.95, mira: 0.3, desvio: 0, gira: 0.75 });
+      Object.assign(vista, { volta: 2.95, distancia: 5.4, altura: 1.6, mira: 0.45, desvio: 0, campo: 52, gira: 0.75 });
       return { corta: false, taxa: 6 };
     }
     const c = CENAS[i]!;
     const k = (voo.s - c.s0) / (c.s1 - c.s0);
     if (c.vista === 'recuo') {
       if (k > 0.8) return { corta: false, taxa: 5 };
-      Object.assign(vista, { volta: 3.02, distancia: 5.6, altura: 1.7, mira: 0.5, desvio: 0.3, campo: 66, gira: 0.7 });
+      Object.assign(vista, { volta: 3.02, distancia: 5.2, altura: 1.9, mira: 0.45, desvio: 0.2, campo: 56, gira: 0.7 });
       return { corta: mudou, taxa: 2 };
     }
     if (c.vista === 'maquina') return { corta: false, taxa: 4 };
     if (k > 0.8) return { corta: false, taxa: 4.4 };
     const lado = c.vista === 'lado' && k < 0.36;
-    if (lado) Object.assign(vista, { volta: 1.3, distancia: 5.2, altura: 0.7, mira: 0.35, desvio: -0.5, campo: 58, gira: 0.6 });
-    else Object.assign(vista, { volta: 2.82, distancia: 5, altura: 0.75, mira: 0.35, desvio: -0.3, campo: 62, gira: 0.85 });
+    if (lado) Object.assign(vista, { volta: 1.3, distancia: 4.2, altura: 0.75, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.6 });
+    else Object.assign(vista, { volta: 2.74, distancia: 5.2, altura: 1.35, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.85 });
     return { corta: false, taxa: 3.6 };
   }
 
@@ -434,11 +439,11 @@ export default function libelula(ctx: Contexto): Fase {
       em(1.9, -0.35 + tempo * 0.15, -4.4, v);
       em(-0.9, 2.6 - tempo * 0.45, 3, w);
       camera.mirar({ posicao: v, olhar: w, campo: 64, rolagem: -0.08, taxa: Infinity }, dt);
-      tela.cortar(rumo, { ...DE_COSTAS, volta: -0.4, distancia: 6.2, altura: 1.2 });
+      tela.cortar(rumo, { ...DE_COSTAS, volta: -0.4, distancia: 5.2, altura: 1.1 });
       return;
     }
     const k = tempo - 1.9;
-    Object.assign(vista, DE_COSTAS, { volta: -0.45 + k * 0.14, distancia: 6, altura: 1.1 + k * 0.2 });
+    Object.assign(vista, DE_COSTAS, { volta: -0.45 + k * 0.14, distancia: 5.1, altura: 1 + k * 0.15 });
     tela.mirar(camera, posicao, rumo, voo.rolagem, vista, { taxa: 3 }, dt);
   }
 
@@ -499,6 +504,7 @@ export default function libelula(ctx: Contexto): Fase {
         ray.tocar('queda_livre', { transicao: 0.35 });
       }
     }
+    gestos.desfazer();
     for (const quem of new Set([dutch, ray, milo, buck])) quem.atualizar(dt);
 
     const passos = Math.max(1, Math.ceil(dt / 0.02));
@@ -507,21 +513,21 @@ export default function libelula(ctx: Contexto): Fase {
     const naGarupa = momento !== 'abertura' || t > ENCAIXE;
     if (naGarupa && !(momento === 'despedida' && t > 2.9)) {
       const abre = Math.max(0, bracos.valor);
-      ray.girarOsso('braco_E', FRENTE, abre * 0.95);
-      ray.girarOsso('braco_D', FRENTE, -abre * 0.95);
-      ray.girarOsso('antebraco_E', FRENTE, abre * 0.35);
-      ray.girarOsso('antebraco_D', FRENTE, -abre * 0.35);
-      ray.girarOsso('cabeca', CIMA, Math.sin(relogio * 0.7) * 0.35);
+      gestos.girar(ray, 'braco_E', FRENTE, abre * 0.95);
+      gestos.girar(ray, 'braco_D', FRENTE, -abre * 0.95);
+      gestos.girar(ray, 'antebraco_E', FRENTE, abre * 0.35);
+      gestos.girar(ray, 'antebraco_D', FRENTE, -abre * 0.35);
+      gestos.girar(ray, 'cabeca', CIMA, Math.sin(relogio * 0.7) * 0.35);
     }
     // Os dois jogam o corpo contra a curva e olham para onde vão.
     const inclina = limitar(-voo.vu / 21, -1, 1);
     for (const quem of [dutch, ray]) {
       if (quem === ray && !naGarupa) continue;
-      quem.girarOsso('coluna', FRENTE, -inclina * 0.16 - voo.tombo * 0.12);
-      quem.girarOsso('pescoco', CIMA, -inclina * 0.3);
+      gestos.girar(quem, 'coluna', FRENTE, -inclina * 0.16 - voo.tombo * 0.12);
+      gestos.girar(quem, 'pescoco', CIMA, -inclina * 0.3);
     }
-    dutch.girarOsso('cabeca', FRENTE, -voo.rolagem * 0.28);
-    dutch.girarOsso('cabeca', ESQUERDA, -0.22);
+    gestos.girar(dutch, 'cabeca', FRENTE, -voo.rolagem * 0.28);
+    gestos.girar(dutch, 'cabeca', ESQUERDA, -0.22);
   }
 
   function moverCoadjuvantes(dt: number): void {
@@ -610,6 +616,7 @@ export default function libelula(ctx: Contexto): Fase {
       await pausa(0.78);
 
       bicho = new Libelula(panorama);
+      bicho.scale.setScalar(PORTE);
       montaria.add(bicho);
       voadores = new Voadores(percurso.voadores, (s, u, alto, alvo) => trajeto.ponto(s, u, alto, alvo), s => trajeto.rumo(s), panorama);
       maquina = new ParafusoAereo();
@@ -621,9 +628,10 @@ export default function libelula(ctx: Contexto): Fase {
       jatos = new Esquadrilha('jato', 7, panorama);
       avioes = new Esquadrilha('aviaozinho', 4, panorama);
       passaros = new Passaros(3);
-      ceu = criarCeu({ topo: '#2f63e4', horizonte: '#8db4ff', nuvem: '#ffffff', sombraDaNuvem: '#a9c4ff', cobertura: 0.42, sol: SOL, corDoSol: '#fffaf0', repeticao: 2 });
+      ceu = criarCeu({ topo: '#2f63e4', horizonte: '#8db4ff', nuvem: '#ffffff', sombraDaNuvem: '#a9c4ff', cobertura: 0.32, sol: SOL, corDoSol: '#fffaf0', repeticao: 2 });
       cena.add(ceu, ruas, montaria, voadores, maquina, helicoptero, jatos, avioes, passaros, fiapos, lente);
-      cena.add(sol, sol.target, ambiente, lanterna);
+      rebatida.position.set(-0.45, 0.25, -0.85);
+      cena.add(sol, sol.target, ambiente, rebatida, lanterna);
       cena.fog = nevoa;
       await pausa(0.92);
 
@@ -700,14 +708,14 @@ export default function libelula(ctx: Contexto): Fase {
       bicho.ordenarAsas(camera.three);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0006;
       const noCeu = degrau(CEU - 40, CEU + 260, voo.s);
-      ambiente.intensity = Math.PI * misturar(0.6, 0.7, noCeu);
+      ambiente.intensity = Math.PI * misturar(0.9, 0.78, noCeu);
       const rumo = trajeto.rumo(voo.s);
       const olhaParaTras = Math.abs(giroCurto(Math.atan2(visto.posicao.x - c.x, visto.posicao.z - c.z), rumo)) > 1.6 ? -1 : 1;
       v.set(visto.posicao.x + Math.sin(rumo) * 48 * olhaParaTras, visto.posicao.y, visto.posicao.z + Math.cos(rumo) * 48 * olhaParaTras);
       sol.seguir(v);
       // Luz curta junto da câmera: contra o sol, pele e listras ainda se leem.
       lanterna.position.lerpVectors(c, visto.posicao, 0.35).addScaledVector(CIMA, 1.6);
-      lanterna.intensity = misturar(9, 6, luz);
+      lanterna.intensity = misturar(4, 2.5, luz);
       lente.atualizar(camera.three, solEm(v3.copy(c)), dt);
     },
 

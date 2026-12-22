@@ -174,6 +174,18 @@ export function criarDesfiladeiro(t: Trajeto, semente: number): Group {
   return g;
 }
 
+/** Do alto o chão vira claridade: no fim da fase só há céu por baixo. */
+function sumirNoAlto(material: MeshLambertMaterial): MeshLambertMaterial {
+  material.onBeforeCompile = q => {
+    q.fragmentShader = q.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'outgoingLight = mix(outgoingLight, vec3(0.55, 0.7, 1.0), smoothstep(110.0, 270.0, cameraPosition.y));\n#include <opaque_fragment>',
+    );
+  };
+  material.customProgramCacheKey = () => 'libelula-chao';
+  return material;
+}
+
 const MEIA_RUA = 13;
 const CARROS = 70;
 
@@ -215,7 +227,7 @@ export class Ruas extends Group {
       malha.receiveShadow = true;
       this.add(malha);
     };
-    fita(-MEIA_RUA, MEIA_RUA, 0.06, 64, new MeshLambertMaterial({ map: asfalto, side: DoubleSide }));
+    fita(-MEIA_RUA, MEIA_RUA, 0.06, 64, sumirNoAlto(new MeshLambertMaterial({ map: asfalto, side: DoubleSide })));
     const quarteirao = pintarTextura(512, 512, (u, v) => {
       const [x, y] = [(u * 4) % 1, (v * 4) % 1];
       const rua = Math.min(x, 1 - x, y, 1 - y) < 0.09;
@@ -223,7 +235,7 @@ export class Ruas extends Group {
       const verde = degrau(0.05, 0.25, fractal(u * 12, v * 12, 3, 19, 12));
       return rua ? [0.27, 0.28, 0.34] : [misturar(k, 0.24, verde) * 0.92, misturar(k, 0.4, verde) * 0.95, misturar(k, 0.24, verde) * 1.1];
     });
-    const chao = new Mesh(new PlaneGeometry(5200, 5200).rotateX(-Math.PI / 2), new MeshLambertMaterial({ map: quarteirao }));
+    const chao = new Mesh(new PlaneGeometry(5200, 5200).rotateX(-Math.PI / 2), sumirNoAlto(new MeshLambertMaterial({ map: quarteirao })));
     quarteirao.repeat.set(15, 15);
     t.ponto(1200, 0, 0, chao.position).setY(0);
     chao.receiveShadow = true;
@@ -318,7 +330,7 @@ export function criarNuvens(t: Trajeto, semente: number): InstancedMesh<PlaneGeo
       void main() {
         vec4 t = texture2D(mapa, vUv);
         vec3 cor = mix(escuro, claro, clamp(t.r * 0.6 + vLuz * 0.6, 0.0, 1.0));
-        gl_FragColor = vec4(mix(cor, ceu, vLonge * 0.65), t.a * vAlfa * 0.62);
+        gl_FragColor = vec4(mix(cor, ceu, vLonge * 0.65), t.a * vAlfa * 0.46);
       }`,
   });
   const malha = new InstancedMesh(new PlaneGeometry(1, 1), material, nuvens.length * TUFOS);

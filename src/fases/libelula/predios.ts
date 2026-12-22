@@ -14,7 +14,7 @@ const TONS: Record<Estilo, readonly [string, string]> = {
   vidro: ['#dfe6ff', '#ffffff'], faixas: ['#ffffff', '#dcdcf2'], furos: ['#f2f0ff', '#c9cdf0'], persianas: ['#ffffff', '#cfe0ff'], rosa: ['#ffffff', '#ffd9d0'],
   verde: ['#ffffff', '#c8f0ff'], marrom: ['#ffffff', '#e8d4c4'], branca: ['#ffffff', '#f4f2ff'], terracota: ['#ffffff', '#e6d6ff'], noite: ['#ffffff', '#b9c4ff'], liso: ['#ffffff', '#dcdcec'],
 };
-const PEDRA: Partial<Record<Estilo, string>> = { rosa: '#c98f9c', marrom: '#7d7274', noite: '#5b6390', terracota: '#c99a86', verde: '#7fb6bd', vidro: '#9aa2cc', persianas: '#8f9cc8' };
+const PEDRA: Partial<Record<Estilo, string>> = { rosa: '#c98f9c', marrom: '#a09496', noite: '#8088b4', terracota: '#c99a86', verde: '#7fb6bd', vidro: '#9aa2cc', persianas: '#8f9cc8' };
 
 const p = new Vector3();
 

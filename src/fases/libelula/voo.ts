@@ -13,13 +13,13 @@ export interface ComandosDeVoo {
 
 /** Pontos do corpo que batem: x para a esquerda, y para cima, z para a frente. Os de `asa` só raspam. */
 export const CORPO: readonly { p: Vector3; raio: number; asa: boolean }[] = [
-  { p: new Vector3(0, -0.1, 0.9), raio: 0.75, asa: false },
-  { p: new Vector3(0, 0, 2.3), raio: 0.55, asa: false },
-  { p: new Vector3(0, 0.75, -0.3), raio: 0.5, asa: false },
-  { p: new Vector3(3.5, 0.3, 1.1), raio: 0.3, asa: true },
-  { p: new Vector3(-3.5, 0.3, 1.1), raio: 0.3, asa: true },
-  { p: new Vector3(1.9, 0.2, 1.1), raio: 0.35, asa: true },
-  { p: new Vector3(-1.9, 0.2, 1.1), raio: 0.35, asa: true },
+  { p: new Vector3(0, -0.08, 0.68), raio: 0.58, asa: false },
+  { p: new Vector3(0, 0, 1.7), raio: 0.42, asa: false },
+  { p: new Vector3(0, 0.7, -0.3), raio: 0.5, asa: false },
+  { p: new Vector3(2.65, 0.25, 0.85), raio: 0.3, asa: true },
+  { p: new Vector3(-2.65, 0.25, 0.85), raio: 0.3, asa: true },
+  { p: new Vector3(1.4, 0.15, 0.85), raio: 0.3, asa: true },
+  { p: new Vector3(-1.4, 0.15, 0.85), raio: 0.3, asa: true },
 ];
 
 export const TOMBADO = 1.45;

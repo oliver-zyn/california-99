@@ -18,7 +18,7 @@ export interface Vista {
   gira: number;
 }
 
-export const DE_COSTAS: Vista = { volta: 0, distancia: 6.6, altura: 1.75, mira: 0.5, desvio: 0.35, campo: 64, gira: 0.3 };
+export const DE_COSTAS: Vista = { volta: 0, distancia: 5.7, altura: 1.4, mira: 0.8, desvio: 0.3, campo: 54, gira: 0.4 };
 
 export class CameraDeVoo {
   readonly vista: Vista = { ...DE_COSTAS };
