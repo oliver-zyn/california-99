@@ -119,11 +119,13 @@ export class Musica {
       () => false,
     );
     this.#usar(arquivo);
-    if (this.#tocando) this.tocar();
+    this.tocar();
     return lembrou;
   }
 
   async esquecer(): Promise<void> {
+    // Apaga antes de tirar o nome da tela, pelo mesmo motivo. Se não der, não havia nada guardado.
+    await noBanco('readwrite', t => t.delete(CHAVE)).catch(() => undefined);
     this.#audio.pause();
     this.#audio.removeAttribute('src');
     if (this.#endereco) URL.revokeObjectURL(this.#endereco);
@@ -131,11 +133,6 @@ export class Musica {
     this.nome = null;
     this.aoMudar();
     if (this.#tocando) this.tocar();
-    try {
-      await noBanco('readwrite', t => t.delete(CHAVE));
-    } catch {
-      // Nada guardado para apagar.
-    }
   }
 
   #usar(arquivo: File): void {
