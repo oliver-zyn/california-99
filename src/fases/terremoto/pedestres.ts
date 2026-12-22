@@ -4,7 +4,7 @@ import type { Personagem } from '../../motor/personagem';
 import { Sorteio } from '../../motor/sorteio';
 import { type Figura, Gentes, type IdModelo } from '../calcada/gente';
 import { piso } from './corredor';
-import { passada, protegerACabeca, torcer } from './elenco';
+import { passada, protegerACabeca, sombraDeUmLado, torcer } from './elenco';
 import { ondaEm } from './onda';
 import type { Perigo } from './roteiro';
 import { FENDA, naEsquina, noMundo, TRECHOS } from './trajeto';
@@ -57,6 +57,7 @@ export class Pedestres {
     for (let i = 0; i < QUANTOS; i++) {
       const figura = gentes.criar(MODELOS[i % MODELOS.length]!, this.#sorteio);
       if (!figura.corpo) continue;
+      sombraDeUmLado(figura.raiz);
       cena.add(figura.raiz);
       const p: Pessoa = { figura, corpo: figura.corpo, modo: 'foge', s: -99, u: 0, faixa: 0, y: 0, vy: 0, vs: 0, vu: 0, rumo: 0, fase: this.#sorteio.valor() * TAU, susto: 'corre', solta: false, quando: 0 };
       this.#nascer(p, 4, 6 + i * 5);

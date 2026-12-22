@@ -13,7 +13,7 @@ import { criarPredios, type Ondulado, type Tombado, type Tombo } from './cidade'
 import { abertura, caminhoLivre, corteEm, entre, NO_VAO, PARA_CIMA, planoEm, vistaDeCostas, vistaDoPlano } from './camera';
 import { Corredor, type Ordens, piso, PULO, TROTE } from './corredor';
 import { Destrocos, type Efeitos } from './destrocos';
-import { chamarOsQuatro, endireitar, passada, protegerACabeca } from './elenco';
+import { chamarOsQuatro, endireitar, passada, protegerACabeca, sombraDeUmLado } from './elenco';
 import { Entulho } from './entulho';
 import { criarFachadas } from './fachadas';
 import { criarLava } from './lava';
@@ -527,7 +527,10 @@ export default function terremoto(ctx: Contexto): Fase {
       destrocos.distancia = s => s - agora.s;
       cena.add(destrocos, poeira, cacos, faiscas, entulho);
       quatro = await chamarOsQuatro();
-      for (const p of Object.values(quatro)) cena.add(p.raiz);
+      for (const p of Object.values(quatro)) {
+        sombraDeUmLado(p.raiz);
+        cena.add(p.raiz);
+      }
       pedestres = new Pedestres(semente, percurso.perigos);
       await pedestres.carregar(cena);
       await pausa(0.9);
