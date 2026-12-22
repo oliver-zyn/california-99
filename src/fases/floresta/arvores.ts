@@ -186,65 +186,108 @@ export function criarCopa(semente: number, ramos: number, { cone = 0.92, tamanho
   return m.geometria();
 }
 
-/** Os quatro tufos do atlas da copa. */
-const TUFOS: readonly [number, number, number, number][] = [[0.02, 0.02, 0.48, 0.48], [0.52, 0.02, 0.98, 0.48], [0.02, 0.52, 0.48, 0.98], [0.52, 0.52, 0.98, 0.98]];
+/** Os quatro galhos do atlas, com o cabo embaixo: os dois primeiros são cheios. */
+const GALHOS: readonly [number, number, number, number][] = [[0.065, 0.015, 0.435, 0.485], [0.565, 0.015, 0.935, 0.485], [0.065, 0.515, 0.435, 0.985], [0.565, 0.515, 0.935, 0.985]];
 
-/**
- * Copa vista de cima e de perto do alto: tufos redondos em camadas em volta de um miolo escuro, que
- * tapa o céu por trás. Raio 1 na base e 1 de altura.
- */
-export function criarCopaCheia(semente: number, tufos: number, { ponta = 0.75, folhas = 6, tufo = 0.36, miolo = true } = {}): BufferGeometry {
+export interface Galho {
+  /** Onde ele sai do tronco. */
+  pe: Vector3;
+  /** Direção no chão, como em `Math.sin(rumo), Math.cos(rumo)`. */
+  rumo: number;
+  comprido: number;
+  /** Inclinação na saída, em radianos, e quanto a ponta pende. */
+  sobe: number;
+  cai: number;
+  /** Claridade junto do tronco e na ponta. */
+  luz: readonly [number, number];
+  /** 0: uma folha só. 1: mais dois raminhos, para ter corpo visto de qualquer lado. */
+  ramos: 0 | 1;
+}
+
+/** Um galho de conífera: a lâmina com a madeira desenhada, dobrada em telhado, e raminhos que saem dela para os lados. */
+export function porGalho(m: Molde, s: Sorteio, { pe, rumo, comprido, sobe, cai, luz, ramos }: Galho): void {
+  const PARTES = ramos ? 3 : 2;
+  const [u0, v0, u1, v1] = GALHOS[s.inteiro(0, 3)]!;
+  const meia = comprido * 0.4;
+  const dobra = s.entre(0.3, 0.6);
+  const torce = s.entre(-0.3, 0.3);
+  const [dx, dz] = [Math.sin(rumo), Math.cos(rumo)];
+  const inicio = m.quantos;
+  const p = pe.clone();
+  let ang = sobe;
+  for (let j = 0; j <= PARTES; j++) {
+    const t = j / PARTES;
+    const claro = misturar(luz[0], luz[1], t ** 0.8);
+    for (const lado of [-1, 0, 1]) {
+      const w = lado * meia;
+      const y = -Math.abs(w) * dobra + w * torce;
+      m.ponto(p.x + dz * w, p.y + y, p.z - dx * w, misturar(u0, u1, (lado + 1) / 2), misturar(v0, v1, t), [claro, claro, claro]);
+      // Entre a face da folha e o lado de fora da árvore: a copa ganha um lado de luz e outro de sombra.
+      const n = new Vector3(dx * 0.75 + dz * lado * 0.35, 0.8 - Math.sin(ang) * 0.3, dz * 0.75 - dx * lado * 0.35).normalize();
+      m.normais.push(n.x, n.y, n.z);
+    }
+    if (ramos && j > 0 && j < PARTES) {
+      for (const lado of [-1, 1]) {
+        porGalho(m, s, {
+          pe: p.clone(), rumo: rumo + lado * s.entre(0.55, 1), comprido: comprido * s.entre(0.46, 0.62) * (1.2 - 0.35 * t), sobe: ang + s.entre(-0.15, 0.55), cai: cai * 0.8,
+          luz: [claro * 0.8, luz[1] * s.entre(0.9, 1.15)], ramos: 0,
+        });
+      }
+    }
+    p.x += (dx * Math.cos(ang) * comprido) / PARTES;
+    p.z += (dz * Math.cos(ang) * comprido) / PARTES;
+    p.y += (Math.sin(ang) * comprido) / PARTES;
+    ang -= cai / PARTES;
+  }
+  if (!ramos) return m.grade(inicio, 3, PARTES + 1);
+  // Os raminhos entraram no meio da lista: cada fileira começa num lugar.
+  const fileira = (j: number) => inicio + j * 3 + Math.max(0, j - 1) * 2 * 9;
+  for (let j = 0; j < PARTES; j++) for (const i of [0, 1]) m.quadro(fileira(j) + i, fileira(j) + i + 1, fileira(j + 1) + i + 1, fileira(j + 1) + i);
+}
+
+export interface Conifera {
+  galhos: number;
+  /** Metros do chão da copa à ponta e do tronco à ponta do galho mais comprido. */
+  alto: number;
+  raio: number;
+  /** Abaixo de 1 engorda o alto da copa; acima, afina. */
+  ponta: number;
+  ramos: 0 | 1;
+}
+
+/** Quanto o tronco desce abaixo da copa, em alturas dela. */
+const FUNDO_DO_TRONCO = 1.1;
+
+/** Árvore vista do alto: galhos de verdade em volta de um tronco que se vê entre eles. A base da copa fica na origem. */
+export function criarConifera(semente: number, { galhos, alto, raio, ponta, ramos }: Conifera): { folhas: BufferGeometry; tronco: BufferGeometry } {
   const s = new Sorteio(semente);
-  const m = new Molde();
-  const raioEm = (h: number) => Math.max(0.03, (1 - h) ** ponta * (0.82 + 0.18 * Math.sin(h * 23 + semente)));
-  // Ponto cheio do atlas: o miolo não tem buraco.
-  const [U, V] = [0.25, 0.3];
-  const n = new Vector3();
-  const VOLTAS = 9;
-  for (let j = 0; miolo && j <= 6; j++) {
-    const h = j / 6;
+  const folhas = new Molde();
+  const grosso = (h: number) => 0.03 + raio * 0.085 * (1 - h);
+  for (let i = 0; i < galhos; i++) {
+    const h = ((i + s.valor()) / galhos) ** 0.8;
+    const rumo = i * 2.39996 + s.entre(-0.5, 0.5);
+    // Andares de galho mais comprido deixam sombra entre eles.
+    const andar = 0.84 + 0.2 * Math.sin(h * 31 + semente) + s.entre(-0.16, 0.2);
+    const comprido = Math.max(raio * 0.2, raio * (1 - h) ** ponta * andar * 1.08);
+    porGalho(folhas, s, {
+      pe: new Vector3(Math.sin(rumo) * grosso(h) * 0.6, h * alto * 0.985, Math.cos(rumo) * grosso(h) * 0.6),
+      rumo, comprido, sobe: misturar(0.12, 0.95, h ** 1.6) + s.entre(-0.12, 0.16), cai: misturar(0.75, 0.3, h) * s.entre(0.6, 1.3),
+      luz: [0.26, misturar(0.55, 1.1, degrau(0, 0.75, h)) * s.entre(0.78, 1.16)], ramos: comprido > raio * 0.3 ? ramos : 0,
+    });
+  }
+  const tronco = new Molde();
+  const VOLTAS = 8;
+  const niveis = [-FUNDO_DO_TRONCO, 0, 0.35, 0.7, 0.96];
+  for (const h of niveis) {
     for (let i = 0; i <= VOLTAS; i++) {
       const a = (i / VOLTAS) * TAU;
-      const r = raioEm(h) * 0.6;
-      m.ponto(Math.cos(a) * r, h * 0.94, -Math.sin(a) * r, U, V, [0.3, 0.32, 0.34]);
-      m.normais.push(Math.cos(a) * 0.8, 0.6, -Math.sin(a) * 0.8);
+      const r = grosso(h);
+      const claro = misturar(0.55, 0.95, degrau(-0.2, 0.8, h));
+      tronco.ponto(Math.cos(a) * r, h * alto, -Math.sin(a) * r, i / VOLTAS, (h * alto) / 5, [claro, claro, claro]);
     }
   }
-  if (miolo) m.grade(0, VOLTAS + 1, 7);
-  const [centro, fora, lado, cima] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-  for (let i = 0; i < tufos; i++) {
-    const h = ((i + s.valor()) / tufos) ** 1.15;
-    const a = i * 2.39996 + s.entre(-0.3, 0.3);
-    const r = raioEm(h) * s.entre(0.74, 0.98);
-    const largo = tufo * (0.5 + 0.6 * (1 - h)) * s.entre(0.8, 1.2);
-    centro.set(Math.cos(a) * r, h, Math.sin(a) * r);
-    const claro = s.entre(0.78, 1.15);
-    for (let k = 0; k < folhas; k++) {
-      // Metade de cima da bola voltada para fora.
-      const [b, e] = [a + s.entre(-1.25, 1.25), s.entre(-0.35, 1.3)];
-      fora.set(Math.cos(b) * Math.cos(e), Math.sin(e), Math.sin(b) * Math.cos(e));
-      lado.set(-fora.z, s.entre(-0.4, 0.4), fora.x).normalize();
-      // O claro da textura fica para cima.
-      cima.crossVectors(fora, lado).multiplyScalar(-1);
-      if (cima.y < 0) cima.negate();
-      const [u0, v0, u1, v1] = TUFOS[s.inteiro(0, 3)]!;
-      const inicio = m.quantos;
-      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-        // A ponta dobra para dentro: a bola fica redonda no contorno.
-        const dentro = y > 0 ? 0.1 : 0.5;
-        const px = centro.x + (fora.x * dentro + lado.x * x * 0.62 + cima.x * y * 0.62) * largo;
-        const py = centro.y + (fora.y * dentro + lado.y * x * 0.62 + cima.y * y * 0.62) * largo * 0.42;
-        const pz = centro.z + (fora.z * dentro + lado.z * x * 0.62 + cima.z * y * 0.62) * largo;
-        const alto = limitar((py - centro.y) / (largo * 0.42) * 0.5 + 0.5, 0, 1);
-        const luz = misturar(0.5, 1.12, alto) * claro * misturar(0.7, 1.08, h);
-        m.ponto(px, py, pz, x < 0 ? u0 : u1, y < 0 ? v0 : v1, [luz, luz, luz]);
-        n.set(fora.x + Math.cos(a) * 0.5, fora.y + 0.45, fora.z + Math.sin(a) * 0.5).normalize();
-        m.normais.push(n.x, n.y, n.z);
-      }
-      m.quadro(inicio, inicio + 1, inicio + 2, inicio + 3);
-    }
-  }
-  return m.geometria();
+  tronco.grade(0, VOLTAS + 1, niveis.length);
+  return { folhas: folhas.geometria(), tronco: costurar(tronco.geometria()) };
 }
 
 /** Moita redonda e fofa, com 1 de altura: leques do tufo inclinados para fora. */

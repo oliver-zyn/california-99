@@ -106,7 +106,7 @@ export class Cenario {
     progresso(0.8);
     this.#mina = criarMina(this.mapa, t);
     this.#matas.segunda.add(criarCabana(this.mapa, t));
-    this.#rasteiro = this.#matas.segunda.children.filter(c => c !== this.#matas.altas && c !== this.#matas.baixas && c.name !== 'gigante' && c.name !== 'parede');
+    this.#rasteiro = this.#matas.segunda.children.filter(c => c !== this.#matas.altas && c.name !== 'gigante' && c.name !== 'parede');
     this.#carrinho = criarCarrinho(t);
     this.#farol = new Sprite(new SpriteMaterial({ map: pintarHalo(), color: '#ff3418', blending: AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
     // Nos primeiros quadros tudo é desenhado para aquecer: longe dos olhos de quem joga.
@@ -237,10 +237,8 @@ export class Cenario {
     if (momento !== 'topo') this.#morro = false;
     else if (rumoDaCamera > -0.12 && rumoDaCamera < 1) this.#morro = true;
     const morro = this.#morro;
-    this.#alto.desenhar(v.escalada, aquece || acima, aquece || !morro, aquece || morro);
+    this.#alto.desenhar(v.escalada, aquece || acima, aquece || !morro, aquece || morro, alfa);
     this.#matas.altas.visible = aquece || !acima;
-    this.#matas.baixas.visible = aquece || acima;
-    this.#matas.tapa.visible = aquece || !morro;
     for (const c of this.#rasteiro) c.visible = aquece || !morro;
     this.#ceu.visible = dentro < 1;
     // De cima, a parede que fecha o horizonte apareceria como um muro atrás das copas.

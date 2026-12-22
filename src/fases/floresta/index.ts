@@ -503,6 +503,10 @@ export default function floresta(ctx: Contexto): Fase {
 
   escalada.aoSaltar = () => som.tocar('pulo', { volume: 0.5, tom: 1.15 });
   escalada.aoAvisar = () => som.tocar('estalo');
+  escalada.aoSoltar = ({ h, a }) => {
+    som.tocar('folhas', { volume: 0.5 });
+    cenario.levantarFolhas(escalada.ponto(v, h, a), 22);
+  };
   escalada.aoAcertar = () => {
     som.tocar('batida', { volume: 0.7 });
     camera.tremer(0.5);

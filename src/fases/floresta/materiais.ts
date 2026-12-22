@@ -24,7 +24,7 @@ export const COR_DO_SOL = '#ffd2a0';
 
 const NOMES = [
   'casca', 'casca_relevo', 'musgo', 'musgo_relevo', 'terra', 'pedra', 'pedra_relevo', 'mina', 'mina_relevo', 'tabua',
-  'tabua_relevo', 'ramos', 'copa', 'samambaia', 'capim', 'tufo', 'parede',
+  'tabua_relevo', 'ramos', 'galho', 'samambaia', 'capim', 'tufo', 'parede',
 ] as const;
 export type Texturas = Record<(typeof NOMES)[number], Texture>;
 
@@ -271,3 +271,19 @@ export const materialDeFolha = (mapa: Texture, cor: ColorRepresentation, vento: 
     },
   });
 
+/** Galhos da copa: folha miúda, que de longe sumiria no corte da transparência, e a borda macia do antisserrilhado. */
+export function materialDeGalho(mapa: Texture, cor: ColorRepresentation): MeshPhongMaterial {
+  return material({
+    map: mapa, color: cor, alphaTest: 0.3, alphaToCoverage: true, side: DoubleSide, vertexColors: true, shininess: 2, specular: '#080a08',
+    mais: p => {
+      p.fragmentShader = p.fragmentShader
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec2 passoDaFolha = fwidth(vMapUv) * 1024.0;
+          diffuseColor.a *= 1.0 + 0.3 * max(0.0, log2(max(passoDaFolha.x, passoDaFolha.y)));`,
+        );
+    },
+  });
+}
