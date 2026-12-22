@@ -19,6 +19,7 @@ import {
   SphereGeometry,
   Vector3,
   type WebGLProgramParametersWithUniforms,
+  type WebGLRenderer,
 } from 'three';
 import { limitar } from '../../motor/contas';
 import { compartilhar, pintarTextura } from '../../motor/efeitos/texturas';
@@ -160,7 +161,7 @@ export function molharVivo<T extends Material>(material: T, forca = 1, some = 1.
       .replace(
         '#include <alphatest_fragment>',
         `#include <alphatest_fragment>
-        if (smoothstep(${(some * 0.45).toFixed(2)}, ${some.toFixed(2)}, length(vViewPosition)) < ${GRADE}) discard;`,
+        if (imerso > 0.5 && smoothstep(${(some * 0.45).toFixed(2)}, ${some.toFixed(2)}, length(vViewPosition)) < ${GRADE}) discard;`,
       )
       .replace(
       '#include <opaque_fragment>',
@@ -311,6 +312,10 @@ const PIXELS = /* glsl */ `
     return metros * projectionMatrix[1][1] * alturaDaTela * 0.5 / max(0.05, -visao.z);
   }`;
 const alturaDaTela = { value: 1080 };
+/** Os pontos têm tamanho em pixels: sem isto, encolhem na tela grande e engordam na pequena. */
+const medirTela = (renderer: WebGLRenderer): void => {
+  alturaDaTela.value = renderer.domElement.height;
+};
 
 /** Poeira viva parada na água em volta da câmera: dá a sensação de velocidade. */
 export class Plancton extends Points<BufferGeometry, ShaderMaterial> {
@@ -357,6 +362,7 @@ export class Plancton extends Points<BufferGeometry, ShaderMaterial> {
       }),
     );
     this.frustumCulled = false;
+    this.onBeforeRender = medirTela;
   }
 }
 
@@ -422,6 +428,7 @@ export class Colunas extends Points<BufferGeometry, ShaderMaterial> {
       }),
     );
     this.frustumCulled = false;
+    this.onBeforeRender = medirTela;
     this.renderOrder = 10;
   }
 }

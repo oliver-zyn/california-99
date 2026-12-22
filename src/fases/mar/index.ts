@@ -332,7 +332,7 @@ export default function mar(ctx: Contexto): Fase {
     for (const b of fundo.bolsoes) {
       if (Math.hypot(b.x - p.x, b.z - p.z) < 1.5 + (p.y - b.y) * 0.06 && p.y > b.y - 1 && p.y < b.y + 14) {
         respira = true;
-        if (b.z > seguro.z) Object.assign(seguro, { x: b.x, y: Math.min(p.y, b.y + 4), z: b.z });
+        if (b.z > seguro.z) Object.assign(seguro, { x: b.x, y: limitar(p.y, b.y + 2, b.y + 4), z: b.z });
       }
     }
     if (respira) {
@@ -505,6 +505,8 @@ export default function mar(ctx: Contexto): Fase {
 
   function passoDoSurfe(dt: number): void {
     quebra += VELOCIDADE_DA_ONDA * dt;
+    // Fora d'água se respira.
+    if (nadador.oxigenio < 0.6) nadador.respirar(dt * 0.4);
     const { x, y } = entrada.mover;
     const pular = entrada.apertou('pular');
     const noFim = surfista.tempo > DURACAO - JANELA_DO_SALTO;
@@ -620,6 +622,10 @@ export default function mar(ctx: Contexto): Fase {
 
   function linhas(): void {
     const p = nadador.posicao;
+    // Como no clipe, a barra de profundidade sobe até encher na superfície.
+    const y = momento === 'carona' ? cacador.posicao.y : p.y;
+    instrumento.oxigenio = nadador.oxigenio;
+    instrumento.profundidade = embaixo.visible ? limitar(1 + y / 27, 0.02, 1) : 1;
     if (total < 5) {
       painel.linhas([
         [(492.9 + p.z * 5.2).toFixed(1), 'X-COORD'],
@@ -634,8 +640,6 @@ export default function mar(ctx: Contexto): Fase {
       [(ar * 659.7).toFixed(1), 'RESERVE'],
       [relogio(total), 'ELAPSED'],
     ]);
-    instrumento.oxigenio = ar;
-    instrumento.profundidade = momento === 'nado' || momento === 'tombo' || momento === 'carona' ? limitar(-p.y / 27, 0.02, 1) : 1;
   }
 
   function pintarAgua(dt: number): void {
@@ -787,6 +791,7 @@ export default function mar(ctx: Contexto): Fase {
       tela.cortar(nadador.rumo);
       painel.localizar(LONGITUDE, LATITUDE, instrumento);
       painel.cabecas(personagem.id);
+      linhas();
     },
 
     passo(dt) {
@@ -929,7 +934,7 @@ export default function mar(ctx: Contexto): Fase {
         const c = fundo.centro(p.z);
         x = p.x > c ? 1 : -1;
         y = 0.3;
-        pular = d < 5.6;
+        pular = d < 4.8;
       }
       return { x, y, pular, especial: nadador.oxigenio > 0.7 && cacador.estado !== 'tonto' };
     }
