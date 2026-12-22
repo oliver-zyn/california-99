@@ -154,7 +154,7 @@ export class Surfista {
       }
       // Quem surfa colado na espuma também tem um segundo para ver a barbatana antes de ela valer.
       if (e.tipo === 'barbatana' && this.aVista(e) < 1) continue;
-      const alcance = e.tipo === 'estrela' ? 0.2 : 0.1;
+      const alcance = e.tipo === 'estrela' ? 0.2 : 0.08;
       const alto = e.tipo === 'estrela' ? 3 : 1;
       if (Math.abs(falta) < ALCANCE && Math.abs(e.f - this.f) < alcance && this.h < alto) {
         e.feito = true;

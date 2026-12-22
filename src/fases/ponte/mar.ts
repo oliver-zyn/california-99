@@ -30,6 +30,15 @@ export const LONGE = '#8eabfb';
 /** Metros em que a névoa cobre dois terços do que está atrás dela. */
 const NEVOA = 1150;
 
+/** Da metade do vão em diante, o aço da ponte perde o laranja e fica violeta: é o que dá o tamanho dela. */
+const AR = /* glsl */ `gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.24, 0.2, 0.58), 0.8 * smoothstep(70.0, 360.0, vFogDepth));`;
+
+/** Claridade fria que volta do mar e do céu para a face do aço que está na sombra. */
+const REBOTE = /* glsl */ `
+  vec3 nRebote = inverseTransformDirection(normal, viewMatrix);
+  float rebote = 0.5 + 0.5 * dot(nRebote, normalize(vec3(0.2, -0.45, 0.86)));
+  totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.24, 0.29, 0.48) + vec3(0.016, 0.018, 0.06)) * rebote * rebote;`;
+
 /**
  * Troca a névoa em linha reta do Three.js por uma que começa perto e nunca acaba: a torre do fundo fica violeta.
  * O que é do motor (personagens) serve a outras cenas e fica como está.
@@ -40,15 +49,18 @@ export function enevoar(raiz: Object3D): void {
     const m = (o as Mesh).material as Material | undefined;
     if (!m || Array.isArray(m) || feitos.has(m) || !('fog' in m) || !m.fog || m.userData['compartilhado']) return;
     feitos.add(m);
+    const { ar, rebote } = m.userData;
     m.onBeforeCompile = p => {
+      if (rebote) p.fragmentShader = p.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${REBOTE}`);
       p.fragmentShader = p.fragmentShader.replace(
         '#include <fog_fragment>',
         `#ifdef USE_FOG
+          ${ar ? AR : ''}
           gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth / ${NEVOA.toFixed(1)}));
         #endif`,
       );
     };
-    m.customProgramCacheKey = () => 'nevoa-da-ponte';
+    m.customProgramCacheKey = () => `nevoa-da-ponte${ar ? '-ar' : ''}${rebote ? '-rebote' : ''}`;
   });
 }
 

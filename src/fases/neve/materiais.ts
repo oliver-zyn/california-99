@@ -270,4 +270,9 @@ export function materialDoPinheiro(): MeshLambertMaterial {
   });
 }
 
+/** Os flocos param na boca do túnel: `z` maior que `ate` é debaixo do teto. */
+export function pararFlocos(material: ShaderMaterial, ate: number): void {
+  material.vertexShader = material.vertexShader.replace('gl_PointSize = clamp(', `vAlfa *= step(p.z, ${ate.toFixed(1)});\n            gl_PointSize = clamp(`);
+}
+
 export const materialLiso = (cor: string) => comSol(new MeshLambertMaterial({ color: cor }));

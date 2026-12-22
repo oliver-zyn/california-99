@@ -46,8 +46,8 @@ export function depoisDaTorre(n: number, ar: number): Trilho {
   if (n === 2) {
     // Atravessa a pista: a torre fica inteira no meio, atrás dele.
     return [
-      [0.5 * k, v(-0.4, 2.7, 1.5, 0.9, 0, 64)],
-      [1.1 * k, v(-1.6, 2.6, 2.1, 0.8, 0.1, 64)],
+      [0.5 * k, v(-0.4, 2.8, 2.5, 0.75, 0, 64)],
+      [1.1 * k, v(-1.6, 2.3, 3, 0.6, 0, 64)],
       [1.7 * k, v(-2.6, 2.7, 1.7, 0.85, 0.1, 64)],
       [2.4 * k, v(-3.1, 3.1, 0.8, 0.9, 0.1, 62)],
       [ar, v(-3.05, 3, 0.35, 0.95, 0.2, 58)],

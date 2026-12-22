@@ -1,7 +1,7 @@
 import { type Group, type InstancedBufferAttribute, Mesh, MeshLambertMaterial, type PerspectiveCamera, Quaternion, Scene, ShaderLib, Vector3, type WebGLRenderer } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { eixo, sortearPercurso, TORRES, xDoCabo } from '../src/fases/ponte/cabo';
-import { criarObstaculos } from '../src/fases/ponte/estrutura';
+import { criarCabos, criarObstaculos, materialDaPonte } from '../src/fases/ponte/estrutura';
 import type { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import { enevoar } from '../src/fases/ponte/mar';
 import { Nevoa } from '../src/fases/ponte/vento';
@@ -58,6 +58,24 @@ it('a névoa por distância entra mesmo no shader do Three.js', () => {
   malha.material.onBeforeCompile(programa as never, null as unknown as WebGLRenderer);
   expect(programa.fragmentShader).toContain('exp(-vFogDepth');
   expect(programa.fragmentShader).not.toContain('#include <fog_fragment>');
+});
+
+it('o ar violeta e o rebote frio entram no shader do aço e do cabo que a cena usa, e só neles', () => {
+  const fragmento = (material: MeshLambertMaterial) => {
+    enevoar(new Scene().add(new Mesh(undefined, material)));
+    const programa = { fragmentShader: ShaderLib.lambert.fragmentShader, vertexShader: '', uniforms: {} };
+    material.onBeforeCompile(programa as never, null as unknown as WebGLRenderer);
+    return { texto: programa.fragmentShader, chave: material.customProgramCacheKey() };
+  };
+  const REBOTE = 'totalEmissiveRadiance += (diffuseColor.rgb';
+  const AR = 'smoothstep(70.0, 360.0, vFogDepth)';
+  const aco = fragmento(materialDaPonte());
+  const cabo = fragmento((criarCabos().children[0] as Mesh<never, MeshLambertMaterial>).material);
+  const resto = fragmento(new MeshLambertMaterial());
+  expect([aco.texto.includes(AR), aco.texto.includes(REBOTE)]).toEqual([true, true]);
+  expect([cabo.texto.includes(AR), cabo.texto.includes(REBOTE)]).toEqual([true, false]);
+  expect([resto.texto.includes(AR), resto.texto.includes(REBOTE)]).toEqual([false, false]);
+  expect(new Set([aco.chave, cabo.chave, resto.chave]).size).toBe(3);
 });
 
 it.each([7, 10])('o nível e o texto mandam para o lado que livra, e a tempo (semente %i)', async semente => {

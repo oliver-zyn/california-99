@@ -174,13 +174,13 @@ export const nuvensDaOnda = () => {
 };
 
 let bruma: ReturnType<typeof pintarTextura> | null = null;
-/** Tufo de espuma: bola macia comida por ruído. Vermelho é a luz, transparência é a forma. */
+/** Tufo de espuma: borrão redondo, ralo na beira e desigual no meio. Vermelho é a luz, transparência é a forma. */
 const texturaDeTufo = () =>
   (bruma ??= compartilhar(
     pintarTextura(128, 128, (u, v) => {
       const r = Math.hypot(u - 0.5, v - 0.5) * 2;
       const n = fractal(u * 5, v * 5, 5, 91) * 0.9 + Math.abs(fractal(u * 9, v * 9, 3, 93)) * 0.5;
-      const a = limitar((1 - r) * 1.7 + n * 0.75 - 0.25, 0, 1) * degrau(1, 0.75, r);
+      const a = degrau(1, 0.05, r + n * 0.16) * limitar(0.78 + n * 0.5, 0, 1);
       const luz = limitar(0.72 + (v - 0.5) * 0.35 + n * 0.55, 0, 1);
       return [luz, luz, luz, a];
     }),
@@ -332,7 +332,8 @@ export class Onda extends Mesh<BufferGeometry, ShaderMaterial> {
             // Ela fica para trás enquanto a onda anda, e rola face abaixo.
             vec2 qe = vec2(a + tempo * 1.6, vMundo.z - tempo * 3.0);
             float bolo = texture2D(ondas, qe / 7.0).b * 0.55 + texture2D(ondas, qe / 2.7 + 0.3).b * 0.3 + texture2D(ondas, qe / 0.9).b * 0.15;
-            float espuma = smoothstep(0.42, 0.62, vDados.y * 1.05 + (bolo - 0.5) * 1.5 * smoothstep(0.0, 0.25, vDados.y));
+            // Faixa larga: a beira da espuma é um véu que some na água, nunca um recorte.
+            float espuma = smoothstep(0.24, 0.96, vDados.y * 1.14 + (bolo - 0.5) * 1.25 * smoothstep(0.0, 0.25, vDados.y));
             float atras = esteira.x - vD;
             float entra = smoothstep(-0.4, 2.2, atras);
             float largo = 0.30 + max(atras, 0.0) * 0.10;
@@ -348,14 +349,14 @@ export class Onda extends Mesh<BufferGeometry, ShaderMaterial> {
             for (int i = 0; i < ${CORTES_NA_AGUA}; i++) {
               float rabo = cortes[i].y - vD;
               float meio = abs(a - cortes[i].x);
-              float v = smoothstep(0.42, 0.0, abs(meio - 0.10 - max(rabo, 0.0) * 0.24)) * exp(-max(rabo, 0.0) * 0.45) * smoothstep(-1.0, 0.0, rabo);
-              float roda = smoothstep(1.15, 0.3, length(vec2(meio, rabo * 0.7)));
-              espuma = max(espuma, cortes[i].z * smoothstep(0.30, 0.62, max(v, roda) * (0.35 + fiapo * 1.1)));
+              float braco = 0.10 + max(rabo, 0.0) * 0.07;
+              float v = smoothstep(braco + 0.12, 0.0, abs(meio - 0.03 - max(rabo, 0.0) * 0.27)) * exp(-max(rabo, 0.0) * 0.34) * smoothstep(-0.35, 0.05, rabo);
+              espuma = max(espuma, 0.8 * cortes[i].z * smoothstep(0.12, 0.80, v * (0.40 + fiapo * 1.1)));
             }
-            espuma = max(espuma, 0.7 * smoothstep(0.34, 0.62, rastro * (0.30 + fiapo * 1.15)));
-            espuma = max(espuma, 0.75 * casco * smoothstep(0.50, 0.68, bolinha + casco * 0.08));
+            espuma = max(espuma, 0.75 * smoothstep(0.16, 0.86, rastro * (0.30 + fiapo * 1.25)));
+            espuma = max(espuma, 0.75 * casco * smoothstep(0.36, 0.84, bolinha + casco * 0.08));
             float volume = texture2D(ondas, qe / 2.7 + 0.3 + sol.xz * 0.02).b - texture2D(ondas, qe / 2.7 + 0.3).b;
-            vec3 branca = mix(vec3(0.40, 0.70, 0.90), vec3(0.93, 0.99, 1.0), clamp(0.10 + 0.5 * max(dot(n, sol), 0.0) + (bolo - 0.5) * 1.3 - volume * 1.6 + altura * 0.25, 0.0, 1.0));
+            vec3 branca = mix(vec3(0.36, 0.61, 0.80), vec3(0.79, 0.85, 0.87), clamp(0.10 + 0.5 * max(dot(n, sol), 0.0) + (bolo - 0.5) * 1.3 - volume * 1.6 + altura * 0.25, 0.0, 1.0));
             cor = mix(cor, branca, clamp(espuma, 0.0, 1.0));
 
             float nevoa = 1.0 - exp(-pow(longe / 420.0, 1.6));
@@ -393,16 +394,17 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     const salto = new Float32Array(quantos * 4);
     const p = new Vector2();
     for (let i = 0; i < quantos; i++) {
-      const crista = i % 7 === 0;
-      const frente = !crista && i % 7 < 5;
+      const crista = i % 5 === 0;
+      const frente = !crista && i % 5 < 4;
       // A maior parte nasce na beira da cortina, da crista ao pé; o resto, no monte de espuma atrás.
       const f = crista ? 1 : s.valor() ** 0.8;
       const d = crista ? linhaDaEspuma(1) + s.entre(-7, 2.4) : linhaDaEspuma(f) - (frente ? s.entre(-0.5, 5) : 4 + 34 * s.valor() ** 1.3);
       curvaDaOnda(d, crista ? s.entre(8.6, 9.6) : PE + (CRISTA + 0.6 - PE) * f, p);
       const [x, y] = [p.x + s.entre(-0.7, 0.2), p.y + s.entre(-0.2, 0.5)];
       berco.set([x, y, d, s.valor()], i * 4);
-      if (crista) salto.set([s.entre(1, 3), s.entre(0.8, 2.6), s.entre(1.4, 2.8), 0.5], i * 4);
-      else salto.set([s.entre(-3.4, -0.4), s.entre(0.6, 3.6), s.entre(1.6, 4) * (frente ? 0.85 : 1.3), s.entre(0.7, 1)], i * 4);
+      // Na crista, uma fileira de borrões grandes e ralos: é ela que tira o corte seco do lábio.
+      if (crista) salto.set([s.entre(0.4, 2.2), s.entre(0.4, 1.8), s.entre(2.4, 4.6), s.entre(0.3, 0.5)], i * 4);
+      else salto.set([s.entre(-3.4, -0.4), s.entre(0.6, 3.6), s.entre(1.8, 4.4) * (frente ? 0.9 : 1.3), s.entre(0.5, 0.8)], i * 4);
     }
     g.setAttribute('berco', new InstancedBufferAttribute(berco, 4));
     g.setAttribute('salto', new InstancedBufferAttribute(salto, 4));
@@ -447,7 +449,7 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
             vec4 t = texture2D(tufo, vUv);
             float a = t.a * vAlfa;
             if (a < 0.01) discard;
-            vec3 cor = mix(vec3(0.42, 0.72, 0.92), vec3(0.95, 1.0, 1.0), clamp(t.r * 1.5 - 0.65 + vAlto * 0.45, 0.0, 1.0));
+            vec3 cor = mix(vec3(0.38, 0.63, 0.82), vec3(0.81, 0.87, 0.89), clamp(t.r * 1.5 - 0.65 + vAlto * 0.45, 0.0, 1.0));
             gl_FragColor = vec4(cor, a);
           }`,
       }),
@@ -457,15 +459,14 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   }
 }
 
-/** Respingo de beira esgarçada, para o material de `Discos`: a gota pequena é um ponto; a grande, um tufo. */
+/** Respingo para o material de `Discos`: borrão redondo que some na beira, sem contorno nenhum. */
 export const FRAGMENTO_DE_RESPINGO = /* glsl */ `
   uniform vec3 cor;
   varying float vAlfa;
   void main() {
     vec2 q = (gl_PointCoord - 0.5) * 2.0;
-    float a = atan(q.y, q.x);
-    float r = length(q) * (1.0 + 0.16 * sin(a * 5.0 + vAlfa * 9.0) + 0.1 * sin(a * 11.0));
-    float forma = (1.0 - smoothstep(0.1, 1.0, r)) * vAlfa;
+    float perto = max(0.0, 1.0 - dot(q, q));
+    float forma = perto * perto * vAlfa;
     if (forma < 0.004) discard;
     gl_FragColor = vec4(mix(cor * vec3(0.72, 0.88, 0.97), cor, smoothstep(0.6, -0.6, q.y)), forma);
   }`;

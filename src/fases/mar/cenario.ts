@@ -21,6 +21,15 @@ import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { molhar, pintarGrao, SOME_NO_AZUL } from './agua';
 import { BAIA, FIM, type Fundo } from './fundo';
 
+/** Lascas curtas em duas direções, com quina: a casca rasgada do fundo do clipe vista de perto. */
+function alturaDaLasca(u: number, v: number): number {
+  const torce = fractal(u * 5, v * 5, 3, 91, 5) * 0.9;
+  const deitada = 1 - Math.abs(fractal(u * 6 + torce, v * 21 + torce * 2, 5, 92, 3)) * 2.6;
+  const empe = 1 - Math.abs(fractal(u * 24 + torce * 2, v * 9 + torce, 5, 93, 3)) * 2.6;
+  const qual = degrau(-0.12, 0.12, fractal(u * 4, v * 4, 3, 94, 4));
+  return limitar((deitada * (1 - qual) + empe * qual) * 0.75 + fractal(u * 30, v * 30, 3, 95, 30) * 0.5 - 0.15, -1, 1);
+}
+
 /** Pedra e areia no mesmo material, lidas pela posição: nada estica na parede. */
 export function materialDoFundo(): MeshLambertMaterial {
   const pedra = pintarGrao(
@@ -33,11 +42,13 @@ export function materialDoFundo(): MeshLambertMaterial {
     2.6,
   );
   const areia = pintarGrao(256, (u, v) => fractal(u * 14, v * 14, 4, 35, 14) * 1.5, 1.8);
+  const lasca = pintarGrao(512, alturaDaLasca, 1.6);
   const material = new MeshLambertMaterial();
-  material.userData['texturas'] = [pedra, areia];
+  material.userData['texturas'] = [pedra, areia, lasca];
   return molhar(material, p => {
     p.uniforms['pedra'] = { value: pedra };
     p.uniforms['areia'] = { value: areia };
+    p.uniforms['lasca'] = { value: lasca };
     p.vertexShader = p.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vNormalMundo;')
       .replace(
@@ -50,7 +61,7 @@ export function materialDoFundo(): MeshLambertMaterial {
         #endif`,
       );
     p.fragmentShader = p.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D pedra, areia;\nvarying vec3 vNormalMundo;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D pedra, areia, lasca;\nvarying vec3 vNormalMundo;')
       .replace(
         '#include <color_fragment>',
         /* glsl */ `
@@ -72,13 +83,23 @@ export function materialDoFundo(): MeshLambertMaterial {
         float qual = smoothstep(0.35, 0.65, duna.b + (gY.b - 0.5) * 0.6);
         float fibra = mix(f1.b, f2.b, qual);
         vec2 relevoDaFibra = mix(f1.rg, f2.rg, qual) - 0.5;
-        // Perto da câmera o grão miúdo enfraquece, para o chão não parecer carpete.
-        float deLonge = smoothstep(1.5, 9.0, length(daCamera));
+        float longe = length(daCamera);
+        // Perto da câmera a areia miúda enfraquece, para o chão não parecer carpete: ali quem aparece são as lascas.
+        float deLonge = smoothstep(1.5, 9.0, longe);
+        float dePerto = 1.0 - smoothstep(4.0, 15.0, longe);
+        vec4 c1 = texture2D(lasca, noMundo.xz / vec2(2.9, 2.5));
+        vec4 c2 = texture2D(lasca, noMundo.zx / vec2(1.05, 0.95) + 0.37);
+        // Na parede, o mesmo papel é dos veios finos.
+        vec4 fX = texture2D(pedra, noMundo.yz / vec2(1.5, 1.9) + 0.2);
+        vec4 fZ = texture2D(pedra, noMundo.yx / vec2(1.5, 1.9) + 0.2);
         float ehAreia = smoothstep(0.72, 0.93, nM.y + (duna.b - 0.5) * 0.5 - (largo - 0.5) * 0.7);
         vec3 rocha = mix(vec3(0.07, 0.12, 0.13), vec3(0.38, 0.49, 0.49), smoothstep(0.22, 0.86, veio * 0.75 + largo * 0.4 - 0.08));
         rocha = mix(rocha, vec3(0.16, 0.27, 0.15), 0.55 * smoothstep(0.52, 0.72, largo));
-        vec3 chao = mix(vec3(0.15, 0.25, 0.28), vec3(0.58, 0.72, 0.72), smoothstep(0.24, 0.80, fibra * 0.8 + duna.b * 0.25));
+        rocha *= mix(1.0, 0.5 + (fX.b * peso.x + fZ.b * peso.z + c1.b * peso.y), 0.8);
+        vec3 chao = mix(vec3(0.15, 0.25, 0.28), vec3(0.46, 0.60, 0.61), smoothstep(0.24, 0.80, fibra * 0.8 + duna.b * 0.25));
         chao *= 0.86 + 0.28 * mix(0.5, grao.b, deLonge) + 0.3 * (pY.b - 0.5);
+        chao *= 0.42 + 1.1 * c1.b;
+        chao *= mix(1.0, 0.5 + 0.95 * c2.b, dePerto * 0.85);
         // Manchas grandes de sombra e luz: sem elas o fundo vira um tapete igual até o horizonte.
         float mancha = texture2D(areia, noMundo.xz / vec2(71.0, 53.0) + 0.4).b * 0.6 + duna.b * 0.4;
         chao *= mix(0.38, 1.12, smoothstep(0.36, 0.60, mancha));
@@ -88,10 +109,14 @@ export function materialDoFundo(): MeshLambertMaterial {
         '#include <normal_fragment_maps>',
         /* glsl */ `
         vec3 ruga = vec3(0.0, pX.r - 0.5, pX.g - 0.5) * peso.x + vec3(pZ.g - 0.5, pZ.r - 0.5, 0.0) * peso.z + vec3(pY.r - 0.5, 0.0, pY.g - 0.5) * peso.y;
-        vec3 grumo = vec3(grao.r - 0.5, 0.0, grao.g - 0.5) * 0.35 * deLonge + vec3(duna.r - 0.5, 0.0, duna.g - 0.5) * 0.4 + ruga * 0.35 + vec3(relevoDaFibra.x, 0.0, relevoDaFibra.y) * 1.3;
+        vec3 grumo = vec3(grao.r - 0.5, 0.0, grao.g - 0.5) * 0.35 * deLonge + vec3(duna.r - 0.5, 0.0, duna.g - 0.5) * 0.4 + ruga * 0.35 + vec3(relevoDaFibra.x, 0.0, relevoDaFibra.y) * 0.9
+          + vec3(c1.r - 0.5, 0.0, c1.g - 0.5) * 1.5 + vec3(c2.g - 0.5, 0.0, c2.r - 0.5) * 1.1 * dePerto;
+        ruga += (vec3(0.0, fX.r - 0.5, fX.g - 0.5) * peso.x + vec3(fZ.g - 0.5, fZ.r - 0.5, 0.0) * peso.z) * 0.8;
         nM = normalize(nM + mix(ruga * 1.7, grumo, ehAreia));
         normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz);`,
       )
+      // A rede de luz sobre pedra clara estoura em manchas brancas: aqui ela satura antes.
+      .replace('mix(1.0, 0.74 + redeDeLuz(noMundo) * rede, imerso)', 'mix(1.0, 0.74 + 1.0 - exp(-0.95 * redeDeLuz(noMundo) * rede), imerso)')
       .replace(/(gl_FragColor\.rgb = turvar\(gl_FragColor\.rgb, daCamera\);)/, `$1${SOME_NO_AZUL}`);
   }, '', 0.2);
 }

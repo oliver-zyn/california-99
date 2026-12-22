@@ -11,6 +11,8 @@ export interface Vista {
   /** Quanto o jogador sai do centro da tela, em metros para a direita. */
   desvio: number;
   campo: number;
+  /** Metros à frente do quadril, no rumo do corpo, em que a lente mira. */
+  adiante?: number;
 }
 
 /** Eixo do corpo do tubarão, do rabo ao focinho. */
@@ -29,7 +31,7 @@ const ESPIA = 0.35;
 
 /** Câmera que nada atrás do jogador. Encurta a distância quando há pedra no caminho. */
 export class Mergulhadora {
-  readonly #vista: Vista = { volta: 0.5, distancia: 3.4, altura: 0.9, desvio: 0.5, campo: 60 };
+  readonly #vista: Required<Vista> = { volta: 0.5, distancia: 3.4, altura: 0.9, desvio: 0.5, campo: 60, adiante: 0 };
   #rumo = 0;
   #subida = 0;
   #rolagem = 0;
@@ -48,7 +50,7 @@ export class Mergulhadora {
 
   /** O próximo `mirar` já começa em `vista`, sem deslizar até ela. */
   cortar(rumo: number, subida = 0, vista?: Vista): void {
-    if (vista) Object.assign(this.#vista, vista);
+    if (vista) Object.assign(this.#vista, { adiante: 0 }, vista);
     this.#desvio.set(0, 0, 0);
     this.#rumo = rumo;
     this.#subida = subida;
@@ -88,7 +90,7 @@ export class Mergulhadora {
 
   mirar(camera: CameraJogo, alvo: Vector3, rumo: number, subida: number, rolagem: number, vista: Vista, dt: number, tubarao?: Eixo): void {
     const v = this.#vista;
-    for (const k of Object.keys(v) as (keyof Vista)[]) v[k] = aproximar(v[k], vista[k], 2.2, dt);
+    for (const k of Object.keys(v) as (keyof Vista)[]) v[k] = aproximar(v[k], vista[k] ?? 0, 2.2, dt);
     this.#rumo += giroCurto(this.#rumo, rumo) * (1 - Math.exp(-3.4 * dt));
     this.#subida = aproximar(this.#subida, subida, 3, dt);
     this.#rolagem = aproximar(this.#rolagem, rolagem, 4, dt);
@@ -129,7 +131,8 @@ export class Mergulhadora {
       p.lerpVectors(alvo, p, this.fundo.alcance(alvo, p, RAIO_DA_LENTE));
     }
 
-    this.#olhar.copy(alvo);
+    // `perna` aponta para trás: o contrário dela é o peito.
+    this.#olhar.copy(alvo).addScaledVector(perna, -v.adiante);
     const [dx, dz] = [alvo.x - p.x, alvo.z - p.z];
     const d = Math.hypot(dx, dz) || 1;
     // De muito perto, o mesmo desvio viraria a câmera de lado.
