@@ -446,19 +446,23 @@ def gravar(img, arq):
 
 def folha(cartaz, refazer=False):
     """Imagem com todas as vitrines, linha 0 embaixo. `cartaz`: a folha de cartazes, para os pôsteres da loja de fotos."""
-    guardada = Path(tempfile.gettempdir()) / "california-99-vitrines.png"
-    if not refazer and guardada.exists() and guardada.stat().st_mtime > Path(__file__).stat().st_mtime:
+    aqui = Path(__file__).resolve()
+    # Dentro da cópia do projeto e fora do git: leva um minuto para desenhar.
+    guardada = aqui.parents[2] / "node_modules" / ".cache" / "vitrines.png"
+    fontes = [aqui, aqui.with_name("cartazes.py"), *GENTE.glob("*.glb")]
+    if not refazer and guardada.exists() and guardada.stat().st_mtime > max(f.stat().st_mtime for f in fontes):
         return ler(guardada)
+    guardada.parent.mkdir(parents=True, exist_ok=True)
     img = np.zeros((FOLHA[1], FOLHA[0], 3))
     m = bpy.data.materials.new("cartaz_da_foto")
     m.use_fake_user = True
     tex = m.node_tree.nodes.new("ShaderNodeTexImage")
     # O Cycles só lê do disco.
-    solta = Path(tempfile.gettempdir()) / "california-99-cartazes.png"
-    gravar(cartaz, solta)
-    tex.image = bpy.data.images.load(str(solta))
-    m.node_tree.links.new(tex.outputs[0], next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
     with tempfile.TemporaryDirectory() as pasta:
+        solta = Path(pasta) / "cartazes.png"
+        gravar(cartaz, solta)
+        tex.image = bpy.data.images.load(str(solta))
+        m.node_tree.links.new(tex.outputs[0], next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
         for k, nome in enumerate(NOMES):
             arq = Path(pasta) / f"{nome}.png"
             fotografar(nome, k, arq)

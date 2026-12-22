@@ -104,13 +104,12 @@ class Folha:
         cam.data.type, cam.data.ortho_scale = "ORTHO", max(self.larg, self.alt)
         cam.location, s.camera = (self.larg / 2, -self.alt / 2, 100), cam
         cam.data.clip_end = 500
-        arq = Path(tempfile.gettempdir()) / "folha-de-cartazes.png"
-        s.render.filepath = str(arq)
         bpy.context.window.scene = s
-        bpy.ops.render.render(write_still=True, scene=s.name)
-        i = bpy.data.images.load(str(arq))
         px = np.empty(self.larg * self.alt * 4, "f4")
-        i.pixels.foreach_get(px)
+        with tempfile.TemporaryDirectory() as pasta:
+            s.render.filepath = str(Path(pasta) / "folha.png")
+            bpy.ops.render.render(write_still=True, scene=s.name)
+            bpy.data.images.load(s.render.filepath).pixels.foreach_get(px)
         img = px.reshape(self.alt, self.larg, 4)[..., :3].astype(float)
         for (x, y, l, a), f in self.depois:
             u, v = malha_uv(l, a)
@@ -118,7 +117,6 @@ class Folha:
             c, m = f(u, v)
             img[base:base + a, x:x + l] = misturar(img[base:base + a, x:x + l], c, m) if np.ndim(c) == 1 else img[base:base + a, x:x + l] * (1 - m[..., None]) + c * m[..., None]
         bpy.data.scenes.remove(s)
-        arq.unlink()
         return img
 
 
