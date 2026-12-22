@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 import corpo
-from esqueleto import (INDICE, NOMES, PAI, base, eixo_angulo, entre, matriz, quat, rx, ry, rz, unit)
+from esqueleto import (FINOS, INDICE, NOMES, PAI, base, eixo_angulo, entre, matriz, quat, rx, ry, rz, unit)
 
 FPS = 30
 REST = corpo.esqueleto()
@@ -28,6 +28,7 @@ class Pose:
         self.r = {n: np.eye(3) for n in NOMES}
         self.q = REST["quadril"].copy()
         self.pes = None  # (posição, rotação) do encaixe dos pés
+        self.finos = {}  # rotação local dos ossos miúdos: dedos e queixo
 
     def pos(self, n):
         p = PAI[n]
@@ -36,7 +37,7 @@ class Pose:
     def copia(self):
         o = Pose()
         o.r, o.q = {k: v.copy() for k, v in self.r.items()}, self.q.copy()
-        o.pes = self.pes
+        o.pes, o.finos = self.pes, dict(self.finos)
         return o
 
 
@@ -117,6 +118,7 @@ def braco(p, l, alvo, polo, mao=None, punho=(0, 0, 0), ombro=(0, 0), solto=0.30)
 
 
 DEDOS = {l: _REP[l]["dedos"] for l in "ED"}
+POLEGAR = {l: unit(_REP[l]["polegar"] + _REP[l]["dedos"]) for l in "ED"}
 DOBRA = {l: _REP[l]["dobra"] for l in "ED"}  # eixo em que o cotovelo dobra, preso ao braço
 
 
@@ -130,6 +132,40 @@ def _levar(p, cima, baixo, ponta, alvo, frente, esticar):
     u, f, _ = _membro(raiz, alvo, dobra + frente * 0.03, a, b, 0.999 if esticar else 0.99999, esticar)
     p.r[cima] = entre(meio - raiz, u) @ p.r[cima]
     p.r[baixo] = entre(antes - meio, f) @ p.r[baixo]
+
+
+def _rumo(eixo, ponta, para):
+    """`eixo` com o sinal em que um giro positivo leva a direção `ponta` para o lado de `para`."""
+    return eixo * np.sign(np.cross(eixo, ponta) @ para)
+
+
+_DEDOS = {}
+for _l in "ED":
+    _r = _REP[_l]
+    _dobra = _rumo(_r["polegar"], _r["dedos"], _r["palma"])
+    _t = _r["polegar"] * 0.7 + _r["dedos"] * 0.7
+    _DEDOS[_l] = dict(dobra=_dobra, opoe=_rumo(_r["dedos"], _t, _r["palma"]), fecha=_rumo(_r["palma"], _t, _r["dedos"]))
+
+
+def fechar(p, l, forma):
+    """Dobra os dedos. `forma`: graus na base dos dedos, no meio deles, e do polegar [para a palma, para os dedos]."""
+    base_, meio, opoe, fecha = forma
+    d = _DEDOS[l]
+    p.finos[f"falange_{l}"] = eixo_angulo(d["dobra"], np.radians(base_))
+    p.finos[f"ponta_{l}"] = eixo_angulo(d["dobra"], np.radians(meio))
+    p.finos[f"polegar_{l}"] = eixo_angulo(d["opoe"], np.radians(opoe)) @ eixo_angulo(d["fecha"], np.radians(fecha))
+
+
+def abrir_boca(p, graus):
+    p.finos["queixo"] = rx(graus)
+
+
+def segurar(l, ponto, dedos, palma, recuo=0.0):
+    """Onde pôr o punho para a palma encostar em `ponto`: (punho, dedos, palma). `recuo`: do encaixe para o punho."""
+    rep = _REP[l]
+    r = base(dedos, palma) @ base(rep["dedos"], rep["palma"]).T
+    meio = DESVIO[f"encaixe_mao_{l}"] - rep["dedos"] * recuo
+    return np.asarray(ponto, float) - r @ meio, np.asarray(dedos, float), np.asarray(palma, float)
 
 
 def levar_mao(p, l, punho):
@@ -201,6 +237,10 @@ def locais(p):
     q = {}
     for n in NOMES:
         if n.startswith("encaixe"):
+            continue
+        if n in FINOS:
+            if n != "palpebras":  # quem pisca é o motor
+                q[n] = quat(p.finos.get(n, np.eye(3)))
             continue
         rp = p.r[PAI[n]] if PAI[n] else np.eye(3)
         q[n] = quat(rp.T @ p.r[n])

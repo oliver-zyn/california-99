@@ -11,8 +11,8 @@ Uma chave só cita o que muda: cada controle tem a sua própria curva.
 """
 import numpy as np
 
-from esqueleto import NOMES, PAI, eixo_angulo, matriz, quat, ry, slerp, unit
-from pose import DEDOS, DOBRA, FPS, REST, SOLA, Pose, braco, euler, levar_mao, levar_pe, perna
+from esqueleto import FINOS, NOMES, PAI, eixo_angulo, matriz, quat, ry, slerp, unit
+from pose import DEDOS, DOBRA, FPS, POLEGAR, REST, SOLA, Pose, braco, euler, levar_mao, levar_pe, perna
 
 FRENTE_PE = {l: unit((REST[f"dedos_{l}"] - REST[f"pe_{l}"]) * [1, 0, 1]) for l in "ED"}
 ABERTURA = {l: np.degrees(np.arctan2(FRENTE_PE[l][0], FRENTE_PE[l][2])) for l in "ED"}
@@ -203,9 +203,66 @@ def assentar(poses, folga=0.0):
             if fundo < folga:
                 levar_pe(p, l, p.pos(f"pe_{l}") + [0, folga - fundo, 0])
             punho = p.pos(f"mao_{l}")
-            fundo = min(punho[1] - .03, (punho + p.r[f"mao_{l}"] @ DEDOS[l] * .17)[1] - .025)
+            fundo = min(punho[1] - .03, (punho + p.r[f"mao_{l}"] @ DEDOS[l] * .17)[1] - .034)
             if fundo < folga:
                 levar_mao(p, l, punho + [0, folga - fundo, 0])
+    return poses
+
+
+# Perna vestida, em cápsulas: de que osso a que osso e o raio em cada ponta.
+PERNA = [("coxa", "canela", .140, .125), ("canela", "pe", .115, .105)]
+ASSENTO = [([.09, -.05, -.02], .115), ([.08, -.07, -.06], .10)]  # no osso do quadril: de um lado ao outro, e o raio
+# Mão e antebraço em bolas: metros do punho rumo aos dedos, ou fração do cotovelo ao punho, e raio.
+MAO = [(.02, .028), (.08, .038), (.13, .024), (.175, .014)]
+ANTEBRACO = [(.08, .050), (.35, .045), (.65, .038)]
+SUAVE = np.array([1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1]) / 1024
+
+
+def _invade(p, l):
+    """O maior empurrão que tira mão e antebraço de dentro das pernas, já em deslocamento do punho."""
+    s = 1 if l == "E" else -1
+    dedos, punho, cotovelo = p.r[f"mao_{l}"] @ DEDOS[l], p.pos(f"mao_{l}"), p.pos(f"antebraco_{l}")
+    bolas = [(punho + dedos * d, r, 1) for d, r in MAO]
+    bolas.append((p.pos(f"polegar_{l}") + p.r[f"mao_{l}"] @ POLEGAR[l] * .05, .028, 1))
+    bolas += [(cotovelo + (punho - cotovelo) * k, r, min(1 / k, 3)) for k, r in ANTEBRACO]
+    fora = p.r["peito"] @ np.array([s * .8, 0, .6])
+    pior, empurra = 0, np.zeros(3)
+    corpo = [(p.pos(f"{a}_{x}"), p.pos(f"{b}_{x}"), ra, rb) for x in "ED" for a, b, ra, rb in PERNA]
+    corpo += [(p.q + p.r["quadril"] @ np.array(c), p.q + p.r["quadril"] @ (c * np.array([-1, 1, 1])), r, r) for c, r in ASSENTO]
+    for a, b, ra, rb in corpo:
+        eixo = b - a
+        for c, r, alavanca in bolas:
+            t = np.clip((c - a) @ eixo / (eixo @ eixo), 0, 1)
+            d = c - a - eixo * t
+            longe, raio = np.linalg.norm(d), ra + (rb - ra) * t + r
+            falta = (raio - longe) * alavanca
+            if falta > pior:
+                # Perto do miolo da perna o lado de sair não é claro: vale o de fora do corpo.
+                k = min(longe / raio, 1)
+                rumo = d / max(longe, 1e-6) * k + fora * (1 - k)
+                pior, empurra = falta, unit(rumo) * falta
+    return empurra
+
+
+def afastar(poses, repete=False, vezes=30):
+    """Tira das pernas a mão e o antebraço que entrariam nelas. O desvio cresce e some aos poucos, sem tranco."""
+    n = len(poses) - 1 if repete else len(poses)
+    for l in "ED":
+        punhos = [p.pos(f"mao_{l}") for p in poses[:n]]
+        carga = desvio = np.zeros((n, 3))
+        for volta in range(vezes):
+            novo = np.array([_invade(p, l) for p in poses[:n]])
+            if not novo.any():
+                break
+            carga = carga + novo
+            borda = np.pad(carga, ((5, 5), (0, 0)), mode="wrap" if repete else "edge")
+            desvio = np.stack([np.convolve(x, SUAVE, "valid") for x in borda.T], 1)
+            for p, a, d in zip(poses, punhos, desvio):
+                levar_mao(p, l, a + d)
+            if volta < vezes * .6:  # primeiro o desvio se espalha pelos quadros vizinhos; depois só cresce onde falta
+                carga = desvio
+        if repete:
+            levar_mao(poses[-1], l, punhos[0] + desvio[0])
     return poses
 
 
@@ -244,7 +301,7 @@ def misturar(a, b, k):
     """Pose entre `a` e `b`, por rotação local."""
     o = Pose()
     for n in NOMES:
-        if n.startswith("encaixe"):
+        if n.startswith("encaixe") or n in FINOS:
             continue
         pa, pb = (a.r[PAI[n]], b.r[PAI[n]]) if PAI[n] else (np.eye(3), np.eye(3))
         q = matriz(slerp(quat(pa.T @ a.r[n]), quat(pb.T @ b.r[n]), k))
