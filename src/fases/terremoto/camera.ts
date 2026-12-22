@@ -15,6 +15,8 @@ const COSTAS: readonly Vista[] = [
 ];
 /** De baixo para cima, para ver a torre escorregar lá do alto. O chão da frente continua no quadro. */
 export const PARA_CIMA: Vista = { volta: 0.1, distancia: 3.1, altura: 0.82, mira: 2.15, desvio: 0.5, campo: 66 };
+/** Reta atrás dele, para caber no vão entre a torre e a parede. */
+export const NO_VAO: Vista = { volta: 0, distancia: 2.9, altura: 1.75, mira: 1.4, desvio: 0.22, campo: 60 };
 /** Aberta o bastante para medir o pulo. */
 const ABERTA: Vista = { volta: 0.08, distancia: 3.9, altura: 2.25, mira: 1.05, desvio: 0.4, campo: 60 };
 
@@ -31,9 +33,11 @@ export const entre = (a: Vista, b: Vista, k: number): Vista => ({
 export function abertura(todos: readonly Abalo[], s: number): number {
   let k = 0;
   for (const { p, t } of todos) {
-    const peso = p.tipo === 'racha' ? 1 : p.tipo === 'poste' ? 0.7 : p.tipo === 'viga' ? 0.45 : p.tipo === 'bloco' && Math.abs(p.u) < 4 ? 0.3 : 0;
+    const peso = p.tipo === 'racha' ? 1 : p.tipo === 'poste' ? 0.7 : p.tipo === 'viga' ? 0.8 : p.tipo === 'bloco' && Math.abs(p.u) < 4 ? 0.3 : 0;
     const d = p.s - s;
-    if (peso && t >= 0 && d > -1.5) k = Math.max(k, peso * degrau(19, 11, d));
+    // Por cima da viga e do poste ela passa ainda no alto.
+    const depois = p.tipo === 'viga' || p.tipo === 'poste' ? -5 : -1.5;
+    if (peso && t >= 0 && d > depois) k = Math.max(k, peso * degrau(19, 11, d));
   }
   return k;
 }
@@ -64,13 +68,13 @@ export function vistaDeCostas(corte: number, abre: number, corre: number): Vista
   return { ...v, distancia: v.distancia + corre * 0.4, campo: v.campo + corre * 6 };
 }
 
-/** Até onde a câmera pode recuar sem entrar em carro, bloco ou parede. */
+/** Até onde a câmera pode recuar sem entrar em carro, bloco ou parede. O que encosta no corpo não conta: ali ela não chega. */
 export function caminhoLivre(quem: Corredor, rumo: number, caixas: readonly Caixa[]): Livre {
   const PARTES = 14;
   const [sen, cos] = [Math.sin(rumo), Math.cos(rumo)];
   const parede = naEsquina(quem.s, 6) ? 99 : PAREDE - 0.4;
   return (de: Vector3, ate: Vector3) => {
-    for (let i = 1; i <= PARTES; i++) {
+    for (let i = 4; i <= PARTES; i++) {
       const k = i / PARTES;
       const [dx, dz, y] = [(ate.x - de.x) * k, (ate.z - de.z) * k, misturar(de.y, ate.y, k)];
       const [s, u] = [quem.s + dx * sen + dz * cos, quem.u - dx * cos + dz * sen];
@@ -81,7 +85,7 @@ export function caminhoLivre(quem: Corredor, rumo: number, caixas: readonly Caix
 }
 
 function dentro(c: Caixa, s: number, u: number, y: number): boolean {
-  if (c.suave || y > c.y1 + 0.22 || y < c.y0 - 0.2) return false;
+  if (c.suave || c.y0 > 0.5 || y > c.y1 + 0.22 || y < c.y0 - 0.2) return false;
   const [ds, du] = [s - c.s, u - c.u];
   if (Math.abs(ds) > c.hs + c.hu + 1 || Math.abs(du) > c.hs + c.hu + 1) return false;
   const [sen, cos] = [Math.sin(c.giro), Math.cos(c.giro)];

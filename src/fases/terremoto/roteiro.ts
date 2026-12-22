@@ -208,7 +208,14 @@ function cortar(perigos: readonly Perigo[], planos: readonly Plano[]): number[] 
   for (let s = 14; s < FENDA - 34; s += 1) {
     if (s - ultimo < 13 || naEsquina(s, 6) || planos.some(p => s > p.de - 8 && s < p.ate + 8)) continue;
     // Depois de um corte sobra sempre o tempo de reagir ao que se pula ou se desvia.
-    if (perigos.some(p => noCaminho(p) && p.s - s > -3 && p.s - s < DISPARADA * REACAO)) continue;
+    // E com a câmera já aberta para um pulo, os ângulos são quase iguais: o corte pareceria um engasgo.
+    const perto = (p: Perigo) => {
+      const [antes, depois] = p.tipo === 'poste' || p.tipo === 'viga' || p.tipo === 'racha' ? [18, 8] : p.tipo === 'rosca' ? [DISPARADA * REACAO, 17] : [DISPARADA * REACAO, p.tipo === 'torre' ? 10 : 3];
+      // Enquanto a torre cai, a câmera está olhando para cima.
+      if (p.tipo === 'torre' && p.s - s > 20 && p.s - s < p.gatilho) return true;
+      return p.s - s > -depois && p.s - s < antes;
+    };
+    if (perigos.some(p => noCaminho(p) && perto(p))) continue;
     cortes.push((ultimo = s));
   }
   return cortes;

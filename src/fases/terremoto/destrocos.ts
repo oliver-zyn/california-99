@@ -471,7 +471,7 @@ export class Destrocos extends Group {
       case 'bloco':
         poeira.baque(ponto(p.s, p.u, 0.3), 1.2);
         lascas(p.s, p.u, 6, 3.4);
-        tremer(0.35);
+        tremer(Math.abs(p.u) > 5 ? 0.14 : 0.35);
         return tocar('desaba', 0.9, 1.1);
       case 'poste':
         for (const k of [0.4, 0.75, 1]) poeira.baque(ponto(p.s, p.u - p.lado * POSTE.altura * k, 0.2), 0.6, 6);
