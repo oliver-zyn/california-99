@@ -176,26 +176,32 @@ def pano(mapa, base, claro, trama=0.10, semente=1):
 
 def elastico(c, de, ate):
     """Cós xadrez da cueca, que aparece acima da calça."""
-    n = 2 * LADO
+    n = 4 * LADO
     ang = np.arange(n) * 2 * np.pi / n
     zc = c.jt["l-upper-leg"][2] + 0.005
     v = []
-    for y, folga in ((ate - 0.006, -0.004), (ate, 0.004), (ate - 0.008, 0.0075), ((de + ate) / 2 + .004, 0.0070), (de, 0.001)):
+    # O elástico franze o pano: dobras miúdas em cima, que somem perto da calça.
+    franze = 0.0022 * np.sin(ang * 13) + 0.0014 * np.sin(ang * 8 + 1)
+    aneis = ((ate - 0.006, -0.004, 1), (ate, 0.004, 1), (ate - 0.010, 0.0085, .8), (ate - 0.024, 0.0070, .5),
+             ((de + ate) / 2, 0.0090, 1), (de + 0.018, 0.0075, .4), (de, 0.001, 0))
+    for y, folga, k in aneis:
         r = np.array([_raio(c.bvh, (0, y, zc), a) for a in ang]) + folga
-        r = m.suavizar(r, np.array([(i, (i + s) % n) for i in range(n) for s in (1, -1)]), 1)
-        v.append(np.stack([r * np.sin(ang), y - 0.008 * np.cos(ang), r * np.cos(ang) + zc], 1))
+        r = m.suavizar(r, np.array([(i, (i + s) % n) for i in range(n) for s in (1, -1)]), 1) + franze * k
+        v.append(np.stack([r * np.sin(ang), y - 0.008 * np.cos(ang) + franze * k * .8, r * np.cos(ang) + zc], 1))
     v = np.concatenate(v)
-    f, uv = m.grade(5, n, inverter=True)
+    f, uv = m.grade(len(aneis), n, inverter=True)
     p = Peca("cueca", v, f, uv, m.limitar(_pesos_cos(c, v, f)), aspereza=0.8)
     p.n = m.normais(v, f)
-    mapa, cheio = m.rasterizar(p, (1024, 64))
+    mapa, cheio = m.rasterizar(p, (1024, 128))
     q = mapa["p"]
-    lado, alto = np.arctan2(q[..., 0], q[..., 2] - zc) * 0.14, q[..., 1] + 0.008 * np.cos(np.arctan2(q[..., 0], q[..., 2] - zc))
-    a, b = np.floor(lado / 0.0062) % 4, np.floor(alto / 0.0062) % 4
-    img = np.ones(q.shape) * cor("#e0c09a")
-    for k in (a, b):
-        img = misturar(img, cor("#a8322c"), ((k == 0) | (k == 1)) * 0.42)
-        img = misturar(img, cor("#141014"), (k == 2) * 0.66)
+    volta, alto = np.arctan2(q[..., 0], q[..., 2] - zc) / (2 * np.pi), q[..., 1] + 0.008 * np.cos(np.arctan2(q[..., 0], q[..., 2] - zc))
+    # Lista preta em cada direção: onde duas se cruzam, preto cheio; uma só, meio tom.
+    xadrez = 0.0215
+    a = (volta * 41) % 1 < 0.5  # número inteiro de listas: a emenda nas costas não aparece
+    b = (alto / xadrez) % 1 < 0.5
+    img = np.ones(q.shape) * cor("#f0dfc4")
+    img = misturar(img, cor("#7c5148"), (a ^ b) * 0.72)
+    img = misturar(img, cor("#0e0b0f"), (a & b) * 0.96)
     p.imagem = m.sangrar(img * (0.86 + 0.28 * ruido(q, 420, 3))[..., None], cheio)
     return p
 

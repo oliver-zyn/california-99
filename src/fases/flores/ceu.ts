@@ -28,7 +28,7 @@ import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, Sorteio } from '../../motor/sorteio';
 
-export type Tipo = 'dirigivel' | 'aviao' | 'passaros';
+export type Tipo = 'dirigivel' | 'aviao' | 'passaros' | 'cavalo';
 
 export interface Perigo {
   tipo: Tipo;
@@ -45,16 +45,27 @@ export interface Ceu {
   nuvens: { x: number; y: number; z: number; tamanho: number }[];
 }
 
-export const TOPO = 1500;
+/** Altura em que o jogador assume o comando. */
+export const TOPO = 765;
 /** Raio do poço de ar em que o jogador se move. */
 export const RAIO_DO_POCO = 34;
 /** Meias-medidas do dirigível: comprimento e grossura. */
 export const DIRIGIVEL = { meio: 31, raio: 8.2 };
-export const ALCANCE_DO_BANDO = 4.6;
+export const ALCANCE_DO_BANDO = 4.4;
+/** Quanto do cavalo alado machuca, em volta do lombo. */
+export const ALCANCE_DO_CAVALO = 4.2;
+
+/** Altura em que o chão sai da névoa. Acima dela só se vê céu. */
+export const NEVOA = 325;
+/** Trechos sem perigo, em altura, em que a câmera muda de lugar. */
+export const PLANOS = {
+  rosto: { de: 566, ate: 512 },
+  costas: { de: NEVOA + 48, ate: NEVOA },
+};
 
 /** Caminho livre pelo céu, que o piloto segue: ninguém nasce em cima dele. */
 export function livre(y: number, semente: number, alvo: Vector2): Vector2 {
-  const a = y / 118 + semente * 1.7;
+  const a = y / 76 + semente * 1.7;
   const r = 13 + 6 * Math.sin(y / 171 + semente);
   return alvo.set(Math.sin(a) * r, Math.cos(a * 0.83) * r);
 }
@@ -63,38 +74,43 @@ export function sortearCeu(semente: number): Ceu {
   const s = new Sorteio(semente * 19 + 3);
   const perigos: Perigo[] = [];
   const p = new Vector2();
-  const ordem: Tipo[] = ['passaros', 'aviao', 'dirigivel'];
-  let n = s.inteiro(0, 2);
-  for (let y = TOPO - 170; y > 200; y -= s.entre(48, 62)) {
-    const tipo = ordem[n++ % 3]!;
+  const antes = new Vector2();
+  // Poucos, um de cada vez, e um dirigível só. Entre os grupos sobra céu para trocar de câmera.
+  const alto: Tipo[] = s.chance(0.5) ? ['aviao', 'passaros', 'cavalo'] : ['cavalo', 'aviao', 'passaros'];
+  const baixo: Tipo[] = s.chance(0.5) ? ['passaros', 'aviao', 'cavalo'] : ['aviao', 'passaros', 'aviao'];
+  const fila: [number, Tipo][] = [
+    ...alto.map((tipo, i): [number, Tipo] => [692 - i * 41, tipo]),
+    [452, 'dirigivel'],
+    [408, s.escolher(['aviao', 'cavalo'] as const)],
+    ...baixo.map((tipo, i): [number, Tipo] => [258 - i * 38, tipo]),
+  ];
+  for (const [altura, tipo] of fila) {
+    const y = altura + s.entre(-4, 4);
     livre(y, semente, p);
-    // Do lado oposto ao caminho livre, passando pelo meio do poço.
-    const para = Math.atan2(-p.x, -p.y) + s.entre(-0.5, 0.5);
-    const longe = tipo === 'dirigivel' ? 17 : tipo === 'aviao' ? s.entre(12.5, 15) : s.entre(9.5, 13);
+    // Por onde o caminho livre passava um segundo antes: quem fica parado bate.
+    livre(y + 41, semente, antes);
+    const para = Math.atan2(antes.x - p.x, antes.y - p.y) + s.entre(-0.25, 0.25);
+    const longe = tipo === 'dirigivel' ? 15 : tipo === 'aviao' ? s.entre(12.5, 15) : s.entre(9.5, 13);
     const [x, z] = [p.x + Math.sin(para) * longe, p.y + Math.cos(para) * longe];
     const rumo = tipo === 'dirigivel' ? para + Math.PI / 2 + s.entre(-0.25, 0.25) : para + (s.chance(0.5) ? 1 : -1) * Math.PI * 0.5 + s.entre(-0.3, 0.3);
     perigos.push({ tipo, x, y, z, rumo });
-    // Um segundo bando fecha o outro lado de vez em quando.
-    if (tipo === 'passaros') {
-      const a = para + (s.chance(0.5) ? 1.9 : -1.9);
-      perigos.push({ tipo, x: p.x + Math.sin(a) * 12, y: y - 12, z: p.y + Math.cos(a) * 12, rumo: a + 1.4 });
-    }
   }
-  const estrelas = [1180, 790, 420].map(y => {
+  const estrelas = [610, 430, 220].map(y => {
     livre(y, semente, p);
     return { x: p.x + s.entre(-2, 2), y, z: p.y + s.entre(-2, 2) };
   });
   const nuvens: Ceu['nuvens'] = [];
-  for (let i = 0; i < 34; i++) {
+  // Fiapos soltos dão a velocidade; os últimos são a névoa que ele fura antes de ver o chão.
+  for (let i = 0; i < 16; i++) {
     const a = s.entre(0, TAU);
-    const perto = i % 3 === 0;
-    const r = perto ? s.entre(6, 30) : s.entre(55, 260);
-    nuvens.push({ x: Math.sin(a) * r, y: s.entre(330, TOPO + 60), z: Math.cos(a) * r, tamanho: perto ? s.entre(9, 15) : s.entre(22, 58) });
+    const naNevoa = i > 10;
+    const r = naNevoa ? s.entre(4, 24) : s.entre(9, 46);
+    nuvens.push({ x: Math.sin(a) * r, y: naNevoa ? NEVOA + s.entre(-6, 14) : s.entre(NEVOA + 40, TOPO - 60), z: Math.cos(a) * r, tamanho: s.entre(7, 15) });
   }
   return { perigos, estrelas, nuvens };
 }
 
-function pintada(g: BufferGeometry, cor: string): BufferGeometry {
+export function pintada(g: BufferGeometry, cor: string): BufferGeometry {
   const solta = g.index ? g.toNonIndexed() : g;
   solta.deleteAttribute('uv');
   const c = new Color(cor);
@@ -117,10 +133,10 @@ export function criarDirigivel(): Group {
     const gomo = Math.abs(((u * 24) % 1) - 0.5) * 2;
     const costura = gomo > 0.93 ? 0.16 : 0;
     const anel = (v * 14) % 1 < 0.05 ? 0.07 : 0;
-    const k = 0.7 + 0.1 * (1 - gomo * gomo) + 0.05 * fractal(u * 8, v * 8, 3, 5, 8) - costura - anel;
-    return [k * 0.96, k * 0.98, k * 1.06];
+    const k = 0.6 + 0.12 * (1 - gomo * gomo) + 0.05 * fractal(u * 8, v * 8, 3, 5, 8) - costura - anel;
+    return [k * 0.84, k * 0.9, k * 1.12];
   });
-  const casco = new Mesh(new LatheGeometry(perfil, 48).rotateX(-Math.PI / 2), new MeshPhongMaterial({ map: gomos, shininess: 26, specular: '#6a7090', emissive: '#10183a' }));
+  const casco = new Mesh(new LatheGeometry(perfil, 48).rotateX(-Math.PI / 2), new MeshLambertMaterial({ map: gomos, emissive: '#39468a' }));
   g.add(casco);
   // O painel acompanha a barriga e os lados: quem cai vê de cima, quem olha de baixo também.
   const cartaz = pintarTextura(1024, 256, (u, v) => {
@@ -132,7 +148,7 @@ export function criarDirigivel(): Group {
     const listra = v > 0.14 && v < 0.86 ? degrau(0.27, 0.21, Math.abs((linha % 1) - 0.5)) * degrau(0.355, 0.362, u) * degrau(0.957, 0.95, u + Math.floor(linha) * 0.11) : 0;
     const borda = 1 - degrau(0, 0.05, Math.min(u * 4, (1 - u) * 4, v, 1 - v) - 0.02);
     const pinta = (fundo: number, traco: number, claro: number) => misturar(misturar(misturar(fundo, traco, listra), claro, estrela), claro, borda * 0.8);
-    return [pinta(0.24, 0.1, 0.93), pinta(0.68, 0.42, 0.97), pinta(0.76, 0.55, 1)];
+    return [pinta(0.2, 0.1, 0.62), pinta(0.5, 0.33, 0.76), pinta(0.68, 0.52, 0.95)];
   });
   const material = new MeshLambertMaterial({ map: cartaz, side: 2 });
   for (const lado of [-1, 1]) {
@@ -207,13 +223,14 @@ export function criarAviao(): Group {
   return g;
 }
 
-const POR_BANDO = 11;
+const POR_BANDO = 6;
 
-/** Pássaros brancos em V. As asas batem na placa de vídeo. */
+/** Pássaros brancos soltos, cada um no seu rumo. As asas batem na placa de vídeo. */
 export class Passaros extends InstancedMesh<BufferGeometry, MeshLambertMaterial> {
   readonly #tempo = { value: 0 };
   readonly #m = new Matrix4();
-  readonly #lugares: Vector3[] = [];
+  /** x, y e z no bando, e quanto cada um foge do rumo dos outros. */
+  readonly #lugares: { x: number; y: number; z: number; foge: number }[] = [];
 
   constructor(readonly quantosBandos: number) {
     const g = new BufferGeometry();
@@ -261,9 +278,9 @@ export class Passaros extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
         );
     };
     for (let i = 0; i < POR_BANDO; i++) {
-      const fila = Math.ceil(i / 2);
-      const l = i % 2 ? 1 : -1;
-      this.#lugares.push(new Vector3(l * fila * 1.25 + s.entre(-0.3, 0.3), s.entre(-0.6, 0.6), -fila * 1.05 + 2.5 + s.entre(-0.3, 0.3)));
+      const a = i * 2.4 + s.entre(-0.3, 0.3);
+      const r = 0.7 + 3.1 * Math.sqrt(i / POR_BANDO);
+      this.#lugares.push({ x: Math.sin(a) * r, y: s.entre(-1.3, 1.3), z: Math.cos(a) * r, foge: s.entre(-0.5, 0.5) });
     }
     this.frustumCulled = false;
   }
@@ -271,7 +288,7 @@ export class Passaros extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
   por(bando: number, x: number, y: number, z: number, rumo: number): void {
     const [c, s] = [Math.cos(rumo), Math.sin(rumo)];
     this.#lugares.forEach((l, i) => {
-      this.#m.makeRotationY(rumo).scale(ESCALA).setPosition(x + l.x * c + l.z * s, y + l.y, z - l.x * s + l.z * c);
+      this.#m.makeRotationY(rumo + l.foge).scale(ESCALA).setPosition(x + l.x * c + l.z * s, y + l.y, z - l.x * s + l.z * c);
       this.setMatrixAt(bando * POR_BANDO + i, this.#m);
     });
     this.instanceMatrix.needsUpdate = true;
@@ -281,9 +298,9 @@ export class Passaros extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
     this.#tempo.value += dt;
   }
 }
-const ESCALA = new Vector3(1.5, 1.5, 1.5);
+const ESCALA = new Vector3(1.75, 1.75, 1.75);
 
-/** Nuvens de tufos macios, sempre de frente para a câmera. Quem encosta nelas só perde a vista. */
+/** Fiapos de nuvem quase da cor do céu, sempre de frente para a câmera. */
 export class Nuvens extends InstancedMesh<PlaneGeometry, ShaderMaterial> {
   constructor(nuvens: Ceu['nuvens']) {
     const tufos = 13;
@@ -297,7 +314,7 @@ export class Nuvens extends InstancedMesh<PlaneGeometry, ShaderMaterial> {
     const material = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { mapa: { value: tufo }, claro: { value: new Color('#f4f6ff') }, escuro: { value: new Color('#8f9fe6') }, ceu: { value: new Color('#8597ec') } },
+      uniforms: { mapa: { value: tufo }, claro: { value: new Color('#b9caff') }, escuro: { value: new Color('#7f9af8') }, ceu: { value: new Color('#7495f9') } },
       vertexShader: /* glsl */ `
         attribute vec2 jeito;
         varying vec2 vUv;
@@ -311,7 +328,7 @@ export class Nuvens extends InstancedMesh<PlaneGeometry, ShaderMaterial> {
           vLuz = jeito.y;
           float d = length(meio.xyz);
           vAlfa = smoothstep(1.5, t * 0.55, -meio.z);
-          vLonge = smoothstep(200.0, 1500.0, d);
+          vLonge = smoothstep(60.0, 320.0, d);
           gl_Position = projectionMatrix * meio;
         }`,
       fragmentShader: /* glsl */ `
@@ -322,7 +339,7 @@ export class Nuvens extends InstancedMesh<PlaneGeometry, ShaderMaterial> {
         void main() {
           vec4 t = texture2D(mapa, vUv);
           vec3 cor = mix(escuro, claro, clamp(t.r * 0.7 + vLuz * 0.55, 0.0, 1.0));
-          gl_FragColor = vec4(mix(cor, ceu, vLonge * 0.7), t.a * vAlfa * 0.72);
+          gl_FragColor = vec4(mix(cor, ceu, vLonge), t.a * vAlfa * 0.3 * (1.0 - vLonge));
         }`,
     });
     super(new PlaneGeometry(1, 1), material, nuvens.length * tufos);
