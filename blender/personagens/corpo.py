@@ -284,6 +284,19 @@ def _reduzir(v, faces, uv, w, regioes):
     return v2, f2, uv2.reshape(-1, 2), w2
 
 
+def _ilhas(faces, uv):
+    """Número da ilha de UV de cada canto."""
+    canto = np.unique(np.column_stack([np.concatenate(faces), np.round(np.asarray(uv) * 1e5)]), axis=0, return_inverse=True)[1].ravel()
+    dono = np.arange(canto.max() + 1)
+    ini = np.cumsum([0] + [len(q) for q in faces])
+    while True:
+        antes = dono.copy()
+        for a, b in zip(ini[:-1], ini[1:]):
+            dono[canto[a:b]] = dono[canto[a:b]].min()
+        if (antes == dono).all():
+            return np.unique(dono[canto], return_inverse=True)[1].ravel()
+
+
 def empacotar(peca, escala_por_canto=None):
     """Reorganiza as ilhas de UV para ocupar a textura toda."""
     uv = np.array(peca.uv, float)
@@ -347,7 +360,9 @@ def pele(c, cos, tornozelo=None, pintar=None, res=1024, aspereza=0.52):
     p.attr = {"ao": m.transferir(v, c.bvh, c.v, c.f, ao), "curva": m.transferir(v, c.bvh, c.v, c.f, curva),
               "forro": m.transferir(v, c.bvh, c.v, c.f, dentro)}
     rosto = np.concatenate([[v[i][1] > c.olho[1] - 0.14 and abs(v[i][0]) < 0.12 for i in q] for q in f])
-    empacotar(p, np.where(rosto, 1.75, 1.0))
+    ilha = _ilhas(f, uv)
+    parte = np.bincount(ilha, rosto) / np.bincount(ilha)
+    empacotar(p, np.where(parte[ilha] > 0.5, 1.6, 1.0))
     mapa, cheio = m.rasterizar(p, (res, res), **p.attr)
     p.imagem = m.sangrar(np.clip(pintar(c, mapa), 0, 1), cheio)
     p.v = v - p.n * 0.017 * encolhe[:, None]  # some para dentro da calça
@@ -368,6 +383,7 @@ def olhos(c, iris, dentes=False):
     perto = (np.abs(c.v[:13380, 0]) < 0.004) & (np.abs(c.v[:13380, 1] - c.olho[1] + 0.071) < 0.010)
     fundo, k = c.v[:13380][perto, 2].max() - 0.013, len(v)
     if dentes:
+        v = v - [0, 0, 0.0012]  # a pálpebra passa rente ao globo quando fecha
         x = np.linspace(-0.021, 0.021, 9)
         z = fundo + 0.0015 - 0.013 * (x / 0.021) ** 2
         alto = c.olho[1] + BOCA + 0.0005

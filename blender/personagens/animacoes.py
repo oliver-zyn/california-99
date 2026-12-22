@@ -548,7 +548,7 @@ def _batida(f, forca=1.0):
     return forca * np.exp(-u * 2.6) * (1 - u ** 4)
 
 
-@clipe(True, instrumento="quadril")
+@clipe(True, instrumento="coluna")
 def tocar_guitarra():
     """Curvado sobre o braço da guitarra, pernas abertas, palhetada em colcheias."""
     fixo = dict(q=[-.02, -.09, 0], qr=[-6, -10, 0], co=[10, 2, 0], pt=[12, 6, 0], ca=[26, 24, 0], pE=[.03, 0, .10], pD=[.03, 0, -.10],
@@ -569,7 +569,7 @@ def tocar_guitarra():
     return assentar(animar(COMPASSO, [], True, fixo, toca, maos="mundo"))
 
 
-@clipe(True, instrumento="quadril")
+@clipe(True, instrumento="coluna")
 def tocar_baixo():
     """O mais agitado da banda: base larga, joelhos molas, cabeça marcando e um chute no fim do compasso."""
     fixo = dict(q=[0, -.17, 0], qr=[6, 8, 0], co=[16, 0, 0], pt=[14, 0, 0], ca=[16, 10, 0], pE=[.12, 0, .12], pD=[.12, 0, -.10],

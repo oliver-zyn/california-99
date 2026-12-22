@@ -372,8 +372,10 @@ test('o aro do volante passa por dentro da mão', () => {
   }
 })
 
-/** Quais peças um raio de frente encontra primeiro, numa grade sobre os lábios. */
-function vistoNaBoca(nome, m) {
+const BOCA = { x: [-0.016, 0.016], y: [1.545, 1.61], passo: [0.004, 0.0004] }
+
+/** Quais peças um raio de frente encontra primeiro, numa grade sobre os lábios ou o olho. */
+function visto(nome, m, { x: [x0, x1], y: [y0, y1], passo }) {
   const cabeca = m('cabeca')
   // Sem o giro da cabeça: a grade é sempre a mesma.
   const parado = animacoes.mundo()
@@ -383,13 +385,13 @@ function vistoNaBoca(nome, m) {
     const saida = []
     for (let i = 0; i < p.indices.length; i += 3) {
       const t = [0, 1, 2].map((k) => v.subarray(p.indices[i + k] * 3, p.indices[i + k] * 3 + 3))
-      if (t.some((q) => Math.abs(q[0]) < 0.05 && q[1] > 1.5 && q[1] < 1.66 && q[2] > 0)) saida.push([p.nome, t])
+      if (t.some((q) => Math.abs(q[0]) < 0.05 && q[1] > y0 - 0.05 && q[1] < y1 + 0.05 && q[2] > 0)) saida.push([p.nome, t])
     }
     return saida
   })
   const vistos = []
-  for (let x = -0.016; x <= 0.0161; x += 0.004) {
-    for (let y = 1.545; y < 1.61; y += 0.0004) {
+  for (let x = x0; x <= x1 + 1e-6; x += passo[0]) {
+    for (let y = y0; y < y1; y += passo[1]) {
       let [frente, quem] = [-Infinity, 'nada']
       for (const [n, [a, b, c]] of tris) {
         const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
@@ -424,7 +426,7 @@ test('boca fechada em repouso e aberta no canto, sem ver através da cabeça', (
   const aberta = silabas.indexOf(Math.max(...silabas)) / FPS
   for (const nome of NOMES) {
     const conta = (vistos, quem) => vistos.filter((q) => q === quem).length
-    const [fechada, cantando] = [vistoNaBoca(nome, animacoes.mundo(clipes.parado, 0)), vistoNaBoca(nome, animacoes.mundo(clipes.cantar, aberta))]
+    const [fechada, cantando] = [visto(nome, animacoes.mundo(clipes.parado, 0), BOCA), visto(nome, animacoes.mundo(clipes.cantar, aberta), BOCA)]
     assert.equal(conta(fechada, 'olhos'), 0, `${nome}: dentes à vista com a boca fechada`)
     assert.ok(conta(cantando, 'olhos') > 40, `${nome}: a boca não abre (${conta(cantando, 'olhos')})`)
     assert.equal(conta(cantando, 'nada') + conta(fechada, 'nada'), 0, `${nome}: dá para ver através da boca`)
@@ -441,6 +443,15 @@ test('a pálpebra fecha o olho e só ela mexe com o osso', () => {
       const longe = Math.hypot(Math.abs(pele.v[i * 3]) - 0.032, pele.v[i * 3 + 1] - olho[7])
       assert.ok(longe < 0.03, `${nome}: pálpebra a ${longe} do olho`)
     }
+    // 30 graus é o giro da piscada em `src/motor/personagem.ts`.
+    const conta = (graus) => {
+      const s = Math.sin((graus * Math.PI) / 360)
+      const canais = { palpebras: { rotation: { t: [0], x: Float64Array.of(s, 0, 0, Math.sqrt(1 - s * s)), k: 4 } } }
+      const area = { x: [0.018, 0.046], y: [olho[7] - 0.012, olho[7] + 0.012], passo: [0.002, 0.0005] }
+      return visto(nome, animacoes.mundo({ canais }, 0), area).filter((q) => q !== 'pele').length
+    }
+    assert.ok(conta(0) > 100, `${nome}: olho fechado em repouso (${conta(0)})`)
+    assert.ok(conta(30) <= 5, `${nome}: a pálpebra não cobre o olho (${conta(30)})`)
   }
 })
 

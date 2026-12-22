@@ -42,7 +42,7 @@ function soDosOssos(clipe: AnimationClip, ossos: ReadonlyMap<string, Object3D>):
 }
 
 /** Graus que a pálpebra desce para fechar o olho. */
-const PALPEBRA = (38 * Math.PI) / 180;
+const PALPEBRA = (30 * Math.PI) / 180;
 
 /** Quanto o olho está fechado, de 0 a 1: uma piscada a cada 3,5 s, mais cedo ou mais tarde. */
 export function piscada(tempo: number): number {
