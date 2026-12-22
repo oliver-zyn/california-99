@@ -11,10 +11,10 @@ import {
 } from 'three';
 import { limitar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
-import { fractal, ruido } from '../../motor/sorteio';
+import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 
-/** Primeira metade: baixo, da esquerda e um pouco de trás. Encosta e pinheiro atravessam a pista com a sombra. */
-export const SOL_DE_LADO = new Vector3(0.8, 0.58, -0.38).normalize();
+/** Primeira metade: baixo e da esquerda. Encosta e pinheiro atravessam a pista com a sombra. */
+export const SOL_DE_LADO = new Vector3(0.82, 0.58, 0.04).normalize();
 /** Da crista ao penhasco: à frente e baixo, com o jogador contra a luz. */
 export const SOL = new Vector3(0.5, 0.56, 0.86).normalize();
 /** Depois do penhasco a luz vem do lado e de cima, para o vale aparecer claro lá embaixo. */
@@ -29,6 +29,10 @@ export const desfazer: IUniform<number> = { value: 1 };
 const SOL_POR_PONTO = ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   '$& directLight.color *= vSol * desfazer;',
+).replace(
+  // A luz curta que acompanha a câmera é só do jogador: na neve ela pareceria uma lanterna.
+  'getPointLightInfo( pointLight, geometryPosition, directLight );',
+  '$& directLight.color = vec3( 0.0 );',
 );
 
 type Programa = WebGLProgramParametersWithUniforms;
@@ -61,6 +65,28 @@ function pintarGrao(tamanho: number, altura: (u: number, v: number) => number, f
   });
 }
 
+/** Marcas soltas da neve batida: covinhas redondas, em grupos, numa superfície lisa. */
+function covinhas(): (u: number, v: number) => number {
+  const casas = 14;
+  const s = new Sorteio(31);
+  const pontos = Array.from({ length: casas * casas }, () => ({
+    x: s.valor(), y: s.valor(), raio: s.entre(0.14, 0.42), fundo: s.chance(0.15) ? s.entre(0.3, 1) : 0,
+  }));
+  return (u, v) => {
+    const [x, y] = [u * casas, v * casas];
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    let h = 0;
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        const p = pontos[((j + dj + casas) % casas) * casas + ((i + di + casas) % casas)]!;
+        const d = Math.hypot(x - i - di - p.x, y - j - dj - p.y) / p.raio;
+        if (d < 1) h -= p.fundo * (1 - d * d) ** 2 * 0.6;
+      }
+    }
+    return h;
+  };
+}
+
 /** Neve e rocha no mesmo material, para terreno, pedras e arcos. `rocha` vai por vértice. */
 export function materialDaMontanha(): MeshLambertMaterial {
   const grao = pintarGrao(
@@ -68,13 +94,18 @@ export function materialDaMontanha(): MeshLambertMaterial {
     (u, v) => fractal(u * 36, v * 36, 4, 3, 36) + ruido(u * 8 + ruido(u * 8, v * 8, 4, 8), v * 16, 5, 8) * 0.25,
     3.6,
   );
-  const pedra = pintarGrao(256, (u, v) => limitar(fractal(u * 6, v * 6, 5, 15, 6) * 1.7, -1, 1), 2.4);
-  // Marcas soltas da neve batida: covinhas espalhadas numa superfície lisa.
-  const marcas = pintarGrao(
-    256,
-    (u, v) => -Math.max(0, ruido(u * 28, v * 28, 31, 28) - 0.42) * 1.9 * Math.max(0, ruido(u * 5, v * 5, 32, 5) + 0.45),
-    5,
+  // Rocha quebrada: placas com fendas escuras e grão fino por cima.
+  const pedra = pintarGrao(
+    512,
+    (u, v) => {
+      const torce = fractal(u * 5, v * 5, 3, 16, 5) * 0.9;
+      const placa = fractal(u * 5 + torce, v * 5 - torce, 4, 15, 5) * 1.3;
+      const racha = 1 - Math.min(1, Math.abs(fractal(u * 7 - torce, v * 7 + torce, 4, 17, 7)) * 7);
+      return limitar(placa + fractal(u * 48, v * 48, 3, 18, 48) * 0.5 - racha * 0.55 + 0.1, -1, 1);
+    },
+    2.6,
   );
+  const marcas = pintarGrao(256, covinhas(), 3.2);
   const material = new MeshLambertMaterial();
   material.userData['texturas'] = [grao, pedra, marcas];
   return comSol(material, p => {
@@ -110,7 +141,7 @@ export function materialDaMontanha(): MeshLambertMaterial {
         vec4 fino = texture2D(grao, vMundo.xz / vec2(2.6, 3.4));
         vec4 largo = texture2D(grao, vMundo.zx / vec2(23.0, 17.0));
         vec4 area = texture2D(grao, vMundo.xz / vec2(210.0, 260.0) + 0.37);
-        vec4 solta = texture2D(marcas, vMundo.xz / vec2(7.0, 8.5));
+        vec4 solta = texture2D(marcas, vMundo.xz / vec2(10.0, 12.0));
         // Neve granulada em alguns trechos e lisa nos outros; de longe o grão some.
         float granulada = smoothstep(0.42, 0.62, area.b + (largo.b - 0.5) * 0.3);
         float forcaDoGrao = mix(0.12, 0.85, granulada) * (1.0 - 0.65 * smoothstep(6.0, 34.0, longe));
@@ -125,11 +156,11 @@ export function materialDaMontanha(): MeshLambertMaterial {
         // Barro por baixo da neve fina: mancha larga na pista, riscos que escorrem na encosta.
         vec4 risco = texture2D(grao, vec2(vMundo.z / 9.0, vMundo.x / 60.0 + vMundo.y / 34.0));
         float ladeira = smoothstep(0.96, 0.8, nM.y);
-        float barro = smoothstep(0.6, 0.78, area.r * 0.5 + largo.r * 0.5) * 0.34;
-        barro = max(barro, ladeira * smoothstep(0.5, 0.72, risco.b * 0.6 + area.g * 0.5) * 0.62);
+        float barro = smoothstep(0.6, 0.78, area.r * 0.5 + largo.r * 0.5) * 0.26;
+        barro = max(barro, ladeira * smoothstep(0.5, 0.72, risco.b * 0.6 + area.g * 0.5) * 0.4);
         barro = max(barro, 0.6 * smoothstep(0.12, 0.5, vRocha + (largo.b - 0.5) * 0.5));
         neve = mix(neve, vec3(0.95, 0.68, 0.48), barro);
-        vec3 terra = mix(vec3(0.17, 0.12, 0.1), vec3(0.5, 0.37, 0.3), smoothstep(0.15, 0.95, veio.b));
+        vec3 terra = mix(vec3(0.17, 0.12, 0.1), vec3(0.5, 0.37, 0.3), smoothstep(0.12, 0.85, veio.b));
         diffuseColor.rgb = mix(neve, terra, rochosa);`,
       )
       .replace(
@@ -193,20 +224,18 @@ export function materialDaCordilheira(): ShaderMaterial {
         float lado = smoothstep(0.02, 0.75, dot(nr, luz));
 
         // Serra: neve onde deita, rocha azul onde é íngreme.
-        float neve = smoothstep(0.4, 0.56, n.y * 0.62 + (g.b - 0.5) * 0.7 + (f.b - 0.5) * 0.3 + smoothstep(-150.0, 380.0, vPonto.y) * 0.22 - 0.06);
+        float neve = smoothstep(0.33, 0.62, n.y * 0.8 + (g.b - 0.5) * 0.42 + (f.b - 0.5) * 0.34 - 0.1 + smoothstep(-150.0, 380.0, vPonto.y) * 0.22 - 0.06);
         vec3 rocha = mix(vec3(0.085, 0.15, 0.36), vec3(0.2, 0.32, 0.6), lado);
         vec3 branca = mix(vec3(0.2, 0.32, 0.62), vec3(0.86, 0.92, 1.0), lado);
         vec3 corSerra = mix(rocha, branca, neve);
         corSerra = mix(corSerra, vec3(0.17, 0.28, 0.58), 0.8 * smoothstep(120.0, -260.0, vPonto.y));
 
-        // Morros: cinza-azulado, com pedras e pinheiros miúdos em manchas.
-        vec3 corMorro = mix(vec3(0.15, 0.18, 0.29), vec3(0.62, 0.66, 0.76), lado);
-        float mata = smoothstep(0.6, 0.7, g.b * 0.6 + f.b * 0.4) * step(0.52, texture2D(pedra, vPonto.xz / 26.0).b);
-        corMorro = mix(corMorro, vec3(0.035, 0.06, 0.085), 0.8 * mata);
-        corMorro = mix(corMorro, vec3(0.16, 0.25, 0.5), smoothstep(500.0, 1900.0, raio) * 0.72);
+        // Morros: neve cinza-azulada, mais azul quanto mais longe.
+        vec3 corMorro = mix(vec3(0.13, 0.16, 0.27), vec3(0.78, 0.82, 0.92), lado);
+        corMorro = mix(corMorro, vec3(0.16, 0.25, 0.5), smoothstep(500.0, 1900.0, raio) * 0.62);
 
         vec3 cor = mix(corMorro, corSerra, serra);
-        cor = mix(cor, cor * vec3(0.4, 0.42, 0.52), noite);
+        cor = mix(cor, cor * vec3(0.5, 0.5, 0.58), noite);
         gl_FragColor = vec4(cor * claro, 1.0);
       }`,
   });

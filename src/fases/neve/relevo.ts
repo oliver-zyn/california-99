@@ -75,16 +75,16 @@ const LANCE = 17;
  */
 const VALE: readonly (readonly [z: number, largura: number, esquerda: number, direita: number])[] = [
   [-60, 18, 0.5, 0.3],
-  [50, 17, 0.3, 0.75],
+  [50, 17, 0.12, 0.8],
   [122, 14, 1, 1],
-  [185, 13, 0.3, 1.25],
-  [250, 15, 0.75, 0.9],
-  [300, 17, 0.4, 0.7],
-  [370, 15, 0.3, 1.2],
-  [425, 11.5, 1.7, 1.3],
-  [500, 11.5, 1.5, 1.5],
-  [545, 16, 0.25, 0.8],
-  [640, 16, 0.3, 0.9],
+  [175, 13, 0.1, 1.3],
+  [250, 15, 0.4, 0.9],
+  [300, 17, 0.12, 0.7],
+  [370, 15, 0.1, 1.3],
+  [430, 11.5, 1.7, 1.3],
+  [478, 11.5, 1.3, 1.5],
+  [540, 16, 0.1, 0.9],
+  [640, 16, 0.12, 0.9],
   [690, 13, 0.9, 1],
   [765, 24, 0.12, 0.12],
   [870, 20, 0.35, 0.3],
@@ -270,6 +270,8 @@ export class Relevo {
     h += 26 * (1 - degrau(PENHASCO, PENHASCO + 22, z)) * degrau(10, 40, lado);
     const muro = degrau(TUNEL + 3, TUNEL + 12, z - 5 * ruido(u / 13, 4.4, semente + 8) * degrau(9, 16, lado));
     h += muro * (62 + 20 * fractal(u / 30, z / 30, 4, semente + 9)) * (1 - 0.6 * degrau(48, 130, lado));
+    // Atrás do túnel a serra segue em morros, não numa mesa.
+    h += degrau(TUNEL + 30, TUNEL + 220, z) * (45 * ruido(u / 130, z / 130, semente + 16) - 25);
     return h;
   }
 

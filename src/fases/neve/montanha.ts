@@ -93,6 +93,20 @@ export function criarTerreno(relevo: Relevo, material: MeshLambertMaterial): Gro
     }
   }
 
+  // A malha não acompanha a beira da sombra: sem amaciar, ela sai em dentes.
+  for (let passada = 0; passada < 2; passada++) {
+    const antes = sol.slice();
+    for (let j = 1; j + 1 < LINHAS; j++) {
+      for (let i = 1; i + 1 < COLUNAS; i++) {
+        const k = j * COLUNAS + i;
+        sol[k] =
+          antes[k]! / 4 +
+          (antes[k - 1]! + antes[k + 1]! + antes[k - COLUNAS]! + antes[k + COLUNAS]!) / 8 +
+          (antes[k - COLUNAS - 1]! + antes[k - COLUNAS + 1]! + antes[k + COLUNAS - 1]! + antes[k + COLUNAS + 1]!) / 16;
+      }
+    }
+  }
+
   const furoDoTunel = (i: number, z: number) => z > TUNEL - 2 && z < TUNEL + 16 && Math.abs(relevo.uDe(i) + 0.5) < 10;
   for (let j0 = 0; j0 + 1 < LINHAS; j0 += LINHAS_POR_BLOCO) {
     const linhas = Math.min(LINHAS_POR_BLOCO, LINHAS - 1 - j0) + 1;
@@ -164,6 +178,8 @@ export function criarMorros(relevo: Relevo, material: MeshLambertMaterial): Grou
   }
   const atras = Array.from({ length: 27 }, (_, i) => (i - 13) * 26 * (1 + Math.abs(i - 13) * 0.08));
   faixa(atras, -ATRAS, -59);
+  // A malha da pista acaba logo depois do túnel; sem isto a serra apareceria pelo buraco.
+  faixa(Array.from({ length: 11 }, (_, i) => (i - 5) * 22), FUNDO - 12, FUNDO + 300);
   return grupo;
 }
 
@@ -393,9 +409,9 @@ export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
     if (r < 1700) return morro;
     // Serra: poucos picos largos, com vãos entre eles.
     const torce = fractal(x / 900, z / 900, 2, 304) * 0.5;
-    const serra = Math.max(0, 1 - Math.abs(fractal(x / 1300 + torce, z / 1300 - torce, 4, 301) * 1.9));
+    const serra = Math.max(0, 1 - Math.abs(fractal(x / 1300 + torce, z / 1300 - torce, 3, 301) * 1.9));
     const maior = 0.55 + 0.6 * degrau(-0.35, 0.6, ruido(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2, 302));
-    const pico = -170 + serra ** 1.35 * 830 * maior + fractal(x / 300, z / 300, 4, 303) * 150;
+    const pico = -170 + serra ** 1.35 * 830 * maior + fractal(x / 300, z / 300, 3, 303) * 120;
     return misturar(morro, pico, degrau(1700, 2700, r));
   };
   for (let i = 0; i <= voltas; i++) {

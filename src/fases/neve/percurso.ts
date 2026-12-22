@@ -28,18 +28,23 @@ export const FORMAS_DE_PEDRA = 5;
 /** Corredor sempre livre que serpenteia pela pista: por ali dá para descer sem bater. */
 export const corredorEm = (z: number, semente: number, largura: number) =>
   ruido(z / 105, 11.5, semente + 20) * Math.max(0, largura - 5) * 0.85;
-const MEIO_CORREDOR = 4.1;
+const MEIO_CORREDOR = 3.9;
+/** Nas passagens apertadas a pedra passa a menos de um braço da linha de quem desce bem. */
+const MEIO_DO_APERTO = 3;
 
 /** Passagens apertadas: pedra dos dois lados do corredor, rente a quem passa. */
 const APERTOS: readonly (readonly [de: number, ate: number])[] = [[152, 206], [388, 500], [884, 916], [1040, 1078]];
 /** Pinheiros na beira do corredor, com a sombra atravessada. */
-const BOSQUES: readonly (readonly [de: number, ate: number])[] = [[62, 98], [566, 650], [846, 882]];
+const BOSQUES: readonly (readonly [de: number, ate: number])[] = [[62, 98], [566, 650], [846, 882], [918, 968]];
 /** Trechos sem nada no meio: o pouso das fendas e o que a câmera filma de lado ou rente ao chão. */
 const LIMPOS: readonly (readonly [de: number, ate: number])[] = [
   [-60, 58],
-  ...FENDAS.map(f => [f.z - 46, f.z + f.vao + 44] as const),
+  ...FENDAS.map(f => [f.z - 36, f.z + f.vao + 44] as const),
   [CRISTA - 78, CRISTA + 100],
   [PENHASCO - 58, PENHASCO],
+  // Pouso das rampas.
+  [230, 254],
+  [576, 606],
 ];
 const em = (faixas: readonly (readonly [number, number])[], z: number) => faixas.some(([de, ate]) => z > de && z < ate);
 
@@ -74,11 +79,12 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
       escala: pedra ? [tamanho * escala[0], tamanho * escala[1], tamanho * escala[2]] : [tamanho / 8, (tamanho / 8) * escala[1], tamanho / 8],
     });
   };
+  const meioEm = (z: number) => (em(APERTOS, z) ? MEIO_DO_APERTO : MEIO_CORREDOR);
   const corredor = (z: number) => corredorEm(z, semente, relevo.larguraEm(z));
   /** Põe só se não fechar o corredor, uma rampa, uma fenda ou outra coisa. */
   const tentar = (tipo: 'pedra' | 'pinheiro', u: number, z: number, tamanho: number, folga = 1.2, emPe = false) => {
     const raio = tipo === 'pedra' ? tamanho * 1.35 : 0.5;
-    if (Math.abs(u - corredor(z)) < MEIO_CORREDOR + raio || naRampa(u, z, raio) || naFenda(z, raio)) return false;
+    if (Math.abs(u - corredor(z)) < meioEm(z) + raio || naRampa(u, z, raio) || naFenda(z, raio)) return false;
     if (ARCOS.some(a => Math.abs(z - a) < 17 + raio) || !longeDeTudo(relevo.centroEm(z) + u, z, raio + folga)) return false;
     por(tipo, u, z, tamanho, obstaculos, emPe);
     return true;
@@ -95,16 +101,17 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
 
   // Beira do corredor: é o que passa rente ao jogador.
   let ladoDaVez = 1;
-  for (let z = 60; z < PENHASCO - 40; z += s.entre(4.5, 8)) {
-    if (em(LIMPOS, z)) continue;
+  for (let z = 60; z < PENHASCO - 40; ) {
     const aperto = em(APERTOS, z);
+    z += aperto ? s.entre(3.6, 5.6) : s.entre(4.5, 8);
+    if (em(LIMPOS, z)) continue;
     const bosque = em(BOSQUES, z);
     ladoDaVez = -ladoDaVez;
-    const beira = (lado: number, solto: number, raio: number) => corredor(z) + lado * (MEIO_CORREDOR + raio * 1.36 + s.entre(0.1, solto));
+    const beira = (lado: number, solto: number, raio: number) => corredor(z) + lado * (meioEm(z) + raio * 1.36 + s.entre(0.1, solto));
     if (aperto) {
       for (const lado of [ladoDaVez, -ladoDaVez]) {
-        const tamanho = s.entre(1.3, 2.9);
-        if (lado === ladoDaVez || s.chance(0.45)) monte(beira(lado, 1.6, tamanho), z, tamanho);
+        const tamanho = s.entre(1.4, 3.2);
+        if (lado === ladoDaVez || s.chance(0.6)) monte(beira(lado, 0.8, tamanho), z, tamanho);
       }
     } else if (bosque) {
       tentar('pinheiro', beira(ladoDaVez, 2.5, 0.4), z, s.entre(7, 12), 1.6);
@@ -112,7 +119,7 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
     } else if (s.chance(0.72)) {
       const tamanho = s.entre(0.9, 2.3);
       if (s.chance(0.3)) tentar('pinheiro', beira(ladoDaVez, 5, 0.4), z, s.entre(6, 11), 1.6);
-      else monte(beira(ladoDaVez, 5, tamanho), z, tamanho);
+      else monte(beira(ladoDaVez, 3.5, tamanho), z, tamanho);
     }
   }
 
@@ -129,6 +136,7 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
       const perto = fora < largura + 14;
       const pinheiro = mata > 0.08 || s.chance(0.12);
       const tamanho = pinheiro ? s.entre(6, 14) * (naCrista ? 0.6 : 1) : s.entre(1.1, 2.8) * (s.chance(0.25) ? 1.9 : 1) * (naCrista ? 0.6 : 1);
+      if (perto && fora < largura + 9 && em(LIMPOS, z)) continue;
       if (naCrista && perto) continue;
       // Não nasce dentro de uma pedra da beira da pista.
       if (perto && !longeDeTudo(relevo.centroEm(z) + u, z, pinheiro ? 1 : tamanho)) continue;
