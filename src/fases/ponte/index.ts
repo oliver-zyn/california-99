@@ -1,4 +1,4 @@
-import { Fog, type Mesh, Quaternion, Vector3 } from 'three';
+import { Fog, type Mesh, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
@@ -50,6 +50,8 @@ export default function ponte(ctx: Contexto): Fase {
   const tela = new Perseguidora();
   const malha = new MalhaDaPonte();
   const sol = new Sol({ direcao: SOL, sombra: 70, forca: 1.12, cor: '#fff0dc' });
+  /** Clareia o corpo quando a câmera olha contra o sol. */
+  const rebatedor = new PointLight('#e3e6ff', 0, 8, 1);
   const lente = new Lente(SOL);
   const faiscas = new Faiscas(600);
   const riscos = new Riscos();
@@ -487,7 +489,7 @@ export default function ponte(ctx: Contexto): Fase {
     if (torre >= 0) {
       // De cima da torre, depois por baixo e contra o sol, como no clipe.
       if (desdeATorre < 0.95) return { volta: 0.55, distancia: 4.6, altura: 2.7, mira: 0.6, desvio: 0.5, campo: 62 };
-      return { volta: -2.8, distancia: 4.2, altura: -0.9, mira: 0.95, desvio: -0.75, campo: 62 };
+      return { volta: -2.8, distancia: 4.2, altura: -0.9, mira: 0.95, desvio: -0.3, campo: 62 };
     }
     // Pousou: ele desce para a câmera, com o cabo e o mar atrás.
     if (pousado < 0.95) return { volta: -2.5, distancia: 3.2, altura: 1.15, mira: 0.95, desvio: 0.4, campo: 58 };
@@ -552,7 +554,7 @@ export default function ponte(ctx: Contexto): Fase {
       conversivel = criarConversivel();
       caminhao.visible = conversivel.visible = false;
       cena.add(ceu, transito, gaivotas, caminhao, conversivel);
-      cena.add(sol, sol.target, luzAmbiente('#8088c4', 0.36), faiscas, riscos, lente);
+      cena.add(sol, sol.target, luzAmbiente('#8088c4', 0.36), rebatedor, faiscas, riscos, lente);
       cena.fog = new Fog(LONGE, 120, 2900);
       for (const lugar of percurso.estrelas) {
         const e = criarEstrela();
@@ -657,6 +659,10 @@ export default function ponte(ctx: Contexto): Fase {
       riscos.atualizar(visto, sopro, rajada?.lado ?? 1, dt);
       filmar(dt);
       const c = camera.three.position;
+      const contraOSol = degrau(0.1, 0.8, camera.three.getWorldDirection(v).setY(0).normalize().dot(w.copy(SOL).setY(0).normalize()));
+      rebatedor.position.copy(c);
+      rebatedor.position.y += 0.6;
+      rebatedor.intensity = 9 * contraOSol;
       mar.position.set(c.x, MAR, c.z);
       mar.material.uniforms['tempo']!.value += dt;
       ceu.material.uniforms['deslocar']!.value += dt * 0.0008;
