@@ -28,6 +28,8 @@ export class Membro extends Pessoa {
   alerta = false;
   /** Quanto do trilho já andou. */
   s = 0;
+  /** Ponto do trilho perto de onde vigia. */
+  origem = 0;
 
   constructor(
     readonly alguem: Alguem,
@@ -64,6 +66,7 @@ export class Equipe {
     const s = new Sorteio(semente * 23 + 9);
     for (const a of lista) {
       const p = new Membro(a, gentes.criar(a.modelo, s), s);
+      p.origem = this.trilho.onde(a.x, a.z, 0, this.trilho.fim);
       p.figura.raiz.visible = false;
       cena.add(p.figura.raiz);
       this.pessoas.push(p);
@@ -268,7 +271,7 @@ export class Equipe {
       p.velocidade.set(0, 0, 0);
       // Quem persegue recomeça atrás do jogador, mas nunca antes de onde vigiava.
       const atras = Math.max(0, s - 11);
-      if (p.alguem.papel === 'pega' || atras < this.trilho.onde(p.alguem.x, p.alguem.z, s)) {
+      if (p.alguem.papel === 'pega' || atras < p.origem) {
         p.posicao.set(p.alguem.x, 0, p.alguem.z);
         p.sala = p.alguem.sala;
         p.alerta = false;

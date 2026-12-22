@@ -129,6 +129,26 @@ describe('equipe', () => {
   });
 });
 
+describe('volta do estúdio', () => {
+  it('em qualquer ponto de volta, quem persegue recomeça logo atrás ou onde vigiava', () => {
+    const { mundo, mapa } = montar();
+    const nada = () => undefined;
+    const trilho = new Trilho();
+    const equipe = new Equipe(mundo, trilho, { esbarrou: nada, agarrou: nada, soltou: nada, expulsou: nada, derrubou: nada, saltou: nada });
+    equipe.povoar(new Scene(), new Gentes(), mapa.gente, 1);
+    const quem = equipe.pessoas.filter(p => p.alguem.papel === 'perseguidor');
+    for (let s = 16; s < trilho.fim; s += 4) {
+      equipe.recuar(s);
+      const [x, z] = trilho.ponto(s - 11);
+      for (const p of quem) {
+        const longe = Math.hypot(p.posicao.x - x, p.posicao.z - z);
+        if (s < 56) expect([p.posicao.x, p.posicao.z]).toEqual([p.alguem.x, p.alguem.z]);
+        else if (s > 60) expect(longe, `s = ${s}`).toBeLessThan(1.5);
+      }
+    }
+  });
+});
+
 describe('mapa do estúdio', () => {
   it('o trilho começa no portão, cruza cada porta pelo vão e acaba no quadro', () => {
     const trilho = new Trilho();

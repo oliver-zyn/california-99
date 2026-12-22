@@ -76,9 +76,9 @@ export class Trilho {
   }
 
   /** Quanto do caminho já foi andado, procurando só perto de `perto`. */
-  onde(x: number, z: number, perto: number): number {
+  onde(x: number, z: number, perto: number, alcance = 14): number {
     let [melhor, menor] = [perto, Infinity];
-    for (let s = Math.max(0, perto - 14); s <= Math.min(this.fim, perto + 14); s += 0.5) {
+    for (let s = Math.max(0, perto - alcance); s <= Math.min(this.fim, perto + alcance); s += 0.5) {
       const [px, pz] = this.ponto(s);
       const d = Math.hypot(x - px, z - pz) + Math.abs(s - perto) * 0.02;
       if (d < menor) [melhor, menor] = [s, d];
