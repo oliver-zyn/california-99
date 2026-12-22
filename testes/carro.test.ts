@@ -5,15 +5,17 @@ import { FURO, sortearEstrelas } from '../src/fases/carro/alvos';
 import { Perseguidora, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { terreno } from '../src/fases/carro/cenario/colina';
-import { COLINA, MIRANTE, naAgua, NIVEL_DO_RIO, Percurso, RIO, SAIDA, SALTO } from '../src/fases/carro/percurso';
+import { CANCELAS, COLINA, CRUZAMENTO, CRUZAMENTOS, MIRANTE, naAgua, NIVEL_DO_RIO, Percurso, PILARES, RIO, SAIDA, SALTO } from '../src/fases/carro/percurso';
 import { Frota } from '../src/fases/carro/frota';
 import { Piloto } from '../src/fases/carro/piloto';
-import { TIPOS, Transito, type Tipo } from '../src/fases/carro/transito';
+import { TIPOS, Transito, TRAVESSA, type Tipo } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
 import type { Comandos } from '../src/motor/entrada';
+import { Velocimetro } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
+import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
-import { correr, vigiarTremida } from './robo';
+import { correr, type Partida, vigiarTremida } from './robo';
 
 const pista = new Percurso();
 
@@ -288,5 +290,252 @@ describe('carro: desenho entre dois passos', () => {
       });
     }
     expect(comparados).toBeGreaterThan(10_000);
+  });
+});
+
+/** Lugar do jogador na pista a cada passo, achado a partir do passo anterior. */
+function seguir() {
+  let s = 0;
+  return ({ personagem: { raiz: { position: p } } }: Partida) => {
+    const l = pista.achar(p.x, p.z, s);
+    s = l.s;
+    return l;
+  };
+}
+
+describe('carro: voltar e dar ré', () => {
+  it.each([[8, 'o começo da ponte'], [SALTO + 40, 'o pé do viaduto'], [SAIDA + 40, 'o pé da rampa do rio']])('de ré a partir de %i, para em %s', de => {
+    const carro = new Carro(pista);
+    carro.por(de, 0, 0);
+    let antes = carro.posicao.y;
+    for (let i = 0; i < 60 * 40; i++) {
+      carro.passo(1 / 60, { x: 0, y: -1, freioDeMao: false, turbo: false });
+      expect(Math.abs(carro.posicao.y - antes), `degrau em s=${carro.lugar.s.toFixed(1)}`).toBeLessThan(0.5);
+      antes = carro.posicao.y;
+    }
+    const l = pista.achar(carro.posicao.x, carro.posicao.z, carro.lugar.s);
+    const { x, z } = pista.ponto(l.s, l.u, new Vector3());
+    expect(Math.hypot(carro.posicao.x - x, carro.posicao.z - z)).toBeLessThan(0.1);
+    expect(l.s).toBeGreaterThan(de === 8 ? -40 : de - 41);
+    expect(carro.rapidez).toBeLessThan(0.5);
+  });
+
+  it('de ré, a câmera continua atrás e o carro não gira sozinho', () => {
+    const carro = new Carro(pista);
+    const camera = new CameraJogo();
+    const tela = new Perseguidora(pista);
+    carro.por(300, 0, 0);
+    carro.rumo += 0.12;
+    tela.cortar(carro, vistaDeCorrida(carro));
+    for (let i = 0; i < 60 * 5; i++) {
+      carro.passo(1 / 60, { x: 0, y: -1, freioDeMao: false, turbo: false });
+      tela.mirar(camera, carro.posicao, carro, vistaDeCorrida(carro), 4, 1 / 60);
+      const { x, z } = camera.three.position;
+      const atras = Math.cos(Math.atan2(carro.posicao.x - x, carro.posicao.z - z) - carro.rumo);
+      expect(atras, `câmera no passo ${i}`).toBeGreaterThan(0.9);
+      expect(Math.abs(carro.rumo - pista.rumo(carro.lugar.s)), `rumo no passo ${i}`).toBeLessThan(0.3);
+    }
+    expect(carro.lugar.s).toBeLessThan(280);
+  });
+
+  it.each([690, 705, 714.6, 730, 741, 750])('voltar no pedágio em s=%d deixa o caminho livre', async onde => {
+    const lugar = seguir();
+    let [volta, depois, livre] = [-1, 0, true];
+    await correr('carro', 1, (passo, partida) => {
+      partida.fase.desenhar(1, 0);
+      const { s, u } = lugar(partida);
+      if (volta < 0) return s < onde ? partida.fase.piloto() : ((volta = passo), { acao: true });
+      if (passo === volta + 1) livre = PILARES.every(p => Math.hypot(p.s - s, p.u - u) > p.raio + CARRO.meiaLargura);
+      if (passo === volta + 90) depois = s - onde;
+      return passo > volta + 90 ? partida.fase.piloto() : { y: 1 };
+    });
+    expect(livre).toBe(true);
+    expect(depois).toBeGreaterThan(12);
+  });
+
+  it.each([[-1, 'inteira'], [60, 'pulada']])('voltar logo depois da abertura não perde a ponte (%i, %s)', async pula => {
+    const lugar = seguir();
+    let [agora, go, antes, recuo] = [0, Infinity, 0, NaN];
+    await correr('carro', 1, (passo, partida) => {
+      agora = passo;
+      partida.fase.desenhar(1, 0);
+      const { s } = lugar(partida);
+      if (passo === go + 20) return (antes = s), { acao: true };
+      if (passo === go + 22) recuo = antes - s;
+      return passo === pula ? { pular: true } : partida.fase.piloto();
+    }, { quieto: false, painel: { ...PAINEL_NULO, aviso: t => void (t === 'GO!' && (go = agora)) } });
+    expect(recuo).toBeGreaterThan(5);
+    expect(recuo).toBeLessThan(40);
+  });
+
+  it('voltar na rampa do rio ainda dá embalo para a rosquinha', async () => {
+    const lugar = seguir();
+    const ganhos: string[] = [];
+    let voltou = false;
+    await correr('carro', 1, (_, partida) => {
+      partida.fase.desenhar(1, 0);
+      if (!voltou && lugar(partida).s > SAIDA - 3) return (voltou = true), { acao: true };
+      return partida.fase.piloto();
+    }, { painel: { ...PAINEL_NULO, bonus: t => ganhos.push(t ?? '') } });
+    expect(voltou).toBe(true);
+    expect(ganhos).toContain('DONUT +1000');
+  });
+});
+
+describe('carro: trânsito no lugar dele', () => {
+  const sementes = [1, 2, 3, 4, 5, 6, 19, 23];
+
+  it('na cidade, só sai da rua por uma travessa', () => {
+    const travessas = [...CRUZAMENTOS, TRAVESSA];
+    for (const semente of sementes) {
+      const transito = new Transito(pista, semente);
+      const carro = new Carro(pista);
+      for (let s = SALTO + 60; s < COLINA; s += 0.4) {
+        carro.lugar.s = s;
+        transito.passo(1 / 60, carro, true);
+        for (const v of transito.perto) {
+          if (v.estado !== 'vira' || v.s < 0 || Math.abs(v.u) < 9) continue;
+          expect(travessas.some(t => v.s > t - 1 && v.s < t + CRUZAMENTO + 1), `semente ${semente}, s=${v.s.toFixed(0)}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('no pedágio, foge do jogador sem atravessar parede nem pilar', () => {
+    let vistos = 0;
+    for (const semente of sementes) {
+      for (const u of [-13.8, -8.4, -3]) {
+        const transito = new Transito(pista, semente);
+        const carro = new Carro(pista);
+        for (let i = 0; i < 60 * 8; i++) {
+          carro.por(620 + i * 0.3, u, 25);
+          transito.passo(1 / 60, carro, true);
+          for (const v of transito.perto) {
+            if (v.estado !== 'anda' || v.s < 600 || v.s > 850) continue;
+            vistos++;
+            const { largura, comprimento } = TIPOS[v.tipo];
+            const quem = `semente ${semente}, ${v.tipo} em s=${v.s.toFixed(1)} u=${v.u.toFixed(1)}`;
+            expect(Math.abs(v.u) + largura / 2, quem).toBeLessThan(pista.meia(v.s));
+            for (const p of PILARES) if (Math.abs(p.s - v.s) < comprimento / 2) expect(Math.abs(p.u - v.u), quem).toBeGreaterThan(largura / 2 + p.raio - 0.1);
+          }
+        }
+      }
+    }
+    expect(vistos).toBeGreaterThan(10_000);
+  });
+
+  it('nas alças, ninguém atravessa a mureta de fora', () => {
+    for (let semente = 1; semente <= 30; semente++) {
+      const { veiculos } = new Transito(pista, semente);
+      for (const v of veiculos) if (v.estado === 'anda' && v.s < SALTO) expect(Math.abs(v.faixa), `semente ${semente}, s=${v.s.toFixed(0)}`).toBeLessThan(9.3);
+    }
+  });
+
+  it('já está na tela no primeiro quadro, antes do primeiro passo', async () => {
+    let desenhados = 0;
+    await correr('carro', 1, (passo, { cena, fase }) => {
+      if (!passo) {
+        fase.desenhar(1, 0);
+        cena.traverse(o => {
+          if (o.parent instanceof Frota && o.visible) desenhados += (o as InstancedMesh).count;
+        });
+      }
+      return fase.piloto();
+    });
+    expect(desenhados).toBeGreaterThan(20);
+  });
+});
+
+describe('carro: regras da fase', () => {
+  it('a cancela quebra quando o bico encosta nela', async () => {
+    const lugar = seguir();
+    const bicos: number[] = [];
+    let s = 0;
+    await correr('carro', 1, (_, partida) => {
+      partida.fase.desenhar(1, 0);
+      s = lugar(partida).s;
+      return partida.fase.piloto();
+    }, { painel: { ...PAINEL_NULO, bonus: t => void (/125/.test(t ?? '') && bicos.push(s)) } });
+    // O motorista senta um pouco atrás do meio do carro, e `s` é do passo anterior.
+    expect(bicos).toHaveLength(2);
+    bicos.forEach((b, i) => {
+      const ate = CANCELAS[i]! - (b + 0.33 + CARRO.meioComprimento);
+      expect(ate).toBeGreaterThan(-0.4);
+      expect(ate).toBeLessThan(1.3);
+    });
+  });
+
+  it('bater tira vida, e sem vida a fase falha', async () => {
+    const placar = new Placar();
+    placar.vida = 0.05;
+    const { fim } = await correr('carro', 1, passo => ({ x: passo % 160 < 80 ? 1 : -1, y: 1, especial: true }), { placar });
+    expect(fim).toBe('falhar');
+    expect(placar.vida).toBeLessThanOrEqual(0);
+  });
+
+  it.each([[-1, 5.2], [60, 1]])('a abertura acaba sozinha ou com o pulo (%i)', async (pula, esperado) => {
+    let [passos, go] = [0, NaN];
+    const { fim } = await correr('carro', 1, (passo, partida) => ((passos = passo), passo === pula ? { pular: true } : partida.fase.piloto()), {
+      quieto: false, painel: { ...PAINEL_NULO, aviso: t => void (t === 'GO!' && (go = passos / 60)) },
+    });
+    expect(go).toBeCloseTo(esperado, 0);
+    expect(fim).toBe('concluir');
+  });
+
+  it('o painel mostra velocidade, voltas, marcha e combustível', async () => {
+    const tanque: number[] = [];
+    let nomes: string[] = [];
+    let maior = 0;
+    let medidor: Velocimetro | undefined;
+    const placar = new Placar();
+    const inicio = placar.tempo;
+    const { segundos } = await correr('carro', 1, (_, { fase }) => ((maior = Math.max(maior, medidor!.velocidade)), fase.piloto()), {
+      placar,
+      painel: {
+        ...PAINEL_NULO,
+        localizar: (...a) => void (medidor = a[2] as Velocimetro),
+        linhas: l => {
+          nomes = l.map(x => x[1]);
+          tanque.push(Number(l[4]![0]));
+        },
+      },
+    });
+    expect(nomes).toEqual(['LAP TIME', 'PREV LAP', 'BEST LAP', 'GEAR', 'FUEL']);
+    expect(tanque.at(-1)!).toBeLessThan(tanque[0]! - 3);
+    expect(maior).toBeGreaterThan(90);
+    // Quem chega ao mirante ganha 30 s de volta no relógio.
+    expect(placar.tempo).toBeGreaterThan(inicio - segundos + 25);
+  });
+
+  it('o turbo passa da velocidade normal, gasta combustível e não vence o freio sem ele', () => {
+    const correrReto = (turbo: boolean, y: number, combustivel: number, de = 40) => {
+      const carro = new Carro(pista);
+      carro.por(20, 0, 20);
+      carro.lugar.s = de;
+      carro.por(de, 0, 20);
+      carro.combustivel = combustivel;
+      for (let i = 0; i < 60 * 5; i++) carro.passo(1 / 60, { x: 0, y, freioDeMao: false, turbo });
+      return carro;
+    };
+    const [com, sem] = [correrReto(true, 1, 20), correrReto(false, 1, 20)];
+    expect(com.rapidez).toBeGreaterThan(sem.rapidez + 6);
+    expect(com.combustivel).toBeLessThan(sem.combustivel - 4);
+    expect(correrReto(true, -1, 0).rapidez).toBeLessThan(10);
+    expect(correrReto(true, -1, 20, RIO + 100).lugar.s).toBeLessThan(RIO + 125);
+  });
+
+  it('quem fica preso volta sozinho para a pista', async () => {
+    const lugar = seguir();
+    let [antes, salto] = [0, 0];
+    await correr('carro', 2, (passo, partida) => {
+      if (passo > 60 * 20) return partida.fase.piloto();
+      partida.fase.desenhar(1, 0);
+      const { s } = lugar(partida);
+      salto = Math.max(salto, s - antes);
+      antes = s;
+      // De ré até o fim do recuo, sem nunca pedir para voltar.
+      return passo < 60 ? {} : { y: -1 };
+    });
+    expect(salto).toBeGreaterThan(20);
   });
 });
