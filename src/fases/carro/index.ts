@@ -191,11 +191,13 @@ export default function fase(ctx: Contexto): Fase {
     som.tocar('zunido', { volume: 0.5 });
   }
 
-  function guardar(): void {
+  function guardar(dt = 0): void {
     antes.posicao.copy(agora.posicao);
     antes.giro.copy(agora.giro);
     agora.posicao.copy(carro.posicao);
     agora.giro.copy(carro.giro);
+    conversivel.guardar(carro);
+    frota.guardar(dt);
   }
 
   function espirrar(quantos: number, forca: number): void {
@@ -364,6 +366,7 @@ export default function fase(ctx: Contexto): Fase {
 
   function voarParaOFim(dt: number): void {
     carro.passo(dt, { x: 0, y: 0, freioDeMao: false, turbo: false });
+    transito.passo(dt, carro, true);
     if (tempo < 1.9) return;
     placar.devolverTempo(30);
     ctx.concluir();
@@ -506,6 +509,14 @@ export default function fase(ctx: Contexto): Fase {
       await pausa(0.2);
       cenario = new Cenario(pista, transito, semente);
       await cenario.montar(cena, camera, pausa);
+      cenario.aoQuebrar = tipo => {
+        // A cancela já tem o som e o tranco dela.
+        if (tipo === 'braco') return;
+        const leve = tipo === 'cone' || tipo === 'tambor';
+        som.tocar(tipo === 'cavalete' || tipo === 'banco' ? 'madeira' : 'lataria', { volume: leve ? 0.3 : 0.55, tom: leve ? 1.5 : 1.1 });
+        camera.tremer(leve ? 0.06 : 0.16);
+        entrada.vibrar(leve ? 0.2 : 0.45, 0.08);
+      };
       conversivel.corpo.add(rebatedor);
       rebatedor.position.set(0.1, 1.75, 1.2);
       cena.add(conversivel, frota, cenario, faiscas, poeira, espuma, personagem.raiz);
@@ -552,7 +563,7 @@ export default function fase(ctx: Contexto): Fase {
       } else if (momento === 'corrida') correr(dt);
       else if (momento === 'trombada') rodarNaTrombada(dt);
       else voarParaOFim(dt);
-      guardar();
+      guardar(dt);
       soltarParticulas(dt);
       cenario.passo(dt, carro);
       linhas();
@@ -563,7 +574,7 @@ export default function fase(ctx: Contexto): Fase {
     desenhar(alfa, dt) {
       conversivel.position.lerpVectors(antes.posicao, agora.posicao, alfa);
       conversivel.quaternion.slerpQuaternions(antes.giro, agora.giro, alfa);
-      conversivel.atualizar(carro);
+      conversivel.atualizar(carro, alfa);
       // Acabou de voltar: pisca enquanto está protegido.
       const pisca = momento === 'corrida' && protegido > 0.5 && tempo > 0.1 && Math.floor(protegido * 11) % 3 === 2;
       conversivel.visible = personagem.raiz.visible = !pisca;
@@ -575,7 +586,7 @@ export default function fase(ctx: Contexto): Fase {
       filmar(dt);
       rebatedor.intensity = momento === 'abertura' && tempo > 2.3 && tempo < 3.9 ? 3.4 : 0.8;
       const atraso = (1 - alfa) / 60;
-      frota.desenhar(atraso, dt, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
+      frota.desenhar(alfa, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);
     },
 

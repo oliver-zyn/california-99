@@ -40,6 +40,7 @@ const PESO: Record<Coisa, number> = { correio: 0.8, hidrante: 0.7, cone: 0.25, t
 interface Solta {
   tipo: Coisa | 'cavalete' | 'braco';
   i: number;
+  antes: Vector3;
   posicao: Vector3;
   giro: Quaternion;
   velocidade: Vector3;
@@ -132,7 +133,7 @@ export class Quebraveis extends Group {
     m.decompose(posicao, giro, w);
     const sorte = ((i * 37 + tipo.length * 11) % 17) / 17 - 0.5;
     this.#soltas.push({
-      tipo, i, posicao, giro, tempo: 0, chao: posicao.y - (tipo === 'braco' ? 1 : 0),
+      tipo, i, antes: posicao.clone(), posicao, giro, tempo: 0, chao: posicao.y - (tipo === 'braco' ? 1 : 0),
       velocidade: leva.clone().multiplyScalar(0.72 * forte).add(w.set(sorte * 5, 4.5 + Math.abs(sorte) * 5, sorte * 3)),
       gira: new Vector3(sorte * 9, sorte * 12, 6 + sorte * 8), eixo: new Vector3(),
     });
@@ -187,6 +188,7 @@ export class Quebraveis extends Group {
     for (let k = this.#soltas.length - 1; k >= 0; k--) {
       const c = this.#soltas[k]!;
       c.tempo += dt;
+      c.antes.copy(c.posicao);
       c.velocidade.y -= 16 * dt;
       c.posicao.addScaledVector(c.velocidade, dt);
       const chao = c.chao + 0.12;
@@ -199,12 +201,20 @@ export class Quebraveis extends Group {
       }
       const roda = c.gira.length();
       if (roda > 0.01) c.giro.premultiply(DO_GIRO.setFromAxisAngle(c.eixo.copy(c.gira).divideScalar(roda), roda * dt));
-      const malha = this.#malhas.get(c.tipo)!;
-      const some = c.tempo > 5;
-      malha.setMatrixAt(c.i, m.compose(c.posicao, c.giro, some ? w.setScalar(0) : um));
-      malha.instanceMatrix.needsUpdate = true;
-      if (some) this.#soltas.splice(k, 1);
+      if (c.tempo <= 5) continue;
+      this.#mostrar(c, w.setScalar(0), 1);
+      this.#soltas.splice(k, 1);
     }
+  }
+
+  #mostrar(c: Solta, tamanho: Vector3, alfa: number): void {
+    const malha = this.#malhas.get(c.tipo)!;
+    malha.setMatrixAt(c.i, m.compose(v.lerpVectors(c.antes, c.posicao, alfa), c.giro, tamanho));
+    malha.instanceMatrix.needsUpdate = true;
+  }
+
+  desenhar(alfa: number): void {
+    for (const c of this.#soltas) this.#mostrar(c, um, alfa);
   }
 }
 

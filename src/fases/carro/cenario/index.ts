@@ -111,10 +111,11 @@ export class Cenario extends Group {
     this.#amassa.passo(0, dt);
   }
 
-  desenhar(carro: Carro, visto: Vector3, _alfa: number, dt: number): void {
+  desenhar(carro: Carro, visto: Vector3, alfa: number, dt: number): void {
     const { s } = carro.lugar;
     for (const { grupo, de, ate } of this.#trechos) grupo.visible = s >= de && s < ate;
     this.#aquecer();
+    this.#quebraveis.desenhar(alfa);
     this.#pedestres.desenhar(s);
     this.#rosquinha.rotation.x = this.#amassa.valor * 0.4;
     if (this.#luzDoFundo) this.#luzDoFundo.value += dt;

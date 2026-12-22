@@ -3,7 +3,7 @@ import {
   type Mesh, MeshBasicMaterial, MeshPhongMaterial, MixOperation, PlaneGeometry, Quaternion, type Texture, Vector3,
 } from 'three';
 import type { Percurso } from './percurso';
-import { degrau } from '../../motor/contas';
+import { aproximar, degrau } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { abrirModelo, semTela } from './modelos';
 import { TIPOS, type Tipo, type Transito, type Veiculo } from './transito';
@@ -20,6 +20,8 @@ interface Peca {
   bitola: number;
 }
 
+type Lugar = Pick<Veiculo, 's' | 'u' | 'rumo' | 'rola'> & { rodado: number; freando: number };
+
 const m = new Matrix4();
 const local = new Matrix4();
 const q = new Quaternion();
@@ -33,7 +35,8 @@ export class Frota extends Group {
   readonly #pecas = new Map<Tipo, Peca>();
   #rodas!: InstancedMesh;
   #manchas!: InstancedMesh;
-  #giro = 0;
+  readonly #poses = new Map<Veiculo, { antes: Lugar; agora: Lugar; passo: number }>();
+  #passo = 0;
 
   constructor(
     private readonly transito: Transito,
@@ -81,9 +84,18 @@ export class Frota extends Group {
     this.#manchas.renderOrder = 1;
   }
 
-  /** `atraso`: quanto do último passo ainda não foi mostrado, em segundos. */
-  desenhar(atraso: number, dt: number, jogador: { s: number; u: number; rumo: number; alto: number }): void {
-    this.#giro += dt;
+  /** Fim de um passo: guarda onde cada carro está, para desenhar entre este e o anterior. */
+  guardar(dt: number): void {
+    this.#passo++;
+    for (const v of this.transito.perto) {
+      const ultima = this.#poses.get(v);
+      const { s, u, rumo, rola } = v;
+      const agora = { s, u, rumo, rola, rodado: (ultima?.agora.rodado ?? 0) + v.v * dt, freando: aproximar(ultima?.agora.freando ?? 0, v.freia ? 0.014 : 0, 8, dt) };
+      this.#poses.set(v, { antes: ultima?.passo === this.#passo - 1 ? ultima.agora : agora, agora, passo: this.#passo });
+    }
+  }
+
+  desenhar(alfa: number, jogador: { s: number; u: number; rumo: number; alto: number }): void {
     for (const { pintura, detalhe } of this.#pecas.values()) {
       pintura.count = 0;
       if (detalhe) detalhe.count = 0;
@@ -100,16 +112,20 @@ export class Frota extends Group {
     for (const v of this.transito.perto) {
       const peca = this.#pecas.get(v.tipo);
       if (!peca || v.s < -900) continue;
-      this.#matriz(v, atraso);
+      const pose = this.#poses.get(v);
+      if (!pose) continue;
+      const entre = (k: keyof Lugar) => pose.antes[k] + (pose.agora[k] - pose.antes[k]) * alfa;
+      const [s, u, rumo, rodado] = [entre('s'), entre('u'), entre('rumo'), entre('rodado')];
+      this.#matriz(v, s, u, rumo, entre('rola'), entre('freando'));
       const i = peca.pintura.count++;
       peca.pintura.setMatrixAt(i, m);
       peca.pintura.setColorAt(i, this.#tinta(v));
       if (peca.detalhe) peca.detalhe.setMatrixAt(peca.detalhe.count++, m);
-      manchar(v.s, v.u, this.pista.rumo(v.s) - v.rumo, TIPOS[v.tipo].largura * 1.45, TIPOS[v.tipo].comprimento * 1.16);
+      manchar(s, u, this.pista.rumo(s) - rumo, TIPOS[v.tipo].largura * 1.45, TIPOS[v.tipo].comprimento * 1.16);
       const { raio, bitola, eixos } = peca;
       for (const z of eixos) {
         for (const lado of [1, -1]) {
-          q.setFromEuler(e.set(((this.#giro * v.v * lado) / raio) % 6.2831853, lado > 0 ? 0 : Math.PI, 0, 'YXZ'));
+          q.setFromEuler(e.set(((rodado * lado) / raio) % 6.2831853, lado > 0 ? 0 : Math.PI, 0, 'YXZ'));
           local.compose(p.set((lado * bitola) / 2, raio, z), q, escala.setScalar(raio)).premultiply(m);
           this.#rodas.setMatrixAt(rodas++, local);
         }
@@ -138,17 +154,14 @@ export class Frota extends Group {
     return cor.set(lista[Math.floor(v.cor * lista.length)]!);
   }
 
-  #matriz(v: Veiculo, atraso: number): void {
-    const batido = v.estado === 'batido';
-    const s = v.s - (batido ? v.ds : Math.cos(v.rumo) * v.v) * atraso;
-    const u = v.u - (batido ? v.du : Math.sin(v.rumo) * v.v) * atraso;
+  #matriz(v: Veiculo, s: number, u: number, rumo: number, rola: number, freando: number): void {
     this.pista.ponto(s, u, p);
-    const altura = (a: number) => this.transito.altura(s + Math.cos(v.rumo) * a, u + Math.sin(v.rumo) * a);
+    const altura = (a: number) => this.transito.altura(s + Math.cos(rumo) * a, u + Math.sin(rumo) * a);
     const meio = TIPOS[v.tipo].comprimento * 0.3;
     const [f, t] = [altura(meio), altura(-meio)];
     p.y = (f + t) / 2;
     const arfa = Math.abs(f - t) > 3 ? 0 : -Math.atan2(f - t, meio * 2);
-    q.setFromEuler(e.set(arfa + (v.freia ? 0.014 : 0), this.pista.rumo(s) - v.rumo, v.rola, 'YXZ'));
+    q.setFromEuler(e.set(arfa + freando, this.pista.rumo(s) - rumo, rola, 'YXZ'));
     m.compose(p, q, escala.setScalar(1));
   }
 }

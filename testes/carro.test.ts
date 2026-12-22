@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
+import { InstancedMesh, Matrix4, Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FURO, sortearEstrelas } from '../src/fases/carro/alvos';
 import { Perseguidora, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { terreno } from '../src/fases/carro/cenario/colina';
 import { COLINA, MIRANTE, naAgua, NIVEL_DO_RIO, Percurso, RIO, SAIDA, SALTO } from '../src/fases/carro/percurso';
+import { Frota } from '../src/fases/carro/frota';
 import { Piloto } from '../src/fases/carro/piloto';
 import { TIPOS, Transito, type Tipo } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
 import type { Comandos } from '../src/motor/entrada';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Sorteio } from '../src/motor/sorteio';
-import { correr } from './robo';
+import { correr, vigiarTremida } from './robo';
 
 const pista = new Percurso();
 
@@ -250,5 +251,42 @@ describe('carro: modelos', () => {
     expect(Math.abs(Math.max(pintura.z, detalhe.z) - comprimento)).toBeLessThan(0.5);
     expect(Math.abs(Math.max(pintura.x, detalhe.x) - largura)).toBeLessThan(0.5);
     expect(Math.abs(Math.max(pintura.y, detalhe.y) - altura)).toBeLessThan(0.75);
+  });
+});
+
+describe('carro: desenho entre dois passos', () => {
+  it('nada em cena treme num monitor rápido', async () => {
+    const vigia = vigiarTremida();
+    await correr('carro', 1, (_, partida) => (vigia.olhar(partida), partida.fase.piloto()));
+    expect(vigia.tremidas).toBe(0);
+  });
+
+  it('carro, rodas e mancha do trânsito começam o passo de onde o anterior os deixou', async () => {
+    const transito = new Transito(pista, 2);
+    const frota = new Frota(transito, pista);
+    await frota.montar(new Object3D() as never);
+    const carro = new Carro(pista);
+    const piloto = new Piloto(pista, transito);
+    transito.abrir(8, 5.65);
+    carro.por(8, 5.65, 40);
+    const m = new Matrix4();
+    const onde = () => frota.children.flatMap(o => {
+      const malha = o as InstancedMesh;
+      return Array.from({ length: malha.count }, (_, i) => (malha.getMatrixAt(i, m), new Vector3().setFromMatrixPosition(m)));
+    });
+    const mostrar = (alfa: number) => (frota.desenhar(alfa, { s: 0, u: 0, rumo: 0, alto: 9 }), onde());
+    let comparados = 0;
+    for (let passo = 0; passo < 60 * 20; passo++) {
+      const [antes, perto] = [mostrar(1), [...transito.perto]];
+      carro.passo(1 / 60, piloto.guiar(carro));
+      transito.passo(1 / 60, carro);
+      frota.guardar(1 / 60);
+      if (perto.length !== transito.perto.length || perto.some((v, i) => v !== transito.perto[i])) continue;
+      mostrar(0).forEach((p, i) => {
+        comparados++;
+        expect(p.distanceTo(antes[i]!), `peça ${i} no passo ${passo}`).toBeLessThan(1e-4);
+      });
+    }
+    expect(comparados).toBeGreaterThan(10_000);
   });
 });
