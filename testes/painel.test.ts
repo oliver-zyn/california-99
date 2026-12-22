@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PerspectiveCamera } from 'three';
+import { RadarDoCampo } from '../src/fases/flores/instrumento';
+import { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import {
   CorteDaTerra,
   Esfera,
@@ -43,6 +46,8 @@ describe('instrumentos do painel', () => {
   const todos: [string, () => Instrumento][] = [
     ['mapa', () => new Mapa(-119, 37.6)],
     ['malha', () => preparar(new Malha((x, z) => Math.sin(x) + z * 0.1), { angulo: 200, velocidade: 80 })],
+    ['malha da ponte', () => preparar(new MalhaDaPonte(), { camera: new PerspectiveCamera(), tombo: 0.9 })],
+    ['radar do campo', () => preparar(new RadarDoCampo(), { rumo: 200, x: -31, z: 900, contatos: [{ x: 3, z: 9, raio: 1 }] })],
     ['radar', () => preparar(new Radar(), { rumo: 2 })],
     ['oxigênio', () => preparar(new Oxigenio(), { oxigenio: 0, profundidade: 1 })],
     ['velocímetro', () => preparar(new Velocimetro(), { velocidade: 200, giro: 1 })],
