@@ -2,7 +2,7 @@
 
 Jogo 3D de navegador com o visual dos jogos do fim dos anos 90: snowboard, corrida, carro e outras fases pela Califórnia.
 
-Por enquanto dá para jogar a fase da neve, do topo da montanha ao túnel. As outras estão a caminho.
+Por enquanto dá para jogar a calçada, a neve e o estúdio. As outras fases estão a caminho.
 
 ## Rodar
 
@@ -29,11 +29,13 @@ Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do
 | --- | --- | --- |
 | Direção | setas ou WASD | analógico ou direcional |
 | Pular, confirmar | espaço ou Enter | A |
-| Ação (na neve: segurar a prancha no ar) | E | X ou B |
-| Especial (na neve: encolher e ganhar velocidade) | Shift | RT ou RB |
+| Ação (na neve: segurar a prancha no ar; a pé: empurrar) | E | X ou B |
+| Especial (na neve: encolher e ganhar velocidade; a pé: disparar) | Shift | RT ou RB |
 | Pausa | Esc ou P | Start |
 
 Na neve, segure o pulo para armar e solte para saltar. No ar, os lados giram e cima ou baixo dá mortal. Baixo freia.
+
+Na calçada e no estúdio, segure o pulo para ir mais alto. Se alguém agarrar o MILO, aperte pulo ou ação várias vezes para se soltar.
 
 Na pausa dá para usar uma música sua: o arquivo fica guardado só no seu navegador. Sem arquivo, toca o player do YouTube.
 
