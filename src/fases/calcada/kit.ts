@@ -124,12 +124,12 @@ export class Montagem {
       }
       parte.indice.set([0, 1, 2, 0, 2, 3].map(i => i + f * 4), f * 6);
     }
-    this.#guardar(parte, new Matrix4(), null);
+    this.#guardar(parte, new Matrix4(), null, centro[2]);
     return this;
   }
 
-  #guardar(parte: Parte, matriz: Matrix4, tinta: Color | null): void {
-    const chave = `${parte.material}|${Math.floor(matriz.elements[14]! / this.#trecho)}`;
+  #guardar(parte: Parte, matriz: Matrix4, tinta: Color | null, z = matriz.elements[14]!): void {
+    const chave = `${parte.material}|${Math.floor(z / this.#trecho)}`;
     let grupo = this.#grupos.get(chave);
     if (!grupo) this.#grupos.set(chave, (grupo = []));
     grupo.push({ parte, matriz, tinta });
