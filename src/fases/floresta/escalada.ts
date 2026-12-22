@@ -5,7 +5,7 @@ import type { Mapa } from './mapa';
 
 /** Altura em que o tronco acaba e a copa se abre. */
 export const TOPO = 27;
-const VOLTA = 1.25;
+export const VOLTA = 1.25;
 /** Do eixo do corpo à casca. */
 const FOLGA = 0.4;
 const SUBIDA = 1.55;
@@ -112,7 +112,8 @@ export class Escalada {
     this.#proxima -= dt;
     if (this.#proxima <= 0 && this.h > 5 && this.h < TOPO - 5) {
       this.#proxima = this.sorteio.entre(2.1, 3.1);
-      const queda = { h: this.h + 11, a: limitar(this.a + this.sorteio.entre(-0.25, 0.25), -1, 1), velocidade: 0, aviso: 0.85, passou: false };
+      // Nunca na beirada: entre um toco e a beirada não haveria para onde fugir.
+      const queda = { h: this.h + 11, a: limitar(this.a + this.sorteio.entre(-0.25, 0.25), -0.6, 0.6), velocidade: 0, aviso: 0.85, passou: false };
       this.quedas.push(queda);
       this.aoAvisar(queda);
     }

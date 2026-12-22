@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   type BufferGeometry,
   Color,
+  DoubleSide,
   Group,
   InstancedMesh,
   type Material,
@@ -15,7 +16,7 @@ import { Sorteio, fractal, ruido } from '../../motor/sorteio';
 import {
   Molde, costurar, criarCapim, criarCopa, criarCopaCheia, criarMoita, criarPedra, criarSamambaia, criarTronco, tomDaCasca,
 } from './arvores';
-import { BOCA, LONGE, MATA, type Mapa, type Mata, TIPOS_DE_ARVORE } from './mapa';
+import { type Arvore, BOCA, LONGE, MATA, type Mapa, type Mata, TIPOS_DE_ARVORE } from './mapa';
 import { type Texturas, material, materialDeFolha, materialDoChao } from './materiais';
 
 /** Metros de Z por bloco: cada bloco some inteiro quando sai da tela. */
@@ -79,7 +80,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
   const moita = materialDeFolha(t.tufo, '#a8d89a', 0.03, 0.4);
   const samambaia = materialDeFolha(t.samambaia, '#d6f0a8', 0.03, 0.4);
   const capim = materialDeFolha(t.capim, '#d8e08c', 0.05, 0.35);
-  const parede = material({ map: t.parede, color: '#a5cfc8', shininess: 1 });
+  const parede = material({ map: t.parede, color: '#a5cfc8', shininess: 1, side: DoubleSide });
 
   const troncos = Array.from({ length: TIPOS_DE_ARVORE }, (_, i) => criarTronco(i));
   const troncosDeLonge = Array.from({ length: TIPOS_DE_ARVORE }, (_, i) => criarTronco(i, true));
@@ -98,7 +99,8 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     grupo.add(criarChao(mapa, chao, z0, z1));
 
     // Em volta da árvore que se escala as outras são mais baixas: lá de cima se vê a copa delas.
-    const arvores = mapa.arvores[qual].filter(a => a !== mapa.gigante).map(a => {
+    const postas = qual === 'primeira' ? [...mapa.arvores.primeira, ...fecharAtras(mapa, s)] : mapa.arvores.segunda;
+    const arvores = postas.filter(a => a !== mapa.gigante).map(a => {
       const baixa = qual === 'segunda' ? misturar(0.5, 0.62, degrau(95, 125, Math.hypot(a.x - mapa.gigante.x, a.z - mapa.gigante.z))) : 1;
       return { ...a, escala: a.escala * baixa };
     });
@@ -259,6 +261,19 @@ function criarTora(mapa: Mapa, t: { x1: number; z1: number; x2: number; z2: numb
   return costurar(m.geometria());
 }
 
+/** Atrás de onde se começa ninguém anda: troncos fecham o fundo da cena de abertura. */
+function fecharAtras(mapa: Mapa, s: Sorteio): Arvore[] {
+  const atras: Arvore[] = [];
+  for (let i = 0; i < 260 && atras.length < 34; i++) {
+    const z = s.entre(-32, -10);
+    const x = mapa.centro(z) + s.entre(-20, 20);
+    const raio = s.entre(1, 2);
+    if ([...mapa.arvores.primeira, ...atras].some(a => Math.hypot(a.x - x, a.z - z) < a.raio + raio + 1.1)) continue;
+    atras.push({ x, z, raio, topo: Infinity, tipo: s.inteiro(0, TIPOS_DE_ARVORE - 1), giro: s.entre(0, TAU), escala: s.entre(0.9, 1.15), tom: s.valor() });
+  }
+  return atras;
+}
+
 /** Fecha o horizonte dos dois lados e nas pontas, atrás das coníferas novas. */
 function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number): Mesh {
   const m = new Molde();
@@ -271,8 +286,9 @@ function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number): Mesh {
     const antes = volta[i - 1];
     if (antes) andou += Math.hypot(x - antes[0], z - antes[1]);
     const y = mapa.altura(x, z);
-    m.ponto(x, y - 3, z, andou / 30, 0, [0.5, 0.5, 0.5]);
-    m.ponto(x, y + 12, z, andou / 30, 1, [1, 1, 1]);
+    // Desce até o chão do meio: nas pontas a parede cruza a trilha, bem abaixo das encostas.
+    m.ponto(x, mapa.altura(mapa.centro(z), z) - 3, z, andou / 30, 0, [0.5, 0.5, 0.5]);
+    m.ponto(x, y + 26, z, andou / 30, 1, [1, 1, 1]);
   });
   m.grade(0, 2, volta.length, true);
   const malha = new Mesh(m.geometria(), mat);

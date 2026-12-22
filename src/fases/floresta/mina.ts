@@ -163,7 +163,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
 
   const rocha = material({ map: t.mina, normalMap: t.mina_relevo, color: '#dca47c', vertexColors: true, triplanar: 2.6, assada: true, shininess: 20, specular: '#2a2622' });
   rocha.normalScale.set(1.7, 1.7);
-  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, vertexColors: true, assada: true, shininess: 10 });
+  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, vertexColors: true, assada: true, perto: true, shininess: 10 });
   const ferro = material({ color: '#5a5550', vertexColors: true, assada: true, shininess: 46, specular: '#c8b8a0' });
 
   // ---------------------------------------------------------------- túnel

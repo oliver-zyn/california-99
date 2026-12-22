@@ -146,10 +146,13 @@ export class Carrinho {
     return n;
   }
 
-  /** Último lugar seguro para recomeçar antes de `s`. */
+  /** Último lugar seguro para recomeçar antes de `s`: fora do vão e longe do próximo perigo. */
   volta(): number {
-    const { vao } = this.trilho;
-    if (this.s > vao - 26 && this.s < vao + VAO.comprimento + 12) return vao - 42;
-    return Math.max(4, this.s - 26);
+    const { vao, perigos } = this.trilho;
+    const depois = vao + VAO.comprimento + 2;
+    if (this.s > vao - 26 && this.s < depois + 12) return vao - 42;
+    const s = this.s - 26;
+    const recuo = perigos.some(p => p.s > s && p.s < s + 14) ? s - 14 : s;
+    return this.s > depois ? Math.max(depois, recuo) : Math.max(4, recuo);
   }
 }

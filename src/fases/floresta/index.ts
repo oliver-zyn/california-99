@@ -8,7 +8,7 @@ import { Andarilho, type ComandosAPe } from './andar';
 import { type Livre, Perseguidora, type Vista } from './camera';
 import { CAIXA, type Batida, Carrinho } from './carrinho';
 import { Cenario } from './cenario';
-import { Escalada, TOPO, raioDaGigante } from './escalada';
+import { Escalada, TOPO, VOLTA, raioDaGigante } from './escalada';
 import { giroDoPunho, segurar } from './gente';
 import { Turma } from './lenhadores';
 import { EMBARQUE, LONGE, Mapa, RAIO_DA_CLAREIRA, URSO, ehTora } from './mapa';
@@ -315,25 +315,30 @@ export default function floresta(ctx: Contexto): Fase {
     }
   }
 
+  const corpo = trilho.em(0, 1);
+
   function passoDaCapotagem(): void {
     const t = tempo;
-    const { ponto } = carrinho;
-    // Sai do trilho rodando, para na parede e a poeira cobre a volta.
+    // Sai do trilho rodando, raspa na parede e a poeira cobre a volta. Segue a curva: reto, sairia do túnel.
     const anda = carrinho.velocidade * 0.42 * (1 - Math.exp(-2.4 * t));
     const lado = Math.sign(carrinho.tombo || 1);
+    const noVao = trilho.noVao(carrinho.s);
+    const ponto = trilho.em(carrinho.s + anda, carrinho.ramo);
     direitaDe(ponto.rumo, w);
-    agora.carro.copy(de).addScaledVector(v.set(Math.sin(ponto.rumo), 0, Math.cos(ponto.rumo)), anda).addScaledVector(w, lado * Math.min(1.1, t * 1.6));
-    agora.carro.y = de.y + Math.max(0, 2.6 * t - 5 * t * t) + Math.min(0, -(trilho.noVao(carrinho.s) ? 5 * t * t : 0));
+    agora.carro.copy(ponto.posicao).addScaledVector(w, lado * Math.min(0.75, t * 1.6));
+    agora.carro.y = (noVao ? de.y : ponto.posicao.y + (de.y - carrinho.ponto.posicao.y) * Math.exp(-4 * t)) + Math.max(0, 2.6 * t - 5 * t * t) + Math.min(0, -(noVao ? 5 * t * t : 0));
     giroNoTrilho(ponto.rumo + lado * -t * 0.5, ponto.subida, carrinho.tombo + lado * 1.5 * (1 - Math.exp(-3.5 * t)), agora.giroDoCarro);
-    agora.posicao.copy(agora.carro).addScaledVector(v.set(Math.sin(ponto.rumo), 0, Math.cos(ponto.rumo)), 1 + anda * 0.35);
-    agora.posicao.y += 0.3 + Math.max(0, 2.2 * t - 3 * t * t);
-    agora.giro.setFromAxisAngle(CIMA, ponto.rumo).multiply(q.setFromAxisAngle(ESQUERDA, Math.min(1.35, t * 4)));
-    personagem.misturar({ queda_livre: 1 }, 0.1);
+    trilho.em(carrinho.s + 1 + anda * 1.35, carrinho.ramo, corpo);
+    direitaDe(corpo.rumo, w);
+    agora.posicao.copy(corpo.posicao).addScaledVector(w, lado * Math.min(0.5, t)).setY(Math.max(agora.carro.y, noVao ? -Infinity : corpo.posicao.y));
+    agora.posicao.y += 0.3 * (1 - degrau(0.4, 0.62, t)) + Math.max(0, 2.2 * t - 3 * t * t);
+    const voa = 1 - degrau(0.4, 0.62, t);
+    agora.giro.setFromAxisAngle(CIMA, corpo.rumo).multiply(q.setFromAxisAngle(ESQUERDA, Math.min(1.1, t * 4) * voa));
+    personagem.misturar({ queda_livre: voa + 0.001, caido: 1.001 - voa }, 0.1);
     if (sorteio.chance(0.5)) cenario.faiscar(agora.carro, ponto.rumo, 2);
     if (t < CAPOTAR) return;
     if (acabou) return ctx.falhar();
-    const tiposAVista = trilho.perigos.filter(p => p.s > carrinho.volta() && p.s < carrinho.volta() + 14);
-    carrinho.por(tiposAVista.length ? carrinho.volta() - 14 : carrinho.volta(), 9);
+    carrinho.por(carrinho.volta(), 9);
     ir('mina');
     pisca = 1.4;
     porCarrinho();
@@ -555,7 +560,11 @@ export default function floresta(ctx: Contexto): Fase {
 
   function filmarMina(dt: number): void {
     const vista = { ...VISTA.mina, campo: VISTA.mina.campo + limitar(carrinho.velocidade - 14, 0, 7) * 1.3 };
-    if (momento === 'capotou') Object.assign(vista, { distancia: 5.2, altura: 2.6 });
+    if (momento === 'capotou') {
+      // Fica no eixo do túnel, atrás do carrinho: perseguindo o corpo, a câmera sairia pela parede na curva.
+      const { posicao } = trilho.em(carrinho.s - 4.6 + 2.6 * degrau(0, CAPOTAR, tempo), carrinho.ramo, corpo);
+      return camera.mirar({ posicao: v.copy(posicao).setY(posicao.y + 2.1), olhar: w.copy(visto).setY(visto.y + 0.3), campo: vista.campo, taxa: 7 }, dt);
+    }
     // Olha um pouco para dentro da curva: dá para ver o que vem.
     const adiante = trilho.em(carrinho.s + 7, carrinho.ramo).rumo;
     if (carrinho.altura > 0.8) vista.altura += 0.5;
@@ -768,11 +777,13 @@ export default function floresta(ctx: Contexto): Fase {
         ...escalada.tocos.filter(t => t.h > escalada.h - 0.2 && t.h < escalada.h + 4.2),
         ...escalada.quedas.filter(c => !c.passou),
       ];
-      const passa = (a: number) => perigosos.every(t => Math.abs(a - t.a) * raio > 0.8);
+      const passa = (a: number) => perigosos.every(t => Math.abs(a - t.a) * raio > 0.72);
       let alvo = escalada.a;
       for (let k = 0; k < 26 && !passa(alvo); k++) {
         const a = escalada.a + Math.ceil(k / 2) * 0.1 * (k % 2 ? 1 : -1);
-        if (Math.abs(a) < 1.2) alvo = a;
+        // Toco na altura do corpo não se atravessa: só vale o lado em que já está.
+        const barrado = escalada.tocos.some(t => t.h > escalada.h && t.h < escalada.h + 1.8 && (t.a - escalada.a) * (t.a - a) < 0);
+        if (Math.abs(a) <= VOLTA && !barrado) alvo = a;
       }
       const falta = alvo - escalada.a;
       const livre = passa(escalada.a);

@@ -217,7 +217,7 @@ function criarCamada(pele: SkinnedMesh, k: number, fios: Texture): SkinnedMesh {
           float fio = vLado.y > vLado.x && vLado.y > vLado.z ? texture2D(fios, onde.xz).r
             : vLado.x > vLado.z ? texture2D(fios, onde.zy).r : texture2D(fios, onde.xy).r;
           if (fio < 0.3 + camada * 0.62) discard;
-          diffuseColor.rgb *= 0.56 + 0.56 * camada;`,
+          diffuseColor.rgb *= 0.42 + 0.48 * camada;`,
         );
     },
   });
