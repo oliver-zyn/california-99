@@ -1,14 +1,19 @@
-import { MeshBasicMaterial, Scene, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { AnimationClip, MeshBasicMaterial, Object3D, QuaternionKeyframeTrack, Scene, Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AtrasDoOmbro, CORRENDO } from '../src/fases/calcada/camera';
 import { CORRER, Corredor, type Ordem, PARADO } from '../src/fases/calcada/corredor';
-import { Filmagem } from '../src/fases/calcada/filmagem';
+import { Filmagem, LIMITES } from '../src/fases/calcada/filmagem';
 import { Gentes } from '../src/fases/calcada/gente';
 import { Montagem } from '../src/fases/calcada/kit';
-import { CRUZAMENTOS, DEPOIS_DO_TRECHO, FIM, LADO_DIREITO, LADO_ESQUERDO, paredesDaRua, RUA, sortearMapa, TRECHOS } from '../src/fases/calcada/mapa';
+import { CRUZAMENTOS, DEPOIS_DO_TRECHO, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, paredesDaRua, RUA, sortearMapa, TRECHOS } from '../src/fases/calcada/mapa';
 import { type Avisos, Multidao, type Pessoa } from '../src/fases/calcada/multidao';
 import { Mundo } from '../src/fases/calcada/mundo';
+import { criarPoses } from '../src/fases/calcada/poses';
+import { Cruzamentos } from '../src/fases/calcada/transito';
 import { CameraJogo } from '../src/motor/camera';
 import { PASSO } from '../src/motor/laco';
+import { PAINEL_NULO } from '../src/motor/painel/painel';
+import type { Personagem } from '../src/motor/personagem';
 import { correr, semTravar, vigiarTremida } from './robo';
 
 const mudo: Avisos = { esbarrou() {}, agarrou() {}, soltou() {}, derrubou() {}, saltou() {}, quicou() {} };
@@ -86,7 +91,7 @@ describe('gente na calçada', () => {
     return { mundo, multidao };
   };
 
-  it.each([1, 2, 3, 4, 5])('pedestres vizinhos nunca usam o mesmo modelo, na semente %i', semente => {
+  it.each(Array.from({ length: 40 }, (_, i) => i + 1))('pedestres vizinhos nunca usam o mesmo modelo, na semente %i', semente => {
     const { multidao } = povoar(semente);
     const comuns = multidao.pessoas.filter(p => p.papel === 'passante' || p.papel === 'parado');
     expect(new Set(comuns.map(p => p.figura.modelo)).size).toBeGreaterThan(6);
@@ -98,17 +103,15 @@ describe('gente na calçada', () => {
     expect(iguais).toHaveLength(0);
   });
 
-  it('ninguém entra nas lojas nem anda no meio da avenida', () => {
-    const { mundo, multidao } = povoar(3);
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('ninguém entra nas lojas nem anda no meio da avenida, na semente %i', semente => {
+    const { mundo, multidao } = povoar(semente);
     const jogador = new Corredor(mundo);
     jogador.por(0, 0, 40, 0);
     for (let i = 0; i < 60 * 20; i++) {
       jogador.passo(PASSO, { ...PARADO, y: 1 }, 0);
       multidao.passo(PASSO, i * PASSO, jogador, false);
-    }
-    for (const p of multidao.pessoas) {
-      expect(p.posicao.x).toBeGreaterThan(LADO_DIREITO - 0.5);
-      expect(p.posicao.x).toBeLessThan(LADO_ESQUERDO + 1.5);
+      const fora = multidao.pessoas.filter(p => p.papel !== 'fila' && (p.posicao.x < LADO_DIREITO - 0.5 || p.posicao.x > LADO_ESQUERDO + 1.5));
+      expect(fora.map(p => [p.papel, p.posicao.x, p.posicao.z])).toEqual([]);
     }
   });
 });
@@ -180,13 +183,156 @@ describe('tomadas da câmera', () => {
     expect(antes!.z - c.posicao.z).toBeCloseTo(3.35, 2);
   });
 
+  it('o piloto vai para o lado que pediu, antes, durante e depois de cada corte', () => {
+    for (const [antes, depois] of [[1, -1], [1, 1], [-1, 1], [0, 1], [0.6, -0.1]] as const) {
+      const f = new Filmagem();
+      const mandar = (x: number) => f.comandar(f.traduzir(x));
+      const chega = (x: number) => {
+        const saiu = [mandar(x), mandar(x), mandar(x)];
+        // No corte o comando pode soltar por um passo, mas nunca vai para o lado errado.
+        for (const s of saiu) expect(s * x).toBeGreaterThanOrEqual(0);
+        expect(saiu[2]).toBeCloseTo(x);
+      };
+      chega(antes);
+      f.passo(PASSO, correndo(), []);
+      expect(f.tomada).toBe('frente');
+      chega(depois);
+      f.largar();
+      chega(-depois);
+    }
+  });
+
+  it('o salto sobre os agentes é filmado, e não protege quem pula baixo', () => {
+    const f = new Filmagem();
+    const c = new Corredor(new Mundo());
+    c.por(0, 0, MARCOS.agentes - 2.5, 0);
+    c.velocidade.z = CORRER;
+    for (let i = 0; i < 8; i++) {
+      c.passo(PASSO, { ...PARADO, y: 1, pular: i === 0 }, 0);
+      f.passo(PASSO, c, []);
+    }
+    expect(f.tomada).toBe('salto');
+    expect(c.protegido).toBe(0);
+  });
+
   it('nenhum obstáculo sorteado cai onde a câmera anda na frente dele', () => {
     for (let semente = 1; semente <= 40; semente++) {
       const { solidos } = sortearMapa(semente);
       for (const { de, ate } of TRECHOS) {
-        const noCaminho = solidos.filter(s => s.z > de && s.z < ate + DEPOIS_DO_TRECHO && Math.abs(s.x) - s.hx < 1);
+        const noCaminho = solidos.filter(s => s.z + s.hz > de && s.z - s.hz < ate + DEPOIS_DO_TRECHO && s.x - s.hx < LIMITES[1] + 0.1 && s.x + s.hx > LIMITES[0] - 0.1);
         expect(noCaminho, `semente ${semente}, trecho ${de}`).toHaveLength(0);
       }
+    }
+  });
+});
+
+describe('câmera na partida', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** Joga e devolve os pontos em que a câmera esteve dentro de um objeto da calçada ou de um carro, ou com um carro na frente. */
+  const espiar = async (semente: number, mandar?: Parameters<typeof correr>[2], passos = Infinity) => {
+    const { solidos } = sortearMapa(semente);
+    const dentro: string[] = [];
+    let olho = new Vector3();
+    let carros: Cruzamentos['carros'] = [];
+    const mirar = CameraJogo.prototype.mirar;
+    vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {
+      mirar.apply(this, a);
+      olho = this.posicao;
+    });
+    const andar = Cruzamentos.prototype.passo;
+    vi.spyOn(Cruzamentos.prototype, 'passo').mockImplementation(function (this: Cruzamentos, ...a) {
+      ({ carros } = this);
+      return andar.apply(this, a);
+    });
+    await correr('calcada', semente, (i, partida) => {
+      if (i > passos) return partida.fase.piloto();
+      partida.fase.desenhar(1, PASSO);
+      const { x, y, z } = olho;
+      const s = solidos.find(o => Math.abs(x - o.x) < o.hx && Math.abs(z - o.z) < o.hz && y < o.topo && y > (o.base ?? 0));
+      if (s) dentro.push(`passo ${i}: peça em ${s.x}, ${s.z.toFixed(1)}`);
+      // A van é o mais alto e o mais largo dos que cruzam.
+      if (carros.some(c => Math.abs(z - c.z) < 0.96 && Math.abs(x - c.x) < 2.3 && y < 1.78)) dentro.push(`passo ${i}: carro, câmera em ${z.toFixed(2)}`);
+      const p = partida.personagem.raiz.position;
+      if (carros.some(c => Math.abs(p.x - c.x) < 2 && c.z > z + 0.2 && c.z < p.z)) dentro.push(`passo ${i}: carro entre a câmera e o jogador`);
+      return mandar ? mandar(i, partida) : partida.fase.piloto();
+    });
+    return dentro;
+  };
+
+  it.each([1, 7, 9, 11])('não entra em objeto nem em carro na semente %i', async semente => {
+    expect(await espiar(semente)).toEqual([]);
+  });
+
+  it.each([1.75, 2, 2.6, 3.1])('não entra na van nem a deixa cobrir o jogador parado %d m depois da faixa dela', async folga => {
+    const parada = CRUZAMENTOS[1]! - 3.1 + folga;
+    const dentro = await espiar(1, (_, { fase, personagem }) => (personagem.raiz.position.z < parada - 0.45 ? fase.piloto() : {}), 60 * 75);
+    expect(dentro).toEqual([]);
+  });
+});
+
+describe('regras do movimento de perto', () => {
+  it('a câmera das costas respeita os limites da rua estreita', () => {
+    const tela = new AtrasDoOmbro();
+    const camera = new CameraJogo();
+    for (const [x, limites, esperado] of [[2.3, null, 2.6], [2.3, LIMITES, LIMITES[1]], [-2.6, LIMITES, LIMITES[0]]] as const) {
+      tela.limites = limites;
+      const alvo = new Vector3(x, 0, 0);
+      tela.cortar(0, alvo, CORRENDO);
+      tela.mirar(camera, alvo, 0, CORRENDO, new Mundo(), PASSO);
+      expect(camera.posicao.x).toBeCloseTo(esperado, 5);
+    }
+  });
+
+  it('com cadência maior o passo encurta e o relógio acelera na mesma conta', () => {
+    const animar = (cadencia: number) => {
+      const c = new Corredor(new Mundo());
+      c.cadencia = cadencia;
+      c.velocidade.z = 6;
+      const visto = { pesos: {} as Record<string, number>, ritmo: 0 };
+      c.animar({ misturar: (p: Record<string, number>) => (visto.pesos = p), acompanhar: (v: number) => (visto.ritmo = v) } as unknown as Personagem);
+      return visto;
+    };
+    expect(animar(1)).toEqual({ pesos: { correr: 1 }, ritmo: 6 });
+    const { pesos, ritmo } = animar(1.25);
+    expect(ritmo).toBeCloseTo(7.5);
+    // Peso do passo na mistura vezes o ritmo dá a velocidade real: o pé não escorrega.
+    expect((pesos['correr']! / (pesos['correr']! + pesos['parado']!)) * ritmo).toBeCloseTo(6);
+  });
+
+  it('passar rente à rainha rende o giro uma vez só', async () => {
+    const bonus: string[] = [];
+    await correr('calcada', 7, undefined, { painel: { ...PAINEL_NULO, bonus: (d = '') => void bonus.push(d) } });
+    expect(bonus.filter(b => b.startsWith('SPIN'))).toHaveLength(1);
+  });
+
+  it('as poses põem cada osso do braço na direção pedida', () => {
+    const corpo = new Object3D();
+    const pendurar = (pai: Object3D, nome: string, x: number, y: number) => {
+      const o = new Object3D();
+      o.name = nome;
+      o.position.set(x, y, 0);
+      pai.add(o);
+      return o;
+    };
+    for (const [lado, s] of [['E', 1], ['D', -1]] as const) {
+      const antebraco = pendurar(pendurar(corpo, `braco_${lado}`, 0.2 * s, 1.4), `antebraco_${lado}`, 0.2 * s, -0.2);
+      pendurar(antebraco, `mao_${lado}`, 0.18 * s, -0.18);
+    }
+    const poses = criarPoses(corpo, new AnimationClip('parado', 2, [new QuaternionKeyframeTrack('perna_E.quaternion', [0], [0, 0, 0, 1])]));
+    expect(poses.map(p => p.name)).toEqual(['guarda', 'cintura', 'dancar']);
+    const guarda = poses[0]!;
+    expect(guarda.tracks.some(t => t.name === 'perna_E.quaternion')).toBe(true);
+    for (const t of guarda.tracks) {
+      const osso = corpo.getObjectByName(t.name.split('.')[0]!);
+      osso?.quaternion.fromArray(t.values as unknown as number[]);
+    }
+    corpo.updateMatrixWorld(true);
+    // Guarda: a mão fechada acima do cotovelo e à frente dele, dos dois lados.
+    for (const lado of ['E', 'D']) {
+      const [cotovelo, mao] = ['antebraco', 'mao'].map(o => corpo.getObjectByName(`${o}_${lado}`)!.getWorldPosition(new Vector3()));
+      expect(mao!.y).toBeGreaterThan(cotovelo!.y + 0.1);
+      expect(mao!.z).toBeGreaterThan(cotovelo!.z + 0.05);
     }
   });
 });
