@@ -98,7 +98,7 @@ function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderM
         float perto = exp(-d / 70.0);
         vec2 r = a.xy * (0.012 + 0.03 * perto) + b.xy * 0.035;
         vec3 n = normalize(vec3(r.x, 1.0, r.y));
-        float rasante = pow(1.0 - max(dot(n, v), 0.0), 3.1);
+        float rasante = pow(1.0 - max(dot(n, v), 0.0), 4.4);
         vec3 volta = reflect(-v, n);
         volta.y = abs(volta.y) + 0.02;
         // Nuvens borradas, bem largas, e a cidade como uma faixa mais escura perto do horizonte.
@@ -109,7 +109,7 @@ function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderM
         float predio = 0.0;
         for (int i = -2; i <= 2; i++) predio += texture2D(cidade, vec2(atan(volta.z, volta.x) * 0.477465 + float(i) * 0.004, clamp(subida * 1.6 + 0.02, 0.0, 1.0))).a / 5.0;
         ceu = mix(ceu, vec3(0.3, 0.34, 0.68), 0.55 * predio * smoothstep(0.5, 0.05, subida));
-        vec3 fundo = mix(vec3(0.078, 0.082, 0.29), vec3(0.115, 0.125, 0.385), 0.5 + 0.9 * b.x + 0.5 * a.y);
+        vec3 fundo = mix(vec3(0.048, 0.052, 0.22), vec3(0.085, 0.095, 0.32), 0.5 + 0.9 * b.x + 0.5 * a.y);
         vec3 cor = mix(fundo, ceu, clamp(0.03 + 1.1 * rasante, 0.0, 1.0));
         // Riscos finos e deitados, que só aparecem com o olhar rente à água.
         float risco = onda(p, 5.5, vec2(0.05, 0.03)).y + 0.6 * a.x;

@@ -6,7 +6,7 @@ import { aproximar, limitar } from '../../motor/contas';
 
 const plano = () => new PlaneGeometry(2, 2);
 
-/** Uma cor só, misturado com a tela inteira pela placa de vídeo, sem passada extra. */
+/** Uma cor só, misturada com a tela inteira pela placa de vídeo, sem passada extra. */
 class Lavagem extends Mesh<PlaneGeometry, ShaderMaterial> {
   constructor(valor: Color, ordem: number, mistura: Pick<ShaderMaterialParameters, 'blendEquation' | 'blendSrc' | 'blendDst'>) {
     super(
