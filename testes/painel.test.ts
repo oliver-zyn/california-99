@@ -16,8 +16,8 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
-import { escrever, larguraDoTexto } from '../src/motor/painel/fonte';
-import { CUBO, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
+import { escrever, larguraDoTexto, larguraInclinada } from '../src/motor/painel/fonte';
+import { CUBO, medirLinhas, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 
 /** Pincel de mentira: conta os riscos, sabe quanto está esticado e recusa número que não existe. */
@@ -426,6 +426,54 @@ describe('letreiros do painel', () => {
       const [de, ate] = borda(vaga);
       expect(de).toBeGreaterThanOrEqual(0);
       expect(ate).toBeLessThanOrEqual(largura);
+    }
+  });
+});
+
+describe('texto do painel', () => {
+  it('o prejuízo cabe na largura do cubo e não muda de tamanho ao passar de 10 bilhões', () => {
+    const linhas = (prejuizo: string) => [['HLWOOD', 'EPICNTR'], [prejuizo, 'DAMAGE'], ['110.0', 'THRUST']] as const;
+    const m = medirLinhas(linhas('$10.02BIL'));
+    expect(m.valor - larguraInclinada('$10.02BIL', 26 * m.escala)).toBeGreaterThanOrEqual(CUBO.x);
+    expect(m.rotulo + larguraInclinada('EPICNTR', 26 * m.escala)).toBeLessThanOrEqual(CUBO.x + CUBO.lado + 1);
+    expect(m.escala).toBeGreaterThan(0.65);
+    for (const outro of ['$0.54BIL', '$9.99BIL', '$11.11BIL']) expect(medirLinhas(linhas(outro))).toEqual(m);
+  });
+
+  it('número comum fica do tamanho do clipe', () => {
+    for (const valor of ['240.1', '16980', '00:59', '-12°', '75.00', '659.7', '01:35']) {
+      expect(medirLinhas([[valor, 'ALTITUDE']]).escala, valor).toBe(1);
+    }
+  });
+
+  it('cada número do velocímetro fica centrado no seu traço e longe do vizinho', () => {
+    const { g } = criarPincel();
+    const lugares: { x: number; y: number }[] = [];
+    const larguras: number[] = [];
+    let aqui = { x: 0, y: 0 };
+    let escala = 1;
+    let imagens: number[] = [];
+    const fechar = () => {
+      if (imagens.length) {
+        lugares.push(aqui);
+        larguras.push(imagens.length);
+      }
+      imagens = [];
+    };
+    Object.assign(g, {
+      translate: (x: number, y: number) => (aqui = { x, y }),
+      scale: (x: number) => (escala = x),
+      drawImage: (_: unknown, x: number) => imagens.push(x),
+      restore: fechar,
+    });
+    new Velocimetro().desenhar(g);
+    const numeros = ['20', '40', '60', '80', '100', '120', '140', '160'];
+    // Os três algarismos aparecem, inclusive o 1.
+    expect(larguras.slice(0, 8)).toEqual(numeros.map(n => n.length));
+    for (let i = 1; i < 8; i++) {
+      const vao = Math.hypot(lugares[i]!.x - lugares[i - 1]!.x, lugares[i]!.y - lugares[i - 1]!.y);
+      const meias = ((larguraInclinada(numeros[i]!, 11) + larguraInclinada(numeros[i - 1]!, 11)) / 2) * escala;
+      expect(vao - meias, numeros[i]).toBeGreaterThan(5);
     }
   });
 });
