@@ -1,6 +1,6 @@
 import { giroCurto } from '../../motor/contas';
 import type { Andarilho } from './andar';
-import { type Mapa, URSO, ehTora } from './mapa';
+import { type Mapa, URSO, ehMuro, ehTora } from './mapa';
 
 export type EstadoDoUrso = 'pastando' | 'erguendo' | 'correndo' | 'avisando' | 'bote' | 'parando' | 'desistiu';
 
@@ -88,7 +88,7 @@ export class Urso {
     this.x += Math.sin(this.rumo) * this.rapidez * dt;
     this.z += Math.cos(this.rumo) * this.rapidez * dt;
     for (const c of this.mapa.perto(this.x, this.z)) {
-      if (ehTora(c) || c.topo < 0.7) continue;
+      if (ehTora(c) || ehMuro(c) || c.topo < 0.7) continue;
       const [ex, ez] = [this.x - c.x, this.z - c.z];
       const longe = Math.hypot(ex, ez) || 0.01;
       const falta = c.raio + RAIO - longe;

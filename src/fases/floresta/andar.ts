@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { aproximar, giroCurto, limitar } from '../../motor/contas';
 import type { Personagem } from '../../motor/personagem';
-import { type Mapa, ehTora, maisPerto } from './mapa';
+import { type Mapa, ehMuro, ehTora, maisPerto } from './mapa';
 
 const GRAVIDADE = 17;
 const IMPULSO = 6.1;
@@ -175,6 +175,7 @@ export class Andarilho {
     let alto = mapa.altura(p.x, p.z);
     const base = alto;
     for (const c of mapa.perto(p.x, p.z)) {
+      if (ehMuro(c)) continue;
       if (ehTora(c)) {
         const [x, z] = maisPerto(p.x, p.z, c);
         const d = Math.hypot(p.x - x, p.z - z);
@@ -194,12 +195,13 @@ export class Andarilho {
     const pes = p.y - base;
     for (const c of mapa.perto(p.x, p.z)) {
       const tora = ehTora(c);
-      const [x, z] = tora ? maisPerto(p.x, p.z, c) : [c.x, c.z];
+      const muro = ehMuro(c);
+      const [x, z] = tora || muro ? maisPerto(p.x, p.z, c) : [c.x, c.z];
       const [dx, dz] = [p.x - x, p.z - z];
       const d = Math.hypot(dx, dz) || 0.001;
       const falta = c.raio * (tora ? 0.92 : 1) + RAIO_DO_CORPO - d;
       if (falta <= 0) continue;
-      const topo = tora ? c.raio * 1.7 : c.topo * Math.sqrt(Math.max(0, 1 - (d / (c.raio + RAIO_DO_CORPO)) ** 2));
+      const topo = tora ? c.raio * 1.7 : muro ? c.topo : c.topo * Math.sqrt(Math.max(0, 1 - (d / (c.raio + RAIO_DO_CORPO)) ** 2));
       if (pes > topo - DEGRAU) continue;
       const [nx, nz] = [dx / d, dz / d];
       const bate = -(v.x * nx + v.z * nz);
@@ -227,6 +229,11 @@ export class Andarilho {
   /** Ninguém sai do mapa: na borda, o mato vai segurando até parar. */
   #manterNaTrilha(dt: number): void {
     const { posicao: p, velocidade: v, mapa } = this;
+    const z = limitar(p.z, ...mapa.limites(p.z));
+    if (z !== p.z) {
+      p.z = z;
+      v.z = 0;
+    }
     const u = mapa.desvio(p.x, p.z);
     const sobra = Math.abs(u) - mapa.largura(p.z);
     if (sobra <= 0) return;

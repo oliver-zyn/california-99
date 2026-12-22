@@ -35,6 +35,11 @@ export interface Tora {
   raio: number;
 }
 
+/** Parede ou cerca, de ponta a ponta. Diferente da tora, ninguém pisa nela nem tropeça. */
+export interface Muro extends Tora {
+  topo: number;
+}
+
 export interface Moita {
   x: number;
   z: number;
@@ -59,6 +64,9 @@ export const MATA = 58;
 
 export type Mata = 'primeira' | 'segunda';
 
+/** Frente e fundo da cabana. */
+export const CABANA = { largura: 8.4, fundo: 6 };
+
 const CELULA = 8;
 
 /** Onde fica cada coisa da fase. Só contas: o robô, as colisões e o desenho leem daqui. */
@@ -76,8 +84,10 @@ export class Mapa {
   /** A árvore que se escala. */
   readonly gigante: Arvore;
   readonly moradora: { x: number; z: number };
+  /** Mourões da cerca na beira da trilha. Entre um e o próximo há tela, menos onde `aberta`. */
+  readonly cerca: { x: number; z: number; aberta: boolean }[];
   readonly #fase: [number, number];
-  readonly #grade = new Map<number, (Pilar | Tora)[]>();
+  readonly #grade = new Map<number, (Pilar | Tora | Muro)[]>();
 
   constructor(readonly semente: number) {
     const s = new Sorteio(semente * 7 + 3);
@@ -89,6 +99,11 @@ export class Mapa {
     this.urso = { x: this.centro(URSO.z) + lado * 4, z: URSO.z, lado };
     this.cabana = { x: this.centro(Z + LONGE.cabana) + 12.5, z: Z + LONGE.cabana + 8, giro: -2.05 };
     this.moradora = { x: this.centro(Z + LONGE.cabana + 1) + 3.4, z: Z + LONGE.cabana + 1 };
+    // Aberta na frente da moradora.
+    this.cerca = [...Array(7).keys()].map(i => {
+      const z = this.cabana.z - 9.5 + i * 2.6;
+      return { x: this.centro(z) + 5.1, z, aberta: i === 1 };
+    });
     const zg = Z + LONGE.arvore;
     this.gigante = { x: this.centro(zg), z: zg, raio: 2.2, topo: Infinity, tipo: 0, giro: 0.4, escala: 1, tom: 0.6 };
 
@@ -107,9 +122,10 @@ export class Mapa {
     };
     for (const a of [...this.arvores.primeira, ...this.arvores.segunda]) this.#guardar(a, a.x, a.z, a.raio);
     for (const p of [...this.pedras.primeira, ...this.pedras.segunda]) this.#guardar(p, p.x, p.z, p.raio);
-    for (const t of this.toras) {
+    for (const t of [...this.toras, ...this.#levantarMuros()]) {
       this.#guardar(t, (t.x1 + t.x2) / 2, (t.z1 + t.z2) / 2, Math.hypot(t.x1 - t.x2, t.z1 - t.z2) / 2 + t.raio);
     }
+    this.#guardar({ ...this.moradora, raio: 0.35, topo: Infinity }, this.moradora.x, this.moradora.z, 0.35);
 
     const alto = (x: number, z: number, h: number) => new Vector3(x, this.altura(x, z) + h, z);
     const tora = this.toras[0]!;
@@ -153,6 +169,11 @@ export class Mapa {
     return Math.max(LARGURA - 3.5 * (1 - degrau(6, 22, t)), (RAIO_DA_CLAREIRA - 2) * naClareira);
   }
 
+  /** Começo e fim do que se anda a pé na mata deste ponto, em Z. */
+  limites(z: number): [number, number] {
+    return this.mata(z) === 'primeira' ? [-6, BOCA - 4] : [this.saida.z + 4, this.gigante.z + 16];
+  }
+
   altura(x: number, z: number): number {
     const segunda = z >= BOCA + 40;
     const base = segunda ? this.saida.y : 0;
@@ -176,9 +197,23 @@ export class Mapa {
     return Math.hypot(x - this.centro(z), z - this.saida.z - LONGE.clareira) < RAIO_DA_CLAREIRA;
   }
 
-  *perto(x: number, z: number): Generator<Pilar | Tora> {
+  *perto(x: number, z: number): Generator<Pilar | Tora | Muro> {
     const lista = this.#grade.get(chave(Math.floor(x / CELULA), Math.floor(z / CELULA)));
     if (lista) yield* lista;
+  }
+
+  /** Paredes da cabana e a tela da cerca. */
+  #levantarMuros(): Muro[] {
+    const { x, z, giro } = this.cabana;
+    const [X, Z] = [CABANA.largura / 2, CABANA.fundo / 2];
+    const [c, s] = [Math.cos(giro), Math.sin(giro)];
+    const cantos = [[-X, -Z], [X, -Z], [X, Z], [-X, Z]].map(([a, b]) => ({ x: x + a! * c + b! * s, z: z - a! * s + b! * c }));
+    const muro = (p: { x: number; z: number }, q: { x: number; z: number }, raio: number, topo: number) =>
+      ({ x1: p.x, z1: p.z, x2: q.x, z2: q.z, raio, topo });
+    return [
+      ...cantos.map((p, i) => muro(p, cantos[(i + 1) % 4]!, 0.3, Infinity)),
+      ...this.cerca.slice(0, -1).flatMap((p, i) => (p.aberta ? [] : [muro(p, this.cerca[i + 1]!, 0.08, 1.1)])),
+    ];
   }
 
   #guardar(coisa: Pilar | Tora, x: number, z: number, raio: number): void {
@@ -299,7 +334,8 @@ export class Mapa {
 
 const chave = (i: number, j: number) => (i + 500) * 4096 + (j + 500);
 
-export const ehTora = (c: Pilar | Tora): c is Tora => 'x1' in c;
+export const ehMuro = (c: Pilar | Tora | Muro): c is Muro => 'x1' in c && 'topo' in c;
+export const ehTora = (c: Pilar | Tora | Muro): c is Tora => 'x1' in c && !('topo' in c);
 
 /** Distância de um ponto ao eixo da tora, no chão. */
 function distanciaAoSegmento(x: number, z: number, t: Tora): number {

@@ -11,7 +11,7 @@ import { Cenario } from './cenario';
 import { Escalada, TOPO, VOLTA, raioDaGigante } from './escalada';
 import { giroDoPunho, segurar } from './gente';
 import { Turma } from './lenhadores';
-import { EMBARQUE, LONGE, Mapa, RAIO_DA_CLAREIRA, URSO, ehTora } from './mapa';
+import { EMBARQUE, LONGE, Mapa, RAIO_DA_CLAREIRA, URSO, ehMuro, ehTora } from './mapa';
 import { RadarDaMata } from './radar';
 import { ensinarSons, ouvir } from './sons';
 import { direitaDe, giroNoTrilho } from './trilho';
@@ -82,7 +82,7 @@ export default function floresta(ctx: Contexto): Fase {
     for (let i = 1; i <= 8; i++) {
       const [x, z] = [misturar(a.x, b.x, i / 8), misturar(a.z, b.z, i / 8)];
       for (const c of mapa.perto(x, z)) {
-        if (ehTora(c) || c.topo < 1.5) continue;
+        if (ehTora(c) || ehMuro(c) || c.topo < 1.5) continue;
         if (Math.hypot(x - c.x, z - c.z) < c.raio * 1.12 + 0.3) return Math.min(perto, (i - 1) / 8);
       }
     }
@@ -734,7 +734,7 @@ export default function floresta(ctx: Contexto): Fase {
           if (k < 2 && Math.abs(p.z - (c.z1 + ((p.x - c.x1) / (c.x2 - c.x1)) * (c.z2 - c.z1))) < 2.3 && p.z < c.z1 + 1.5) pular = true;
           continue;
         }
-        if (c === mapa.gigante) continue;
+        if (c === mapa.gigante || ehMuro(c)) continue;
         const [ex, ez] = [p.x - c.x, p.z - c.z];
         const longe = Math.hypot(ex, ez) || 1;
         const folga = longe - c.raio;

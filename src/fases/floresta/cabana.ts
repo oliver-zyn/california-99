@@ -19,12 +19,10 @@ import { TAU, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { Sorteio, ruido } from '../../motor/sorteio';
 import { Molde, costurar } from './arvores';
-import type { Mapa } from './mapa';
+import { CABANA, type Mapa } from './mapa';
 import { type Texturas, material, semTela } from './materiais';
 import { caixa } from './mina';
 
-const LARGURA = 8.4;
-const FUNDO = 6;
 const PAREDE = 2.9;
 const CUMEEIRA = 1.9;
 const RAIO = 0.145;
@@ -50,7 +48,7 @@ export function criarCabana(mapa: Mapa, t: Texturas): Group {
   const passo = RAIO * 1.86;
   const n = Math.round(PAREDE / passo);
   const deitada = (de: Vector3, ate: Vector3) => toras.push(criarTora(de, ate, RAIO * s.entre(0.94, 1.05), s));
-  const [X, Z] = [LARGURA / 2, FUNDO / 2];
+  const [X, Z] = [CABANA.largura / 2, CABANA.fundo / 2];
   /** Vãos na frente (z = +Z), do centro: x0, x1, y0, y1. */
   const vaos: [number, number, number, number][] = [[-3.1, -1.3, 1, 2.25], [0.9, 2, 0, 2.2], [2.55, 3.6, 1.1, 2.2]];
   for (let i = 0; i < n; i++) {
@@ -128,18 +126,12 @@ export function criarCabana(mapa: Mapa, t: Texturas): Group {
 
   // ---------------------------------------------------------------- cerca na beira da trilha
   const telas = new Molde();
-  const cerca: Vector3[] = [];
-  for (let i = 0; i <= 6; i++) {
-    const z = cabana.z - 9.5 + i * 2.6;
-    // Aberta na frente da moradora.
-    const x = mapa.centro(z) + 5.1;
-    cerca.push(new Vector3(x, mapa.altura(x, z), z));
-  }
+  const cerca = mapa.cerca.map(({ x, z }) => new Vector3(x, mapa.altura(x, z), z));
   const postes: BufferGeometry[] = [];
   cerca.forEach((p, i) => {
     postes.push(criarPoste(p, s));
     const q = cerca[i + 1];
-    if (!q || i === 1) return;
+    if (!q || mapa.cerca[i]!.aberta) return;
     const inicio = telas.quantos;
     const comp = p.distanceTo(q);
     telas.ponto(p.x, p.y + 0.02, p.z, 0, 0);

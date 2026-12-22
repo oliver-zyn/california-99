@@ -1,7 +1,7 @@
 import { TAU, giroCurto } from '../../motor/contas';
 import type { Sorteio } from '../../motor/sorteio';
 import type { Andarilho } from './andar';
-import { LONGE, type Mapa, RAIO_DA_CLAREIRA, ehTora } from './mapa';
+import { LONGE, type Mapa, RAIO_DA_CLAREIRA, ehMuro, ehTora } from './mapa';
 
 export type EstadoDoLenhador = 'esperando' | 'cercando' | 'avisando' | 'investindo' | 'cansado' | 'em_volta';
 
@@ -145,7 +145,7 @@ export class Turma {
     l.rumo += Math.max(-vira * dt, Math.min(vira * dt, giroCurto(l.rumo, olha)));
 
     for (const o of this.todos) if (o !== l) this.#empurrar(l, o.x, o.z, RAIO * 2 + 0.5);
-    for (const c of this.mapa.perto(l.x, l.z)) if (!ehTora(c) && c.topo > 0.4) this.#empurrar(l, c.x, c.z, c.raio + RAIO);
+    for (const c of this.mapa.perto(l.x, l.z)) if (!ehTora(c) && !ehMuro(c) && c.topo > 0.4) this.#empurrar(l, c.x, c.z, c.raio + RAIO);
     if (l.estado !== 'investindo') this.#empurrar(l, alvo.posicao.x, alvo.posicao.z, 1.5);
     l.y += (this.mapa.altura(l.x, l.z) - l.y) * (1 - Math.exp(-14 * dt));
   }
