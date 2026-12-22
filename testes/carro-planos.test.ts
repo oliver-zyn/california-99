@@ -144,9 +144,9 @@ describe('carro: do paredão ao rio', () => {
       }
       lente.copy(camera.three.position);
       corpo.copy(agora);
-      // Do corte até 8 m dela, o topo da primeira pedra está no quadro para quem vai na direção dela.
+      // Do corte até 8 m dela, o topo da primeira pedra está no quadro de quem vai bater nela.
       const [primeira] = PEDRAS_DO_LEITO;
-      if (planos.atual === 'fundo' && Math.abs(faixa) < 3 && i > noFundo + 20 && carro.lugar.s < primeira.s - 8) {
+      if (planos.atual === 'fundo' && Math.abs(carro.lugar.u - primeira.u) < primeira.raio + CARRO.meiaLargura && i > noFundo + 20 && carro.lugar.s < primeira.s - 8) {
         camera.three.updateMatrixWorld();
         pista.ponto(primeira.s, primeira.u, pedra);
         pedra.setY(pedra.y + primeira.alto).project(camera.three);
