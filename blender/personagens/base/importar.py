@@ -2,7 +2,8 @@
 
 Só precisa rodar de novo se a base mudar. Os arquivos gerados ficam no repositório.
 
-    python blender/personagens/base/importar.py <pasta do makehuman> <UAL1_Standard.glb> <UAL2_Standard.glb>
+    blender --background --factory-startup --python blender/personagens/base/importar.py -- \\
+        <pasta do makehuman> <UAL1_Standard.glb> <UAL2_Standard.glb>
 
 A pasta do MakeHuman tem base.obj, default.mhskel, default_weights.mhw e alvos/*.target.
 """
@@ -40,10 +41,17 @@ JUNTAS = ["pelvis", "spine-1", "spine-2", "spine-3", "spine-4", "neck", "head", 
         "finger-3-2", "finger-3-3", "finger-4-1", "finger-4-2", "finger-4-3", "finger-5-1", "finger-5-2",
         "finger-5-3")
 ]
+ALVOS = [
+    "african-male-young", "asian-male-young", "caucasian-male-young", "head-fat-decr", "head-oval",
+    "head-rectangular", "head-square", "head-triangular", "male-young-maxmuscle-minweight-idealproportions",
+    "measure-shoulder-dist-incr", "stomach-tone-incr", "torso-muscle-dorsi-incr", "torso-vshape-incr",
+    "universal-male-young-averagemuscle-averageweight", "universal-male-young-averagemuscle-minweight",
+    "universal-male-young-maxmuscle-minweight",
+]
 CLIPES = {
     1: ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Start", "Jump_Loop", "Jump_Land", "Roll",
-        "Push_Loop", "Swim_Fwd_Loop", "Swim_Idle_Loop", "Death01", "Driving_Loop", "Dance_Loop"],
-    2: ["LayToIdle", "ClimbUp_1m", "Hit_Knockback", "Yes"],
+        "Push_Loop", "Swim_Fwd_Loop", "Swim_Idle_Loop"],
+    2: ["LayToIdle"],
 }
 OSSOS_UAL = {"quadril": "pelvis", "coluna": "spine_01", "peito": "spine_03", "pescoco": "neck_01", "cabeca": "Head"}
 for ual, nosso in (("l", "E"), ("r", "D")):
@@ -102,11 +110,10 @@ def corpo(pasta):
             np.add.at(dedos[:, d * 3 + f + (0 if mh.endswith("L") else 15)], i, x)
     saida |= {"ossos_peso": np.array(nomes), "w": w.astype("f2"), "w_dedos": dedos.astype("f2")}
 
-    alvos = sorted((pasta / "alvos").glob("*.target"))
-    saida["alvos"] = np.array([a.stem for a in alvos])
-    for k, a in enumerate(alvos):
+    saida["alvos"] = np.array(ALVOS)
+    for k, nome in enumerate(ALVOS):
         d = np.zeros_like(v)
-        for linha in open(a, encoding="utf-8"):
+        for linha in open(pasta / "alvos" / f"{nome}.target", encoding="utf-8"):
             p = linha.split()
             if len(p) == 4 and p[0][0] != "#":
                 d[int(p[0])] = [float(x) for x in p[1:]]
@@ -182,7 +189,7 @@ def movimentos(caminhos):
 
 
 if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    args = sys.argv[sys.argv.index("--") + 1:]
     corpo(Path(args[0]))
     movimentos({1: args[1], 2: args[2]})
     for f in ("corpo.npz", "movimentos.npz"):
