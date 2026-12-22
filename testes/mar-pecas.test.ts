@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MeshPhongMaterial, Vector3 } from 'three';
 import { molhar, molharVivo } from '../src/fases/mar/agua';
 import { ANUNCIO, Cacador } from '../src/fases/mar/cacador';
-import { Mergulhadora } from '../src/fases/mar/camera';
+import { Mergulhadora, PLANOS } from '../src/fases/mar/camera';
 import { BAIA, COMECO, FIM, Fundo } from '../src/fases/mar/fundo';
 import { type ComandosDoNado, Nadador } from '../src/fases/mar/nado';
 import { linhaDaEspuma } from '../src/fases/mar/onda';
@@ -78,6 +78,7 @@ describe('nado', () => {
     const fundo = new Fundo(semente);
     const n = new Nadador(fundo);
     const camera = new CameraJogo();
+    const tubarao = { posicao: new Vector3(), frente: new Vector3() };
     for (const z of [4, 22, 44, 57, 89, 128, 175, 196]) {
       for (const lado of [-1, 1]) {
         const s = new Sorteio(semente * 100 + z + lado);
@@ -89,8 +90,12 @@ describe('nado', () => {
         for (let i = 0; i < 240; i++) {
           if (i % 20 === 0) c = { x: s.escolher([-1, 0, 1]), y: s.escolher([-1, 0, 1]), arrancar: s.chance(0.4), forte: s.chance(0.4) };
           n.passo(1 / 60, c);
-          const vista = { volta: Math.sin(i / 90), distancia: 2.6, altura: 0.62, desvio: 0.42, campo: 60 };
-          tela.mirar(camera, n.posicao, n.rumo, n.subida * 0.75, 0, vista, 1 / 60);
+          const perto = { volta: Math.sin(i / 90), distancia: 2.6, altura: 0.62, desvio: 0.42, campo: 60 };
+          // Metade do tempo num plano do diretor, e às vezes com o tubarão roçando a lente e um quadro perdido.
+          const vista = i % 80 < 40 ? perto : PLANOS[Math.floor(i / 80 + z) % PLANOS.length]!;
+          if (i % 40 === 0) tela.cortar(n.rumo, n.subida, vista);
+          tubarao.posicao.copy(camera.three.position).add(tubarao.frente.set(s.entre(-1, 1), s.entre(-0.4, 0.4), s.entre(-1, 1)).normalize());
+          tela.mirar(camera, n.posicao, n.rumo, n.subida * 0.75, 0, vista, i % 30 === 7 ? 0.25 : 1 / 60, i % 60 < 30 ? tubarao : undefined);
           const p = camera.three.position;
           const onde = `z ${z}, passo ${i}, ${p.toArray().map(x => x.toFixed(2)).join(' ')}`;
           expect(noFundoDaPedra(fundo, p), onde).toBeGreaterThan(1);
@@ -99,6 +104,21 @@ describe('nado', () => {
         }
       }
     }
+  });
+});
+
+describe('pernas na frente da lente', () => {
+  it('sem espaço para recuar, a câmera sai de cima das botas', () => {
+    const fundo = new Fundo(1);
+    const tela = new Mergulhadora(fundo);
+    const camera = new CameraJogo();
+    const alvo = new Vector3(fundo.caminho(90), -30, 90);
+    const colada = { volta: 0, distancia: 1.1, altura: 0.05, desvio: 0, campo: 60 };
+    tela.cortar(0, 0, colada);
+    for (let i = 0; i < 90; i++) tela.mirar(camera, alvo, 0, 0, 0, colada, 1 / 60);
+    // As pernas de quem nada para +Z ficam para trás do quadril, até 1,25 m. Sem o desvio ela pararia a 5 cm delas.
+    const p = camera.three.position.clone().sub(alvo);
+    expect(Math.hypot(p.x, p.y, p.z + limitar(-p.z, 0, 1.25))).toBeGreaterThan(0.55);
   });
 });
 

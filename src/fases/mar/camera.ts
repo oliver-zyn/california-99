@@ -156,7 +156,7 @@ export interface Plano extends Vista {
  * Planos curtos do mergulho, como os do clipe. Só entram com o tubarão longe; se ele se mexer, a câmera volta para as
  * costas na hora.
  */
-const PLANOS: readonly Plano[] = [
+export const PLANOS: readonly Plano[] = [
   // Rente ao chão da fenda, olhando para cima: ele é a silhueta contra a fresta.
   { de: 27, ate: 38, dura: 2.2, volta: 0.32, distancia: 1.7, altura: -0.62, desvio: 0.25, campo: 64, rolagem: -0.12 },
   // Saiu para o azul: por cima, com a tela virada até o corpo ficar na horizontal.

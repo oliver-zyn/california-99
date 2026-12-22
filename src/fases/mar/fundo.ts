@@ -59,7 +59,7 @@ export interface Lugar {
 
 const FOLGA_DO_CAMINHO = 2.6;
 /** Até onde se sobe dentro da fenda, um pouco antes de as paredes se tocarem. */
-const TETO_DA_FENDA = -23.5;
+const TETO_DA_FENDA = -24;
 
 /** O fundo do mar inteiro como contas: o desenho, o jogador, o tubarão e a câmera leem as mesmas. */
 export class Fundo {

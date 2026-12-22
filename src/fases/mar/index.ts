@@ -195,6 +195,7 @@ export default function mar(ctx: Contexto): Fase {
     if (!placar.ferir(0.16)) acabou = true;
     momento = 'tombo';
     tempo = 0;
+    diretor.parar();
     rodopio.giro = rodopio.inclina = 0;
   };
   cacador.aoErrar = porPouco => {
@@ -463,6 +464,8 @@ export default function mar(ctx: Contexto): Fase {
   }
 
   function passoDaCarona(dt: number): void {
+    // Daqui à onda não há como perder: o relógio espera.
+    placar.devolverTempo(dt);
     const c = subidaDaCarona;
     const p = cacador.posicao;
     // Contorna para o meio da passagem e empina rumo à luz.
@@ -627,6 +630,8 @@ export default function mar(ctx: Contexto): Fase {
   }
 
   function passoDoSalto(dt: number): void {
+    // O surfe já foi vencido: o relógio não pode acabar no meio do voo.
+    placar.devolverTempo(dt);
     quebra += VELOCIDADE_DA_ONDA * dt;
     voo.velocidade.y -= 7.4 * dt;
     voo.posicao.addScaledVector(voo.velocidade, dt);
@@ -910,6 +915,7 @@ export default function mar(ctx: Contexto): Fase {
         case 'abertura': {
           nadador.passo(dt, { x: 0, y: 0, arrancar: false, forte: false });
           nadador.oxigenio = 1;
+          placar.devolverTempo(dt);
           const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
           if (tempo < ABERTURA && !pular) break;
           momento = 'nado';
@@ -959,10 +965,11 @@ export default function mar(ctx: Contexto): Fase {
       if (embaixo.visible) {
         const rapidez = momento === 'carona' ? subidaDaCarona.rapidez : cacador.velocidade.length();
         bicho.animar(dt, rapidez, cacador.curva, cacador.boca, momento === 'carona' ? 0.5 : 0);
+        // Primeiro a câmera: quem desvia dela ou some atrás dela precisa da lente deste quadro, sobretudo no corte.
+        filmarNado(dt);
         for (const g of vigias) rondar(g, dt);
         cardumes.atualizar(total, visto);
         moradores.atualizar(total, dt, visto, nadador.velocidade, camera.three.position, momento === 'nado' && !['anuncio', 'investida', 'tonto'].includes(cacador.estado));
-        filmarNado(dt);
         agua.quem.value.copy(visto);
         espelho.visible = camera.three.position.y > ESPELHO_SOME;
         const c = camera.three.position;
