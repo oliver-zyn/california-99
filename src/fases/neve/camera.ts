@@ -67,9 +67,9 @@ export class Perseguidora {
       let falta = chao(p.x, p.z) + folga - p.y;
       for (let t = 0.2; t < 1; t += 0.2) {
         const [x, z] = [misturar(alvo.x, p.x, t), misturar(alvo.z, p.z, t)];
-        falta = Math.max(falta, (chao(x, z) + folga * 0.4 - (alvo.y + 0.5) * (1 - t)) / t - p.y);
+        falta = Math.max(falta, (chao(x, z) + folga * 0.45 - (alvo.y + 0.25) * (1 - t)) / t - p.y);
       }
-      this.#livre = Math.max(aproximar(this.#livre, Math.max(0, falta), falta > this.#livre ? 16 : 3, dt), 0);
+      this.#livre = Math.max(aproximar(this.#livre, Math.max(0, falta), falta > this.#livre ? 26 : 3, dt), 0);
       p.y += this.#livre;
       p.y = Math.max(p.y, chao(p.x, p.z) + folga * 0.75);
     }
@@ -115,13 +115,15 @@ export interface Plano {
 export const PLANOS: readonly Plano[] = [
   // Largada: rente à neve, de lado.
   { de: 9, ate: 34, noAr: false, vista: { volta: 1.1, distancia: 2.6, altura: 0.45, mira: 0.8, desvio: 0.5, campo: 58 }, folga: 0.3 },
+  // Debaixo do primeiro arco: baixa e do outro lado.
+  { de: ARCOS[0]! - 13, ate: ARCOS[0]! + 11, noAr: false, vista: { volta: -0.8, distancia: 2.7, altura: 0.55, mira: 1, desvio: 0.5, campo: 60 }, folga: 0.3 },
   // Primeira fenda: de cima, com o abismo e as pedras embaixo.
   { de: FENDAS[0]!.z - 3, ate: FENDAS[0]!.z + 60, noAr: true, vista: { volta: 0.55, distancia: 2.7, altura: 2.5, mira: 0.55, desvio: 0.45, campo: 64 } },
   // Subida da crista: rente à neve, contra o céu.
   { de: ARCOS[1]! + 14, ate: CRISTA + 1, noAr: false, vista: { volta: 0.6, distancia: 2.7, altura: 0.3, mira: 1.05, desvio: 0.6, campo: 60 }, folga: 0.25 },
   // Salto da crista: de lado e de baixo, contra o sol; depois quase de frente, com a serra atrás.
-  { de: CRISTA + 1, ate: CRISTA + 40, noAr: true, vista: { volta: 0.95, distancia: 3.9, altura: -0.75, mira: 0.95, desvio: 0.7, campo: 60 } },
-  { de: CRISTA + 40, ate: CRISTA + 72, noAr: true, vista: { volta: 2.35, distancia: 3.3, altura: 0.1, mira: 0.9, desvio: 0.6, campo: 58 } },
+  { de: CRISTA + 1, ate: CRISTA + 24, noAr: true, vista: { volta: 0.95, distancia: 3.9, altura: -0.75, mira: 0.95, desvio: 0.7, campo: 60 } },
+  { de: CRISTA + 24, ate: CRISTA + 72, noAr: true, vista: { volta: 2.35, distancia: 3.3, altura: 0.1, mira: 0.9, desvio: 0.6, campo: 58 } },
   // Segunda fenda: silhueta vista de baixo.
   { de: FENDAS[1]!.z - 3, ate: FENDAS[1]!.z + 60, noAr: true, vista: { volta: 0.85, distancia: 3.3, altura: -0.85, mira: 0.85, desvio: 0.7, campo: 60 } },
   // Últimos metros antes do penhasco.

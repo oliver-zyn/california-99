@@ -1,12 +1,14 @@
-import { Color, Fog, type Group, Quaternion, Vector3 } from 'three';
+import { Color, Fog, type Group, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
-import { Discos, Flocos } from '../../motor/efeitos/particulas';
+import { Flocos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import { Malha } from '../../motor/painel/instrumentos';
+import { Sorteio } from '../../motor/sorteio';
 import type { Contexto, Fase } from '../../motor/tipos';
+import { Borrifo } from './borrifo';
 import { Perseguidora, type Plano, planoEm, type Vista, vistaDaDescida } from './camera';
 import { desfazer, materialDaMontanha, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
 import { criarArcos, criarBalizas, criarCordilheira, criarMorros, criarPedras, criarPinheiros, criarTerreno } from './montanha';
@@ -37,7 +39,7 @@ const BATIDA_FORTE = 6.5;
 const RAIO_DO_CORPO = 0.42;
 const FORCA_DO_SOL = 0.92;
 /** De lado o sol pega a pista de raspão: mais forte, para a neve ficar branca e a encosta estourar. */
-const FORCA_DE_LADO = 1.22;
+const FORCA_DE_LADO = 1.24;
 
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
@@ -75,9 +77,11 @@ export default function neve(ctx: Contexto): Fase {
   ) as [Sol, Sol, Sol];
   let sol = solDeLado;
   const ambiente = luzAmbiente('#5a6494', 0.3);
+  /** Luz curta do lado da câmera: tira o corpo do preto total sem clarear o cenário. */
+  const rebatida = new PointLight('#ffe8d2', 0, 5, 1);
   const nevoa = new Fog('#28315f', 60, 1100);
   const flocos = new Flocos();
-  const borrifo = new Discos(900, '#ffffff');
+  const borrifo = new Borrifo(new Sorteio(semente + 5));
   const lente = new Lente(SOL);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   let ceu: Ceu;
@@ -113,6 +117,9 @@ export default function neve(ctx: Contexto): Fase {
   const cor = new Color();
   const cor2 = new Color();
   const visto = new Vector3();
+  const emissao = { posicao: new Vector3(), velocidade: new Vector3() };
+  const ao = new Vector3();
+  const paraFora = new Vector3();
 
   const chaoDoTanque = vale + TANQUE.eixo + TANQUE.raio;
   /** O que a malha do painel mostra: o teto do tanque também é relevo. */
@@ -130,13 +137,7 @@ export default function neve(ctx: Contexto): Fase {
   prancha.aoPousar = pousou;
 
   function borrifar(quantos: number, forca: number): void {
-    for (let i = 0; i < quantos; i++) {
-      v.copy(prancha.posicao).addScaledVector(FRENTE, sorteio.entre(-0.6, 0.6));
-      v.x += sorteio.entre(-0.3, 0.3);
-      w.copy(prancha.velocidade).multiplyScalar(0.45);
-      w.y += forca * 0.7;
-      borrifo.emitir({ posicao: v, velocidade: w, espalhar: forca, vida: 0.7, tamanho: sorteio.entre(0.05, 0.16) });
-    }
+    borrifo.estourar(prancha.posicao, prancha.velocidade, quantos, forca, emissao);
   }
 
   function pousou(p: Pouso): void {
@@ -229,7 +230,15 @@ export default function neve(ctx: Contexto): Fase {
     agora.giro.multiply(q);
     q.setFromAxisAngle(CIMA, rumoVisto - prancha.rumo);
     agora.giro.multiply(q);
-    if (prancha.mortal) {
+    if (momento === 'queda') {
+      // A queda gira sozinha uma vez, deitando a prancha para a câmera de cima.
+      const t = limitar((tempo - 0.5) / Math.max(1, tempo + tempoAteAltura(chaoDoTanque) - 1.4), 0, 1);
+      q.setFromAxisAngle(CIMA, -TAU * degrau(0, 1, t));
+      agora.giro.multiply(q);
+      q.setFromAxisAngle(FRENTE, 0.75 * Math.sin(Math.PI * t) ** 2);
+      agora.giro.multiply(q);
+    }
+    if (prancha.mortal || momento === 'queda') {
       // O mortal gira em volta da cintura, não dos pés.
       v.set(0, 0.85, 0).applyQuaternion(agora.giro);
       agora.posicao.y += 0.85;
@@ -240,9 +249,9 @@ export default function neve(ctx: Contexto): Fase {
   function animar(): void {
     if (momento === 'tombo') return personagem.misturar({ prancha_ar: 0.55, prancha_agachar: 0.45 }, 0.08);
     if (momento === 'teto') {
-      if (teto.h > 0.05) return personagem.misturar({ prancha_ar: 1 }, 0.12);
-      const baixo = limitar(teto.carga + teto.tropeco, 0, 1);
-      return personagem.misturar({ prancha_base: 1 - baixo * 0.9 + 0.01, prancha_agachar: baixo + 0.01 }, 0.1);
+      // Agachado; os braços só abrem no tranco da queda e no pulo.
+      const abre = teto.h > 0.05 ? 0.55 : limitar(teto.tropeco - 0.35, 0, 0.5);
+      return personagem.misturar({ prancha_agachar: 1 - abre, prancha_ar: abre }, 0.14);
     }
     if (prancha.pegando) return personagem.misturar({ prancha_pegada: 1 }, 0.14);
     if (prancha.noAr && prancha.tempoNoAr > 0.1) return personagem.misturar({ prancha_ar: 1 }, 0.16);
@@ -335,19 +344,11 @@ export default function neve(ctx: Contexto): Fase {
     if (!noAr) {
       const { rapidez, quina, freando } = prancha;
       const raspa = Math.abs(quina) * limitar(rapidez / 16, 0, 1.3) + freando * limitar(rapidez / 9, 0, 1.4);
-      const quantos = raspa * 6.5 + (rapidez > 12 ? 0.6 : 0);
-      for (let i = 0; i < Math.floor(quantos + sorteio.valor()); i++) {
-        const [s, c] = [Math.sin(rumoVisto), Math.cos(rumoVisto)];
-        const aoLongo = sorteio.entre(-0.8, 0.25);
-        v.set(p.x + s * aoLongo, p.y + 0.05, p.z + c * aoLongo);
-        const fora = Math.sign(quina || 0.01) * sorteio.entre(1.2, 4.2) * Math.min(1, raspa);
-        w.copy(prancha.velocidade).multiplyScalar(freando > 0.4 ? 0.75 : 0.42);
-        w.x += Math.cos(prancha.rumo) * fora;
-        w.z -= Math.sin(prancha.rumo) * fora;
-        w.y += sorteio.entre(0.8, 3.2) * Math.min(1.2, raspa + 0.15);
-        borrifo.emitir({ posicao: v, velocidade: w, espalhar: 0.9, vida: 0.75, tamanho: sorteio.entre(0.04, 0.15), alfa: 0.85 });
-      }
-      rastro.marcar(p, prancha.rumo, 0.1 + freando * 0.22, limitar(0.1 + raspa * 0.2, 0, 0.3), (x, z) => relevo.altura(x, z));
+      const lado = Math.sign(quina || 0.01);
+      ao.set(Math.sin(rumoVisto), 0, Math.cos(rumoVisto));
+      paraFora.set(Math.cos(prancha.rumo) * lado, 0, -Math.sin(prancha.rumo) * lado);
+      if (rapidez > 4) borrifo.leque(p, prancha.velocidade, ao, paraFora, raspa * 0.85, emissao);
+      rastro.marcar(p, prancha.rumo, 0.15 + freando * 0.3, limitar(0.55 + raspa * 0.45, 0, 1), (x, z) => relevo.altura(x, z));
       if (protegido < 0 && Math.abs(relevo.uEm(p.x, p.z)) < relevo.larguraEm(p.z)) {
         // Volta sempre ao corredor livre, uns metros antes de onde estiver.
         seguro.z = foraDaFenda(Math.max(5, p.z - 16));
@@ -468,7 +469,8 @@ export default function neve(ctx: Contexto): Fase {
     agora.posicao.copy(prancha.posicao);
     q.setFromAxisAngle(FRENTE, -teto.a * 0.8 + teto.va * 0.12);
     agora.giro.copy(q);
-    q.setFromAxisAngle(CIMA, 0.62 + teto.giro + (prancha.trocada ? Math.PI : 0));
+    // Prancha atravessada no teto, com o peito para quem olha.
+    q.setFromAxisAngle(CIMA, -Math.PI / 2 + 0.12 + teto.giro + (prancha.trocada ? Math.PI : 0));
     agora.giro.multiply(q);
 
     if (prancha.posicao.z > TUNEL + 1) {
@@ -497,7 +499,7 @@ export default function neve(ctx: Contexto): Fase {
       p.y = Math.max(p.y, chao);
       relevo.normal(p.x, p.z, v);
       vel.addScaledVector(v, -vel.dot(v)).multiplyScalar(Math.exp(-3.2 * dt));
-      if (vel.lengthSq() > 9 && sorteio.chance(0.6)) borrifar(3, 2.4);
+      if (vel.lengthSq() > 9 && sorteio.chance(0.7)) borrifar(4, 2.4);
     }
     p.z = Math.min(p.z, PENHASCO - 3);
     prancha.giro = prancha.mortal = 0;
@@ -568,6 +570,8 @@ export default function neve(ctx: Contexto): Fase {
     const forca = Math.max(0.06, solAqui);
     sol.intensity = (sol === solDeLado ? FORCA_DE_LADO : FORCA_DO_SOL) * Math.PI * (sol === solDoVale ? misturar(1, 0.3, noTunel) : forca);
     solDoVale.color.set('#fff4e2').lerp(cor.set('#ff9a3c'), noTunel);
+    // O sulco não recebe luz: escurece junto com o lugar.
+    rastro.material.color.setScalar(misturar(0.3, 1, solAqui));
     desfazer.value = sol === solDoVale ? 1 : 1 / forca;
   }
 
@@ -598,7 +602,7 @@ export default function neve(ctx: Contexto): Fase {
     if (momento === 'abertura') return filmarAbertura(dt);
     if (momento === 'teto') {
       const noTunel = degrau(TUNEL - 30, TUNEL + 5, visto.z);
-      const vista: Vista = { volta: 0, distancia: 3.15, altura: 0.95 + noTunel * 0.25, mira: 0.72, desvio: 0.5, campo: 62 };
+      const vista: Vista = { volta: 0, distancia: 3.15, altura: 1.1 + noTunel * 0.2, mira: 0.72, desvio: 0.75, campo: 62 };
       return tela.mirar(camera, visto, 0, vista, { taxa: 4 }, dt);
     }
     if (momento === 'queda') {
@@ -679,7 +683,7 @@ export default function neve(ctx: Contexto): Fase {
       rastro = new Rastro();
       cena.add(ceu, cordilheira, criarVale(relevo, material), carreta, rastro);
       for (const s of [solDeLado, solDaCrista, solDoVale]) cena.add(s, s.target);
-      cena.add(ambiente, flocos, borrifo, lente);
+      cena.add(ambiente, rebatida, flocos, borrifo, lente);
       solDaCrista.visible = solDoVale.visible = false;
       cena.fog = nevoa;
       for (const lugar of percurso.estrelas) {
@@ -766,6 +770,9 @@ export default function neve(ctx: Contexto): Fase {
       const { rumo } = prancha;
       v.set(visto.x + Math.sin(rumo) * 22, visto.y, visto.z + Math.cos(rumo) * 22);
       sol.seguir(v);
+      const deFrente = momento === 'abertura' ? 2.4 : sol === solDaCrista ? 0.75 : 0.5;
+      rebatida.intensity = deFrente * misturar(1, 0.55, solAqui * (sol === solDeLado && momento !== 'abertura' ? 1 : 0));
+      rebatida.position.copy(visto).lerp(c, 0.62).setY(Math.max(visto.y + 1.5, misturar(visto.y + 1, c.y, 0.62)));
       Object.assign(malha.olho, { x: visto.x, y: visto.y + 1, z: visto.z, rumo: momento === 'teto' ? 0 : rumo });
       if (sol === solDaCrista) lente.atualizar(camera.three, relevo.luzDoSol(c.x, c.y, c.z, SOL), dt);
       else lente.visible = false;
