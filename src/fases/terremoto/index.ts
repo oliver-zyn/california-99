@@ -7,9 +7,10 @@ import { Sismografo } from '../../motor/painel/instrumentos';
 import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase, IdPersonagem } from '../../motor/tipos';
 import { Perseguidora, type Vista } from '../floresta/camera';
-import { type Abalo, Abalos } from './abalos';
+import { type Abalo, Abalos, ALTO_DA_TORRE } from './abalos';
 import { Chao, FUNDO_DA_RACHA, type Racha } from './chao';
-import { criarPredios, type Ondulado } from './cidade';
+import { criarPredios, type Ondulado, type Tombado, type Tombo } from './cidade';
+import { abertura, caminhoLivre, corteEm, planoEm, vistaDeCostas, vistaDoPlano } from './camera';
 import { Corredor, type Ordens, piso, PULO, TROTE } from './corredor';
 import { Destrocos, type Efeitos } from './destrocos';
 import { chamarOsQuatro, endireitar, passada, protegerACabeca } from './elenco';
@@ -18,12 +19,14 @@ import { criarFachadas } from './fachadas';
 import { criarLava } from './lava';
 import { carregarTextura, CEU, comum, NEBLINA, pintarGrao, SOL } from './materiais';
 import { criarMobiliario } from './mobiliario';
+import { onda, ondaEm } from './onda';
 import { Pedestres } from './pedestres';
 import { pilotar } from './piloto';
 import { Cacos, Poeira } from './poeira';
-import { ROSCA, SEM_COMANDO, sortearPercurso } from './roteiro';
+import { Faiscas } from '../ponte/faiscas';
+import { noCaminho, ROSCA, SEM_COMANDO, sortearPercurso } from './roteiro';
 import { ensinarSons } from './sons';
-import { FASE_DA_FENDA, FENDA, MARGEM, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
+import { FASE_DA_FENDA, FENDA, MARGEM, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
 type Momento = 'corrida' | 'buraco' | 'fenda' | 'desmaio';
 
@@ -31,8 +34,6 @@ const LONGITUDE = -118.25;
 const LATITUDE = 34.05;
 /** Metros antes e depois da esquina em que um corredor passa a vez para o outro. */
 const TROCA = { de: -9, ate: 5 };
-/** Trecho, na rua de RAY, em que a câmera corre na frente dele. */
-const DE_FRENTE = { de: -3, ate: 19 };
 /** Metros antes da fenda em que a câmera sobe e DUTCH vai sozinho. */
 const SOZINHO = 27;
 const MEIA_FENDA = 8.5;
@@ -48,10 +49,10 @@ export default function terremoto(ctx: Contexto): Fase {
   const sismografo = new Sismografo();
   const tela = new Perseguidora();
   const estrelas = percurso.estrelas.map(e => ({ ...e, pega: false, malha: criarEstrela() }));
-  const sol = new Sol({ direcao: SOL, sombra: 56, forca: 0.72, cor: '#fff4e2' });
-  const ambiente = luzAmbiente('#aab2d6', 0.64);
+  const sol = new Sol({ direcao: SOL, sombra: 56, forca: 0.9, cor: '#fff2dc' });
+  const ambiente = luzAmbiente('#a2acd8', 0.5);
   const lanterna = new PointLight('#fff0e0', 7, 9, 1.2);
-  const brasa = new PointLight('#ff7a1e', 0, 17, 1.1);
+  const brasa = new PointLight('#ff7a1e', 0, 9, 1.3);
   const ruas: Group[] = [];
   const chaos: Chao[] = [];
   let quatro: Record<IdPersonagem, Personagem>;
@@ -60,6 +61,7 @@ export default function terremoto(ctx: Contexto): Fase {
   let poeira: Poeira;
   let cacos: Cacos;
   let entulho: Entulho;
+  let faiscas: Faiscas;
   let pedestres: Pedestres;
   let fenda: Racha;
   let sons: Record<'terra' | 'vento', ReturnType<typeof som.continuo>>;
@@ -79,6 +81,9 @@ export default function terremoto(ctx: Contexto): Fase {
   let quedaDoPredio = 0;
   let inclina = 0;
   let desmaiou = false;
+  let enquadre = 'costas 0';
+  /** Quando a onda que corre agora saiu, de onde e com que altura. */
+  const crista = { desde: -99, de: 0, altura: 0, proxima: 2.5 };
   const antes = { s: 0, u: 0, y: 0, t: 0 };
   const agora = { s: 0, u: 0, y: 0, t: 0 };
   /** Quem já passou a vez e ainda está na tela. */
@@ -97,15 +102,6 @@ export default function terremoto(ctx: Contexto): Fase {
     noMundo(s, u, lugar);
     return alvo.set(lugar.x, y, lugar.z);
   };
-
-  /** Rua reta prolongada para trás: por onde chega quem recebe a vez. */
-  function naReta(i: number, d: number, u: number): { x: number; z: number; rumo: number } {
-    const t = TRECHOS[i]!;
-    lugar.rumo = t.rumo;
-    lugar.x = t.x + Math.sin(t.rumo) * d - Math.cos(t.rumo) * u;
-    lugar.z = t.z + Math.cos(t.rumo) * d + Math.sin(t.rumo) * u;
-    return lugar;
-  }
 
   function trocar(): void {
     const t = TRECHOS[rua + 1];
@@ -180,7 +176,7 @@ export default function terremoto(ctx: Contexto): Fase {
     if (p.tipo === 'racha') {
       som.tocar('rasga');
       camera.tremer(0.4);
-    } else if (p.tipo === 'passarela') {
+    } else if (p.tipo === 'torre') {
       som.tocar('ronco');
       camera.tremer(0.35);
       painel.aviso('LOOK OUT!', 1.4);
@@ -234,17 +230,34 @@ export default function terremoto(ctx: Contexto): Fase {
     camera.empurrar(5);
   }
 
+  /** Uma onda sai lá da frente e corre pela rua na direção do jogador. */
+  function ondular(): void {
+    if (desdeOComeco < crista.proxima || desdeOComeco - crista.desde < 5.4) return;
+    const { rumo } = TRECHOS[rua]!;
+    const [dx, dz] = [Math.sin(rumo), Math.cos(rumo)];
+    noMundo(quem.s, 0, lugar);
+    Object.assign(crista, { desde: desdeOComeco, de: lugar.x * dx + lugar.z * dz + 62, altura: 0.26 + rua * 0.06, proxima: desdeOComeco + sorteio.entre(5.6, 8) });
+    onda.crista.value.set(dx, dz, crista.de, 0);
+    som.tocar('ronco', { volume: 0.5, tom: 0.8 });
+  }
+
   /** Pedaços caem o tempo todo em volta de quem corre, sem machucar. */
   function chover(dt: number): void {
-    if (sorteio.chance(dt * (3 + rua * 1.6))) {
-      const [s, u] = [quem.s + sorteio.entre(6, 34), sorteio.entre(-PAREDE, PAREDE)];
-      entulho.soltar(ponto(s, u, sorteio.entre(16, 26)), 0, -4, 0, 1.4);
+    // O que cai vem das paredes: sai de cima e se espalha para o meio da rua.
+    if (sorteio.chance(dt * (6 + rua * 2))) {
+      const beira = sorteio.chance(0.5) ? 1 : -1;
+      const [s, u] = [quem.s + sorteio.entre(5, 30), beira * (PAREDE - 0.6)];
+      ponto(s, u, sorteio.entre(9, 22));
+      ponto(s, 0, 0, w).sub(v).setY(0).normalize().multiplyScalar(sorteio.entre(0.5, 4.5));
+      entulho.soltar(v, w.x, -4, w.z, 1.4);
     }
+    // Pó saindo do pé das paredes.
+    if (sorteio.chance(dt * 11)) poeira.soltar(ponto(quem.s + sorteio.entre(3, 34), (sorteio.chance(0.5) ? 1 : -1) * (PAREDE - 0.2), 0.3), 0, 0.9, 0, 2.2, 2, 0.32, 1.2);
     const vidro = abalos.achar('vidro');
     if (vidro.p.tipo === 'vidro' && vidro.t >= 0 && quem.s < vidro.p.ate + 4) {
       for (let i = 0; i < 3; i++) {
         const s = Math.max(quem.s - 4, misturar(vidro.p.s, vidro.p.ate, sorteio.valor()));
-        cacos.soltar(ponto(s, vidro.p.lado * sorteio.entre(2.2, PAREDE - 0.4), sorteio.entre(9, 16)), 0, -5, 0, 1.6);
+        cacos.soltar(ponto(s, vidro.p.lado * sorteio.entre(2.2, PAREDE - 0.4), sorteio.entre(6, 13)), 0, -5, 0, 1.6);
       }
       const embaixo = quem.s > vidro.p.s && quem.s < vidro.p.ate && quem.u * vidro.p.lado > 1.4;
       if (embaixo && desdeOComeco - marcado > 0.75) {
@@ -346,6 +359,7 @@ export default function terremoto(ctx: Contexto): Fase {
       painel.bonus('STAR +250');
     }
     chover(dt);
+    ondular();
     placar.curar(dt * 0.005);
     const predio = abalos.achar('predio');
     if (predio.t >= 0) {
@@ -356,7 +370,7 @@ export default function terremoto(ctx: Contexto): Fase {
   }
 
   function esquivou({ p }: Abalo): void {
-    if (p.tipo === 'vidro' || p.tipo === 'predio' || quem.tropeco < 1.4) return;
+    if (p.tipo === 'vidro' || p.tipo === 'predio' || quem.tropeco < 1.4 || !noCaminho(p)) return;
     placar.somar(100);
   }
 
@@ -391,7 +405,7 @@ export default function terremoto(ctx: Contexto): Fase {
     const alvo = Math.min(9.6, RICHTER[rua]! + surto * 1.9 + (fenda.meia > 0 ? 1.4 : 0) + Math.sin(desdeOComeco * 2.3) * 0.3);
     forca = aproximar(forca, alvo, 4, dt);
     sismografo.forca = forca;
-    comum.forca.value = limitar((forca - 2) / 7, 0, 1);
+    comum.forca.value = limitar((forca - 0.5) / 6.5, 0, 1);
     empuxo = aproximar(empuxo, 110 + 100 * Math.sin(desdeOComeco * 3.1) * Math.sin(desdeOComeco * 1.3 + 1) + surto * 60, 6, dt);
     prejuizo += dt * 0.012;
     const s = Math.floor(desdeOComeco) + 4;
@@ -405,21 +419,30 @@ export default function terremoto(ctx: Contexto): Fase {
   }
 
   function vista(): Vista {
-    const t = TRECHOS[rua]!;
-    const d = quem.s - t.de;
-    const corre = degrau(TROTE + 0.6, 9.4, quem.v);
-    const base: Vista = { volta: 0.1, distancia: 3.9 + corre * 0.4, altura: 1.62, mira: 1.24, desvio: 0.45, campo: 60 + corre * 7 };
-    if (t.rua.quem === 'ray' && d > DE_FRENTE.de && d < DE_FRENTE.ate) return { ...base, volta: abalos.achar('onibus').p.lado * -3.38, distancia: 3.7, altura: 1.35, mira: 1.35, desvio: 0.35, campo: 62 };
     // No salto pela rosquinha a câmera também passa pelo furo.
-    if (abalos.porDentro) return { ...base, volta: 0, altura: 1.5, mira: 1.1, desvio: 0, distancia: 3.4, campo: 66 };
-    if (t.rua.quem === 'buck') Object.assign(base, { altura: 1.15, mira: 1.42, campo: 64 + corre * 6, distancia: 3.7 });
-    if (t.rua.quem === 'dutch') {
-      const predio = abalos.achar('predio').p.s;
-      if (quem.s > predio + 7 && quem.s < predio + 25) return { ...base, volta: -2.6, distancia: 4, altura: 1.35, mira: 1.5, desvio: 0.45, campo: 64 };
-      const alto = degrau(FENDA - 60, FENDA - SOZINHO, quem.s);
-      Object.assign(base, { altura: misturar(2, 6.4, alto), distancia: misturar(4.2, 6.6, alto), mira: misturar(1.2, 0.2, alto), campo: 62 });
-    }
-    return base;
+    if (abalos.porDentro) return { volta: 0, altura: 1.5, mira: 1.1, desvio: 0, distancia: 3.2, campo: 66 };
+    const plano = momento === 'corrida' ? planoEm(percurso, quem.s) : null;
+    if (plano) return vistaDoPlano(plano, quem.s);
+    const corre = degrau(TROTE + 0.6, 9.4, quem.v);
+    const alto = degrau(FENDA - 46, FENDA - SOZINHO, quem.s);
+    const abre = abertura(abalos.todos, quem.s);
+    // Logo depois da rosquinha a rua inteira aparece por um instante.
+    const rosquinha = abalos.achar('rosca').p.s;
+    const respiro = degrau(rosquinha, rosquinha + 4, quem.s) * degrau(rosquinha + 16, rosquinha + 9, quem.s);
+    const v = vistaDeCostas(corteEm(percurso, quem.s), Math.max(abre, respiro), corre);
+    if (alto) return { ...v, volta: misturar(v.volta, 0.1, alto), altura: misturar(v.altura, 6.4, alto), distancia: misturar(v.distancia, 6.2, alto), mira: misturar(v.mira, 0.2, alto), campo: misturar(v.campo, 62, alto) };
+    return v;
+  }
+
+  /** O plano ou o ângulo mudou: corte seco, sem deslizar. */
+  function cortarSePreciso(): void {
+    if (momento !== 'corrida') return;
+    const plano = planoEm(percurso, quem.s);
+    const cena_ = plano ? `plano ${plano.de}` : `costas ${corteEm(percurso, quem.s)}`;
+    if (cena_ === enquadre) return;
+    enquadre = cena_;
+    camera.cortar();
+    tela.cortar(visto, olha.rumo, vista());
   }
 
   function filmar(dt: number): void {
@@ -435,8 +458,9 @@ export default function terremoto(ctx: Contexto): Fase {
       return camera.mirar({ posicao: v, olhar: w, campo: 60, rolagem: -1.15 * degrau(0.6, 2.1, tempo), taxa: 6, taxaOlhar: 12 }, dt);
     }
     const alvo = momento === 'buraco' ? w.copy(visto).setY(Math.max(visto.y, -0.6)) : visto;
-    const alta = rua === 3 && quem.s > FENDA - 60;
-    tela.mirar(camera, alvo, olha.rumo, vista(), { taxa: alta ? 2 : 3.4, taxaDoRumo: 5, taxaDaAltura: abalos.porDentro ? 14 : 7, rolagem: inclina * 0.03 }, dt);
+    const alta = rua === 3 && quem.s > FENDA - 46;
+    cortarSePreciso();
+    tela.mirar(camera, alvo, olha.rumo, vista(), { livre: momento === 'corrida' && !abalos.porDentro ? caminhoLivre(quem, agora.t, abalos.caixas) : undefined, taxa: alta ? 2 : 3.4, taxaDoRumo: 5, taxaDaAltura: abalos.porDentro ? 14 : 7, rolagem: inclina * 0.03 }, dt);
   }
 
   return {
@@ -452,6 +476,7 @@ export default function terremoto(ctx: Contexto): Fase {
       await pausa(0.5);
       const vidro = percurso.perigos.find(p => p.tipo === 'vidro')!;
       fenda = { s: FENDA - TRECHOS[3]!.de, meia: 0, fase: FASE_DA_FENDA, fundo: 34 };
+      const tombados: (Tombado & { s: number })[] = [];
       TRECHOS.forEach((t, i) => {
         const g = new Group();
         g.position.set(t.x, 0, t.z);
@@ -463,20 +488,26 @@ export default function terremoto(ctx: Contexto): Fase {
         const chao = new Chao(i, { grao, pedra, relevo, lava: fundo => criarLava(grao, comum.tempo, fundo > 20 ? 0.035 : 0.06, 1, fundo > 20 ? 0.12 : 1) }, rachas);
         const ondulado: Ondulado | null =
           i === 1 && vidro.tipo === 'vidro' ? { lado: vidro.lado, de: vidro.s - t.de, ate: vidro.ate - t.de }
-          : i === 3 ? { lado: -abalos.achar('predio').p.lado as -1 | 1, de: 4, ate: 40 } : null;
-        g.add(chao, criarPredios(i, fachadas, semente, ondulado), criarMobiliario(i, semente, percurso.perigos));
+          : i === 3 ? { lado: -abalos.achar('predio').p.lado as -1 | 1, de: 4, ate: 38 } : null;
+        const queda = abalos.achar('torre').p;
+        const tombos: Tombo[] = percurso.tombos.filter(x => ruaEm(x.s) === i).map(x => ({ d: x.s - t.de, lado: x.lado }));
+        if (ruaEm(queda.s) === i) tombos.push({ d: queda.s - t.de, lado: -queda.lado as -1 | 1, corta: ALTO_DA_TORRE });
+        const predios = criarPredios(i, fachadas, semente, ondulado, tombos);
+        tombados.push(...predios.tombados.map(x => ({ ...x, s: x.d + t.de })));
+        g.add(chao, predios, criarMobiliario(i, semente, percurso.perigos));
         ruas.push(g);
         chaos.push(chao);
         cena.add(g);
       });
       await pausa(0.7);
-      poeira = new Poeira(320, grao);
+      poeira = new Poeira(420, grao);
       cacos = new Cacos(420);
-      entulho = new Entulho(ctx.fisica, 30, semente, grao);
-      const efeitos: Efeitos = { poeira, cacos, entulho, tremer: q => camera.tremer(q), tocar: (nome, volume, tom = 1) => som.tocar(nome, { volume, tom }) };
-      destrocos = new Destrocos(abalos, fachadas, efeitos, chaos, grao);
+      entulho = new Entulho(ctx.fisica, 24, semente, grao);
+      faiscas = new Faiscas(300);
+      const efeitos: Efeitos = { poeira, cacos, faiscas, entulho, tremer: q => camera.tremer(q), tocar: (nome, volume, tom = 1) => som.tocar(nome, { volume, tom }) };
+      destrocos = new Destrocos(abalos, fachadas, efeitos, chaos, grao, tombados);
       destrocos.distancia = s => s - agora.s;
-      cena.add(destrocos, poeira, cacos, entulho);
+      cena.add(destrocos, poeira, cacos, faiscas, entulho);
       quatro = await chamarOsQuatro();
       for (const p of Object.values(quatro)) cena.add(p.raiz);
       pedestres = new Pedestres(semente, percurso.perigos);
@@ -569,6 +600,8 @@ export default function terremoto(ctx: Contexto): Fase {
 
     desenhar(alfa, dt) {
       comum.tempo.value = desdeOComeco - (1 - alfa) / 60;
+      onda.crista.value.z = crista.de - (comum.tempo.value - crista.desde) * 17;
+      onda.crista.value.w = crista.altura * degrau(0, 0.7, comum.tempo.value - crista.desde);
       const [s, u] = [misturar(antes.s, agora.s, alfa), misturar(antes.u, agora.u, alfa)];
       const y = misturar(antes.y, agora.y, alfa);
       destrocos.distancia = x => x - s;
@@ -582,8 +615,9 @@ export default function terremoto(ctx: Contexto): Fase {
       noMundo(s, u, lugar);
       const rumo = lugar.rumo;
       v.set(lugar.x, y, lugar.z);
-      if (rua > 0 && d < 0) naReta(rua, d, u - TRECHOS[rua - 1]!.rua.vira * chega * 1.2);
-      visto.set(lugar.x, y, lugar.z);
+      if (rua > 0 && d < 0) naReta(rua, d, u - TRECHOS[rua - 1]!.rua.vira * chega * 1.2, lugar);
+      // Ele sobe e desce com a onda do chão; a câmera vai junto.
+      visto.set(lugar.x, y + ondaEm(lugar.x, lugar.z), lugar.z);
       p.raiz.position.copy(visto);
       p.raiz.rotation.y = lugar.rumo - Math.atan2(misturar(0, quem.vu, 0.8), Math.max(3, quem.v));
       foco.copy(visto).lerp(v, chega);
@@ -597,7 +631,7 @@ export default function terremoto(ctx: Contexto): Fase {
       if (saindo.id) {
         const outro = quatro[saindo.id];
         noMundo(misturar(saindo.antes.s, saindo.s, alfa), misturar(saindo.antes.u, saindo.u, alfa), lugar);
-        outro.raiz.position.set(lugar.x, misturar(saindo.antes.y, saindo.y, alfa), lugar.z);
+        outro.raiz.position.set(lugar.x, misturar(saindo.antes.y, saindo.y, alfa) + ondaEm(lugar.x, lugar.z), lugar.z);
         outro.raiz.rotation.y = lugar.rumo;
         passada(outro, misturar(6.2, 3, degrau(0, 2, saindo.t)));
         outro.atualizar(dt);
@@ -613,6 +647,7 @@ export default function terremoto(ctx: Contexto): Fase {
       }
       poeira.atualizar(dt);
       cacos.atualizar(dt);
+      faiscas.atualizar(dt);
       entulho.desenhar(alfa);
       visto.copy(foco);
       filmar(dt);
@@ -620,8 +655,8 @@ export default function terremoto(ctx: Contexto): Fase {
       lanterna.position.copy(camera.three.position).lerp(visto, 0.35).y += 0.9;
       // Clarão da lava por baixo quando há uma racha aberta perto.
       const b = abertos.sort((m, n) => Math.abs(m.s - s) - Math.abs(n.s - s))[0]!;
-      brasa.intensity = (b.s === FENDA ? 9 : 24) * degrau(0, 1.5, b.meia) * degrau(24, 6, Math.abs(b.s - s));
-      brasa.position.copy(ponto(b.s, 0, -2.4));
+      brasa.intensity = (b.s === FENDA ? 9 : 14) * degrau(0, 1.5, b.meia) * degrau(24, 6, Math.abs(b.s - s));
+      brasa.position.copy(ponto(b.s, 0, -4));
       noMundo(s + 13, 0, lugar);
       sol.seguir(v.set(lugar.x, 0, lugar.z));
     },
@@ -630,6 +665,7 @@ export default function terremoto(ctx: Contexto): Fase {
       for (const x of Object.values(sons ?? {})) x.parar();
       ctx.personagem.raiz.visible = true;
       comum.forca.value = 0;
+      onda.crista.value.w = 0;
       endireitar();
     },
 

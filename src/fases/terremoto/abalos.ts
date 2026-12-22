@@ -1,14 +1,13 @@
 import { degrau, limitar, misturar, saidaCubica } from '../../motor/contas';
 import type { Buraco, Corredor, Terreno } from './corredor';
-import { type Caixa, caixasDe, caixasDoCarro, ONIBUS, type Perigo, POSTE, ROSCA } from './roteiro';
+import { BATIDA_DA_TORRE, type Caixa, caixasDe, caixasDoCarro, ONIBUS, type Perigo, POSTE, ROSCA, VAO } from './roteiro';
 import { PAREDE } from './trajeto';
 
 /** Segundos antes do fim em que o bloco se solta lá do alto. */
 export const QUEDA_DO_BLOCO = 0.95;
-/** Quando ele tomba, em segundos depois de aparecer. */
-export const TOMBO_DO_ONIBUS = 5.7;
-/** Até aqui ele vem no encalço de RAY, na frente da câmera; depois acelera e passa. */
-const PASSA = 3.9;
+/** Quando o ônibus quebra no meio, em segundos depois de aparecer, e metros entre o nariz dele e RAY. */
+export const QUEBRA_DO_ONIBUS = 3.7;
+const FOLGA_DO_ONIBUS = 2.3;
 
 export interface Abalo {
   readonly p: Perigo;
@@ -18,6 +17,8 @@ export interface Abalo {
   feito: boolean;
   /** O jogador já passou por ele. */
   passou: boolean;
+  /** `s` do jogador no passo anterior e neste. O do ônibus para de andar quando ele quebra. */
+  seguiu: [number, number];
   caixas: Caixa[];
 }
 
@@ -36,24 +37,60 @@ export function carroLancado(a: Abalo): { u: number; y: number; gira: number } {
   return { u: misturar(a.p.lado * PAREDE * 0.92, a.p.u, k), y: 4 * 6.2 * k * (1 - k), gira: (1 - k) * -a.p.lado * Math.PI * 2 };
 }
 
-/** O ônibus passa ao lado do jogador, tomba e desliza até fechar um lado da rua. */
-export function onibus(a: Abalo): { s: number; u: number; giro: number; tomba: number } {
-  const { p, t } = a;
-  const freia = saidaCubica(limitar((t - TOMBO_DO_ONIBUS) / (p.dura - TOMBO_DO_ONIBUS), 0, 1));
-  const ateOTombo = p.s - 13;
-  const [encalco, emparelha] = [p.s - 63 - 13, p.s - 63 + 14];
-  const v = (emparelha - encalco) / (PASSA - 1.8);
-  const resta = TOMBO_DO_ONIBUS - PASSA;
-  const q = limitar(t - PASSA, 0, resta);
-  // Aceleração constante que leva de um ponto ao outro sem tranco.
-  const s = t < PASSA ? emparelha - (PASSA - t) * v
-    : t < TOMBO_DO_ONIBUS ? emparelha + v * q + ((ateOTombo - emparelha - v * resta) / resta ** 2) * q ** 2
-    : misturar(ateOTombo, p.s, freia);
-  const tomba = limitar((t - TOMBO_DO_ONIBUS + 0.25) / 0.85, 0, 1) ** 2;
-  // Vem bem atrás dele e sai para o lado na hora de passar.
-  const u = misturar(p.lado * 1.1, p.u, degrau(2.5, 3.4, t));
-  return { s, u, giro: p.lado * 0.42 * limitar((t - TOMBO_DO_ONIBUS + 0.5) / 1.6, 0, 1), tomba };
+/** Um pedaço do ônibus: meio dele em (s, u), para onde aponta e quanto já tombou, de -1 a 1 (positivo é para a direita). */
+export interface MeioOnibus {
+  s: number;
+  u: number;
+  giro: number;
+  tomba: number;
 }
+
+/**
+ * O ônibus chega no encalço de RAY, quebra no meio e se separa: a frente trava torta atrás dele e a
+ * traseira passa pelo lado, de barriga para a rua, até fechar metade da pista. `atras` é o `s` de
+ * RAY, ou o que ele tinha na hora da quebra.
+ */
+export function onibus({ p, t }: Pick<Abalo, 'p' | 't'>, atras: number): { frente: MeioOnibus; tras: MeioOnibus } {
+  const meio = ONIBUS.hs / 2;
+  const nariz = atras - misturar(34, FOLGA_DO_ONIBUS, saidaCubica(limitar(t / 3.1, 0, 1)) * 0.7 + 0.3 * limitar(t / 3.1, 0, 1));
+  const u = p.lado * 0.5;
+  const q = t - QUEBRA_DO_ONIBUS;
+  if (q <= 0) {
+    // Antes de quebrar ele já serpenteia, e a sanfona do meio dobra junto.
+    const s = Math.sin(t * 4.2) * 0.05 * limitar(t, 0, 1);
+    return { frente: { s: nariz - meio, u, giro: s, tomba: 0 }, tras: { s: nariz - meio * 3, u: u - s * 5, giro: -s, tomba: 0 } };
+  }
+  const freia = Math.min(q, 2.2);
+  const vira = degrau(0, 1.1, q);
+  const k = limitar(q / (p.dura - QUEBRA_DO_ONIBUS), 0, 1);
+  const passa = Math.sin(Math.min(1, k * 1.25) * Math.PI);
+  return {
+    frente: { s: nariz - meio + 7.6 * freia - 1.72 * freia ** 2, u: u - p.lado * 2.7 * vira, giro: -p.lado * 0.62 * vira, tomba: -p.lado * 0.3 * degrau(0.2, 1.3, q) },
+    tras: {
+      s: misturar(nariz - meio * 3, p.s, 1 - (1 - k) ** 1.3),
+      u: misturar(u, p.u, degrau(0, 0.25, k)) + p.lado * 1.3 * passa,
+      giro: p.lado * (0.34 * k - 0.5 * passa * (1 - k)),
+      tomba: p.lado * limitar((q - 0.15) / 1.05, 0, 1) ** 1.8,
+    },
+  };
+}
+
+/** A torre: escorrega do alto do prédio vizinho, tomba com a ponta solta para baixo e bate de pé na rua. */
+export function torre({ p, t }: Pick<Abalo, 'p' | 't'>): { u: number; y: number; inclina: number } {
+  const largo = PAREDE - VAO / 2;
+  const k = limitar(t / BATIDA_DA_TORRE, 0, 1);
+  const y = ALTO_DA_TORRE * (1 - limitar((k - 0.22) / 0.78, 0, 1) ** 2);
+  const solta = 0.66 * Math.sin(Math.PI * limitar((k - 0.02) / 0.98, 0, 1)) ** 0.8;
+  return {
+    u: -p.lado * misturar(PAREDE + largo, VAO / 2, degrau(-0.1, 0.8, k)),
+    y,
+    // A ponta solta encosta primeiro; daí em diante ela se deita até assentar.
+    inclina: p.lado * Math.min(solta, Math.asin(limitar(y / largo, 0, 1))),
+  };
+}
+
+/** Altura do prédio de onde a torre escorrega. */
+export const ALTO_DA_TORRE = 22;
 
 /** Metros para o lado em que a rosquinha está, com o jogador a `d` metros dela. */
 export function rosca(p: Perigo, d: number): number {
@@ -79,7 +116,7 @@ export class Abalos implements Terreno {
   aoAssentar: (a: Abalo) => void = () => undefined;
 
   constructor(perigos: readonly Perigo[]) {
-    this.todos = perigos.map(p => ({ p, t: p.gatilho ? -1 : 0, feito: !p.gatilho, passou: false, caixas: p.gatilho ? [] : caixasDe(p) }));
+    this.todos = perigos.map(p => ({ p, t: p.gatilho ? -1 : 0, feito: !p.gatilho, passou: false, seguiu: [0, 0], caixas: p.gatilho ? [] : caixasDe(p) }));
   }
 
   achar(tipo: Perigo['tipo']): Abalo {
@@ -97,6 +134,8 @@ export class Abalos implements Terreno {
         a.t = 0;
         this.aoComecar(a);
       } else if (a.t >= 0) a.t += dt;
+      if (p.tipo === 'onibus' && (a.t < QUEBRA_DO_ONIBUS || !a.seguiu[0])) a.seguiu = [a.seguiu[1] || quem.s, quem.s];
+      else a.seguiu[0] = a.seguiu[1];
       if (a.t >= 0 && !a.feito && p.dura && a.t >= p.dura) {
         a.feito = true;
         a.caixas = caixasDe(p);
@@ -115,9 +154,10 @@ export class Abalos implements Terreno {
     if (a.t < 0) return [];
     if (p.tipo === 'cruza') return caixasDoCarro({ ...p, ...carroArrastado(a) });
     if (p.tipo === 'onibus') {
-      const o = onibus(a);
-      return [{ s: o.s, u: o.u, hs: ONIBUS.hs, hu: ONIBUS.hu, giro: o.giro, y0: 0, y1: 3, suave: true }];
+      const { tras } = onibus(a, a.seguiu[1]);
+      return a.t < QUEBRA_DO_ONIBUS ? [] : [{ s: tras.s, u: tras.u, hs: ONIBUS.hs / 2, hu: misturar(ONIBUS.hu, ONIBUS.altura / 2, Math.abs(tras.tomba)), giro: tras.giro, y0: 0, y1: 3, suave: true }];
     }
+    if (p.tipo === 'torre') return a.t < BATIDA_DA_TORRE ? [] : caixasDe(p).slice(0, 1);
     return [];
   }
 

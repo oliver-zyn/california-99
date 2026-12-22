@@ -1,0 +1,87 @@
+import type { Vector3 } from 'three';
+import { degrau, limitar, misturar } from '../../motor/contas';
+import type { Livre, Vista } from '../floresta/camera';
+import type { Abalo } from './abalos';
+import type { Corredor } from './corredor';
+import type { Caixa, Percurso, Plano } from './roteiro';
+import { naEsquina, PAREDE } from './trajeto';
+
+/** Ângulos por trás, colados no corpo. A cada corte entra o seguinte: o comando não muda de lado em nenhum deles. */
+const COSTAS: readonly Vista[] = [
+  { volta: 0.14, distancia: 2.7, altura: 1.62, mira: 1.56, desvio: 0.42, campo: 57 },
+  { volta: 0.52, distancia: 2.75, altura: 1.15, mira: 1.62, desvio: 0.5, campo: 58 },
+  { volta: -0.36, distancia: 3.05, altura: 1.95, mira: 1.36, desvio: 0.45, campo: 57 },
+  { volta: -0.16, distancia: 2.55, altura: 0.72, mira: 1.72, desvio: 0.45, campo: 60 },
+];
+/** Aberta o bastante para medir o pulo. */
+const ABERTA: Vista = { volta: 0.08, distancia: 3.9, altura: 2.25, mira: 1.05, desvio: 0.4, campo: 60 };
+
+const entre = (a: Vista, b: Vista, k: number): Vista => ({
+  volta: misturar(a.volta, b.volta, k),
+  distancia: misturar(a.distancia, b.distancia, k),
+  altura: misturar(a.altura, b.altura, k),
+  mira: misturar(a.mira, b.mira, k),
+  desvio: misturar(a.desvio, b.desvio, k),
+  campo: misturar(a.campo, b.campo, k),
+});
+
+/** Quanto a câmera precisa abrir, de 0 a 1, para o jogador medir o que vem. */
+export function abertura(todos: readonly Abalo[], s: number): number {
+  let k = 0;
+  for (const { p, t } of todos) {
+    const peso = p.tipo === 'racha' ? 1 : p.tipo === 'poste' ? 0.7 : p.tipo === 'viga' ? 0.45 : p.tipo === 'bloco' && Math.abs(p.u) < 4 ? 0.3 : 0;
+    const d = p.s - s;
+    if (peso && t >= 0 && d > -1.5) k = Math.max(k, peso * degrau(19, 11, d));
+  }
+  return k;
+}
+
+export const planoEm = ({ planos }: Percurso, s: number): Plano | null => planos.find(p => s >= p.de && s < p.ate) ?? null;
+/** Quantos cortes por trás já passaram: escolhe o ângulo. */
+export const corteEm = ({ cortes }: Percurso, s: number): number => cortes.filter(c => c <= s).length;
+
+export function vistaDoPlano({ de, ate, angulo, lado }: Plano, s: number): Vista {
+  const k = limitar((s - de) / (ate - de), 0, 1);
+  switch (angulo) {
+    case 'frente':
+      // Da cintura para cima, girando devagar para o lado.
+      return { volta: lado * misturar(2.95, 2.45, k), distancia: misturar(2.15, 2.5, k), altura: 1.42, mira: 1.42, desvio: 0.34, campo: 50 };
+    case 'lado':
+      return { volta: lado * misturar(1.95, 1.25, k), distancia: 2.5, altura: 1.2, mira: 1.34, desvio: 0.3, campo: 54 };
+    case 'chao':
+      return { volta: lado * misturar(2.7, 2.5, k), distancia: 3, altura: 0.32, mira: 1.25, desvio: 0.35, campo: 58 };
+    case 'onibus':
+      // Começa no peito de RAY e recua até o ônibus encher o quadro atrás dele.
+      return { volta: -lado * misturar(2.98, 2.72, k), distancia: misturar(2.5, 4.3, degrau(0.1, 0.55, k)), altura: misturar(1.45, 1.05, k), mira: misturar(1.4, 1.62, degrau(0.1, 0.6, k)), desvio: misturar(0.35, 0.1, k), campo: misturar(52, 62, k) };
+  }
+}
+
+export function vistaDeCostas(corte: number, abre: number, corre: number): Vista {
+  const base = COSTAS[corte % COSTAS.length]!;
+  const v = entre(base, ABERTA, abre);
+  return { ...v, distancia: v.distancia + corre * 0.4, campo: v.campo + corre * 6 };
+}
+
+/** Até onde a câmera pode recuar sem entrar em carro, bloco ou parede. */
+export function caminhoLivre(quem: Corredor, rumo: number, caixas: readonly Caixa[]): Livre {
+  const PARTES = 14;
+  const [sen, cos] = [Math.sin(rumo), Math.cos(rumo)];
+  const parede = naEsquina(quem.s, 6) ? 99 : PAREDE - 0.4;
+  return (de: Vector3, ate: Vector3) => {
+    for (let i = 1; i <= PARTES; i++) {
+      const k = i / PARTES;
+      const [dx, dz, y] = [(ate.x - de.x) * k, (ate.z - de.z) * k, misturar(de.y, ate.y, k)];
+      const [s, u] = [quem.s + dx * sen + dz * cos, quem.u - dx * cos + dz * sen];
+      if (Math.abs(u) > parede || caixas.some(c => dentro(c, s, u, y))) return (i - 1) / PARTES;
+    }
+    return 1;
+  };
+}
+
+function dentro(c: Caixa, s: number, u: number, y: number): boolean {
+  if (c.suave || y > c.y1 + 0.22 || y < c.y0 - 0.2) return false;
+  const [ds, du] = [s - c.s, u - c.u];
+  if (Math.abs(ds) > c.hs + c.hu + 1 || Math.abs(du) > c.hs + c.hu + 1) return false;
+  const [sen, cos] = [Math.sin(c.giro), Math.cos(c.giro)];
+  return Math.abs(ds * cos + du * sen) < c.hs + 0.24 && Math.abs(du * cos - ds * sen) < c.hu + 0.24;
+}

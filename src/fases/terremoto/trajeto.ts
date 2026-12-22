@@ -6,8 +6,8 @@ import type { IdPersonagem } from '../../motor/tipos';
  */
 
 /** Do meio da rua até o meio-fio e até a parede dos prédios. */
-export const MEIO_FIO = 6.6;
-export const PAREDE = 11.2;
+export const MEIO_FIO = 5.4;
+export const PAREDE = 8.8;
 export const CALCADA = 0.16;
 /** Até onde o jogador vai para cada lado. */
 export const MARGEM = PAREDE - 0.75;
@@ -22,10 +22,10 @@ export interface Rua {
 }
 
 export const RUAS: readonly Rua[] = [
-  { quem: 'milo', comprimento: 188, vira: 1, cruzamentos: [118] },
-  { quem: 'ray', comprimento: 158, vira: -1, cruzamentos: [84] },
-  { quem: 'buck', comprimento: 160, vira: 1, cruzamentos: [70] },
-  { quem: 'dutch', comprimento: 214, vira: 0, cruzamentos: [60, 134] },
+  { quem: 'milo', comprimento: 150, vira: 1, cruzamentos: [94] },
+  { quem: 'ray', comprimento: 140, vira: -1, cruzamentos: [74] },
+  { quem: 'buck', comprimento: 114, vira: 1, cruzamentos: [62] },
+  { quem: 'dutch', comprimento: 150, vira: 0, cruzamentos: [44] },
 ];
 
 const ARCO = (Math.PI / 2) * PAREDE;
@@ -95,6 +95,15 @@ export function noMundo(s: number, u: number, alvo: Lugar = { x: 0, z: 0, rumo: 
   alvo.rumo = rumo;
   alvo.x = cx + cos(rumo) * lado * raio;
   alvo.z = cz - sin(rumo) * lado * raio;
+  return alvo;
+}
+
+/** A rua `i` como uma reta sem fim: `d` negativo é o pedaço que fica para trás da esquina. */
+export function naReta(i: number, d: number, u: number, alvo: Lugar = { x: 0, z: 0, rumo: 0 }): Lugar {
+  const t = TRECHOS[i]!;
+  alvo.rumo = t.rumo;
+  alvo.x = t.x + Math.sin(t.rumo) * d - Math.cos(t.rumo) * u;
+  alvo.z = t.z + Math.cos(t.rumo) * d + Math.sin(t.rumo) * u;
   return alvo;
 }
 

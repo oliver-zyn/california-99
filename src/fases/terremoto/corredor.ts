@@ -122,7 +122,7 @@ export class Corredor {
 
     this.s += (this.v * dt) / escalaDaCurva(this.s, this.u);
     this.u += this.vu * dt;
-    const margem = naEsquina(this.s, 2) ? 6 : MARGEM;
+    const margem = naEsquina(this.s, 2) ? MEIO_FIO - 0.4 : MARGEM;
     if (Math.abs(this.u) > margem) {
       this.u = aproximar(this.u, Math.sign(this.u) * margem, 14, dt);
       this.u = limitar(this.u, -MARGEM, MARGEM);
