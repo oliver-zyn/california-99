@@ -444,6 +444,7 @@ export class Jogo {
       if (entrada.apertou('pausar') && !this.#indo) return this.pausar(true);
       if (this.#cubo.abrindo || this.#indo || !this.fase) return;
       this.#andou = true;
+      this.#painel.antesDoPasso();
       this.#fisica?.passo();
       this.fase.passo(dt);
       if (this.placar.passo(dt)) this.#pedido ??= 'falhar';
@@ -520,8 +521,13 @@ export class Jogo {
         break;
     }
     this.#painel.recuoDasCabecas = this.#musica.noYouTube ? 200 / this.#tela.unidade : 0;
-    this.#painel.desenhar(this.pausado ? 0 : dt);
+    this.#painel.desenhar(this.pausado ? 0 : dt, this.#entre(alfa));
     this.#desenharTampa(dt);
+  }
+
+  /** Sem passo novo não há movimento para misturar: vale a posição atual. */
+  #entre(alfa: number): number {
+    return this.#andou && !this.pausado ? alfa : 1;
   }
 
   #desenharFase(alfa: number, dt: number): void {
@@ -530,9 +536,10 @@ export class Jogo {
     if (!fase || !camera || !this.#cena) return;
     camera.three.aspect = aspecto;
     camera.three.updateProjectionMatrix();
-    fase.desenhar(this.#andou && !this.pausado ? alfa : 1, this.pausado ? 0 : dt);
+    fase.desenhar(this.#entre(alfa), this.pausado ? 0 : dt);
     renderer.render(this.#cena, camera.three);
-    this.#cubo.desenhar(renderer, aspecto, this.pausado ? 0 : dt);
+    // A abertura é o próprio cubo, e a fase só anda quando ela acaba.
+    if (this.#painel.comCubo || this.#cubo.abrindo) this.#cubo.desenhar(renderer, aspecto, this.pausado ? 0 : dt);
     this.#limparMenu();
     if (this.telaAtual === 'fim') this.#letreiroDoFim();
   }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera } from 'three';
 import { Creditos } from '../src/fases/centro/creditos';
+import { RadarDaRua } from '../src/fases/calcada/radar';
 import { RadarDoCampo } from '../src/fases/flores/instrumento';
 import { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import {
@@ -18,20 +19,27 @@ import { escrever, larguraDoTexto } from '../src/motor/painel/fonte';
 import { CUBO, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 
-/** Pincel de mentira: conta os riscos e recusa número que não existe. */
+/** Pincel de mentira: conta os riscos, sabe quanto está esticado e recusa número que não existe. */
 function criarPincel() {
   const conta = { riscos: 0, guardados: 0 };
+  let escala = [1, 1];
+  const pilha: number[][] = [];
   const g = new Proxy({} as Record<string | symbol, unknown>, {
     get(alvo, nome) {
       if (nome in alvo) return alvo[nome];
       return (...args: unknown[]) => {
         for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) throw new Error(`${String(nome)} recebeu ${a}`);
-        if (nome === 'save') conta.guardados++;
-        if (nome === 'restore') conta.guardados--;
+        if (nome === 'save') conta.guardados = pilha.push(escala);
+        if (nome === 'restore') {
+          escala = pilha.pop() ?? escala;
+          conta.guardados--;
+        }
+        if (nome === 'scale') escala = [escala[0]! * (args[0] as number), escala[1]! * (args[1] as number)];
+        if (nome === 'setTransform') escala = [args[0] as number, args[3] as number];
         if (['fill', 'stroke', 'fillRect', 'drawImage'].includes(String(nome))) conta.riscos++;
         if (String(nome).startsWith('create')) return { addColorStop() {} };
         if (nome === 'measureText') return { width: 10 };
-        if (nome === 'getTransform') return { a: 1, b: 0 };
+        if (nome === 'getTransform') return { a: escala[0], b: 0, c: 0, d: escala[1] };
         return undefined;
       };
     },
@@ -150,6 +158,140 @@ it('os algarismos ficam lado a lado, no lugar que o texto inteiro ocuparia', () 
     const parte = { esquerda: 0, centro: 0.5, direita: 1 }[lado];
     expect(numero! - palavra!).toBeCloseTo((larguraDoTexto('MAX', 60) - larguraDoTexto('4071.5', 60)) * parte, 5);
   }
+});
+
+describe('painel num monitor de 240 Hz', () => {
+  const HZ = 240;
+  const criar = () => {
+    const { g } = criarPincel();
+    const placar = new Placar();
+    const painel = new PainelJogo({ width: 1920, height: 1080, getContext: () => g } as unknown as HTMLCanvasElement, placar);
+    painel.visivel = true;
+    /** Quantas imagens cada quadro cria. */
+    const correr = (segundos: number, dt = 1 / HZ) =>
+      Array.from({ length: Math.round(segundos / dt) }, () => {
+        const criou = vi.spyOn(document, 'createElement');
+        painel.desenhar(dt);
+        const vezes = criou.mock.calls.length;
+        criou.mockRestore();
+        return vezes;
+      }).reduce((soma, n) => soma + n, 0);
+    return { painel, placar, g, correr };
+  };
+
+  it('troca o mapa pelo radar sem refazer as letras a cada largura do quadro', async () => {
+    const { painel, correr } = criar();
+    const radar = Object.assign(new Radar(), { rumo: 90 });
+    painel.localizar(-119, 37.6, radar);
+    painel.visivel = false;
+    const pronto = painel.preparar();
+    correr(3 / HZ);
+    await pronto;
+    painel.visivel = true;
+    correr(4.1);
+    expect(correr(1)).toBe(0);
+  });
+
+  it('o BONUS e os pontos crescem sem criar uma imagem por tamanho', () => {
+    const { painel, placar, correr } = criar();
+    placar.somar(98765);
+    painel.bonus('STAR +250');
+    // Uma por letreiro e uma por algarismo, cada uma com o seu rascunho.
+    expect(correr(1.5)).toBeLessThanOrEqual((2 + 10) * 2);
+  });
+
+  it('os pontos sobem no mesmo tempo em qualquer monitor', () => {
+    const quando = (hz: number) => {
+      const { painel, placar } = criar();
+      const visto: string[] = [];
+      const mostrar = vi.spyOn(String.prototype, 'padStart').mockImplementation(function (this: string) {
+        visto.push(String(this));
+        return String(this);
+      });
+      placar.somar(30);
+      let quadros = 0;
+      while (!visto.includes('30') && quadros < hz * 5) {
+        painel.desenhar(1 / hz);
+        quadros++;
+      }
+      mostrar.mockRestore();
+      return quadros / hz;
+    };
+    const base = quando(60);
+    expect(base).toBeGreaterThan(0.1);
+    expect(base).toBeLessThan(1);
+    for (const hz of [144, 240]) expect(Math.abs(quando(hz) - base)).toBeLessThan(0.03);
+  });
+
+  /** Os valores com que o instrumento foi desenhado em cada quarto de passo. */
+  const espiar = <T extends Radar | Esfera>(instrumento: T, ler: (i: T) => number, passo: () => void) => {
+    const { painel } = criar();
+    const visto: number[] = [];
+    const desenhar = instrumento.desenhar.bind(instrumento);
+    instrumento.desenhar = (g: CanvasRenderingContext2D, dt: number) => {
+      visto.push(ler(instrumento));
+      desenhar(g, dt);
+    };
+    painel.instrumento(instrumento);
+    painel.desenhar(1);
+    visto.length = 0;
+    painel.antesDoPasso();
+    passo();
+    for (const alfa of [0, 0.25, 0.5, 0.75]) painel.desenhar(1 / HZ, alfa);
+    return visto;
+  };
+
+  it('a bússola do radar anda entre dois passos, também ao cruzar o norte', () => {
+    const radar = Object.assign(new Radar(), { rumo: 358 });
+    const visto = espiar(radar, r => r.rumo, () => (radar.rumo = 2));
+    [-2, -1, 0, 1].forEach((grau, i) => expect(visto[i]).toBeCloseTo(grau));
+    expect(radar.rumo).toBe(2);
+  });
+
+  it('contatos e paredes do radar andam juntos, e quem entrou agora já nasce no lugar', () => {
+    const parede = (x: number) => [x, -5, x, 5] as const;
+    const radar = Object.assign(new RadarDaRua(), { contatos: [{ x: 4, z: 8, raio: 1 }], paredes: [parede(4)] });
+    const lista = { contatos: [{ x: 3, z: 8, raio: 1 }, { x: 30, z: 1, raio: 1 }], paredes: [parede(3)] };
+    const vistos: number[][] = [];
+    espiar(radar, r => vistos.push([r.contatos[0]!.x, (r as RadarDaRua).paredes[0]![0], r.contatos.at(-1)!.x]), () => Object.assign(radar, lista));
+    expect(vistos.slice(-4)).toEqual([[4, 4, 30], [3.75, 3.75, 30], [3.5, 3.5, 30], [3.25, 3.25, 30]]);
+    expect(radar.contatos).toBe(lista.contatos);
+  });
+
+  it('a esfera gira entre dois passos pelo lado curto', () => {
+    const esfera = Object.assign(new Esfera(), { rolagem: 3.1 });
+    const visto = espiar(esfera, e => e.rolagem, () => (esfera.rolagem = -3.1));
+    const falta = 2 * Math.PI - 6.2;
+    visto.forEach((v, i) => expect(v).toBeCloseTo(-3.1 - falta * (1 - i / 4)));
+    expect(esfera.rolagem).toBe(-3.1);
+  });
+
+  it('o papel do sismógrafo desce em todo quadro', () => {
+    const papel = Object.assign(new Sismografo(), { forca: 6 });
+    const { g } = criarPincel();
+    papel.desenhar(g, 1);
+    const alturas = Array.from({ length: 12 }, () => {
+      const y: number[] = [];
+      Object.assign(g, { lineTo: (_: number, onde: number) => y.push(onde) });
+      papel.desenhar(g, 1 / HZ);
+      // A leitura mais nova, no alto do papel.
+      return y.at(-1)!;
+    });
+    // A cada leitura nova o traço recomeça um degrau acima; fora isso, desce sempre o mesmo tanto.
+    const degrau = 1.75;
+    const anda = alturas.slice(1).map((y, i) => (((y - alturas[i]!) % degrau) + degrau) % degrau);
+    for (const a of anda) expect(a).toBeCloseTo((90 / HZ) * degrau, 6);
+  });
+});
+
+it('a fase esconde o cubo, e na seguinte ele volta', () => {
+  const painel = new PainelJogo({ width: 1920, height: 1080, getContext: () => criarPincel().g } as unknown as HTMLCanvasElement, new Placar());
+  expect(painel.comCubo).toBe(true);
+  painel.cubo(false);
+  expect(painel.comCubo).toBe(false);
+  // O motor zera o painel ao abrir cada fase.
+  painel.zerar();
+  expect(painel.comCubo).toBe(true);
 });
 
 describe('letreiros do painel', () => {

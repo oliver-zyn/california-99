@@ -50,7 +50,6 @@ export function instalarFerramentas(jogo: Jogo, tela: Tela): void {
       const { render } = renderer;
       if (passos > 4) renderer.render = () => undefined;
       for (let i = passos; i > 0; i--) {
-        // O cubo do painel não é redesenhado em todo quadro.
         if (i === 4) renderer.render = render;
         quadro(1 / 60);
       }

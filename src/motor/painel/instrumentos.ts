@@ -1,5 +1,5 @@
 import { noMapa, relevoDaCalifornia } from '../california';
-import { TAU, entradaSaida, limitar, misturar } from '../contas';
+import { TAU, entradaSaida, giroCurto, limitar, misturar } from '../contas';
 import { escrever } from './fonte';
 
 /** Tamanho do quadro vertical, em unidades do painel (a tela tem 1080 de altura). */
@@ -21,6 +21,10 @@ export interface Instrumento {
   /** A esfera flutua sem o quadro em volta. */
   semMoldura?: boolean;
   desenhar(g: CanvasRenderingContext2D, dt: number): void;
+  /** O motor chama logo antes de cada passo da fase: guarde os campos que o desenho mistura. */
+  guardar?(): void;
+  /** Põe nos campos o ponto entre o passo anterior e o atual e devolve quem os traz de volta. */
+  entre?(alfa: number): () => void;
 }
 
 function caixa(g: CanvasRenderingContext2D, x: number, y: number, l: number, a: number, raio: number): void {
@@ -280,6 +284,23 @@ export interface Contato {
   tipo?: 'pessoa' | 'obstaculo';
 }
 
+const GRAU = Math.PI / 180;
+/** Metros que um ponto do radar anda no máximo em um passo, contando o giro de quem olha. */
+const MAIOR_PASSO_NO_RADAR = 2;
+
+/** Mistura números, pontos e listas de pontos. Quando a lista muda, o que está longe demais para um passo é outro ponto. */
+function entrePassos(antes: unknown, agora: unknown, alfa: number): unknown {
+  if (typeof antes === 'number' && typeof agora === 'number') {
+    return Math.abs(agora - antes) > MAIOR_PASSO_NO_RADAR ? agora : misturar(antes, agora, alfa);
+  }
+  if (typeof antes !== 'object' || typeof agora !== 'object' || !antes || !agora) return agora;
+  const de = antes as Record<string, unknown>;
+  const pares = Object.entries(agora);
+  if (pares.some(([k, v]) => typeof v === 'number' && !(Math.abs(v - (de[k] as number)) <= MAIOR_PASSO_NO_RADAR))) return agora;
+  const novos = pares.map(([k, v]) => [k, entrePassos(de[k], v, alfa)] as const);
+  return Array.isArray(agora) ? novos.map(([, v]) => v) : Object.fromEntries(novos);
+}
+
 /** Radar redondo com bússola em cima. */
 export class Radar implements Instrumento {
   /** Rumo em graus: 0 é norte. */
@@ -288,6 +309,20 @@ export class Radar implements Instrumento {
   /** Metros do centro à borda. */
   alcance = 40;
   #tempo = 0;
+  /** Números e listas de pontos, inclusive os que a fase acrescenta, como paredes e trilhos: andam juntos. */
+  #antes: Record<string, unknown> = {};
+
+  guardar(): void {
+    this.#antes = structuredClone(Object.fromEntries(Object.entries(this).filter(([, v]) => typeof v === 'number' || Array.isArray(v))));
+  }
+
+  entre(alfa: number): () => void {
+    const agora = { ...this };
+    const antes = this.#antes;
+    for (const [campo, valor] of Object.entries(agora)) if (campo in antes) Object.assign(this, { [campo]: entrePassos(antes[campo], valor, alfa) });
+    if ('rumo' in antes) this.rumo = agora.rumo - (giroCurto((antes['rumo'] as number) * GRAU, agora.rumo * GRAU) / GRAU) * (1 - alfa);
+    return () => Object.assign(this, agora);
+  }
 
   desenhar(g: CanvasRenderingContext2D, dt: number): void {
     this.#tempo += dt;
@@ -517,6 +552,21 @@ export class Esfera implements Instrumento {
   arfagem = 0;
   rolagem = 0;
   rumo = 0;
+  #antes: { arfagem: number; rolagem: number; rumo: number } | null = null;
+
+  guardar(): void {
+    const { arfagem, rolagem, rumo } = this;
+    this.#antes = { arfagem, rolagem, rumo };
+  }
+
+  entre(alfa: number): () => void {
+    const { arfagem, rolagem, rumo } = this;
+    const agora = { arfagem, rolagem, rumo };
+    if (this.#antes) {
+      for (const eixo of ['arfagem', 'rolagem', 'rumo'] as const) this[eixo] -= giroCurto(this.#antes[eixo], agora[eixo]) * (1 - alfa);
+    }
+    return () => Object.assign(this, agora);
+  }
 
   desenhar(g: CanvasRenderingContext2D): void {
     const cx = LARGURA / 2;
@@ -631,6 +681,8 @@ export class Sismografo implements Instrumento {
       this.#historico.unshift(onda * surto * (this.forca / 10) ** 1.5 * 100);
     }
     this.#historico.length = Math.min(this.#historico.length, 170);
+    // O papel anda também entre duas leituras, senão ele desce aos pulos.
+    const desceu = this.#sobra * 90;
     g.strokeStyle = 'rgba(200,210,190,.22)';
     g.lineWidth = 1;
     g.beginPath();
@@ -649,7 +701,7 @@ export class Sismografo implements Instrumento {
     g.beginPath();
     g.moveTo(LARGURA / 2, ALTURA - 18);
     for (let i = this.#historico.length - 1; i >= 0; i--) {
-      g.lineTo(LARGURA / 2 + limitar(this.#historico[i]!, -100, 100), 20 + i * 1.75);
+      g.lineTo(LARGURA / 2 + limitar(this.#historico[i]!, -100, 100), 20 + (i + desceu) * 1.75);
     }
     g.stroke();
     escrever(g, this.forca.toFixed(1), LARGURA - 18, ALTURA - 82, {
