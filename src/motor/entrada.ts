@@ -85,7 +85,8 @@ export class EntradaJogo implements Entrada {
     alvo.addEventListener('keydown', e => {
       if (!(e.code in TECLAS) || e.ctrlKey || e.metaKey || e.altKey) return;
       const foco = e.target as HTMLElement | null;
-      if (foco?.closest?.('input, select, textarea')) return;
+      // O controle de volume da pausa é um input, mas quem o move são as ações do jogo.
+      if (foco?.closest?.('input:not([type=range]), select, textarea')) return;
       e.preventDefault();
       if (e.repeat) return;
       this.#teclas.add(e.code);

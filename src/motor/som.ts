@@ -159,7 +159,10 @@ export class SomJogo implements Som {
   #audio: AudioContext | null = null;
   #oficina: Oficina | null = null;
   #saida: GainNode | null = null;
+  /** Só os sons contínuos passam por aqui: a pausa cala estes e deixa os botões soarem. */
+  #cenario: GainNode | null = null;
   #volume = 0.8;
+  #calado = false;
   readonly #receitas = new Map(Object.entries(RECEITAS));
   readonly #vivos = new Set<SomContinuo>();
 
@@ -177,6 +180,9 @@ export class SomJogo implements Som {
       this.#saida = this.#audio.createGain();
       this.#saida.gain.value = this.#volume;
       this.#saida.connect(limite);
+      this.#cenario = this.#audio.createGain();
+      this.#cenario.gain.value = this.#calado ? 0 : 1;
+      this.#cenario.connect(this.#saida);
       this.#oficina = new Oficina(this.#audio);
     }
     if (this.#audio.state === 'suspended') void this.#audio.resume();
@@ -232,10 +238,10 @@ export class SomJogo implements Som {
   private montar(camadas: Camada[]) {
     const audio = this.#audio;
     const oficina = this.#oficina;
-    if (!audio || !oficina || !this.#saida) return null;
+    if (!audio || !oficina || !this.#cenario) return null;
     const saida = audio.createGain();
     saida.gain.value = 0;
-    saida.connect(this.#saida);
+    saida.connect(this.#cenario);
     const partes = camadas.map(camada => {
       const filtro = audio.createBiquadFilter();
       filtro.type = camada.filtro;
@@ -264,15 +270,14 @@ export class SomJogo implements Som {
     for (const som of [...this.#vivos]) som.parar();
   }
 
-  /** Na pausa os efeitos param junto com o jogo. */
+  /** Na pausa, vento e motor param junto com o jogo. */
   silenciar(sim: boolean): void {
-    if (!this.#audio || !this.#saida) return;
-    this.#saida.gain.setTargetAtTime(sim ? 0 : this.#volume, this.#audio.currentTime, 0.04);
+    this.#calado = sim;
+    if (this.#audio && this.#cenario) this.#cenario.gain.setTargetAtTime(sim ? 0 : 1, this.#audio.currentTime, 0.04);
   }
 
-  /** Um toque de amostra enquanto a pausa segura o resto, para o jogador ouvir o volume escolhido. */
+  /** Um toque para o jogador ouvir o volume escolhido. */
   amostra(): void {
-    this.silenciar(false);
     this.tocar('estrela');
   }
 }
