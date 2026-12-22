@@ -51,16 +51,17 @@ export interface Partida {
   instrumento: Instrumento | null;
 }
 
-/** Joga a fase inteira sem navegador: com o piloto dela ou com os comandos de `mandar`. */
+/** Joga a fase inteira sem navegador: com o piloto dela ou com os comandos de `mandar`. `opcoes` troca peças do contexto. */
 export async function correr(
   id: string,
   semente: number,
   mandar?: (passo: number, partida: Partida) => Partial<Comandos>,
+  opcoes: Partial<Pick<Contexto, 'painel' | 'placar' | 'quieto'>> = {},
 ): Promise<Corrida> {
   await prepararFisica();
   const fisica = new Fisica();
   const entrada = new EntradaDoRobo();
-  const placar = new Placar();
+  const placar = opcoes.placar ?? new Placar();
   const camera = new CameraJogo();
   const personagem = new Personagem('buck');
   let fim: Corrida['fim'] = 'tempo';
@@ -70,6 +71,7 @@ export async function correr(
     cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
     painel: { ...PAINEL_NULO, aviso: texto => void avisos.push(texto), localizar: (_, __, qual) => void (instrumento = qual) },
     som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: true,
+    ...opcoes,
     congelar() {},
     concluir: () => (fim = 'concluir'),
     falhar: () => (fim = 'falhar'),
