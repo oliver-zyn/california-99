@@ -8,7 +8,7 @@ import { terreno } from '../src/fases/carro/cenario/colina';
 import { CANCELAS, COLINA, CRUZAMENTO, CRUZAMENTOS, MIRANTE, naAgua, NIVEL_DO_RIO, Percurso, PILARES, RIO, SAIDA, SALTO } from '../src/fases/carro/percurso';
 import { Frota } from '../src/fases/carro/frota';
 import { Piloto } from '../src/fases/carro/piloto';
-import { TIPOS, Transito, TRAVESSA, type Tipo } from '../src/fases/carro/transito';
+import { abertura, TIPOS, Transito, TRAVESSA, type Tipo } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
 import type { Comandos } from '../src/motor/entrada';
 import { Velocimetro } from '../src/motor/painel/instrumentos';
@@ -404,14 +404,15 @@ describe('carro: trânsito no lugar dele', () => {
   it('no pedágio, foge do jogador sem atravessar parede nem pilar', () => {
     let vistos = 0;
     for (const semente of sementes) {
-      for (const u of [-13.8, -8.4, -3]) {
+      for (const faixa of [-9.25, -5.65, -2.05]) {
         const transito = new Transito(pista, semente);
         const carro = new Carro(pista);
         for (let i = 0; i < 60 * 8; i++) {
-          carro.por(620 + i * 0.3, u, 25);
+          const s = 500 + i * 0.7;
+          carro.por(s, faixa * abertura(pista, s), 25);
           transito.passo(1 / 60, carro, true);
           for (const v of transito.perto) {
-            if (v.estado !== 'anda' || v.s < 600 || v.s > 850) continue;
+            if (v.estado !== 'anda' || v.s < 560 || v.s > 860) continue;
             vistos++;
             const { largura, comprimento } = TIPOS[v.tipo];
             const quem = `semente ${semente}, ${v.tipo} em s=${v.s.toFixed(1)} u=${v.u.toFixed(1)}`;
