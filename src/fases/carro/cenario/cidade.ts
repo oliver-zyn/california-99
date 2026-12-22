@@ -86,10 +86,12 @@ function encher(q: Quarteirao, s: Sorteio, de: number, ate: number, altos: reado
       const resta = ate - onde;
       const frente = resta < 26 ? resta : s.entre(13, Math.min(21, resta - 10));
       const estilo = s.escolher(['tijolo', 'tijolo', 'tijoloEscuro', 'pedra', 'tijolo', 'torreAzul'] as const);
-      // O sol entra pela direita: um prédio baixo entre dois altos deixa uma faixa de luz na rua.
-      const baixo = lado > 0 && altos[1] > 20 && n % 3 === 2;
+      // O sol entra pela direita e de trás: uma loja baixa, com um prédio médio antes dela, deixa uma faixa de luz na rua.
+      const aberto = lado > 0 && altos[1] > 20 ? n % 3 : 0;
+      const baixo = aberto === 2;
       n++;
-      q.predio(estilo, onde + frente / 2, lado, frente - 0.1, 14, baixo ? 4.6 : s.entre(...altos));
+      const altura = baixo ? 4.6 : s.entre(...altos);
+      q.predio(estilo, onde + frente / 2, lado, frente - 0.1, 14, aberto === 1 ? Math.min(altura, 12.5) : altura);
       if (!baixo && s.chance(0.75)) q.predio(s.escolher(['torreAzul', 'torreClara', 'tijolo', 'pedra'] as const), onde + frente / 2, lado, frente, 17, s.entre(altos[0] * 1.3, altos[1] * 2), FACHADA + 24);
       onde += frente;
     }

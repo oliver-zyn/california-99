@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { DoubleSide, type Material, type Mesh, MeshPhongMaterial, type Object3D, Quaternion, Raycaster, ShaderLib, Vector3 } from 'three';
+import { DoubleSide, type Material, type Mesh, MeshPhongMaterial, type Object3D, Quaternion, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sortearEstrelas } from '../src/fases/carro/alvos';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
@@ -7,6 +7,7 @@ import { Carro, CARRO } from '../src/fases/carro/carro';
 import { erguerColina } from '../src/fases/carro/cenario/colina';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
 import { erguerRio } from '../src/fases/carro/cenario/rio';
+import { materiaisDoCarro } from '../src/fases/carro/modelos';
 import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
 import { Piloto } from '../src/fases/carro/piloto';
 import { Transito } from '../src/fases/carro/transito';
@@ -306,6 +307,12 @@ describe('carro: materiais', () => {
       expect(fragmentShader).toContain('uniform float embalo;');
       expect(fragmentShader).toContain('embalo * 0.75');
       expect(fragmentShader).toContain('amarelo * (');
+    }
+    const lataria = materiaisDoCarro(new Texture(), null, { value: 0.5 });
+    for (const nome of ['pintura', 'cromo', 'cores'] as const) {
+      const { fragmentShader } = remendar(lataria[nome]);
+      expect(fragmentShader).toContain('uniform float claro;');
+      expect(fragmentShader).toContain('max(outgoingLight, diffuseColor.rgb * claro');
     }
     expect(remendar(m.ponteAcima).fragmentShader).toContain('smoothstep(18.0, 150.0, vFogDepth)');
   });

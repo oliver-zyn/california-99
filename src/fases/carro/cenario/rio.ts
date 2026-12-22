@@ -152,11 +152,11 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): { gru
     deitar(s.entre(RIO + 46, SAIDA - 44), lado * (14.4 + t * 1.2 + s.valor() ** 1.7 * 10), t, i, s.escolher(['#22303c', '#1a2632', '#2a3a40']));
   }
   // Duas do tamanho de uma casa, uma de cada lado, e as duas baixas que ficam no caminho.
-  deitar(RIO + 98, 20.5, 7.2, 1, '#3c6a78', 0.98, visiveis);
-  deitar(RIO + 138, -21, 7.6, 2, '#3c6a78', 0.94, visiveis);
-  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#cfe2e4', p.alto / TOPO / (p.raio * 1.18), visiveis);
+  deitar(RIO + 98, 20, 7.2, 1, '#2c5c8c', 1.3, visiveis);
+  deitar(RIO + 138, -21, 7.6, 2, '#2c5c8c', 1.15, visiveis);
+  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#86b4e2', p.alto / TOPO / (p.raio * 1.18), visiveis);
   const acesa = afundar(m.rocha.clone(), luz);
-  acesa.emissive.set('#9fd2e2');
+  acesa.emissive.set('#3f8cd0');
   acesa.emissiveMap = acesa.map;
   const pedrasVisiveis = visiveis.pronto(acesa, { projeta: false });
   pedrasVisiveis.name = 'pedras';

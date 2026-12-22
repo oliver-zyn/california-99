@@ -112,6 +112,10 @@ export class Cenario extends Group {
     this.#amassa.velocidade = alto > 0 ? 3 : -3;
   }
 
+  get claroDoCarro(): number {
+    return this.#ambiente.claroDoCarro;
+  }
+
   espumar(onde: Vector3): void {
     this.#ambiente.espumar(onde);
   }

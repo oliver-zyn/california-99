@@ -22,17 +22,19 @@ interface Clima {
   luz: Color;
   forca: number;
   sol: number;
+  /** O mínimo de luz do carro do jogador. */
+  carro: number;
 }
-const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number): Clima => ({ nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
+const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number, carro = 0): Clima => ({ carro, nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
 
 const CLIMAS = {
   ponte: clima('#96a3f0', 60, 1050, '#aeb4ea', 0.4, 0.96),
   cidade: clima('#97a4f1', 40, 620, '#a4abe8', 0.36, 0.98),
   // Entre os prédios a sombra é quase preta, e o fundo da rua estoura de claro.
-  ladeiras: clima('#a3a6ee', 45, 520, '#8188cc', 0.16, 1.08),
-  parque: clima('#97a4f1', 40, 620, '#9aa2e0', 0.3, 0.98),
-  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.36, 0.92),
-  fundo: clima('#30356e', 3, 105, '#5a66aa', 0.44, 0.12),
+  ladeiras: clima('#a3a6ee', 45, 520, '#8188cc', 0.2, 1.08, 0.5),
+  parque: clima('#97a4f1', 40, 620, '#9aa2e0', 0.3, 0.98, 0.5),
+  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.36, 0.92, 0.5),
+  fundo: clima('#30356e', 3, 105, '#5a66aa', 0.44, 0.12, 0.26),
 };
 
 /** Silhuetas de arranha-céus na neblina, em três distâncias. */
@@ -190,6 +192,7 @@ export class Ambiente extends Group {
   readonly #lente = new Lente(SOL);
   readonly #foco = new Vector3();
   submersa = false;
+  claroDoCarro = 0;
 
   /** `saida`: onde a rampa deixa o rio. */
   constructor(saida: Vector3) {
@@ -243,6 +246,7 @@ export class Ambiente extends Group {
     this.#luz.color.lerp(c.luz, k);
     this.#luz.intensity = misturar(this.#luz.intensity, c.forca * Math.PI, k);
     this.sol.intensity = misturar(this.sol.intensity, c.sol * Math.PI, k);
+    this.claroDoCarro = misturar(this.claroDoCarro, c.carro, k);
     this.#ceu.visible = this.#cidade.visible = !afundou;
     this.#agua.material.depthWrite = !afundou;
     // Fora do rio a água só aparece de cima da ponte; o chão da cidade cobre o resto.

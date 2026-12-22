@@ -630,6 +630,7 @@ export default function fase(ctx: Contexto): Fase {
       const atraso = (1 - alfa) / 60;
       frota.desenhar(alfa, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);
+      conversivel.claro.value = cenario.claroDoCarro;
     },
 
     encerrar() {
