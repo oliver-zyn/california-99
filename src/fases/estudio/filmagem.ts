@@ -33,6 +33,17 @@ export function planoDoTrecho(s: number, plano: Plano): Plano {
   return Object.assign(plano, PERTO, TRECHOS.find(([ate]) => s < ate)![1]);
 }
 
+/** Metros até o mais perto dos `lugares` que não ficou para trás de quem está em (x, z). */
+export function maisPertoAdiante(x: number, z: number, rumo: number, lugares: Iterable<readonly [x: number, z: number]>): number {
+  const [sen, cos] = [Math.sin(rumo), Math.cos(rumo)];
+  let perto = Infinity;
+  for (const [px, pz] of lugares) {
+    const [dx, dz] = [px - x, pz - z];
+    if (dx * sen + dz * cos > -0.5) perto = Math.min(perto, Math.hypot(dx, dz));
+  }
+  return perto;
+}
+
 /** O que a câmera precisa saber para decidir um corte. */
 export interface Cena {
   jogador: Corredor;
@@ -53,6 +64,11 @@ interface Tomada {
   mirar(c: Cena, t: number, posicao: Vector3, olhar: Vector3): number;
 }
 
+/** Segundos atrás do jogador entre duas tomadas que não se emendam. */
+const RESPIRO = 0.6;
+/** Quem chega a menos disso da lente encerra a tomada. */
+const COLADO = 1.3;
+
 const passou = (de: number, ate: number, linha: number) => de < linha && ate >= linha;
 
 /** Cortes curtos do clipe, só com o caminho livre. Cada um acontece uma vez, e o comando não muda de lado. */
@@ -63,7 +79,8 @@ export const TOMADAS: readonly Tomada[] = [
     comeca: ({ visto }, antes) => visto.z < CANCELA + 4 && passou(antes.z, visto.z, CANCELA + 0.7),
     mirar({ visto }, t, posicao, olhar) {
       posicao.set(-0.25 - t * 0.12, 1.16 + t * 0.1, CANCELA - 1.25);
-      olhar.set(visto.x * 0.6, 1.02, CANCELA + 3.4);
+      // Acompanha metade do salto: a placa e a cabeça cabem no mesmo quadro.
+      olhar.set(visto.x * 0.6, 1.02 + visto.y * 0.5, CANCELA + 3.4);
       return 60;
     },
   },
@@ -82,19 +99,21 @@ export const TOMADAS: readonly Tomada[] = [
     nome: 'mesa', dura: 0.6, livre: 2.5,
     comeca: ({ visto, sala, jogador }) => sala === 'cozinha' && jogador.noAr && visto.y > 0.35 && visto.z > 124.6 && visto.z < 126.6 && Math.abs(visto.x + 28.6) < 3.6,
     mirar({ visto }, t, posicao, olhar) {
-      posicao.set(visto.x + 1.9, 1.08, 124.7 + t * 0.5);
+      // Do lado direito da sala há prateleira e cadeira.
+      posicao.set(Math.min(visto.x + 1.9, -22.4), 1.08, 124.7 + t * 0.5);
       olhar.set(visto.x - 0.2, visto.y + 0.75, visto.z + 0.5);
       return 62;
     },
   },
   {
-    // Do chão, vendo-o passar de lado com o castelo atrás, até a porta. Só depois de onde nascem os barris.
+    // Do chão, vendo-o passar de lado até a porta. Só depois de onde nascem os barris.
     nome: 'castelo', dura: 1.4, livre: 3,
     comeca: ({ visto, sala }, antes) => sala === 'castelo' && passou(antes.x, visto.x, BARRIL.de - 0.6),
     mirar({ visto }, t, posicao, olhar) {
-      posicao.set(36.2, 0.42 + t * 0.1, 147.4);
-      olhar.set(visto.x, 1.2, visto.z);
-      return 44;
+      // Corre junto, à esquerda dele e um pouco atrás: a direita do comando não vira esquerda na tela.
+      posicao.set(Math.min(visto.x - 0.7 - t * 0.5, 37.3), 0.45 + t * 0.15, Math.max(visto.z - 3.3, 143.2));
+      olhar.set(visto.x + 0.35, 1.15, visto.z);
+      return 50;
     },
   },
   {
@@ -112,6 +131,8 @@ export const TOMADAS: readonly Tomada[] = [
 export class Filmagem {
   #agora: Tomada | null = null;
   #tempo = 0;
+  /** Segundos desde a última tomada. */
+  #fora = Infinity;
   readonly #feitas = new Set<string>();
   readonly #antes = new Vector3();
   readonly #posicao = new Vector3();
@@ -130,16 +151,19 @@ export class Filmagem {
   /** Devolve `true` quando uma tomada mandou na câmera neste quadro, e `'volta'` no primeiro depois dela. */
   filmar(camera: CameraJogo, cena: Cena, dt: number): boolean | 'volta' {
     const antes = this.#agora;
+    this.#fora += dt;
     if (antes) {
+      this.#fora = 0;
       this.#tempo += dt;
       const { estado } = cena.jogador;
-      if (this.#tempo >= antes.dura || cena.perigo < antes.livre * 0.5 || (estado !== 'livre' && estado !== 'tropeco')) this.#agora = null;
+      if (this.#tempo >= antes.dura || cena.perigo < antes.livre * 0.5 || (estado !== 'livre' && estado !== 'tropeco') || this.#posicao.distanceTo(cena.visto) < COLADO) this.#agora = null;
     }
-    // Uma tomada pode emendar na outra: voltar às costas por poucos quadros pareceria defeito.
+    // Uma tomada emenda na outra ou espera: voltar às costas por poucos quadros pareceria defeito.
     const nova = TOMADAS.find(t => !this.#feitas.has(t.nome) && t.comeca(cena, this.#antes));
     if (nova) {
       this.#feitas.add(nova.nome);
-      if (cena.perigo >= nova.livre && cena.jogador.estado === 'livre') [this.#agora, this.#tempo] = [nova, 0];
+      const emenda = this.#agora !== null || this.#fora > RESPIRO;
+      if (emenda && cena.perigo >= nova.livre && cena.jogador.estado === 'livre') [this.#agora, this.#tempo] = [nova, 0];
     }
     this.#antes.copy(cena.visto);
     if (!this.#agora) return antes ? 'volta' : false;

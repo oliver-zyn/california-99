@@ -13,7 +13,7 @@ import { desfazer, guardar as guardarOsso } from '../centro/poses';
 import { Estudio } from './cenario';
 import { Elenco } from './elenco';
 import { Equipe } from './equipe';
-import { Filmagem, PERTO, planoDoTrecho } from './filmagem';
+import { Filmagem, maisPertoAdiante, PERTO, planoDoTrecho } from './filmagem';
 import { Luzes } from './luzes';
 import { CANCELA, CAVALETE, CHEGADA, type IdSala, type Mapa, PORTAS, SALAS, salaEm, sortearMapa, Trilho } from './mapa';
 import { Mecanismos } from './mecanismos';
@@ -326,19 +326,13 @@ export default function estudio(ctx: Contexto): Fase {
   /** Metros até o perigo mais perto que está à frente: quem pega, raio, barril ou grade. */
   function perigoAdiante(): number {
     const { x, z } = jogador.posicao;
-    const [sen, cos] = [Math.sin(jogador.rumo), Math.cos(jogador.rumo)];
-    let perto = Infinity;
-    const contar = (px: number, pz: number) => {
-      const [dx, dz] = [px - x, pz - z];
-      if (dx * sen + dz * cos > -0.5) perto = Math.min(perto, Math.hypot(dx, dz));
-    };
-    for (const p of equipe.ativas) if (p.persegue && !p.fora) contar(p.posicao.x, p.posicao.z);
-    for (const l of mecanismos.lasers) if (z > l.z0 && z < l.z1) contar(l.x, z);
+    const lugares: [number, number][] = equipe.ativas.filter(p => p.persegue && !p.fora).map(p => [p.posicao.x, p.posicao.z]);
+    for (const l of mecanismos.lasers) if (z > l.z0 && z < l.z1) lugares.push([l.x, z]);
     if (sala === 'castelo') {
-      for (const b of mecanismos.barris) contar(b.x, b.z);
-      for (const g of mecanismos.grades) contar(g.x, z);
+      for (const b of mecanismos.barris) lugares.push([b.x, b.z]);
+      for (const g of mecanismos.grades) lugares.push([g.x, z]);
     }
-    return perto;
+    return maisPertoAdiante(x, z, jogador.rumo, lugares);
   }
 
   function escolherPlano(): number {
@@ -469,6 +463,7 @@ export default function estudio(ctx: Contexto): Fase {
       relogio += dt;
       mecanismos.passo(relogio, jogador);
       if (momento === 'abertura') {
+        placar.devolverTempo(dt);
         jogador.passo(dt, { ...ORDEM_VAZIA, y: 0.5 }, 0);
         equipe.passo(dt, jogador, sala, s, false);
         const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
@@ -533,7 +528,9 @@ export default function estudio(ctx: Contexto): Fase {
     },
 
     // Tudo o que vai para a placa de vídeo está na cena, e o motor libera a cena.
-    encerrar() {},
+    encerrar() {
+      desfazer();
+    },
 
     piloto: () => (momento === 'corrida' ? piloto.comandos(jogador, s, tela.rumo) : {}),
   };
