@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type Material, MeshPhongMaterial, Quaternion, Raycaster, ShaderLib, Vector3 } from 'three';
+import { DoubleSide, type Material, type Mesh, MeshPhongMaterial, type Object3D, Quaternion, Raycaster, ShaderLib, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sortearEstrelas } from '../src/fases/carro/alvos';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
@@ -110,18 +110,21 @@ describe('carro: planos de câmera', () => {
 });
 
 describe('carro: do paredão ao rio', () => {
-  const barcos = erguerRio(pista, criarMateriais(), 1).grupo.getObjectByName('barcos')!;
-  barcos.updateMatrixWorld(true);
+  const rio = erguerRio(pista, criarMateriais(), 1).grupo;
+  rio.updateMatrixWorld(true);
+  const barcos = rio.getObjectByName('barcos')!;
+  const pedras = rio.getObjectByName('pedras') as Mesh;
+  (pedras.material as Material).side = DoubleSide;
   const raio = new Raycaster();
-  const cruza = (a: Vector3, b: Vector3) => {
+  const cruza = (a: Vector3, b: Vector3, ...quais: Object3D[]) => {
     const d = b.clone().sub(a);
     raio.far = d.length();
     raio.set(a, d.normalize());
-    return raio.far > 1e-4 && raio.intersectObject(barcos, true).length > 0;
+    return raio.far > 1e-4 && raio.intersectObjects(quais, true).length > 0;
   };
 
   const ritmos = [['devagar', 0.35, false], ['de pé embaixo', 1, false], ['com turbo', 1, true]] as const;
-  it.each(ritmos.flatMap(r => [-11, -6, -3, 0, 2.4, 5, 8, 11].map(faixa => [...r, faixa] as const)))('%s (gás %f, turbo %s), pela faixa %f: vê a pedra a tempo e não entra em barco', (_, gas, turbo, faixa) => {
+  it.each(ritmos.flatMap(r => [-11, -6, -3.4, -3, -2.6, -2.2, 0, 2.4, 3.4, 5, 8, 11].map(faixa => [...r, faixa] as const)))('%s (gás %f, turbo %s), pela faixa %f: vê a pedra a tempo e a câmera não entra em nada', (_, gas, turbo, faixa) => {
     const [carro, planos, tela, camera] = [new Carro(pista), new Planos(pista), new Perseguidora(pista), new CameraJogo()];
     const piloto = new Piloto(pista, { perto: [] } as unknown as Transito);
     carro.por(ESQUINA.de - 60, 2, 34);
@@ -139,8 +142,8 @@ describe('carro: do paredão ao rio', () => {
       agora.copy(carro.posicao).setY(carro.posicao.y + 0.8);
       const onde = `s=RIO+${(carro.lugar.s - RIO).toFixed(0)} u=${carro.lugar.u.toFixed(1)}`;
       if (s > RIO) {
-        if (!corte) expect(cruza(lente, camera.three.position), `lente no casco em ${onde}`).toBe(false);
-        expect(cruza(corpo, agora), `carro no casco em ${onde}`).toBe(false);
+        if (!corte) expect(cruza(lente, camera.three.position, barcos, pedras), `lente no casco ou na pedra em ${onde}`).toBe(false);
+        expect(cruza(corpo, agora, barcos), `carro no casco em ${onde}`).toBe(false);
       }
       lente.copy(camera.three.position);
       corpo.copy(agora);
@@ -254,6 +257,17 @@ describe('carro: chão e desvios', () => {
     expect(pista.meia(PEDRAS_DO_LEITO[0].s) - direita).toBeGreaterThan(CARRO.meiaLargura * 2 * 3);
     // E quem vem reto pelo meio tem de desviar.
     expect(PEDRAS_DO_LEITO.some(p => Math.abs(p.u) < p.raio)).toBe(true);
+  });
+
+  it('a pedra desenhada tem a altura da batida', () => {
+    const pedras = erguerRio(pista, criarMateriais(), 1).grupo.getObjectByName('pedras') as Mesh;
+    pedras.updateMatrixWorld(true);
+    (pedras.material as Material).side = DoubleSide;
+    for (const p of PEDRAS_DO_LEITO) {
+      const meio = pista.ponto(p.s, p.u, new Vector3());
+      const [topo] = new Raycaster(meio.clone().setY(meio.y + 6), new Vector3(0, -1, 0)).intersectObject(pedras, false);
+      expect(topo!.point.y - meio.y, `pedra em s=${p.s}`).toBeCloseTo(p.alto, 1);
+    }
   });
 
   it('a estrela do rio nunca fica em cima de uma pedra', () => {

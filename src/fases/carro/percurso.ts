@@ -53,9 +53,9 @@ export const SEM_SAIDA = PARQUE + 3;
 
 /**
  * Pedras no leito do rio, no caminho do carro: quem segue reto pelo meio bate na primeira. Ficam depois de onde pousa quem
- * entra na água com turbo, para dar tempo de ver e desviar, e são altas para aparecer por cima do para-brisa.
+ * entra na água com turbo, para dar tempo de ver e desviar. `alto` fica abaixo da câmera do fundo, que passa por cima delas.
  */
-export const PEDRAS_DO_LEITO = [{ s: RIO + 122, u: 0.6, raio: 1.7, alto: 3.2 }, { s: RIO + 139, u: -4.8, raio: 1.6, alto: 2.8 }] as const;
+export const PEDRAS_DO_LEITO = [{ s: RIO + 122, u: 0.6, raio: 1.7, alto: 1.7 }, { s: RIO + 139, u: -8, raio: 1.6, alto: 1.7 }] as const;
 
 /** Trechos de curva: metros e raio (positivo vira para a esquerda; 0 é reta). */
 const CURVAS: [metros: number, raio: number][] = [

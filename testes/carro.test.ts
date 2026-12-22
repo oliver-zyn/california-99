@@ -508,6 +508,27 @@ describe('carro: regras da fase', () => {
     expect(menor).toBe(1);
   });
 
+  it.each([60, 90, 112, 120, 130])('voltar para a pista em RIO+%i não põe ninguém de frente para uma pedra', async onde => {
+    const lugar = seguir();
+    let [apertou, passou] = [false, false];
+    /** Menor distância para o lado entre o carro e uma pedra, ao passar por ela. */
+    let folga = Infinity;
+    await correr('carro', 1, (_, partida) => {
+      const { s, u } = lugar(partida);
+      if (!apertou) {
+        apertou = s > RIO + onde;
+        return apertou ? { acao: true } : partida.fase.piloto();
+      }
+      passou ||= s > PEDRAS_DO_LEITO[1].s + 6;
+      // O banco fica 38 cm à esquerda do meio do carro.
+      for (const p of PEDRAS_DO_LEITO) if (Math.abs(s - p.s) < 3) folga = Math.min(folga, Math.abs(u + 0.38 - p.u) - p.raio - CARRO.meiaLargura);
+      // Sem mexer no volante: ele volta protegido, mas já com o caminho livre.
+      return passou ? partida.fase.piloto() : { y: 1 };
+    });
+    expect(passou).toBe(true);
+    expect(folga).toBeGreaterThan(0.5);
+  });
+
   it('o piloto passa o rio inteiro sem encostar nas pedras', async () => {
     for (const semente of [1, 2, 3, 7]) {
       const placar = new Placar();

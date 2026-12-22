@@ -9,6 +9,9 @@ import type { Materiais } from './materiais';
 import { pintarPlaca, pintarRosquinha } from './tintas';
 import { asfaltar, espelhar, perfil, vaos } from './via';
 
+/** Onde a pedra é cortada em cima, para um tamanho 1. */
+const TOPO = 0.74;
+
 /** Pedra irregular: esfera amassada pelo ruído. */
 export function pedra(semente: number, detalhe = 2): IcosahedronGeometry {
   const g = new IcosahedronGeometry(1, detalhe);
@@ -20,7 +23,7 @@ export function pedra(semente: number, detalhe = 2): IcosahedronGeometry {
     // Cortes retos deixam faces, como rocha partida.
     v.multiplyScalar(k);
     v.x = Math.sign(v.x) * Math.min(Math.abs(v.x), 0.82);
-    v.y = limitar(v.y, -0.6, 0.74);
+    v.y = limitar(v.y, -0.6, TOPO);
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
@@ -151,11 +154,13 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): { gru
   // Duas do tamanho de uma casa, uma de cada lado, e as duas baixas que ficam no caminho.
   deitar(RIO + 98, 20.5, 7.2, 1, '#3c6a78', 0.98, visiveis);
   deitar(RIO + 138, -21, 7.6, 2, '#3c6a78', 0.94, visiveis);
-  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#cfe2e4', p.alto / (p.raio * 1.18), visiveis);
+  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#cfe2e4', p.alto / TOPO / (p.raio * 1.18), visiveis);
   const acesa = afundar(m.rocha.clone(), luz);
-  acesa.emissive.set('#6da3b6');
+  acesa.emissive.set('#9fd2e2');
   acesa.emissiveMap = acesa.map;
-  g.add(fundo.pronto(afundar(m.rocha.clone(), luz), { projeta: false }), visiveis.pronto(acesa, { projeta: false }));
+  const pedrasVisiveis = visiveis.pronto(acesa, { projeta: false });
+  pedrasVisiveis.name = 'pedras';
+  g.add(fundo.pronto(afundar(m.rocha.clone(), luz), { projeta: false }), pedrasVisiveis);
   g.add(algas(pista, s), barcos(pista));
   return { grupo: g, luz };
 }
