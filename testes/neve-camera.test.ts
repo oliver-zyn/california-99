@@ -51,6 +51,8 @@ describe('planos de câmera da neve', () => {
     'torto na fenda, para a direita': (z, c) => (naFenda(z) ? { ...c, x: 1 } : c),
     'freando na fenda': (z, c) => (naFenda(z) ? { ...c, pular: false, y: -1 } : c),
     'direita presa': () => ({ x: 1 }),
+    'fora da pista antes da fenda': (z, c) => (z > 220 && z < 320 ? { ...c, x: -1 } : c),
+    'tombo no segundo arco': (z, c) => (z > 655 && z < 690 ? { x: 1 } : c),
   };
   it.each([
     [2, 'bem jogado'], [3, 'bem jogado'],
@@ -58,8 +60,9 @@ describe('planos de câmera da neve', () => {
     [6, 'torto na pista, para a direita'],
     [1, 'torto na fenda, para a esquerda'], [3, 'torto na fenda, para a esquerda'],
     [5, 'torto na fenda, para a direita'], [6, 'torto na fenda, para a direita'],
-    [3, 'freando na fenda'],
-    [1, 'direita presa'], [5, 'direita presa'],
+    [2, 'freando na fenda'], [5, 'freando na fenda'],
+    [1, 'direita presa'], [5, 'direita presa'], [7, 'direita presa'],
+    [8, 'fora da pista antes da fenda'], [2, 'tombo no segundo arco'],
   ] as const)('na semente %i, %s: a câmera e a luz só mudam em corte, e a lente fica fora da neve e da pedra', async (semente, jeito) => {
     const relevo = new Relevo(semente);
     const pedras = sortearPercurso(relevo, semente).obstaculos.filter(o => o.tipo === 'pedra');
@@ -78,6 +81,8 @@ describe('planos de câmera da neve', () => {
     let aceso: Sol | undefined;
     const trocasSemCorte: number[] = [];
     const solErrado: number[] = [];
+    let tapado = 0;
+    const voltasNoTeto: number[] = [];
     const clarao: number[] = [];
     await correr('neve', semente, (passo, { fase, cena, personagem }) => {
       // O robô também desenha, com um passo seis vezes maior: aqui só vale um quadro por passo.
@@ -104,10 +109,27 @@ describe('planos de câmera da neve', () => {
       aceso = sol;
       // De lado na primeira metade, de frente da crista ao penhasco.
       if (z < TROCA_DO_SOL - 60 && sol.direcao.distanceTo(SOL_DE_LADO) > 0.01) solErrado.push(z);
+      // Quem cai logo depois da troca volta para antes dela: a volta também é um corte.
+      if (cortou && z < TROCA_DO_SOL + 12 && sol.direcao.distanceTo(SOL_DE_LADO) > 0.01) solErrado.push(z);
       if (z > CRISTA && z < PENHASCO && sol.direcao.distanceTo(SOL) > 0.01) solErrado.push(z);
       // O cenário desfaz a sombra do jogador: para ele, a força do sol não muda.
       const forca = (sol.intensity * desfazer.value) / Math.PI;
       if (z < TUNEL - 8 && Math.min(Math.abs(forca - 0.92), Math.abs(forca - 1.24)) > 0.01) clarao.push(z);
+
+      // Caindo na fenda pela pista, o corpo segue à vista: nada de parede entre ele e a lente.
+      const fenda = relevo.fendaEm(z);
+      if (fenda && Math.abs(relevo.uEm(corpo.x, z)) < relevo.larguraEm(z) && corpo.y < relevo.altura(corpo.x, fenda.z - 1.5) - 2) {
+        const meio = new Vector3(0, 0.9, 0).applyQuaternion(personagem.raiz.quaternion).add(corpo);
+        const ponto = new Vector3();
+        for (let t = 0.05; t < 1; t += 0.05) {
+          ponto.lerpVectors(meio, lente, t);
+          if (relevo.altura(ponto.x, ponto.z) > ponto.y) {
+            tapado++;
+            break;
+          }
+        }
+      }
+      if (z > PENHASCO + 125 && z < TUNEL - 30) voltasNoTeto.push(Math.atan2(lente.x - corpo.x, corpo.z - lente.z));
 
       if (z < PENHASCO + 20) {
         neve = Math.min(neve, lente.y - relevo.alturaLivre(lente.x, lente.z));
@@ -129,5 +151,8 @@ describe('planos de câmera da neve', () => {
     expect(neve).toBeGreaterThan(0.05);
     expect(pedra).toBeGreaterThan(0.95);
     expect(maior).toBeLessThan(1.3);
+    expect(tapado).toBeLessThan(15);
+    // No teto a vista passeia de um lado para o outro: 7 s da mesma imagem cansam.
+    if (voltasNoTeto.length) expect(Math.max(...voltasNoTeto) - Math.min(...voltasNoTeto)).toBeGreaterThan(0.8);
   });
 });

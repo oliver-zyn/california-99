@@ -41,6 +41,10 @@ const ABERTURA = 3.6;
 const BATIDA_FORTE = 6.5;
 /** Segundos sem outro dano depois de um raspão. */
 const PROTEGIDO_DO_RASPAO = 0.4;
+/** Segundos que um plano fica na tela antes de outro corte. */
+const PLANO_MINIMO = 0.27;
+/** Quase a prumo: de mais longe, a parede da fenda taparia o corpo. */
+const VISTA_DO_BURACO: Vista = { volta: 1.5, distancia: 1.1, altura: 4.5, mira: 0.3, desvio: 0.2, campo: 62 };
 const RAIO_DO_CORPO = 0.42;
 const FORCA_DO_SOL = 0.92;
 /** De lado o sol pega a pista de raspão: mais forte, para a neve ficar branca e a encosta estourar. */
@@ -73,6 +77,9 @@ export default function neve(ctx: Contexto): Fase {
   /** Pedras por faixa de 8 m da descida. */
   const pedras = new Map<number, Obstaculo[]>();
   let plano: Plano | null = null;
+  let desdeOCorte = Infinity;
+  /** Caiu na fenda: até voltar, a câmera olha para dentro dela. */
+  let noBuraco = false;
   let rumoDaCamera = 0;
 
   const tela = new Perseguidora();
@@ -195,6 +202,8 @@ export default function neve(ctx: Contexto): Fase {
     guardar();
     guardar();
     plano = null;
+    desdeOCorte = 0;
+    noBuraco = false;
     tela.cortar(prancha.rumo, vistaDaDescida(12, false, 0));
     camera.cortar();
     acender(solDaPista(z));
@@ -315,11 +324,20 @@ export default function neve(ctx: Contexto): Fase {
 
   /** Quem chega sem embalo não alcança a outra beira. */
   function cairNaFenda(): boolean {
-    const p = prancha.posicao;
+    const { posicao: p, velocidade: vel } = prancha;
     const fenda = relevo.fendaEm(p.z);
-    if (!fenda || p.y > fenda.beira - 2.6) return false;
-    // Volta sempre do outro lado: antes dela, quem não tem embalo cairia de novo.
-    voltarEm(p.z);
+    if (!fenda) return false;
+    // Já passou da beira para baixo e o voo não chega ao outro lado: cai agora, à vista, e não lá no fundo.
+    const falta = (fenda.z + fenda.vao - p.z) / Math.max(vel.z, 1);
+    const chegaria = p.y + vel.y * falta - (GRAVIDADE * falta * falta) / 2;
+    const perdido = p.y < relevo.altura(p.x, fenda.z - 1.5) - 1 && chegaria < fenda.beira - 6;
+    if (!perdido && p.y > fenda.beira - 2.6) return false;
+    noBuraco = true;
+    if (desdeOCorte >= PLANO_MINIMO) {
+      desdeOCorte = 0;
+      tela.cortar(rumoDaCamera, VISTA_DO_BURACO);
+      camera.cortar();
+    }
     cair(true);
     return true;
   }
@@ -521,6 +539,12 @@ export default function neve(ctx: Contexto): Fase {
     const p = prancha.posicao;
     const vel = prancha.velocidade;
     vel.y -= GRAVIDADE * dt;
+    if (noBuraco) {
+      // A parede da fenda não é ladeira: o corpo bate nela e continua caindo, sem entrar na rocha.
+      for (const lado of [-1, 1]) {
+        if (relevo.altura(p.x, p.z + lado * 0.9) > p.y + 1.2) vel.z = -lado * Math.max(1.5, Math.abs(vel.z) * 0.3);
+      }
+    }
     p.addScaledVector(vel, dt);
     const chao = relevo.altura(p.x, p.z);
     if (p.y < chao || p.z > PENHASCO - 4) {
@@ -630,7 +654,8 @@ export default function neve(ctx: Contexto): Fase {
   }
 
   /** Troca de plano na descida. Vem antes da luz: o sol só muda no quadro de um corte. */
-  function escolherPlano(): void {
+  function escolherPlano(dt: number): void {
+    desdeOCorte += dt;
     // No tombo a câmera fica onde estava: a batida vira a prancha, não a vista.
     if (momento !== 'descida') return;
     const { noAr, tempoNoAr } = prancha;
@@ -638,8 +663,10 @@ export default function neve(ctx: Contexto): Fase {
     const chegando = noAr ? prancha.tempoAteOChao() : 0;
     // Recém-voltado de um tombo, a vista é a da pista. Um raspão não conta.
     const novo = protegido > PROTEGIDO_DO_RASPAO ? null : planoEm(visto.z, noAr, tempoNoAr, chegando, plano);
-    if (novo === plano) return;
+    // Quicando na beira da fenda o voo começa e acaba a cada passo: a câmera não pisca com ele.
+    if (novo === plano || desdeOCorte < PLANO_MINIMO) return;
     plano = novo;
+    desdeOCorte = 0;
     tela.cortar(rumoDaCamera, novo?.vista ?? vistaDeCostas());
     camera.cortar();
     acender(solDaPista(visto.z));
@@ -692,8 +719,8 @@ export default function neve(ctx: Contexto): Fase {
       camera,
       visto,
       rumoDaCamera,
-      plano?.vista ?? vistaDeCostas(),
-      { rolagem: plano ? 0 : -inclinado * 0.11, chao: chaoDaCamera, velocidadeY: prancha.velocidade.y, folga: plano?.folga },
+      noBuraco ? VISTA_DO_BURACO : (plano?.vista ?? vistaDeCostas()),
+      { taxa: noBuraco ? 6 : 3, rolagem: plano ? 0 : -inclinado * 0.11, chao: chaoDaCamera, velocidadeY: prancha.velocidade.y, folga: plano?.folga },
       dt,
     );
   }
@@ -817,7 +844,7 @@ export default function neve(ctx: Contexto): Fase {
       personagem.atualizar(dt);
       flocos.atualizar(dt);
       borrifo.atualizar(dt);
-      escolherPlano();
+      escolherPlano(dt);
       pintarAmbiente(dt);
       filmar(dt);
 

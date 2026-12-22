@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { corredorEm, sortearPercurso } from '../src/fases/neve/percurso';
-import { FENDAS, Relevo } from '../src/fases/neve/relevo';
+import { FENDAS, PENHASCO, Relevo } from '../src/fases/neve/relevo';
 import { Prancha } from '../src/fases/neve/prancha';
 import { limitar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
@@ -35,7 +35,10 @@ describe('fendas da neve', () => {
     // No máximo uma vez em cada fenda: voltar do outro lado não pode virar laço.
     expect(quedas.length).toBeGreaterThan(0);
     expect(quedas).toEqual([...new Set(quedas)]);
-    expect(noBuraco(new Relevo(semente), trilha).length).toBeGreaterThan(0);
+    // E cai mesmo, bem abaixo da beira de onde saiu.
+    const relevo = new Relevo(semente);
+    const fundo = trilha.filter(p => FENDAS.some(f => p.z > f.z && p.z < f.z + f.vao && p.y < relevo.altura(p.x, f.z - 1.5) - 4));
+    expect(fundo.length).toBeGreaterThan(0);
   });
 });
 
@@ -77,6 +80,23 @@ describe('volta depois do tombo', () => {
 });
 
 describe('rampas da neve', () => {
+  it.each([8, 22, 29])('quem voa reto onde a pista faz curva é trazido de volta, na semente %i', async semente => {
+    const relevo = new Relevo(semente);
+    let fora = 0;
+    await correr('neve', semente, (_, { fase, personagem }) => {
+      const { x, y, z } = personagem.raiz.position;
+      if (z < PENHASCO - 10) fora = Math.max(fora, Math.abs(relevo.uEm(x, z)) - relevo.larguraEm(z));
+      const piloto = fase.piloto();
+      const rampa = relevo.rampas.find(r => z > r.z - 130 && z < r.z + 70);
+      if (!rampa) return piloto;
+      if (z > rampa.z - 24 && z < rampa.z - 0.6) {
+        return { x: limitar(-((relevo.centroEm(z + 10) + rampa.u - x) / 10) * 1.5, -1, 1), y: 1, pular: true };
+      }
+      return { ...piloto, x: y - relevo.altura(x, z) > 0.4 ? 0 : piloto.x!, y: 1, pular: false };
+    });
+    expect(fora).toBeLessThan(20);
+  });
+
   it('nem o salto mais embalado acaba dentro da fenda', () => {
     for (let semente = 1; semente <= 30; semente++) {
       const relevo = new Relevo(semente);
