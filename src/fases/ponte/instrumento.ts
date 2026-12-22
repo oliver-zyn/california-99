@@ -31,10 +31,13 @@ export class MalhaDaPonte extends Malha {
   camera: PerspectiveCamera | null = null;
   /** -1 a 1: 0 em pé, 1 caindo para a direita da tela. */
   tombo = 0;
+  /** Lado para onde se inclinar agora: -1 esquerda, 1 direita, 0 nenhum. */
+  incline: -1 | 0 | 1 = 0;
   readonly #linhas = arame();
   readonly #a = new Vector3();
   readonly #b = new Vector3();
   #pisca = 0;
+  #relogio = 0;
 
   constructor() {
     // Sem relevo: as linhas dele ficam fora do quadro, e sobram a régua e as casas de baixo.
@@ -71,6 +74,7 @@ export class MalhaDaPonte extends Malha {
 
     // Nível: arco com a faixa segura e a agulha.
     const perigo = limitar((Math.abs(this.tombo) - 0.45) / 0.4, 0, 1);
+    this.#relogio += dt;
     this.#pisca = (this.#pisca + dt * (3 + perigo * 5)) % 1;
     const cx = x + l / 2;
     const cy = y + 86;
@@ -88,6 +92,21 @@ export class MalhaDaPonte extends Malha {
       g.beginPath();
       g.arc(cx, cy, r, angulo(de), angulo(ate));
       g.stroke();
+    }
+    if (this.incline) {
+      // Três setas que correm para o lado de inclinar.
+      for (let i = 0; i < 3; i++) {
+        const aceso = Math.floor(this.#relogio * 9) % 3 === i;
+        const px = cx + this.incline * (14 + i * 24);
+        g.strokeStyle = aceso ? '#d9ff1f' : 'rgba(217,255,31,.45)';
+        g.lineWidth = 9;
+        g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(px - this.incline * 9, y + 46);
+        g.lineTo(px + this.incline * 5, y + 62);
+        g.lineTo(px - this.incline * 9, y + 78);
+        g.stroke();
+      }
     }
     const n = angulo(this.tombo);
     g.fillStyle = perigo > 0 && this.#pisca > 0.5 ? '#ff5a30' : '#d9ff1f';

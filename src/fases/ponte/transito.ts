@@ -9,7 +9,6 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
-  MeshLambertMaterial,
   MeshPhongMaterial,
   Shape,
   SphereGeometry,
@@ -85,14 +84,24 @@ function furgao(): BufferGeometry {
 
 /** Caminhão-baú. O teto do baú fica em `BAU.topo`, de `BAU.de` a `BAU.ate` metros da origem. */
 export const BAU = { topo: 3.7, de: -5.4, ate: 3.1, largura: 2.5 };
-function caminhao(): BufferGeometry {
+function caminhao(bau = '#ffffff', cabine = '#c8c8cc', friso = '#d2d2d4'): BufferGeometry {
   const { topo, de, ate, largura } = BAU;
   return mergeGeometries([
-    pintada(lateral([[de, 1.05], [ate, 1.05], [ate, topo - 0.05], [de, topo - 0.05]], largura, 0.05), '#ffffff'),
+    pintada(lateral([[de, 1.05], [ate, 1.05], [ate, topo - 0.05], [de, topo - 0.05]], largura, 0.05), bau),
+    // Para-choque, grade, espelhos, degrau e escapamento.
+    pintada(new BoxGeometry(2.36, 0.3, 0.2).translate(0, 0.62, ate + 2.72), '#8d8f98'),
+    pintada(new BoxGeometry(1.3, 0.62, 0.06).translate(0, 1.18, ate + 2.68), '#17181c'),
+    ...[0, 1, 2, 3].map(i => pintada(new BoxGeometry(1.24, 0.04, 0.09).translate(0, 0.98 + i * 0.14, ate + 2.69), '#a4a7b0')),
+    ...[-1, 1].flatMap(l => [
+      pintada(new BoxGeometry(0.1, 0.42, 0.2).translate(l * 1.34, 2, ate + 2.2), '#17181c'),
+      pintada(new BoxGeometry(0.3, 0.04, 0.04).translate(l * 1.22, 2.18, ate + 2.2), '#17181c'),
+      pintada(new BoxGeometry(0.2, 0.08, 0.9).translate(l * 1.1, 0.5, ate + 1.2), '#5a5c64'),
+      pintada(new CylinderGeometry(0.07, 0.07, 1.9, 10).translate(l * 1.02, 2.6, ate + 0.14), '#a4a7b0'),
+    ]),
     // Travessas no teto e nos lados, e a quina de metal.
-    ...Array.from({ length: 9 }, (_, i) => pintada(new BoxGeometry(largura + 0.13, topo - 1.1, 0.07).translate(0, (topo + 1.1) / 2 + 0.012, de + 0.25 + i * 1), '#d2d2d4')),
+    ...Array.from({ length: 9 }, (_, i) => pintada(new BoxGeometry(largura + 0.13, topo - 1.1, 0.07).translate(0, (topo + 1.1) / 2 + 0.012, de + 0.25 + i * 1), friso)),
     ...[-1, 1].map(l => pintada(new BoxGeometry(0.09, 0.09, ate - de + 0.1).translate(l * (largura / 2 + 0.03), topo - 0.03, (ate + de) / 2), '#8d8f98')),
-    pintada(lateral([[ate + 0.25, 0.6], [ate + 2.6, 0.6], [ate + 2.65, 1.5], [ate + 2.2, 2.65], [ate + 0.25, 2.7]], 2.3), '#c8c8cc'),
+    pintada(lateral([[ate + 0.25, 0.6], [ate + 2.6, 0.6], [ate + 2.65, 1.5], [ate + 2.2, 2.65], [ate + 0.25, 2.7]], 2.3), cabine),
     pintada(lateral([[ate + 1.2, 1.6], [ate + 2.6, 1.6], [ate + 2.2, 2.45], [ate + 1.2, 2.45]], 2.34, 0.02), VIDRO),
     pintada(new BoxGeometry(1.1, 0.4, 8.2).translate(0, 0.85, -0.6), '#101014'),
     ...rodas([de + 1, de + 2.1, ate + 1.4], 1.05, 0.5),
@@ -106,7 +115,7 @@ const pintura = () => new MeshPhongMaterial({ vertexColors: true, shininess: 60,
 
 /** Carros nas seis faixas, sem fim: quem passa de uma ponta da pista volta na outra. */
 export class Transito extends Group {
-  readonly #carros: { malha: InstancedMesh; i: number; faixa: number; x: number; z: number; v: number; some: boolean }[] = [];
+  readonly #carros: { malha: InstancedMesh; i: number; faixa: number; x: number; z: number; v: number; some: boolean; alto: boolean }[] = [];
   readonly #m = new Matrix4();
   readonly #volta = new Matrix4().makeRotationY(Math.PI);
 
@@ -135,6 +144,7 @@ export class Transito extends Group {
         i,
         faixa,
         some: false,
+        alto: qual === 3,
         x: FAIXAS[faixa]! + s.entre(-0.2, 0.2),
         z: PISTA.de + ((vaga + s.entre(0.12, 0.6)) / porFaixa) * comprimento,
         v: velocidades[faixa]! * (faixa < 3 ? 1 : -1),
@@ -149,9 +159,9 @@ export class Transito extends Group {
     this.atualizar(0);
   }
 
-  /** Some com quem estiver numa faixa entre `de` e `ate`, para outro carro caber ali. */
-  abrirVaga(faixa: number, de: number, ate: number): void {
-    for (const c of this.#carros) if (c.faixa === faixa && c.z > de && c.z < ate) c.some = true;
+  /** Some com quem estiver numa faixa entre `de` e `ate`, para outro carro caber ali. Com `altos`, só os caminhões. */
+  abrirVaga(faixa: number, de: number, ate: number, altos = false): void {
+    for (const c of this.#carros) if (c.faixa === faixa && c.z > de && c.z < ate && (!altos || c.alto)) c.some = true;
   }
 
   /** `daDireita`, se vier, é a velocidade de toda a faixa da direita: a do caminhão da chegada. */
@@ -173,37 +183,8 @@ export class Transito extends Group {
 
 /** O caminhão em que a fase acaba. */
 export function criarCaminhao(): Mesh {
-  const g = caminhao();
-  const malha = new Mesh(g, new MeshLambertMaterial({ vertexColors: true, color: '#b4ada0' }));
+  const malha = new Mesh(caminhao('#2c2e38', '#23252d', '#3d404c'), pintura());
   malha.name = 'caminhao';
   malha.castShadow = malha.receiveShadow = true;
   return malha;
-}
-
-/** Conversível azul de faixas brancas, que passa no fim e puxa a fase seguinte. */
-export function criarConversivel(): Mesh {
-  const azul = '#1536b8';
-  const branco = '#f2f3f8';
-  const corpo: Ponto[] = [[-2.25, 0.34], [2.25, 0.34], [2.32, 0.7], [1.0, 0.92], [0.55, 0.94], [0.5, 0.7], [-1.0, 0.7], [-1.1, 0.96], [-2.2, 0.94]];
-  const g = mergeGeometries([
-    pintada(lateral(corpo, 1.85, 0.1), azul),
-    ...[-0.26, 0.26].flatMap(x => [
-      pintada(lateral([[0.56, 0.9], [2.33, 0.66], [2.34, 0.72], [1.0, 1.035], [0.56, 1.05]], 0.2, 0.01).translate(x, 0, 0), branco),
-      pintada(lateral([[-2.33, 0.6], [-1.12, 0.9], [-1.12, 1.07], [-2.3, 1.05]], 0.2, 0.01).translate(x, 0, 0), branco),
-    ]),
-    pintada(lateral([[0.62, 0.95], [0.7, 0.95], [0.3, 1.38], [0.24, 1.36]], 1.55, 0.01), '#9fb4d8'),
-    pintada(new BoxGeometry(1.5, 0.5, 0.2).rotateX(-0.2).translate(0, 0.95, -0.85), '#e9e4da'),
-    pintada(new BoxGeometry(1.5, 0.12, 1.4).translate(0, 0.6, -0.2), '#1a1416'),
-    // Quem dirige, visto de longe: tronco, cabeça loira e braços no volante.
-    pintada(new SphereGeometry(0.24, 14, 10).scale(1, 1.25, 0.7).translate(0.42, 1.05, -0.5), '#c98f6a'),
-    pintada(new SphereGeometry(0.12, 14, 10).scale(0.9, 1.15, 1).translate(0.42, 1.5, -0.48), '#c98f6a'),
-    pintada(new SphereGeometry(0.14, 14, 10).scale(1, 1.05, 1).translate(0.42, 1.55, -0.52), '#e6d59a'),
-    ...[-1, 1].map(l => pintada(new CylinderGeometry(0.045, 0.045, 0.62, 8).rotateX(1.25).translate(0.42 + l * 0.2, 1.08, -0.18), '#c98f6a')),
-    ...rodas([-1.45, 1.4], 0.86, 0.34),
-    ...farois(2.36, 0.62, 0.66, '#fffbe0'),
-    ...farois(-2.36, 0.72, 0.66, '#ff2010'),
-  ]);
-  const carro = new Mesh(g, new MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#aab4d8' }));
-  carro.castShadow = carro.receiveShadow = true;
-  return carro;
 }
