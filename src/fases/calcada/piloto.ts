@@ -56,7 +56,7 @@ export class Piloto {
 
     // Baixo e no caminho: pula.
     const alcance = 1.1 + j.rapidez * 0.16;
-    const barra = !this.mundo.livre(x, z + alcance, 0.3) && y < 1;
+    const barra = (!this.mundo.livre(x, z + alcance, 0.3) || !this.mundo.livre(x, z + 0.55, 0.3)) && y < 1;
     const agente = this.gente.ativas.some(p => !p.fora && Math.abs(p.posicao.x - x) < 1.3 && p.raio < 0.8 && p.deAgente && p.posicao.z - z > 1 && p.posicao.z - z < 2.9);
     const fila = this.gente.ativas.some(p => p.papel === 'fila' && Math.abs(p.posicao.x - x) < 1 && p.posicao.z - z > 0.8 && p.posicao.z - z < 2.6);
     if ((barra || agente || fila) && (j.rapidez > 2.5 || (barra && j.rapidez < 0.8))) {
