@@ -65,7 +65,7 @@ export class Perseguidora {
     if (livre) {
       this.#peito.copy(alvo).setY(this.#y + 1.3);
       const sobra = livre(this.#peito, p);
-      this.#perto = sobra < this.#perto ? aproximar(this.#perto, sobra, 18, dt) : aproximar(this.#perto, sobra, 2.5, dt);
+      this.#perto = sobra < this.#perto ? aproximar(this.#perto, sobra, 11, dt) : aproximar(this.#perto, sobra, 2.5, dt);
       if (this.#perto < 0.999) p.lerpVectors(this.#peito, p, Math.max(0.3, this.#perto));
     }
     if (teto !== undefined) p.y = Math.min(p.y, teto);
