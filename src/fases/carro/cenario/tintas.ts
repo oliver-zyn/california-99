@@ -25,7 +25,7 @@ export function pintarAsfalto(): DataTexture {
     const mancha = fractal(u * 5, v * 5, 4, 5, 5);
     const pedra = Math.max(0, ruido(u * 130, v * 130, 12, 130) - 0.3) * 0.4;
     const furo = Math.max(0, ruido(u * 80, v * 80, 13, 80) - 0.5) * 0.8;
-    const g = 0.74 + brita * 0.26 + grao * 0.17 + mancha * 0.13 + pedra - furo;
+    const g = 0.74 + brita * 0.24 + grao * 0.12 + mancha * 0.12 + pedra - furo;
     return [g * 1.02, g, g * 0.98];
   });
 }

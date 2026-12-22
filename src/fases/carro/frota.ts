@@ -1,9 +1,11 @@
 import {
-  BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4,
-  type Mesh, MeshPhongMaterial, MixOperation, Quaternion, type Texture, Vector3,
+  BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Euler, Group, InstancedMesh, type Material, Matrix4,
+  type Mesh, MeshBasicMaterial, MeshPhongMaterial, MixOperation, PlaneGeometry, Quaternion, type Texture, Vector3,
 } from 'three';
 import type { Percurso } from './percurso';
-import { abrirModelo } from './modelos';
+import { degrau } from '../../motor/contas';
+import { pintarTextura } from '../../motor/efeitos/texturas';
+import { abrirModelo, semTela } from './modelos';
 import { TIPOS, type Tipo, type Transito, type Veiculo } from './transito';
 
 /** Tintas do clipe: amarelo, vermelho, verde-água, roxo, creme e os cinzas de sempre. */
@@ -30,6 +32,7 @@ const cor = new Color();
 export class Frota extends Group {
   readonly #pecas = new Map<Tipo, Peca>();
   #rodas!: InstancedMesh;
+  #manchas!: InstancedMesh;
   #giro = 0;
 
   constructor(
@@ -45,7 +48,7 @@ export class Frota extends Group {
     const cores = new MeshPhongMaterial({ vertexColors: true, specular: '#6a6e80', shininess: 60, envMap: reflexo, combine: MixOperation, reflectivity: 0.1 });
     const quantos = new Map<Tipo, number>();
     for (const v of this.transito.veiculos) quantos.set(v.tipo, (quantos.get(v.tipo) ?? 0) + 1);
-    const criar = (g: BufferGeometry, material: MeshPhongMaterial, n: number) => {
+    const criar = (g: BufferGeometry, material: Material, n: number) => {
       const malha = new InstancedMesh(g, material, n);
       malha.instanceMatrix.setUsage(DynamicDrawUsage);
       malha.castShadow = malha.receiveShadow = true;
@@ -72,16 +75,28 @@ export class Frota extends Group {
     }
     const roda = modelo?.getObjectByName('roda_detalhe') as Mesh | undefined;
     this.#rodas = criar(roda?.geometry ?? rodaSimples(), cores, total * 4);
+    // Escuro macio embaixo de cada carro: na rua à sombra é ele que põe o carro no chão. O último é o do jogador.
+    this.#manchas = criar(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), materialDaMancha(), total + 1);
+    this.#manchas.castShadow = this.#manchas.receiveShadow = false;
+    this.#manchas.renderOrder = 1;
   }
 
   /** `atraso`: quanto do último passo ainda não foi mostrado, em segundos. */
-  desenhar(atraso: number, dt: number): void {
+  desenhar(atraso: number, dt: number, jogador: { s: number; u: number; rumo: number; alto: number }): void {
     this.#giro += dt;
     for (const { pintura, detalhe } of this.#pecas.values()) {
       pintura.count = 0;
       if (detalhe) detalhe.count = 0;
     }
     let rodas = 0;
+    let manchas = 0;
+    const manchar = (s: number, u: number, rumo: number, largura: number, comprimento: number) => {
+      const altura = (a: number) => this.transito.altura(s + a, u);
+      this.pista.ponto(s, u, p);
+      p.y = altura(0) + 0.035;
+      q.setFromEuler(e.set(-Math.atan2(altura(1.5) - altura(-1.5), 3), rumo, 0, 'YXZ'));
+      this.#manchas.setMatrixAt(manchas++, local.compose(p, q, escala.set(largura, 1, comprimento)));
+    };
     for (const v of this.transito.perto) {
       const peca = this.#pecas.get(v.tipo);
       if (!peca || v.s < -900) continue;
@@ -90,6 +105,7 @@ export class Frota extends Group {
       peca.pintura.setMatrixAt(i, m);
       peca.pintura.setColorAt(i, this.#tinta(v));
       if (peca.detalhe) peca.detalhe.setMatrixAt(peca.detalhe.count++, m);
+      manchar(v.s, v.u, this.pista.rumo(v.s) - v.rumo, TIPOS[v.tipo].largura * 1.45, TIPOS[v.tipo].comprimento * 1.16);
       const { raio, bitola, eixos } = peca;
       for (const z of eixos) {
         for (const lado of [1, -1]) {
@@ -99,6 +115,11 @@ export class Frota extends Group {
         }
       }
     }
+    // A do jogador encolhe e some quando ele voa.
+    const k = 1 - jogador.alto / 2.6;
+    if (k > 0) manchar(jogador.s, jogador.u, jogador.rumo, 2.75 * k, 5.4 * k);
+    this.#manchas.count = manchas;
+    this.#manchas.instanceMatrix.needsUpdate = true;
     this.#rodas.count = rodas;
     this.#rodas.instanceMatrix.needsUpdate = true;
     for (const { pintura, detalhe } of this.#pecas.values()) {
@@ -130,6 +151,15 @@ export class Frota extends Group {
     q.setFromEuler(e.set(arfa + (v.freia ? 0.014 : 0), this.pista.rumo(s) - v.rumo, v.rola, 'YXZ'));
     m.compose(p, q, escala.setScalar(1));
   }
+}
+
+function materialDaMancha(): MeshBasicMaterial {
+  const n = semTela ? 4 : 64;
+  const mapa = pintarTextura(n, n, (u, v) => {
+    const borda = (t: number) => degrau(0, 0.3, t) * degrau(0, 0.3, 1 - t);
+    return [0.02, 0.02, 0.05, borda(u) * borda(v) * 0.62];
+  });
+  return new MeshBasicMaterial({ map: mapa, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
 }
 
 function rodaSimples(): BufferGeometry {

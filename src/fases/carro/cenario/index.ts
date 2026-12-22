@@ -25,6 +25,8 @@ export class Cenario extends Group {
   #rosquinha!: Mesh;
   #camera!: PerspectiveCamera;
   #feixes: Object3D | undefined;
+  readonly #frias: { malha: Object3D; grupo: Group }[] = [];
+  readonly #mornas: { malha: Object3D; grupo: Group }[] = [];
   #luzDoFundo: { value: number } | undefined;
 
   constructor(
@@ -77,7 +79,22 @@ export class Cenario extends Group {
       this.#luzDoFundo ??= material?.userData?.['tempo'] as { value: number } | undefined;
       if (o.name === 'feixes') this.#feixes = o;
     });
+    for (const { grupo } of this.#trechos) {
+      grupo.traverse(o => {
+        if ((o as Mesh).isMesh && o.frustumCulled) this.#frias.push({ malha: o, grupo });
+      });
+    }
     await pausa(0.95);
+  }
+
+  /** Desenha umas poucas malhas por quadro logo no começo: a placa recebe tudo antes, e nenhum trecho engasga ao aparecer. */
+  #aquecer(): void {
+    for (const { malha } of this.#mornas.splice(0)) malha.frustumCulled = true;
+    for (const frio of this.#frias.splice(-4)) {
+      frio.grupo.visible = true;
+      frio.malha.frustumCulled = false;
+      this.#mornas.push(frio);
+    }
   }
 
   quebrarCancela(s: number, u: number, velocidade: Vector3): void {
@@ -97,6 +114,7 @@ export class Cenario extends Group {
   desenhar(carro: Carro, visto: Vector3, _alfa: number, dt: number): void {
     const { s } = carro.lugar;
     for (const { grupo, de, ate } of this.#trechos) grupo.visible = s >= de && s < ate;
+    this.#aquecer();
     this.#pedestres.desenhar(s);
     this.#rosquinha.rotation.x = this.#amassa.valor * 0.4;
     if (this.#luzDoFundo) this.#luzDoFundo.value += dt;

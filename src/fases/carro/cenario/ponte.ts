@@ -14,13 +14,16 @@ const DE = -190;
 const CABO = 14.6;
 const TOPO = NIVEL_DA_PONTE + 76;
 
+/** Onde o cabo entra no bloco de pedra, antes do pedágio. */
+const ANCORA = 590;
+
 /** Altura do cabo principal: parábola entre as torres e descida reta até as ancoragens. */
 function cabo(s: number): number {
   const [a, b] = TORRES;
   const baixo = NIVEL_DA_PONTE + 4;
   if (s >= a && s <= b) return baixo + (TOPO - baixo) * ((s - (a + b) / 2) / ((b - a) / 2)) ** 2;
-  const t = s < a ? (a - s) / 330 : (s - b) / 190;
-  return TOPO + (NIVEL_DA_PONTE - 2 - TOPO) * t + 10 * t * (t - 1);
+  const t = s < a ? (a - s) / 330 : (s - b) / (ANCORA - b);
+  return TOPO + (NIVEL_DA_PONTE - 1 - TOPO) * t + 10 * t * (t - 1);
 }
 
 /** Clarão redondo para lâmpadas, somado por cima. */
@@ -38,15 +41,17 @@ export function erguerPonte(pista: Percurso, m: Materiais): Group {
 
   // Passeio claro com mureta baixa por dentro e viga por fora. No pedágio vira parede.
   const parede = (s: number) => 0.95 + 1.05 * degrau(560, 640, s);
-  const passeio = (s: number) => [[meia(s), 0], [meia(s) + 0.12, 0.34], [meia(s) + 1.9, 0.36], [meia(s) + 2, parede(s)], [meia(s) + 2.35, parede(s)], [meia(s) + 2.4, -3.2]] as const;
-  const cores = ['#9a99a6', '#b3b1b8', '#4b4f66', '#83869c', '#7d3426'];
-  const cinzas = ['#9a99a6', '#b3b1b8', '#4b4f66', '#83869c', '#565b72'];
-  for (const [de, ate, c] of [[DE, 565, cores], [565, 860, cinzas]] as const) {
+  const passeio = (s: number) => [[meia(s), 0], [meia(s) + 0.16, 0.62], [meia(s) + 0.4, 0.62], [meia(s) + 0.45, 0.3], [meia(s) + 1.9, 0.32], [meia(s) + 2, parede(s)], [meia(s) + 2.35, parede(s)], [meia(s) + 2.4, -3.2]] as const;
+  const cores = ['#8f8e9c', '#b3b1b8', '#8f8e9c', '#a9a7b0', '#4b4f66', '#83869c', '#7d3426'];
+  const cinzas = ['#8f8e9c', '#b3b1b8', '#8f8e9c', '#a9a7b0', '#4b4f66', '#83869c', '#565b72'];
+  // Os primeiros metros do viaduto já têm a mureta dele, colada na pista.
+  for (const [de, ate, c] of [[DE, 565, cores], [565, 862, cinzas]] as const) {
     g.add(perfil(pista, m.concreto, { de, ate, passo: 5, pontos: passeio, cores: c }, true));
     g.add(perfil(pista, m.concreto, { de, ate, passo: 5, pontos: espelhar(passeio), cores: [...c].reverse() }, true));
   }
 
   const aco = new Bloco(pista);
+  const pedra = new Bloco(pista);
   for (const t of TORRES) {
     aco.em(t, 0, 0);
     for (const lado of [-1, 1]) {
@@ -64,12 +69,17 @@ export function erguerPonte(pista: Percurso, m: Materiais): Group {
       for (const lado of [-1, 1]) for (let k = 0; k < 3; k++) aco.caixa({ d: lado > 0 ? [CABO - 2 - k * 1.3, CABO - 0.5] : [-CABO + 0.5, -CABO + 2 + k * 1.3], y: [y - 1.1 * (3 - k), y - 1.1 * (2 - k)], f: [-1.5, 1.5], cor: ESCURO, fundo: true });
     }
   }
+  // A pista alarga no pedágio: o cabo abre junto e nunca passa por cima do asfalto.
+  const fora = (s: number) => Math.max(CABO, meia(s) + 3.4);
   for (const lado of [-1, 1]) {
-    for (let s = DE; s < 660; s += 15) {
-      const ate = Math.min(s + 15, 660);
-      aco.em(s, 0, 0).tubo([lado * CABO, cabo(s), 0], [lado * CABO, cabo(ate), ate - s], 0.46, VERMELHO, { lados: 7 });
-      if (s > DE && cabo(s) > NIVEL_DA_PONTE + 3) for (const k of [-0.25, 0.25]) aco.tubo([lado * CABO, NIVEL_DA_PONTE, k], [lado * CABO, cabo(s), k], 0.05, ESCURO, { lados: 4 });
+    for (let s = DE; s < ANCORA; s += 15) {
+      const ate = Math.min(s + 15, ANCORA);
+      const d = lado * fora(s);
+      aco.em(s, 0, 0).tubo([d, cabo(s), 0], [lado * fora(ate), cabo(ate), ate - s], 0.46, VERMELHO, { lados: 7 });
+      if (s > DE && cabo(s) > NIVEL_DA_PONTE + 3) for (const k of [-0.25, 0.25]) aco.tubo([d, NIVEL_DA_PONTE, k], [d, cabo(s), k], 0.05, ESCURO, { lados: 4 });
     }
+    const d = lado * (fora(ANCORA) + 0.6);
+    pedra.em(ANCORA, 0, 0).caixa({ d: [d - 2.2, d + 2.2], y: [40, NIVEL_DA_PONTE + 3.4], f: [-3, 12], cor: '#8d8c98' }).caixa({ d: [d - 2.5, d + 2.5], y: [NIVEL_DA_PONTE + 3.4, NIVEL_DA_PONTE + 4.1], f: [-3.4, 12.4], cor: '#a5a4b0', fundo: true });
     // Guarda-corpo do passeio e treliça embaixo do tabuleiro.
     for (let s = DE; s < 560; s += 2.5) {
       const d = lado * 13.75;
@@ -79,7 +89,7 @@ export function erguerPonte(pista: Percurso, m: Materiais): Group {
     }
     for (let s = DE; s < 560; s += 50) aco.em(s, 0).caixa({ d: [lado * 13.75 - 0.07, lado * 13.75 + 0.07], y: [1.7, 1.84], f: [0, 50], cor: VERMELHO }).caixa({ d: [lado * 14 - 0.4, lado * 14 + 0.4], y: [-7.6, -6.8], f: [0, 50], cor: ESCURO, fundo: true });
   }
-  g.add(aco.pronto(m.metal));
+  g.add(aco.pronto(m.metal), pedra.pronto(m.concreto));
 
   const postes = new Bloco(pista);
   for (let s = DE + 20; s < 1390; s += 45) {

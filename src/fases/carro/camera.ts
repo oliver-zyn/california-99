@@ -60,9 +60,9 @@ export class Perseguidora {
     // Fica entre o bico e a viagem: na derrapagem a lateral do carro aparece.
     const rumo = carro.rumo - carro.deriva * 0.62;
     this.#rumo += giroCurto(this.#rumo, rumo) * (1 - Math.exp(-7.5 * dt));
-    this.#y = aproximar(this.#y, alvo.y, carro.noAr ? 7 : 13, dt);
+    this.#y = aproximar(this.#y, alvo.y, carro.noAr ? 5 : 13, dt);
     // Numa queda a mola não pode deixar o carro sair do quadro.
-    this.#y = limitar(this.#y, alvo.y - 1, alvo.y + 1.7);
+    this.#y = limitar(this.#y, alvo.y - 1.15, alvo.y + 1.7);
     this.#rola = aproximar(this.#rola, limitar(carro.guinada * carro.rapidez * 0.0016, -0.055, 0.055), 4, dt);
     // Arrancada afasta a câmera; freada aproxima.
     if (dt > 0) {

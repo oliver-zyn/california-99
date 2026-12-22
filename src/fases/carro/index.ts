@@ -466,7 +466,7 @@ export default function fase(ctx: Contexto): Fase {
       // De baixo, contra o céu, com a rosquinha na frente.
       Object.assign(vista, { distancia: 7.6, altura: 0.7, mira: 1.7, desvio: 0.2, campo: 62 });
       taxa = 7;
-    } else if (noAr && tempoNoAr > 0.12) Object.assign(vista, { distancia: vista.distancia + 0.6, altura: 1.35, mira: 0.75 });
+    } else if (noAr && tempoNoAr > 0.12) Object.assign(vista, { distancia: vista.distancia + 0.5, altura: 1.05, mira: 0.9 });
     else if (s > PARQUE + 20 && s < RIO) vista.volta = 0.3;
     else if (s > COLINA + 40) vista.volta = 0.2 * Math.sin((s - COLINA) / 70);
     tela.mirar(camera, visto, carro, vista, taxa, dt);
@@ -574,7 +574,8 @@ export default function fase(ctx: Contexto): Fase {
       espuma.atualizar(dt);
       filmar(dt);
       rebatedor.intensity = momento === 'abertura' && tempo > 2.3 && tempo < 3.9 ? 3.4 : 0.8;
-      frota.desenhar((1 - alfa) / 60, dt);
+      const atraso = (1 - alfa) / 60;
+      frota.desenhar(atraso, dt, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);
     },
 

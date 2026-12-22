@@ -18,13 +18,13 @@ export function erguerViaduto(pista: Percurso, m: Materiais, semente: number): G
   g.add(asfaltar(pista, m.travessa, { de: 1440, ate: SALTO, passo: 2, colunas: s => vaos(-meia(s), meia(s), 6) }));
 
   const parede = (s: number) => 1.5 + 0.7 * degrau(860, 940, s) - 0.5 * degrau(1300, 1400, s);
-  const mureta = (s: number) => [[meia(s), 0], [meia(s) + 0.1, 0.3], [meia(s) + 1.1, 0.32], [meia(s) + 1.2, parede(s)], [meia(s) + 1.6, parede(s)], [meia(s) + 1.65, -2.4]] as const;
-  const cores = ['#9b9aa6', '#a9a8b2', '#474b62', '#7d8096', '#5a5e76'];
+  const mureta = (s: number) => [[meia(s) - 0.75, 0.015], [meia(s) + 0.02, 0.05], [meia(s) + 0.16, 0.42], [meia(s) + 0.26, parede(s)], [meia(s) + 0.7, parede(s)], [meia(s) + 0.75, -2.4]] as const;
+  const cores = ['#b3b1b8', '#8d8f9e', '#474b62', '#7d8096', '#5a5e76'];
   // Em ALCAS a mureta abre: quem segue por fora vai para as rampas dos lados.
   const abre = ALCAS + 6;
   g.add(perfil(pista, m.concreto, { de: 860, ate: abre, passo: 4, pontos: mureta, cores }, true));
   g.add(perfil(pista, m.concreto, { de: 860, ate: abre, passo: 4, pontos: espelhar(mureta), cores: [...cores].reverse() }, true));
-  g.add(perfil(pista, m.concreto, { de: 820, ate: SALTO, passo: 6, pontos: s => [[meia(s) + 1.6, -0.4], [6, -2.6], [-6, -2.6], [-meia(s) - 1.6, -0.4]], cores: ['#50546a', '#3f4358', '#50546a'] }));
+  g.add(perfil(pista, m.concreto, { de: 820, ate: SALTO, passo: 6, pontos: s => [[meia(s) + 0.7, -0.4], [6, -2.6], [-6, -2.6], [-meia(s) - 0.7, -0.4]], cores: ['#50546a', '#3f4358', '#50546a'] }));
 
   // As duas alças: asfalto, chão na altura do viaduto e mureta por fora e por dentro.
   const nivel = (s: number) => pista.chao(Math.min(s, ALCAS + 66));

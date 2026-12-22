@@ -117,7 +117,7 @@ function criarAgua(): Mesh<PlaneGeometry, ShaderMaterial> {
 
 /** Céu, luz, neblina, horizonte e água. Muda de clima conforme o trecho e quando a câmera afunda. */
 export class Ambiente extends Group {
-  readonly sol = new Sol({ direcao: SOL, sombra: 120, forca: 0.74, cor: '#fff1dc', resolucao: 2048 });
+  readonly sol = new Sol({ direcao: SOL, sombra: 120, forca: 0.74, cor: '#fff1dc', resolucao: 4096 });
   readonly #luz: AmbientLight = luzAmbiente('#b4baee', 0.56);
   readonly #nevoa = new Fog('#98a6f2', 90, 1500);
   readonly #ceu: Ceu = criarCeu({ topo: '#6f86ea', horizonte: '#a3b0f6', nuvem: '#dfe4ff', sombraDaNuvem: '#9aa6ee', cobertura: 0.36, sol: SOL, repeticao: 2 });
