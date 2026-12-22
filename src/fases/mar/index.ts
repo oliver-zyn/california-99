@@ -49,7 +49,7 @@ const ABERTURA = 3.4;
 const TOMBO = 1.5;
 const CARONA = 4.6;
 const CALDO = 1.7;
-const SALTO = 3.3;
+const SALTO = 2.6;
 /** Onde a onda está quebrando quando o tubarão sai da água. */
 const PRAIA = 330;
 /** O quadril fica nesta altura do modelo: é em volta dele que o corpo gira na água. */
@@ -578,7 +578,8 @@ export default function mar(ctx: Contexto): Fase {
     quebra += VELOCIDADE_DA_ONDA * dt;
     voo.velocidade.y -= 7.4 * dt;
     voo.posicao.addScaledVector(voo.velocidade, dt);
-    voo.mortal += dt * (saltou ? 4.4 : 2.2) * degrau(0.15, 0.7, tempo);
+    // Uma volta inteira, ou duas no salto bem dado: termina sempre de pé, no alto.
+    voo.mortal += dt * (saltou ? 2 : 1) * (Math.PI * 2 / (SALTO - 0.425)) * degrau(0.15, 0.7, tempo);
     voo.giro += dt * 1.1;
     agora.giro.setFromAxisAngle(CIMA, voo.giro);
     // O clipe da queda deita o corpo; aqui ele abre de pé e dá o mortal em volta da cintura.
@@ -694,9 +695,10 @@ export default function mar(ctx: Contexto): Fase {
     if (momento === 'salto') {
       // De baixo, contra o céu, na frente dele.
       const k = degrau(0, 0.5, tempo);
-      v.set(visto.x - 3.1, Math.max(1.6, visto.y - 0.7 - k * 0.6), visto.z + 2.1);
-      w.set(visto.x, visto.y + 0.75, visto.z);
-      camera.mirar({ posicao: v, olhar: w, campo: 54, taxa: 7, taxaOlhar: 14 }, dt);
+      // Segue a cintura, porque os pés dão a volta no mortal.
+      w.set(0, QUADRIL, 0).applyQuaternion(personagem.raiz.quaternion).add(visto);
+      v.set(w.x - 3.3, Math.max(1.6, w.y - 1.2 - k * 0.8), w.z + 2.2);
+      camera.mirar({ posicao: v, olhar: w, campo: 54, taxa: 11, taxaOlhar: 20 }, dt);
       return;
     }
     // Começa e acaba como no clipe, de frente; no meio, abre para se ver o que vem.
@@ -706,7 +708,8 @@ export default function mar(ctx: Contexto): Fase {
     const perna = vistoTubarao.y;
     v.set(vistoTubarao.x - Math.cos(L.giro) * L.distancia, 0, vistoTubarao.z + Math.sin(L.giro) * L.distancia);
     v.y = Math.max(1.15, perna * 0.62 + L.altura);
-    w.set(vistoTubarao.x, perna + 1.05, vistoTubarao.z);
+    // Na hora do salto a mira sobe, para o aviso não cobrir a cabeça.
+    w.set(vistoTubarao.x, perna + 1.05 + 0.75 * degrau(DURACAO - 3.6, DURACAO - 2.4, s.tempo), vistoTubarao.z);
     // Desloca a mira na direção da viagem: sobra tela à frente do jogador.
     w.z += L.desvio;
     w.x -= Math.sin(L.giro) * L.desvio;
