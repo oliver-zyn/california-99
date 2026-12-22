@@ -1,9 +1,12 @@
-import type { Material, Mesh } from 'three';
+import { type Material, type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { filmarQueda, tapaALente } from '../src/fases/centro/camera';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
-import { ALTO, ateBater, BOCA, livre, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida } from '../src/fases/centro/roteiro';
+import { alturaDe, ALTO, ateALava, ateBater, BOCA, CORPO, livre, MERGULHO, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from '../src/fases/centro/roteiro';
 import { retratar } from '../src/fases/centro/retrato';
-import { calor } from '../src/fases/centro/rocha';
+import { clima } from '../src/fases/centro/rocha';
+import { CameraJogo } from '../src/motor/camera';
+import { aproximar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
 import { CorteDaTerra, type Instrumento } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
@@ -15,15 +18,12 @@ const sementes = Array.from({ length: 40 }, (_, i) => i + 1);
 /** Segundos do alto até a plataforma, sem mergulhar. */
 const QUEDA_INTEIRA = ALTO / QUEDA;
 const fora = { x: 0, y: 0 };
-/** Altura em que o perigo é mais largo. */
-const meio = (o: Perigo) => (o.tipo === 'jato' ? o.y - 1 : o.y);
-
 describe('queda pelo poço', () => {
   it('sempre há por onde passar em cada altura', () => {
     for (const semente of sementes) {
       const { perigos } = sortearDescida(semente);
       for (const o of perigos) {
-        const y = meio(o);
+        const { y } = o;
         const p = livre(perigos, y + 1, 0, 0, 3, 0.3);
         expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(RAIO_LIVRE);
         for (const outro of perigos) expect(ateBater(outro, p.x, y, p.z, fora), `${semente} ${o.tipo}`).toBeGreaterThan(outro === o ? 0 : -0.01);
@@ -31,9 +31,22 @@ describe('queda pelo poço', () => {
     }
   });
 
+  it('ninguém desce ileso sem se mexer, nem colado na parede', () => {
+    const batidas: number[] = [];
+    for (const semente of sementes) {
+      const { perigos } = sortearDescida(semente);
+      for (let i = 0; i < 9; i++) {
+        const [x, z] = i < 8 ? [Math.sin((i * Math.PI) / 4) * RAIO_LIVRE, Math.cos((i * Math.PI) / 4) * RAIO_LIVRE] : [0, 0];
+        batidas.push(perigos.filter(o => ateBater(o, x, o.y, z, fora) < 0).length);
+      }
+    }
+    expect(batidas.filter(n => n === 0).length / batidas.length).toBeLessThan(0.1);
+    expect(batidas.reduce((a, b) => a + b) / batidas.length).toBeGreaterThan(1.5);
+  });
+
   it('há mais de um segundo entre um perigo e o outro', () => {
     for (const semente of sementes) {
-      const alturas = sortearDescida(semente).perigos.map(o => (o.tipo === 'jato' ? o.y - 12 : o.y));
+      const alturas = sortearDescida(semente).perigos.map(o => o.y);
       for (let i = 1; i < alturas.length; i++) {
         const vao = alturas[i - 1]! - alturas[i]!;
         // Dois cristais da mesma barreira ficam a cinco metros e contam como um.
@@ -50,7 +63,7 @@ describe('queda pelo poço', () => {
         expect(Math.hypot(e.x, e.z)).toBeLessThan(RAIO_LIVRE);
         expect(e.y).toBeGreaterThan(BOCA);
         expect(e.y).toBeLessThan(ALTO);
-        for (const o of perigos) if (o.tipo !== 'jato' && o.tipo !== 'carro') expect(ateBater(o, e.x, e.y, e.z, fora)).toBeGreaterThan(0);
+        for (const o of perigos) if (o.tipo !== 'brasa' && o.tipo !== 'carro') expect(ateBater(o, e.x, e.y, e.z, fora)).toBeGreaterThan(0);
       }
     }
   });
@@ -74,6 +87,93 @@ it('o retrato solta os dois acabamentos, o que está na cena e o que saiu', () =
   expect(vistos.size).toBeGreaterThan(antes);
   retrato.soltar();
   expect(soltos.size).toBe(vistos.size);
+});
+
+it('a câmera só sai de cima dele onde não há perigo, e volta a tempo', () => {
+  for (const semente of sementes) {
+    const { perigos } = sortearDescida(semente);
+    for (const { de, corte, ate } of VAOS) {
+      for (const o of perigos) {
+        const raio = 'raio' in o ? o.raio : 2.1;
+        expect(o.y - raio > de || o.y + raio < corte, `${semente} ${o.tipo} em ${o.y}`).toBe(true);
+        // Mesmo mergulhando, sobra um segundo entre o corte e o primeiro perigo.
+        if (o.y < corte) expect((corte - o.y) / MERGULHO).toBeGreaterThan(1);
+      }
+      expect(ate).toBeLessThan(corte);
+    }
+  }
+});
+
+it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
+  const vel = new Vector3();
+  const lugar = new Vector3();
+  let pior = Infinity;
+  const escondidos = new Set<string>();
+  let total = 0;
+  for (const semente of sementes) {
+    const { perigos } = sortearDescida(semente);
+    total += perigos.length;
+    const camera = new CameraJogo();
+    camera.intensidade = 0;
+    // Passa sempre rente: vai e volta na velocidade do jogo, e o que encosta o empurra para fora.
+    let [x, z] = [0, 0];
+    for (let i = 0; ALTO - i * QUEDA * PASSO > BOCA + 6; i++) {
+      const y = ALTO - i * QUEDA * PASSO;
+      const t = i * PASSO + semente;
+      vel.x = aproximar(vel.x, 12 * Math.sign(Math.sin(t * 1.7) * 5 - x), 4.6, PASSO);
+      vel.z = aproximar(vel.z, 12 * Math.sign(Math.sin(t * 1.3 + semente) * 5 - z), 4.6, PASSO);
+      [x, z] = [x + vel.x * PASSO, z + vel.z * PASSO];
+      let encostou = false;
+      for (const o of perigos) {
+        const d = ateBater(o, x, y, z, fora);
+        if (d >= 0) continue;
+        [x, z, encostou] = [x - fora.x * d, z - fora.y * d, true];
+      }
+      lugar.set(x, y, z);
+      filmarQueda(camera, { lugar, vel, mergulho: 0, perigos }, t, PASSO);
+      const c = camera.three.position;
+      expect(Math.hypot(c.x, c.z)).toBeLessThan(8);
+      if (encostou) continue;
+      // O que cobriria a lente não é desenhado. Do resto ela fica fora, com folga para o plano de corte.
+      for (const o of perigos) if (tapaALente(o, y, c)) escondidos.add(`${semente} ${o.y}`);
+      else pior = Math.min(pior, ateBater(o, c.x, c.y, c.z, fora, alturaDe(o, y)) + CORPO);
+    }
+  }
+  expect(pior).toBeGreaterThan(0.12);
+  // Esconder é o último recurso, mesmo para quem passa raspando em tudo.
+  expect(escondidos.size / total).toBeLessThan(0.25);
+});
+
+it('a câmera desvia da pedra que passa rente, em vez de a pedra sumir', () => {
+  const pedra = { tipo: 'pedra', y: 560, x: 0, z: 2.3, raio: 1.5 } as const;
+  const lugar = new Vector3(0, 0, 0);
+  const camera = new CameraJogo();
+  let sumiu = false;
+  for (lugar.y = 600; lugar.y > 540; lugar.y -= QUEDA * PASSO) {
+    expect(ateBater(pedra, 0, lugar.y, 0, fora)).toBeGreaterThan(0);
+    filmarQueda(camera, { lugar, vel: new Vector3(), mergulho: 0, perigos: [pedra] }, 0, PASSO);
+    sumiu ||= tapaALente(pedra, lugar.y, camera.posicao);
+  }
+  expect(sumiu).toBe(false);
+});
+
+it('a boca de lava cresce a queda inteira e chega sem salto à altura de verdade', () => {
+  let antes = ateALava(ALTO);
+  for (let y = ALTO - 1; y >= BOCA; y--) {
+    const agora = ateALava(y);
+    expect(agora).toBeLessThan(antes);
+    expect(antes - agora).toBeLessThan(1.05);
+    antes = agora;
+  }
+  expect(antes).toBeCloseTo(0);
+});
+
+it('a brasa sobe ao encontro e o carro cai junto, e os dois cruzam o jogador na altura sorteada', () => {
+  for (const o of sortearDescida(3).perigos) {
+    expect(alturaDe(o, o.y)).toBe(o.y);
+    if (o.tipo === 'brasa') expect(alturaDe(o, o.y + 40)).toBeLessThan(o.y);
+    if (o.tipo === 'carro') expect(alturaDe(o, o.y + 40)).toBeGreaterThan(o.y);
+  }
 });
 
 describe('fase inteira', () => {
@@ -163,7 +263,7 @@ describe('fase inteira', () => {
     expect(fim).toBe('concluir');
     expect(visto).toContain('LANDING +500');
     // A próxima partida começa com a rocha fria.
-    expect(calor.value).toBe(0);
+    expect(clima.calor.value).toBe(0);
   }, 30_000);
 
   it.each(['terremoto', 'centro'])('%s não treme entre dois passos', async id => {
