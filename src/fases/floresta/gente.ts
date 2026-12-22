@@ -33,13 +33,13 @@ function vestir(modelo: Modelo, animacoes: Modelo, tinta: Record<string, Color> 
 }
 
 /** Punho, no espaço do objeto segurado: lugar, direção do polegar e dos dedos. */
-interface Punho {
+export interface Punho {
   lugar: Vector3;
   polegar: Vector3;
   dedos: Vector3;
 }
 
-const giroDoPunho = ({ polegar, dedos }: Punho): Quaternion => {
+export const giroDoPunho = ({ polegar, dedos }: Punho): Quaternion => {
   const z = dedos.clone().normalize();
   const x = polegar.clone().cross(z).normalize();
   const y = z.clone().cross(x);

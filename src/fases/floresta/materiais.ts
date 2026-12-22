@@ -196,7 +196,7 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto
         if (forcaDaLampada > 0.002) {
           float bate = dot(normal, vLampada / forcaDaLampada);
           float acende = forcaDaLampada * (max(bate, 0.0) * 0.86 + 0.14);
-          vec3 quente = mix(corDaLampada, vec3(1.0, 0.93, 0.78), smoothstep(0.7, 2.2, forcaDaLampada));
+          vec3 quente = mix(corDaLampada, vec3(1.0, 0.93, 0.78), smoothstep(1.7, 4.2, forcaDaLampada));
           reflectedLight.directDiffuse += diffuseColor.rgb * quente * acende;
           vec3 meio = normalize(vLampada / forcaDaLampada + normalize(vViewPosition));
           reflectedLight.directSpecular += quente * specularStrength * specular * pow(max(dot(normal, meio), 0.0), shininess) * forcaDaLampada * 2.0;

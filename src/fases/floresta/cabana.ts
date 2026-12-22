@@ -40,7 +40,7 @@ export function criarCabana(mapa: Mapa, t: Texturas): Group {
   casa.position.set(cabana.x, chao, cabana.z);
   casa.rotation.y = cabana.giro;
 
-  const tora = material({ map: t.casca, color: '#ff5a2c', normalMap: t.tabua_relevo, vertexColors: true, preenche: 0.1, shininess: 22, specular: '#3a1a10' });
+  const tora = material({ map: t.casca, color: '#d0683c', normalMap: t.tabua_relevo, vertexColors: true, preenche: 0.1, shininess: 22, specular: '#3a1a10' });
   const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, color: '#c8b89a', vertexColors: true, preenche: 0.08 });
   const pedra = material({ map: t.pedra, normalMap: t.pedra_relevo, color: '#a8b8d4', vertexColors: true, triplanar: 1.1, preenche: 0.12 });
   const zinco = material({ map: criarZinco(), color: '#8794aa', vertexColors: true, shininess: 40, specular: '#565c68', side: DoubleSide });

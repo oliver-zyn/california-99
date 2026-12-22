@@ -132,9 +132,9 @@ export class Fera {
     o('coluna').rotation.set(-0.12 * k + balanca * 0.1 * Math.cos(onda), 0, 0);
     o('peito').rotation.set(-0.06 * k - balanca * 0.14 * Math.sin(onda + 0.4) - 0.012 * respira, 0, 0);
     const ruge = this.#boca * k;
-    o('pescoco').rotation.set(0.5 * k + this.#pasto * 0.72 - balanca * 0.08 * Math.sin(onda), 0, 0);
+    o('pescoco').rotation.set(0.72 * k + this.#pasto * 0.72 - balanca * 0.08 * Math.sin(onda), 0, 0);
     o('cabeca').rotation.set(
-      0.62 * k - 0.32 * ruge + this.#pasto * (0.42 + 0.05 * Math.sin(this.#tempo * 5)) - 0.12 * this.#boca * solto,
+      0.8 * k - 0.36 * ruge + this.#pasto * (0.42 + 0.05 * Math.sin(this.#tempo * 5)) - 0.12 * this.#boca * solto,
       0.2 * ruge * Math.sin(this.#tempo * 5.3) + this.#pasto * 0.22 * Math.sin(this.#tempo * 0.7),
       0.14 * ruge * Math.sin(this.#tempo * 3.7),
     );
@@ -217,7 +217,7 @@ function criarCamada(pele: SkinnedMesh, k: number, fios: Texture): SkinnedMesh {
           float fio = vLado.y > vLado.x && vLado.y > vLado.z ? texture2D(fios, onde.xz).r
             : vLado.x > vLado.z ? texture2D(fios, onde.zy).r : texture2D(fios, onde.xy).r;
           if (fio < 0.3 + camada * 0.62) discard;
-          diffuseColor.rgb *= 0.72 + 0.62 * camada;`,
+          diffuseColor.rgb *= 0.56 + 0.56 * camada;`,
         );
     },
   });

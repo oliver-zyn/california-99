@@ -1,4 +1,6 @@
-import { Color, Fog, Group, HemisphereLight, type Material, type Mesh, type PerspectiveCamera, type Quaternion, Vector3 } from 'three';
+import {
+  AdditiveBlending, Color, Fog, Group, HemisphereLight, type Material, type Mesh, type PerspectiveCamera, Quaternion, Sprite, SpriteMaterial, Vector3,
+} from 'three';
 import { aproximar, degrau, limitar, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Discos } from '../../motor/efeitos/particulas';
@@ -16,7 +18,7 @@ import { Moradora, Serrador } from './gente';
 import { BOCA, LONGE, type Mapa } from './mapa';
 import { type Matas, criarMatas } from './mata';
 import { COR_DO_SOL, SOL, ajustar, carregarTexturas, comum, pintarManchas, semTela } from './materiais';
-import { type Mina, criarCarrinho, criarMina, iluminarQuemAnda } from './mina';
+import { type Mina, criarCarrinho, criarMina, iluminarQuemAnda, pintarHalo } from './mina';
 import type { Urso } from './urso';
 
 export interface Vivos {
@@ -38,8 +40,8 @@ interface Clima {
 
 const CLIMAS = {
   mata: { nevoa: '#173a38', perto: 16, longe: 88, ceu: '#9cc4b4', chao: '#5a5230', ambiente: 0.95, sol: 1.6 },
-  mina: { nevoa: '#120a05', perto: 14, longe: 62, ceu: '#5a4634', chao: '#2a1c12', ambiente: 0.5, sol: 1.6 },
-  alto: { nevoa: '#4a6fa0', perto: 60, longe: 430, ceu: '#93a8d8', chao: '#24443c', ambiente: 0.62, sol: 1.1 },
+  mina: { nevoa: '#120a05', perto: 14, longe: 62, ceu: '#7a5a44', chao: '#4a3324', ambiente: 0.72, sol: 1.6 },
+  alto: { nevoa: '#4a6fa0', perto: 60, longe: 430, ceu: '#93a8d8', chao: '#24443c', ambiente: 0.95, sol: 1.3 },
 } satisfies Record<string, Clima>;
 
 /** Tudo o que se vê na fase. Não decide nada: só mostra o que a lógica manda. */
@@ -55,12 +57,15 @@ export class Cenario {
   #matas!: Matas;
   #mina!: Mina;
   #alto!: Alto;
+  /** Luz vermelha que pisca em cima do próximo perigo da mina. */
+  #farol!: Sprite;
   #carrinho!: Group;
   #fera: Fera | null = null;
   readonly #serradores: Serrador[] = [];
   #moradora: Moradora | null = null;
   readonly #desfazer: (() => void)[] = [];
   #quadros = 0;
+  #solto: { velocidade: Vector3; eixo: Vector3; giro: number } | null = null;
   #pesos = { mina: 0, alto: 0 };
   #foco = new Vector3();
   readonly #v = new Vector3();
@@ -84,6 +89,7 @@ export class Cenario {
     this.#mina = criarMina(this.mapa, t);
     this.#matas.segunda.add(criarCabana(this.mapa, t));
     this.#carrinho = criarCarrinho(t);
+    this.#farol = new Sprite(new SpriteMaterial({ map: pintarHalo(), color: '#ff3418', blending: AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
     this.#alto = new Alto(this.mapa, this.escalada, t);
     this.#ceu = criarCeu({ topo: '#3b3f9c', horizonte: '#8aa0dc', nuvem: '#e8e4ff', sombraDaNuvem: '#7c86cc', cobertura: 0.42, sol: SOL, corDoSol: COR_DO_SOL });
     this.#vestir(this.personagem.raiz, 0.3);
@@ -92,7 +98,7 @@ export class Cenario {
     this.#sol.shadow.intensity = 0.8;
     this.raiz.add(
       this.#ceu, this.#sol, this.#sol.target, this.#ambiente, this.#matas.primeira, this.#matas.segunda,
-      this.#mina.raiz, this.#carrinho, this.#alto.raiz, this.#folhas, this.#faiscas,
+      this.#mina.raiz, this.#farol, this.#carrinho, this.#alto.raiz, this.#folhas, this.#faiscas,
     );
     progresso(0.9);
     if (!semTela) await this.#povoar();
@@ -152,10 +158,19 @@ export class Cenario {
   acenar(): void {
     this.#moradora?.acenar();
   }
-  empinar(_p: Vector3, _rumo: number): void {}
-  alertar(_p: Carrinho['proximo']): void {}
+  /** O carrinho bate no fim da linha e passa rodando por cima do jogador. */
+  empinar(p: Vector3, rumo: number): void {
+    this.#solto = {
+      velocidade: new Vector3(Math.sin(rumo) * 11 - 2.4, 9.4, Math.cos(rumo) * 11),
+      eixo: new Vector3(1, 0.25, 0.3).normalize(),
+      giro: 6.2,
+    };
+    this.#carrinho.position.copy(p);
+  }
+
 
   porCarrinho(p: Vector3, q: Quaternion, _s: number): void {
+    if (this.#solto) return;
     this.#carrinho.position.copy(p);
     this.#carrinho.quaternion.copy(q);
   }
@@ -188,7 +203,7 @@ export class Cenario {
     this.#mina.raiz.visible = aquece || (visto.z > 70 && visto.z < mapa.saida.z + 60);
     this.#alto.raiz.visible = aquece || momento === 'escalada' || momento === 'topo' || (segunda && visto.z > mapa.saida.z + 90);
     this.#alto.desenhar(v.escalada, aquece ? 1 : momento === 'topo' || momento === 'escalada' ? limitar(v.escalada.h - 8, 0, 1) : 0);
-    this.#ceu.visible = true;
+    this.#ceu.visible = dentro < 1;
 
     this.#foco.copy(visto).addScaledVector(camera.getWorldDirection(this.#v).setY(0).normalize(), 15);
     this.#sol.seguir(this.#foco);
@@ -207,8 +222,36 @@ export class Cenario {
       this.#moradora.raiz.visible = aquece || (segunda && visto.z < mapa.saida.z + LONGE.cabana + 40);
       if (this.#moradora.raiz.visible) this.#moradora.desenhar(dt, visto);
     }
+    this.#avisar(v.carrinho, naMina);
+    this.#rolarCarrinho(dt);
     this.#folhas.atualizar(dt);
     this.#faiscas.atualizar(dt);
+  }
+
+  #avisar(carrinho: Carrinho, naMina: boolean): void {
+    const { proximo } = carrinho;
+    this.#farol.visible = this.#quadros < 3 || (naMina && proximo !== null && proximo.tipo !== 'vao' && proximo.falta < 45);
+    if (!this.#farol.visible || !proximo) return;
+    const { posicao } = this.mapa.trilho.em(carrinho.s + proximo.falta, carrinho.ramo);
+    const alto = proximo.tipo === 'viga' ? 2.15 : 0.75;
+    this.#farol.position.set(posicao.x, posicao.y + alto, posicao.z);
+    this.#farol.scale.setScalar(0.7 + 0.9 * (0.5 + 0.5 * Math.sin(comum.tempo.value * 15)));
+  }
+
+  #rolarCarrinho(dt: number): void {
+    const s = this.#solto;
+    if (!s || s.giro === 0) return;
+    const { position: p, quaternion: q } = this.#carrinho;
+    s.velocidade.y -= 11 * dt;
+    p.addScaledVector(s.velocidade, dt);
+    q.premultiply(new Quaternion().setFromAxisAngle(s.eixo, s.giro * dt));
+    const chao = this.mapa.altura(p.x, p.z) + 0.55;
+    if (p.y > chao || s.velocidade.y > 0) return;
+    p.y = chao;
+    this.levantarFolhas(p, 14);
+    s.velocidade.set(s.velocidade.x * 0.45, -s.velocidade.y * 0.3, s.velocidade.z * 0.45);
+    s.giro *= 0.45;
+    if (s.velocidade.y < 1.2) s.giro = 0;
   }
 
   #aplicarClima(): void {

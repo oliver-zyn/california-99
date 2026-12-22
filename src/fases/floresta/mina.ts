@@ -106,7 +106,7 @@ export function assar(g: BufferGeometry, lampadas: readonly Lampada[]): BufferGe
 }
 
 /** Quanto uma lâmpada ilumina a `d` metros. */
-export const forcaA = (d: number) => (3.6 / (1 + (d / 1.9) ** 2)) * (1 - degrau(8, 14, d));
+export const forcaA = (d: number) => (3.6 / (1 + (d / 2.2) ** 2)) * (1 - degrau(8, 14, d));
 
 /** Caixa no lugar e no giro dados, com o veio da madeira ao longo do lado mais comprido. */
 function caixa(m: Molde, centro: Vector3, giro: Quaternion, [l, a, c]: [number, number, number], cor: [number, number, number] = [1, 1, 1], veio = 0.55): void {
@@ -151,8 +151,17 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
     posicao.y += 2.28;
     return { posicao, s: l.s };
   });
+  // O salão do vão é alto demais para as do trilho: lampiões na parede mostram o buraco antes do salto.
+  for (const [adiante, x, y] of [[-7, -1, 3.4], [-3, 1, 4.2], [3, -1, 3.2], [6.5, 1, 4.4], [10, -1, 4], [14, 1, 3.2]] as const) {
+    const p = trilho.em(trilho.vao + adiante, 1);
+    direitaDe(p.rumo, lado);
+    const m = molduraEm(trilho, trilho.vao + adiante);
+    const posicao = p.posicao.clone().addScaledVector(lado, x * m.largura * 0.74);
+    posicao.y = trilho.em(trilho.vao - 3, 1).posicao.y + y;
+    lampadas.push({ posicao, s: trilho.vao + adiante });
+  }
 
-  const rocha = material({ map: t.mina, normalMap: t.mina_relevo, vertexColors: true, triplanar: 2.6, assada: true, shininess: 20, specular: '#2a2622' });
+  const rocha = material({ map: t.mina, normalMap: t.mina_relevo, color: '#dca47c', vertexColors: true, triplanar: 2.6, assada: true, shininess: 20, specular: '#2a2622' });
   rocha.normalScale.set(1.7, 1.7);
   const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, vertexColors: true, assada: true, shininess: 10 });
   const ferro = material({ color: '#5a5550', vertexColors: true, assada: true, shininess: 46, specular: '#c8b8a0' });
@@ -330,7 +339,7 @@ function recortar(m: Molde, trilho: Trilho, ramo: Ramo, chao: boolean[]): void {
       if (Math.abs(dx * Math.sin(p.rumo) + dz * Math.cos(p.rumo)) > 0.4) continue;
       const f = molduraEm(trilho, trilho.bifurca + k * (trilho.junta - trilho.bifurca) / n);
       const x = dx * lado.x + dz * lado.z;
-      dentro = dy > -0.9 && (x / (f.largura * 1.04)) ** 2 + Math.max(0, (dy - 1.3) / (f.altura * 1.04)) ** 2 < 1;
+      dentro = dy > -0.9 && (x / (f.largura * 0.93)) ** 2 + Math.max(0, (dy - 1.3) / (f.altura * 0.93)) ** 2 < 1;
     }
     const piso = chao[ia]! && chao[ib]! && chao[ic]!;
     if (dentro && (ramo === -1 || !piso)) continue;
@@ -377,6 +386,14 @@ function criarParedao(p: PontoDoTrilho, saida: boolean, t: Texturas): Mesh {
   return malha;
 }
 
+/** Brilho redondo e macio em volta de uma luz. */
+export const pintarHalo = () =>
+  pintarTextura(64, 64, (u, w) => {
+    const d = limitar(1 - Math.hypot(u - 0.5, w - 0.5) * 2, 0, 1);
+    const f = d ** 3 * 0.75 + degrau(0.8, 1, d) * 0.5;
+    return [f, f, f];
+  });
+
 function criarLampadas(lampadas: readonly Lampada[]): (Mesh | Points)[] {
   const vidros: BufferGeometry[] = [];
   const ferros: BufferGeometry[] = [];
@@ -388,14 +405,9 @@ function criarLampadas(lampadas: readonly Lampada[]): (Mesh | Points)[] {
   }
   const pontos = new BufferGeometry();
   pontos.setAttribute('position', new BufferAttribute(new Float32Array(lampadas.flatMap(l => v.copy(l.posicao).toArray())), 3));
-  const halo = pintarTextura(64, 64, (u, w) => {
-    const d = limitar(1 - Math.hypot(u - 0.5, w - 0.5) * 2, 0, 1);
-    const f = d ** 3 * 0.75 + degrau(0.8, 1, d) * 0.5;
-    return [f, f * 0.72, f * 0.36];
-  });
   const brilho = new Points(
     pontos,
-    new PointsMaterial({ map: halo, size: 2.6, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }),
+    new PointsMaterial({ map: pintarHalo(), color: '#ffb85c', size: 2.6, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }),
   );
   brilho.frustumCulled = false;
   return [
@@ -421,8 +433,8 @@ export function iluminarQuemAnda(lampadas: readonly Lampada[], p: Vector3, y: nu
 export function criarCarrinho(t: Texturas): Group {
   const grupo = new Group();
   grupo.name = 'carrinho';
-  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, vertexColors: true, preenche: 0.16, shininess: 14, specular: '#2a2420' });
-  const ferro = material({ color: '#4a4744', vertexColors: true, preenche: 0.14, shininess: 40, specular: '#a89c8c' });
+  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, color: '#8c8a96', vertexColors: true, preenche: 0.2, shininess: 14, specular: '#2a2420' });
+  const ferro = material({ color: '#3c3b40', vertexColors: true, preenche: 0.2, shininess: 40, specular: '#a89c8c' });
   const [m, f] = [new Molde(), new Molde()];
   const { largura, comprimento, altura, piso } = CAIXA;
   const reto = new Quaternion();

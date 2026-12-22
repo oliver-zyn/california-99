@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { aproximar, limitar } from '../../motor/contas';
+import { aproximar, degrau, limitar } from '../../motor/contas';
 import type { Sorteio } from '../../motor/sorteio';
 import type { Mapa } from './mapa';
 
@@ -27,7 +27,8 @@ export interface Queda {
 }
 
 /** Raio do tronco da árvore que se escala, a `h` metros do chão. O desenho usa a mesma conta. */
-export const raioDaGigante = (h: number) => 1.15 + 0.85 * Math.exp(-Math.max(0, h) / 14) + 0.75 * Math.exp(-Math.max(0, h) / 0.9);
+export const raioDaGigante = (h: number) =>
+  1.15 * (1 - 0.42 * degrau(12, TOPO, h)) + 0.85 * Math.exp(-Math.max(0, h) / 14) + 0.75 * Math.exp(-Math.max(0, h) / 0.9);
 
 /** Subida no tronco: mãos e pés na casca, saltos para cima, tocos no caminho e galhos que caem. */
 export class Escalada {

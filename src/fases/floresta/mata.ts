@@ -13,7 +13,7 @@ import {
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio, fractal, ruido } from '../../motor/sorteio';
 import {
-  Molde, costurar, criarCapim, criarCopa, criarMoita, criarPedra, criarSamambaia, criarTronco, tomDaCasca,
+  Molde, costurar, criarCapim, criarCopa, criarCopaCheia, criarMoita, criarPedra, criarSamambaia, criarTronco, tomDaCasca,
 } from './arvores';
 import { BOCA, LONGE, MATA, type Mapa, type Mata, TIPOS_DE_ARVORE } from './mapa';
 import { type Texturas, material, materialDeFolha, materialDoChao } from './materiais';
@@ -99,7 +99,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
 
     // Em volta da árvore que se escala as outras são mais baixas: lá de cima se vê a copa delas.
     const arvores = mapa.arvores[qual].filter(a => a !== mapa.gigante).map(a => {
-      const baixa = qual === 'segunda' ? misturar(0.56, 1, degrau(95, 125, Math.hypot(a.x - mapa.gigante.x, a.z - mapa.gigante.z))) : 1;
+      const baixa = qual === 'segunda' ? misturar(0.5, 0.62, degrau(95, 125, Math.hypot(a.x - mapa.gigante.x, a.z - mapa.gigante.z))) : 1;
       return { ...a, escala: a.escala * baixa };
     });
     for (let tipo = 0; tipo < TIPOS_DE_ARVORE; tipo++) {
@@ -192,7 +192,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
       if (c instanceof Mesh && !(c instanceof InstancedMesh)) c.castShadow = c.receiveShadow = true;
     });
     grupo.add(criarParede(mapa, parede, z0 - 6, z1 + 6));
-    if (qual === 'segunda') grupo.add(...criarGigante(mapa, casca, copa, copas));
+    if (qual === 'segunda') grupo.add(...criarGigante(mapa, casca, copa));
     return grupo;
   };
   return { primeira: plantarMata('primeira'), segunda: plantarMata('segunda') };
@@ -281,7 +281,7 @@ function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number): Mesh {
 }
 
 /** A árvore que se escala: tronco com mais detalhe e a copa em que se sai lá em cima. */
-function criarGigante(mapa: Mapa, casca: Material, copa: Material, copas: BufferGeometry[]): (Mesh | Group)[] {
+function criarGigante(mapa: Mapa, casca: Material, copa: Material): (Mesh | Group)[] {
   const { gigante } = mapa;
   const base = mapa.altura(gigante.x, gigante.z);
   const tronco = new Mesh(criarTronco(0, false, true), casca);
@@ -289,9 +289,12 @@ function criarGigante(mapa: Mapa, casca: Material, copa: Material, copas: Buffer
   tronco.castShadow = tronco.receiveShadow = true;
   tronco.name = 'gigante';
   const grupo = new Group();
-  plantar(grupo, copas[0]!, copa, [
-    { x: gigante.x, y: base + 23.5, z: gigante.z, giro: 0.4, escala: [4.2, 7.6, 4.2], cor: new Color(1, 1, 1) },
-  ], { sombra: false });
+  // Galhos cheios só do outro lado: a face por onde se sobe fica livre.
+  const galhos: Peca[] = [[1.75, 18.5, 1.7], [2.7, 20.6, 1.9], [-2.2, 19.4, 1.8], [-1.7, 22.3, 1.5], [2.1, 23.2, 1.5], [-2.9, 23.6, 1.6]].map(([a, h, largo], i) => ({
+    x: gigante.x - Math.sin(a!) * 1.9, y: base + h!, z: gigante.z - Math.cos(a!) * 1.9, giro: i * 1.7,
+    escala: [largo!, 2.5, largo!], cor: new Color(1, 1, 1),
+  }));
+  plantar(grupo, criarCopaCheia(31, 46, { ponta: 0.45, tufo: 0.62, folhas: 7, miolo: false }), copa, galhos, { sombra: false });
   return [tronco, grupo];
 }
 

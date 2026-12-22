@@ -45,7 +45,7 @@ export interface Moita {
 }
 
 /** Marcos da primeira mata, em metros de Z. */
-export const URSO = { z: 112, gatilho: 92 };
+export const URSO = { z: 112, gatilho: 96 };
 export const BOCA = 180;
 export const EMBARQUE = 169;
 /** Marcos da segunda mata, contados da saída da mina. */
@@ -86,7 +86,7 @@ export class Mapa {
     this.saida = this.trilho.em(this.trilho.fim, 1).posicao.clone();
     const Z = this.saida.z;
     const lado = s.chance(0.5) ? 1 : -1;
-    this.urso = { x: this.centro(URSO.z) + lado * 6.5, z: URSO.z, lado };
+    this.urso = { x: this.centro(URSO.z) + lado * 4, z: URSO.z, lado };
     this.cabana = { x: this.centro(Z + LONGE.cabana) + 12.5, z: Z + LONGE.cabana + 8, giro: -2.05 };
     this.moradora = { x: this.centro(Z + LONGE.cabana + 1) + 3.4, z: Z + LONGE.cabana + 1 };
     const zg = Z + LONGE.arvore;

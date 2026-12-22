@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { degrau, limitar, misturar } from '../../motor/contas';
+import { degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { criarEstrela } from '../../motor/estrela';
 import type { Contato } from '../../motor/painel/instrumentos';
 import type { Comandos } from '../../motor/entrada';
@@ -9,12 +9,13 @@ import { type Livre, Perseguidora, type Vista } from './camera';
 import { CAIXA, type Batida, Carrinho } from './carrinho';
 import { Cenario } from './cenario';
 import { Escalada, TOPO, raioDaGigante } from './escalada';
+import { giroDoPunho, segurar } from './gente';
 import { Turma } from './lenhadores';
 import { EMBARQUE, LONGE, Mapa, RAIO_DA_CLAREIRA, URSO, ehTora } from './mapa';
 import { RadarDaMata } from './radar';
 import { ensinarSons, ouvir } from './sons';
 import { direitaDe, giroNoTrilho } from './trilho';
-import { Urso } from './urso';
+import { ERGUER, Urso } from './urso';
 
 type Momento = 'abertura' | 'mata' | 'embarque' | 'mina' | 'capotou' | 'voo' | 'escalada' | 'topo';
 
@@ -286,7 +287,6 @@ export default function floresta(ctx: Contexto): Fase {
     pegarEstrelas(v.copy(agora.posicao), 1);
     for (let n = carrinho.colher(); n > 0; n--) placar.somar(100);
     const { proximo } = carrinho;
-    cenario.alertar(proximo);
     if (proximo && proximo.falta < 26 && proximo.falta > 24.5) {
       painel.aviso({ viga: 'DUCK!', pedra: 'JUMP!', vao: 'HOLD ON!' }[proximo.tipo], 1);
       som.tocar('mover', { volume: 0.8 });
@@ -302,6 +302,17 @@ export default function floresta(ctx: Contexto): Fase {
     giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.34 + carrinho.tombo * 0.6, agora.giro);
     const baixo = carrinho.abaixado;
     personagem.misturar({ parado: 1 - baixo + 0.001, prancha_agachar: baixo + 0.001 }, 0.06);
+  }
+
+  /** Mãos na borda do carrinho; pendurado na curva, a de fora se solta e vai para o alto. */
+  function agarrarABorda(carro: Vector3, giro: Quaternion): void {
+    for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
+      const solta = degrau(0.45, 0.95, carrinho.pende * sinal) * (1 - carrinho.abaixado);
+      const lugar = new Vector3(sinal * misturar(CAIXA.largura / 2 + 0.12, 1, solta), misturar(CAIXA.piso + CAIXA.altura + 0.05, 2.35, solta), misturar(0.12, 0, solta));
+      const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 0.25, 1), dedos: new Vector3(sinal * 0.8, misturar(-0.6, 0.7, solta), 0.1) });
+      const polo = new Vector3(sinal * 0.4, misturar(-0.2, -1, solta), -0.9).applyQuaternion(giro);
+      segurar(personagem, lado, lugar.applyQuaternion(giro).add(carro), giro.clone().multiply(punho), polo);
+    }
   }
 
   function passoDaCapotagem(): void {
@@ -527,9 +538,19 @@ export default function floresta(ctx: Contexto): Fase {
         const vista = fuga ? VISTA.fuga : turma.ativa ? VISTA.roda : VISTA.trilha;
         const rolagem = andar.inclina * 0.12;
         const abre = degrau(5, 8, andar.rapidez) * 3;
-        return tela.mirar(camera, visto, rumoDaTela(), { ...vista, campo: vista.campo + abre }, { chao, livre, rolagem, taxa: 2.4, taxaDoRumo: 3 }, dt);
+        const olha = olharOUrso();
+        // Virada para ele, a câmera sai para o outro lado: o jogador não tapa o urso.
+        const abreLado = olha ? -Math.sign(olha) * Math.min(1, Math.abs(olha) * 4) * 1.9 : 0;
+        return tela.mirar(camera, visto, rumoDaTela() + olha, { ...vista, campo: vista.campo + abre - Math.min(1, Math.abs(olha) * 4) * 15, desvio: vista.desvio + abreLado }, { chao, livre, rolagem, taxa: 2.4, taxaDoRumo: 3 }, dt);
       }
     }
+  }
+
+  /** Enquanto o urso se ergue, a câmera vira um pouco para ele. */
+  function olharOUrso(): number {
+    if (segunda || urso.estado !== 'erguendo' || urso.tempo < 0) return 0;
+    const para = giroCurto(rumoDaTela(), Math.atan2(urso.x - visto.x, urso.z - visto.z));
+    return limitar(para, -1.3, 1.3) * 0.8 * (1 - degrau(ERGUER - 0.5, ERGUER, urso.tempo));
   }
 
   function filmarMina(dt: number): void {
@@ -662,7 +683,10 @@ export default function floresta(ctx: Contexto): Fase {
       q.slerpQuaternions(antes.giroDoCarro, agora.giroDoCarro, alfa);
       cenario.porCarrinho(v, q, carrinho.s);
       personagem.atualizar(dt);
-      if (momento === 'mina') personagem.girarOsso('coluna', FRENTE, carrinho.pende * 0.25);
+      if (momento === 'mina') {
+        personagem.girarOsso('coluna', FRENTE, carrinho.pende * 0.25);
+        agarrarABorda(v, q);
+      }
       filmar(dt);
       cenario.desenhar(alfa, dt, camera.three, visto, momento, { urso, turma, escalada, carrinho });
     },

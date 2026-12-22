@@ -103,7 +103,7 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
   const semente = tipo * 13 + 7;
   for (const h of niveis) {
     const y = Math.max(0, h);
-    const grosso = gigante ? raioDaGigante(y) : misturar(1.04, 0.62, degrau(0, ALTURA_DO_TRONCO, y)) + forma.barriga * Math.exp(-(((y - 5) / 3.5) ** 2));
+    const grosso = gigante ? raioDaGigante(y) : misturar(1.04, 0.62, degrau(0, ALTURA_DO_TRONCO, y)) * (1 - 0.9 * degrau(17, ALTURA_DO_TRONCO, y)) + forma.barriga * Math.exp(-(((y - 5) / 3.5) ** 2));
     const pe = Math.exp(-y / 0.75);
     for (let i = 0; i <= voltas; i++) {
       const a = (i / voltas) * TAU;
@@ -135,6 +135,19 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
     }
   }
   m.grade(0, voltas + 1, niveis.length);
+  if (gigante) {
+    // Topo quebrado: a borda clara e o meio afundado, onde se pisa.
+    const fim = niveis[niveis.length - 1]!;
+    const borda = m.quantos - voltas - 1;
+    const inicio = m.quantos;
+    for (const [k, y, claro] of [[1, 0, 1.15], [0.8, -0.1, 0.8], [0.4, -0.14, 0.95], [0, -0.12, 0.8]] as const) {
+      for (let i = 0; i <= voltas; i++) {
+        const [x, z] = [m.posicoes[(borda + i) * 3]! * k, m.posicoes[(borda + i) * 3 + 2]! * k];
+        m.ponto(x, fim + y + (k < 1 ? 0.08 * ruido(x * 4, z * 4, 5) : 0), z, x * 0.5, z * 0.1, [claro, claro * 0.92, claro * 0.8]);
+      }
+    }
+    m.grade(inicio, voltas + 1, 4);
+  }
   return costurar(m.geometria());
 }
 
@@ -182,6 +195,62 @@ export function criarCopa(semente: number, ramos: number, { cone = 0.92, tamanho
       }
     }
     for (let j = 0; j < 2; j++) m.quadro(inicio + j * 2, inicio + j * 2 + 1, inicio + j * 2 + 3, inicio + j * 2 + 2);
+  }
+  return m.geometria();
+}
+
+/**
+ * Copa vista de cima e de perto do alto: tufos redondos em camadas em volta de um miolo escuro, que
+ * tapa o céu por trás. Raio 1 na base e 1 de altura.
+ */
+export function criarCopaCheia(semente: number, tufos: number, { ponta = 0.75, folhas = 6, tufo = 0.36, miolo = true } = {}): BufferGeometry {
+  const s = new Sorteio(semente);
+  const m = new Molde();
+  const raioEm = (h: number) => Math.max(0.03, (1 - h) ** ponta * (0.82 + 0.18 * Math.sin(h * 23 + semente)));
+  // Ponto cheio do atlas: o miolo não tem buraco.
+  const [U, V] = [0.475, 0.4];
+  const n = new Vector3();
+  const VOLTAS = 9;
+  for (let j = 0; miolo && j <= 6; j++) {
+    const h = j / 6;
+    for (let i = 0; i <= VOLTAS; i++) {
+      const a = (i / VOLTAS) * TAU;
+      const r = raioEm(h) * 0.72;
+      m.ponto(Math.cos(a) * r, h * 0.94, -Math.sin(a) * r, U, V, [0.2, 0.22, 0.24]);
+      m.normais.push(Math.cos(a) * 0.8, 0.6, -Math.sin(a) * 0.8);
+    }
+  }
+  if (miolo) m.grade(0, VOLTAS + 1, 7);
+  const [centro, fora, lado, cima] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < tufos; i++) {
+    const h = ((i + s.valor()) / tufos) ** 1.15;
+    const a = i * 2.39996 + s.entre(-0.3, 0.3);
+    const r = raioEm(h) * s.entre(0.74, 0.98);
+    const largo = tufo * (0.5 + 0.6 * (1 - h)) * s.entre(0.8, 1.2);
+    centro.set(Math.cos(a) * r, h, Math.sin(a) * r);
+    const claro = s.entre(0.78, 1.15);
+    for (let k = 0; k < folhas; k++) {
+      // Metade de cima da bola voltada para fora.
+      const [b, e] = [a + s.entre(-1.25, 1.25), s.entre(-0.35, 1.3)];
+      fora.set(Math.cos(b) * Math.cos(e), Math.sin(e), Math.sin(b) * Math.cos(e));
+      lado.set(-fora.z, s.entre(-0.4, 0.4), fora.x).normalize();
+      cima.crossVectors(lado, fora).multiplyScalar(Math.sign(s.valor() - 0.25));
+      const [u0, v0, u1, v1] = RAMOS[s.inteiro(0, 3)]!;
+      const inicio = m.quantos;
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        // A ponta dobra para dentro: a bola fica redonda no contorno.
+        const dentro = y > 0 ? 0.1 : 0.5;
+        const px = centro.x + (fora.x * dentro + lado.x * x * 0.62 + cima.x * y * 0.62) * largo;
+        const py = centro.y + (fora.y * dentro + lado.y * x * 0.62 + cima.y * y * 0.62) * largo * 0.42;
+        const pz = centro.z + (fora.z * dentro + lado.z * x * 0.62 + cima.z * y * 0.62) * largo;
+        const alto = limitar((py - centro.y) / (largo * 0.42) * 0.5 + 0.5, 0, 1);
+        const luz = misturar(0.3, 1.15, alto) * claro * misturar(0.72, 1.08, h);
+        m.ponto(px, py, pz, x < 0 ? u0 : u1, y < 0 ? v0 : v1, [luz, luz, luz]);
+        n.set(fora.x + Math.cos(a) * 0.5, fora.y + 0.45, fora.z + Math.sin(a) * 0.5).normalize();
+        m.normais.push(n.x, n.y, n.z);
+      }
+      m.quadro(inicio, inicio + 1, inicio + 2, inicio + 3);
+    }
   }
   return m.geometria();
 }

@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, CylinderGeometry, Group, type Material, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio, fractal, ruido } from '../../motor/sorteio';
-import { Molde, costurar, criarCopa } from './arvores';
+import { Molde, costurar, criarCopa, criarCopaCheia } from './arvores';
 import { type Escalada, TOPO, raioDaGigante } from './escalada';
 import type { Mapa } from './mapa';
 import { plantar } from './mata';
@@ -21,7 +21,7 @@ export class Alto {
     t: Texturas,
   ) {
     const casca = material({ map: t.casca, normalMap: t.casca_relevo, vertexColors: true, shininess: 6 });
-    const folha = materialDeFolha(t.ramos, '#8fd6bc', 0);
+    const folha = materialDeFolha(t.ramos, new Color(1.3, 2.1, 2.1), 0);
     this.#criarTocos(escalada, casca);
     this.#criarCopas(folha);
     this.#copas.add(criarSerras(mapa));
@@ -76,25 +76,37 @@ export class Alto {
     const { gigante } = this.mapa;
     const chao = this.mapa.altura(gigante.x, gigante.z);
     const s = new Sorteio(this.mapa.semente + 900);
-    const formas = [criarCopa(21, 90), criarCopa(22, 90)];
-    const lugares: { x: number; z: number; d: number }[] = [];
+    // De perto, copas cheias; ao longe, as mesmas com menos folhas.
+    const perto = [criarCopaCheia(21, 74), criarCopaCheia(22, 74, { ponta: 0.6 }), criarCopaCheia(23, 80, { ponta: 0.95, tufo: 0.3 })];
+    const longe = [criarCopaCheia(24, 30, { folhas: 4, tufo: 0.5 }), criarCopaCheia(25, 30, { folhas: 4, tufo: 0.5, ponta: 0.6 })];
+    const lugares: { x: number; z: number; d: number; sobe?: number }[] = [];
     // Do mais perto ao mais longe, cada vez mais espaçadas e largas.
     for (let i = 0; i < 1500; i++) {
       const k = Math.sqrt((i + 0.5) / 1500);
-      const d = misturar(16, 330, k ** 1.25);
+      const d = misturar(9.5, 330, k ** 1.3);
       const a = i * 2.39996;
-      const [x, z] = [gigante.x + Math.sin(a) * d + s.entre(-3, 3), gigante.z + Math.cos(a) * d + s.entre(-3, 3)];
+      const [x, z] = [gigante.x + Math.sin(a) * d + s.entre(-1.5, 1.5), gigante.z + Math.cos(a) * d + s.entre(-1.5, 1.5)];
       if (z < gigante.z - 30) continue;
       lugares.push({ x, z, d });
     }
-    formas.forEach((forma, k) => {
+    // Duas pontas altas dos lados de quem chega ao topo.
+    const altas = [[0.42, 15, 7.5], [-0.3, 21, 6.5], [0.95, 13, 3.5], [-0.75, 14, 3]].map(([a, d, sobe]) => ({ x: gigante.x + Math.sin(a!) * d!, z: gigante.z + Math.cos(a!) * d!, d: d!, sobe }));
+    lugares.unshift(...altas);
+    const LONGE = 75;
+    const grupos = [
+      ...perto.map((forma, k) => ({ forma, onde: lugares.filter((l, i) => l.d < LONGE && i % perto.length === k) })),
+      ...longe.map((forma, k) => ({ forma, onde: lugares.filter((l, i) => l.d >= LONGE && i % longe.length === k) })),
+    ];
+    for (const { forma, onde } of grupos) {
       plantar(
         this.#copas, forma, folha,
-        lugares.filter((_, i) => i % 2 === k).map(({ x, z, d }) => {
-          const largo = s.entre(3.4, 5.2) * misturar(1, 2.1, degrau(60, 300, d));
-          const alto = s.entre(13, 19);
-          const topo = TOPO - 3.5 + s.entre(-4.5, 2.2) + fractal(x * 0.01, z * 0.01, 3, 4) * 16 * degrau(20, 160, d);
-          const claro = s.entre(0.62, 1.12);
+        onde.map(({ x, z, d, sobe }) => {
+          // Uma ou outra fura o tapete, mais fina.
+          const agulha = !sobe && d > 17 && s.valor() < 0.13;
+          const largo = (agulha ? s.entre(2.2, 3) : s.entre(3.2, 4.8)) * misturar(1, 2.3, degrau(50, 300, d));
+          const alto = agulha ? s.entre(17, 21) : s.entre(12, 17);
+          const topo = TOPO + misturar(-2.6, 3, degrau(9, 34, d)) + (sobe ?? 0) + s.entre(-2.6, 1.8) + (agulha ? s.entre(3, 7) : 0) + (0.35 + fractal(x * 0.01, z * 0.01, 3, 4)) * 16 * degrau(20, 160, d);
+          const claro = s.entre(0.66, 1.12) * misturar(1, 0.8, degrau(60, 300, d));
           return {
             x, z, y: chao + topo - alto, giro: s.entre(0, TAU), escala: [largo, alto, largo] as [number, number, number],
             cor: new Color(claro * s.entre(0.7, 1), claro, claro * s.entre(1, 1.3)),
@@ -102,7 +114,7 @@ export class Alto {
         }),
         { sombra: false, recebe: false },
       );
-    });
+    }
   }
 }
 
@@ -131,7 +143,7 @@ function criarSerras(mapa: Mapa): Group {
   const grupo = new Group();
   const { gigante } = mapa;
   const chao = mapa.altura(gigante.x, gigante.z) + TOPO;
-  const cores = ['#24405f', '#33527a', '#4a679a'];
+  const cores = ['#3a5784', '#4c689c', '#637cb2'];
   cores.forEach((cor, i) => {
     const g = new CylinderGeometry(1, 1, 1, 220, 1, true);
     const p = g.attributes['position'] as BufferAttribute;

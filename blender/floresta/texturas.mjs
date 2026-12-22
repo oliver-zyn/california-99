@@ -51,12 +51,12 @@ function ffmpeg(entradas, filtro, saida, qualidade = 82) {
 }
 
 /** Cor × oclusão, com canais e contraste acertados. `cores` multiplica vermelho, verde e azul. */
-function cor(id, saida, cores, { contraste = 1.15, brilho = 0, saturacao = 1.1, lado = 1024, qualidade = 80, curva = '0/0 1/1' } = {}) {
+function cor(id, saida, cores, { contraste = 1.15, brilho = 0, saturacao = 1.1, lado = 1024, qualidade = 80, curva = '0/0 1/1', verde = '0/0 1/1', azul = '0/0 1/1' } = {}) {
   const [r, g, b] = cores;
   ffmpeg(
     [arquivo(id, 'Diffuse'), ...(PEDIDOS[id].includes('AO') ? [arquivo(id, 'AO')] : [])],
     `${PEDIDOS[id].includes('AO') ? '[1:v]format=gbrp[ao];[0:v]format=gbrp[c];[c][ao]blend=all_mode=multiply' : '[0:v]format=gbrp'},` +
-      `colorchannelmixer=rr=${r}:gg=${g}:bb=${b},eq=contrast=${contraste}:brightness=${brilho}:saturation=${saturacao},curves=all='${curva}',scale=${lado}:${lado}:flags=lanczos`,
+      `colorchannelmixer=rr=${r}:gg=${g}:bb=${b},eq=contrast=${contraste}:brightness=${brilho}:saturation=${saturacao},curves=all='${curva}',curves=green='${verde}':blue='${azul}',scale=${lado}:${lado}:flags=lanczos`,
     saida,
     qualidade,
   );
@@ -64,7 +64,8 @@ function cor(id, saida, cores, { contraste = 1.15, brilho = 0, saturacao = 1.1, 
 
 const relevo = (id, saida, lado = 1024) => ffmpeg([arquivo(id, 'nor_gl')], `scale=${lado}:${lado}:flags=lanczos`, saida, 84);
 
-cor('metasequoia_bark', 'casca.webp', [1.62, 1.14, 0.62], { contraste: 1.3, brilho: 0.07, saturacao: 1.25 });
+// O líquen amarelo da casca vira casca clara.
+cor('metasequoia_bark', 'casca.webp', [1.62, 1.14, 0.62], { contraste: 1.3, brilho: 0.07, saturacao: 1.25, curva: '0/0 0.5/0.5 0.75/0.62 1/0.66', verde: '0/0 0.3/0.3 0.45/0.35 1/0.4', azul: '0/0 0.1/0.08 1/0.22' });
 relevo('metasequoia_bark', 'casca_relevo.webp');
 cor('forrest_ground_01', 'musgo.webp', [0.95, 1.08, 0.34], { contraste: 1.5, brilho: 0.04, saturacao: 1.35 });
 relevo('forrest_ground_01', 'musgo_relevo.webp', 512);
