@@ -20,7 +20,7 @@ import { type Arvore, BOCA, LONGE, MATA, type Mapa, type Mata, TIPOS_DE_ARVORE, 
 import { type Texturas, material, materialDeFolha, materialDoChao } from './materiais';
 
 /** Do verde azulado do clipe. */
-export const COR_DA_COPA = new Color(2.3, 2.75, 2.7);
+export const COR_DA_COPA = new Color(1.65, 2.3, 2);
 /** Metros de Z por bloco: cada bloco some inteiro quando sai da tela. */
 const BLOCO = 26;
 const CIMA = new Vector3(0, 1, 0);
@@ -77,7 +77,7 @@ export interface Matas {
 }
 
 export function criarMatas(mapa: Mapa, t: Texturas): Matas {
-  const casca = material({ map: t.casca, normalMap: t.casca_relevo, color: new Color(1.04, 0.98, 0.72), vertexColors: true, shininess: 8, specular: '#140c06' });
+  const casca = material({ map: t.casca, normalMap: t.casca_relevo, color: new Color(0.94, 1.07, 0.76), vertexColors: true, shininess: 8, specular: '#140c06' });
   casca.normalScale.set(1.5, 1.5);
   const pedra = material({ map: t.pedra, normalMap: t.pedra_relevo, vertexColors: true, triplanar: 1.9, shininess: 14, specular: '#1c1b18' });
   const chao = materialDoChao(t);

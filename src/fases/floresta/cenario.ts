@@ -47,7 +47,7 @@ interface Clima {
 const CLIMAS = {
   mata: { nevoa: '#060d0c', perto: 14, longe: 74, ceu: '#9cc4c0', chao: '#2c3224', ambiente: 0.58, sol: 1.7, contra: '#a8c8c0', forca: 0.16 },
   mina: { nevoa: '#0c0a09', perto: 14, longe: 62, ceu: '#6c7078', chao: '#3c3632', ambiente: 0.16, sol: 1.6, contra: '#000000', forca: 0 },
-  alto: { nevoa: '#5a78a4', perto: 90, longe: 900, ceu: '#93a8d8', chao: '#24443c', ambiente: 0.72, sol: 1.45, contra: '#8fa8ff', forca: 0.15 },
+  alto: { nevoa: '#46628c', perto: 90, longe: 900, ceu: '#a0b0c4', chao: '#1c3424', ambiente: 0.5, sol: 1.4, contra: '#8fa8ff', forca: 0.15 },
   abertura: { nevoa: '#060d0c', perto: 14, longe: 74, ceu: '#9cc4c0', chao: '#2c3224', ambiente: 0.4, sol: 1.7, contra: '#ffb070', forca: 0.95 },
 } satisfies Record<string, Clima>;
 
@@ -109,8 +109,8 @@ export class Cenario {
     this.#carrinho = criarCarrinho(t);
     this.#farol = new Sprite(new SpriteMaterial({ map: pintarHalo(), color: '#ff3418', blending: AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
     this.#alto = new Alto(this.mapa, this.escalada, t);
-    this.#ceu = criarCeu({ topo: '#3b3f9c', horizonte: '#8aa0dc', nuvem: '#e8e4ff', sombraDaNuvem: '#7c86cc', cobertura: 0.42, sol: SOL, corDoSol: COR_DO_SOL });
-    this.#vestir(this.personagem.raiz, 0.46);
+    this.#ceu = criarCeu({ topo: '#27357c', horizonte: '#6a86c4', nuvem: '#cfd4ea', sombraDaNuvem: '#5f6ea8', cobertura: 0.42, sol: SOL, corDoSol: COR_DO_SOL });
+    this.#vestir(this.personagem.raiz, 0.56);
     this.#faiscas.gravidade = -9;
     // A copa deixa passar um pouco: sombra cheia apagaria a trilha inteira.
     this.#sol.shadow.intensity = 0.8;
@@ -279,7 +279,7 @@ export class Cenario {
     const naMina = momento === 'mina' || momento === 'capotou';
     const naRoda = momento === 'cerco' || momento === 'escalada';
     const quem = naRoda ? null : momento !== 'mata' ? null : segunda ? turma.todos.find(l => l.estado === 'avisando' || l.estado === 'investindo') ?? null : cacador.estado !== 'escondido' && cacador.estado !== 'passou' ? cacador : urso.estado !== 'pastando' && urso.estado !== 'desistiu' ? urso : null;
-    this.#claro.intensity = aproximar(this.#claro.intensity, naRoda ? 130 : quem ? 26 : 0, naRoda || quem ? 9 : 3, dt);
+    this.#claro.intensity = aproximar(this.#claro.intensity, naRoda ? 34 : quem === null ? 0 : quem === cacador ? 44 : 26, naRoda || quem ? 9 : 3, dt);
     if (naMina) {
       // A lanterna do carrinho: entre uma lâmpada e outra ainda se vê quem joga.
       this.#claro.intensity = 5;
@@ -290,13 +290,16 @@ export class Cenario {
       const [dx, dz] = [visto.x - quem.x, visto.z - quem.z];
       const d = Math.hypot(dx, dz) || 1;
       const perto = Math.min(2.6, d * 0.6);
-      this.#claro.position.set(quem.x + (dx / d) * perto + (dz / d) * 1.3, quem.y + 2.9, quem.z + (dz / d) * perto - (dx / d) * 1.3);
+      this.#claro.position.set(quem.x + (dx / d) * perto + (dz / d) * 1.3, quem.y + (quem === cacador ? 4.6 : 2.9), quem.z + (dz / d) * perto - (dx / d) * 1.3);
     }
     // No encontro e lá no alto o sol chega até ele.
     const { sombra } = comum;
-    const aberto = quem !== null || naRoda || (segunda && this.mapa.naClareira(visto.x, visto.z));
+    const { cabana } = this.mapa;
+    const aberto = quem !== null || naRoda || (segunda && (this.mapa.naClareira(visto.x, visto.z) || Math.abs(visto.z - cabana.z + 6) < 16));
+    // A segunda mata é mais rala: o sol entra mais perto dele.
+    const [perto, longe] = aberto ? [1.6, 5] : segunda ? [3, 8] : [5, 13];
     if (acima) sombra.value.set(-2, -1);
-    else sombra.value.set(aproximar(Math.max(0, sombra.value.x), aberto ? 1.6 : 5, 3, dt), aproximar(Math.max(0.1, sombra.value.y), aberto ? 5 : 13, 3, dt));
+    else sombra.value.set(aproximar(Math.max(0, sombra.value.x), perto, 3, dt), aproximar(Math.max(0.1, sombra.value.y), longe, 3, dt));
   }
 
   #avisar(carrinho: Carrinho, naMina: boolean): void {

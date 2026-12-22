@@ -39,7 +39,7 @@ export function criarMorro(mapa: Mapa, t: Texturas): Group {
   grupo.add(chao);
 
   const s = new Sorteio(mapa.semente + 1700);
-  const madeira = material({ map: t.casca, normalMap: t.casca_relevo, color: new Color(1.25, 1.28, 0.86), vertexColors: true, shininess: 4 });
+  const madeira = material({ map: t.casca, normalMap: t.casca_relevo, color: new Color(1.05, 1.22, 0.9), vertexColors: true, shininess: 4 });
   const postos: { x: number; z: number; r: number; d: number }[] = [];
   for (let i = 0; i < 5200 && postos.length < 1150; i++) {
     const d = misturar(9, 285, s.valor() ** 0.72);

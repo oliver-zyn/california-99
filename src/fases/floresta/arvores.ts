@@ -317,10 +317,10 @@ export function criarSamambaia(semente: number, folhas: number): BufferGeometry 
 
 /** Recortes dos tufos de capim. */
 const CAPINS: readonly [number, number, number, number][] = [
-  [0.185, 0.115, 0.485, 0.265],
-  [0.575, 0.115, 0.8, 0.245],
+  [0.185, 0.115, 0.485, 0.25],
+  [0.575, 0.138, 0.8, 0.245],
   [0.0, 0.0, 0.17, 0.125],
-  [0.225, 0.0, 0.485, 0.125],
+  [0.225, 0.0, 0.485, 0.111],
   [0.56, 0.0, 0.79, 0.125],
 ];
 

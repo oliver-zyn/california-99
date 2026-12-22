@@ -31,9 +31,9 @@ const VOO = 1.35;
 /** Do meio da roda até o tronco, por cima dos lenhadores. */
 const SALTO = 0.85;
 const NO_TOPO = 5.4;
-/** Trechos sem tora nem bicho, em que a câmera corre de lado: Z na primeira mata, metros da saída na segunda. */
-const LADO_NA_PRIMEIRA = [38.6, URSO.gatilho - 1] as const;
-const LADO_NA_SEGUNDA = [61, 66.5] as const;
+/** Trechos sem tora, em que a câmera corre de lado: Z na primeira mata, metros da saída na segunda. */
+const LADO_NA_PRIMEIRA = [38.6, URSO.gatilho + 0.5] as const;
+const LADO_NA_SEGUNDA = [77, 90] as const;
 /** A quantos metros da árvore a roda se fecha. */
 const CERCO = 7.2;
 const CIMA = new Vector3(0, 1, 0);
@@ -599,11 +599,13 @@ export default function floresta(ctx: Contexto): Fase {
     }
     // Dá a volta por ele até as costas.
     const k = degrau(2.6, ABERTURA, t);
-    const a = misturar(0, Math.PI - 0.12, k);
-    const d = misturar(1.95, 3.7, k);
-    v.set(visto.x - Math.sin(a) * d - (1 - k) * 0.35, visto.y + misturar(1.42, 1.95, k), visto.z + Math.cos(a) * d);
-    w.set(visto.x + misturar(0.1, 0.45, k), visto.y + misturar(1.28, 1.2, k), visto.z);
-    camera.mirar({ posicao: v, olhar: w, campo: misturar(46, 54, k), taxa: Infinity }, dt);
+    // Acaba onde a câmera da trilha começa: entre as duas não há corte.
+    const { volta, distancia, altura, mira, desvio, campo } = VISTA.trilha;
+    const a = misturar(0, Math.PI - volta, k);
+    const d = misturar(1.95, distancia, k);
+    v.set(visto.x - Math.sin(a) * d - (1 - k) * 0.35, visto.y + misturar(1.42, altura, k), visto.z + Math.cos(a) * d);
+    w.set(visto.x + misturar(0.1, desvio, k), visto.y + misturar(1.28, mira, k), visto.z);
+    camera.mirar({ posicao: v, olhar: w, campo: misturar(46, campo, k), taxa: Infinity }, dt);
   }
 
   function filmar(dt: number): void {
@@ -674,7 +676,7 @@ export default function floresta(ctx: Contexto): Fase {
     if (!roda) return;
     const k = degrau(0, 1.1, tempo);
     const y = chao(roda.x, roda.z);
-    const alto = misturar(3.4, 6 + (roda.raio - 2) * 0.95, k);
+    const alto = misturar(3.2, 4.7 + (roda.raio - 2) * 0.75, k);
     v.set(misturar(visto.x, roda.x, 0.6), y + alto, misturar(visto.z, roda.z, 0.6) - misturar(3, 0.7, k));
     w.set(misturar(visto.x, roda.x, 0.6), y + misturar(1.2, 0.8, k), misturar(visto.z, roda.z, 0.6) + 0.1);
     camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: 4.5 }, dt);
@@ -746,7 +748,7 @@ export default function floresta(ctx: Contexto): Fase {
     const [d, lado] = [misturar(3.4, 2.15, chega), 0.42];
     v.set(visto.x - Math.sin(r) * d + Math.cos(r) * lado, visto.y + misturar(1.2, 1.62, chega), visto.z - Math.cos(r) * d - Math.sin(r) * lado);
     w.set(visto.x + Math.sin(r) * 2 + Math.cos(r) * lado, visto.y + 1.34, visto.z + Math.cos(r) * 2 - Math.sin(r) * lado);
-    camera.mirar({ posicao: v, olhar: w, campo: 52, taxa: tempo < 1.3 ? 4 : 12 }, dt);
+    camera.mirar({ posicao: v, olhar: w, campo: 52, taxa: misturar(1.2, 12, degrau(0, 1.5, tempo)) }, dt);
   }
 
   /** A mão esquerda fica na ponta da árvore; a direita é da animação. */

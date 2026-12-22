@@ -24,7 +24,7 @@ export class Alto {
     escalada: Escalada,
     t: Texturas,
   ) {
-    const casca = material({ map: t.casca, normalMap: t.casca_relevo, vertexColors: true, shininess: 6 });
+    const casca = material({ map: t.casca, normalMap: t.casca_relevo, color: new Color(0.94, 1.07, 0.76), vertexColors: true, shininess: 6 });
     const folha = materialDeFolha(t.ramos, new Color(1.3, 2.1, 2.1), 0);
     const copa = materialDeFolha(t.copa, COR_DA_COPA, 0);
     this.#criarTocos(escalada, casca);
@@ -85,7 +85,7 @@ export class Alto {
     const chao = this.mapa.altura(gigante.x, gigante.z);
     const s = new Sorteio(this.mapa.semente + 900);
     // De perto, copas cheias; ao longe, as mesmas com menos folhas.
-    const perto = [criarCopaCheia(21, 74), criarCopaCheia(22, 74, { ponta: 0.6 }), criarCopaCheia(23, 80, { ponta: 0.95, tufo: 0.3 })];
+    const perto = [criarCopaCheia(21, 130, { tufo: 0.27 }), criarCopaCheia(22, 130, { ponta: 0.6, tufo: 0.27 }), criarCopaCheia(23, 120, { ponta: 0.95, tufo: 0.24 })];
     const longe = [criarCopaCheia(24, 30, { folhas: 4, tufo: 0.5 }), criarCopaCheia(25, 30, { folhas: 4, tufo: 0.5, ponta: 0.6 })];
     const lugares: { x: number; z: number; d: number; sobe?: number }[] = [];
     // Do mais perto ao mais longe, cada vez mais espaçadas e largas.
