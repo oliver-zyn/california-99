@@ -77,7 +77,7 @@ export interface Estilo {
   /** Altura da letra maiúscula em pixels. */
   altura: number;
   cor?: string;
-  /** `cheia`; `vazada`, com um corte claro no meio do traço; `contorno`, só a borda. */
+  /** `cheia`; `vazada`, com um corte claro no meio do traço; `contorno`, borda clara e miolo escuro. */
   tipo?: 'cheia' | 'vazada' | 'contorno';
   /** Espessura do traço em unidades da letra (a altura tem 6). */
   peso?: number;
@@ -85,6 +85,8 @@ export interface Estilo {
   brilho?: string;
   /** Sombra dura para baixo e para a direita, como relevo. */
   relevo?: string;
+  /** Fio escuro em volta da letra, para ela se ler também sobre neve, espuma e nuvem. */
+  fio?: string;
   alinhar?: 'esquerda' | 'centro' | 'direita';
 }
 
@@ -131,44 +133,64 @@ function riscar(g: CanvasRenderingContext2D, traco: Traco, x0: number, e: number
 }
 
 const MARGEM = 0.5;
+/** Miolo das letras de contorno: some no escuro e segura a letra no claro, como no clipe. */
+const MIOLO = 'rgba(26,30,48,.62)';
 const guardados = new Map<string, HTMLCanvasElement>();
 const LIMITE_GUARDADOS = 500;
 
 function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLCanvasElement {
-  const { altura, cor, tipo, peso, brilho, relevo } = estilo;
+  const { altura, cor, tipo, peso, brilho, relevo, fio } = estilo;
   const e = altura / 6;
   const borda = Math.ceil(altura * MARGEM);
-  const tela = document.createElement('canvas');
-  tela.width = Math.ceil(larguraDoTexto(texto, altura) + altura * INCLINACAO + borda * 2);
-  tela.height = Math.ceil(altura + borda * 2);
-  const g = tela.getContext('2d')!;
-  g.translate(borda, borda);
-  g.lineJoin = 'round';
-  g.lineCap = 'butt';
-  g.beginPath();
-  let x = 0;
-  for (const { letra, acentos } of letrasDe(texto)) {
-    const [largura, ...tracos] = letra;
-    for (const traco of [...tracos, ...acentos]) riscar(g, traco, x, e);
-    x += largura + ESPACO;
-  }
+  const folha = () => {
+    const tela = document.createElement('canvas');
+    tela.width = Math.ceil(larguraDoTexto(texto, altura) + altura * INCLINACAO + borda * 2);
+    tela.height = Math.ceil(altura + borda * 2);
+    return { tela, g: tela.getContext('2d')! };
+  };
+  const tracar = (g: CanvasRenderingContext2D, desvio = 0) => {
+    g.translate(borda + desvio, borda + desvio);
+    g.lineJoin = 'round';
+    g.lineCap = 'butt';
+    g.beginPath();
+    let x = 0;
+    for (const { letra, acentos } of letrasDe(texto)) {
+      const [largura, ...tracos] = letra;
+      for (const traco of [...tracos, ...acentos]) riscar(g, traco, x, e);
+      x += largura + ESPACO;
+    }
+  };
+  const { tela, g } = folha();
+  tracar(g);
   g.strokeStyle = cor;
   g.lineWidth = peso * e;
   g.stroke();
   if (tipo !== 'cheia') {
+    const oco = Math.max(0.8, (tipo === 'contorno' ? peso - 0.62 : peso * 0.34) * e);
     g.globalCompositeOperation = 'destination-out';
-    g.globalAlpha = tipo === 'contorno' ? 0.86 : 0.55;
-    g.lineWidth = Math.max(0.8, (tipo === 'contorno' ? peso - 0.62 : peso * 0.34) * e);
+    g.globalAlpha = tipo === 'contorno' ? 1 : 0.55;
+    g.lineWidth = oco;
     g.stroke();
     g.globalAlpha = 1;
+    if (tipo === 'contorno') {
+      g.globalCompositeOperation = 'destination-over';
+      g.strokeStyle = MIOLO;
+      g.stroke();
+    }
     g.globalCompositeOperation = 'source-over';
   }
-  if (!brilho && !relevo) return tela;
+  if (!brilho && !relevo && !fio) return tela;
 
-  const final = document.createElement('canvas');
-  final.width = tela.width;
-  final.height = tela.height;
-  const f = final.getContext('2d')!;
+  const { tela: final, g: f } = folha();
+  if (fio) {
+    f.save();
+    // Um pouco para baixo e para a direita: de um lado é contorno, do outro vira sombra.
+    tracar(f, e * 0.14);
+    f.strokeStyle = fio;
+    f.lineWidth = Math.max(2, (peso + 0.62) * e);
+    f.stroke();
+    f.restore();
+  }
   if (relevo) {
     f.shadowColor = relevo;
     f.shadowOffsetX = altura * 0.05;
@@ -203,6 +225,7 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
     peso: estilo.peso ?? 1.25,
     brilho: estilo.brilho ?? '',
     relevo: estilo.relevo ?? '',
+    fio: estilo.fio ?? '',
   };
   const chave = `${texto}|${Object.values(completo).join('|')}`;
   let imagem = guardados.get(chave);
