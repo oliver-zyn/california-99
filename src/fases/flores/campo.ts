@@ -75,6 +75,8 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms): void {
       // No fim do alcance ela murcha: canteiro nenhum aparece de repente.
       aberta *= 1.0 - smoothstep(86.0, 106.0, distance(cameraPosition, vec3(pe.x, 0.0, pe.y)));
       float some = mix(1.0, step(sorte, 0.62), naMata(pe));
+      // Do vermelho ao amarelo, e folhas mais novas ou mais velhas.
+      vColor.rgb *= mix(vec3(mix(0.75, 1.5, fract(sorte * 5.3))), vec3(1.0, mix(0.62, 1.4, pow(fract(sorte * 9.7), 1.6)), 1.0), centro.w);
       // De longe a flor cresce: do tamanho certo, sumiria entre as folhas.
       transformed = mix(transformed, centro.xyz + (transformed - centro.xyz) * aberta * some * (1.0 + 2.4 * smoothstep(5.0, 45.0, cameraPosition.y)), centro.w);
       float alto = transformed.y;
