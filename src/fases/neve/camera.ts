@@ -124,6 +124,8 @@ export const PLANOS: readonly Plano[] = [
   { de: ARCOS[0]! - 13, ate: ARCOS[0]! + 11, noAr: false, vista: { volta: -0.8, distancia: 2.7, altura: 0.55, mira: 1, desvio: 0.5, campo: 60 }, folga: 0.3 },
   // Primeira fenda: de cima, com o abismo e as pedras embaixo.
   { de: FENDAS[0]!.z - 3, ate: FENDAS[0]!.z + 60, noAr: true, vista: { volta: 0.55, distancia: 2.7, altura: 2.5, mira: 0.55, desvio: 0.45, campo: 64 } },
+  // Entre as pedras: do alto, com o caminho livre inteiro à vista.
+  { de: 424, ate: 504, noAr: false, vista: { volta: 0.42, distancia: 4.4, altura: 3.2, mira: 0.75, desvio: 0.9, campo: 58 } },
   // Subida da crista: rente à neve, contra o céu.
   { de: ARCOS[1]! + 14, ate: CRISTA + 1, noAr: false, vista: { volta: 0.6, distancia: 2.7, altura: 0.3, mira: 1.05, desvio: 0.6, campo: 60 }, folga: 0.25 },
   // Salto da crista: de lado e de baixo, contra o sol; depois quase de frente, com a serra atrás.

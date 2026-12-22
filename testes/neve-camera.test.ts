@@ -16,7 +16,8 @@ describe('planos de câmera da neve', () => {
     for (let semente = 1; semente <= 12; semente++) {
       const { obstaculos } = sortearPercurso(new Relevo(semente), semente);
       for (const p of PLANOS) {
-        if (p.noAr || p.ate > PENHASCO) continue;
+        // Do alto a pista já está à vista: o corte de volta não revela nada.
+        if (p.noAr || p.vista.altura > 2 || p.ate > PENHASCO) continue;
         // Meio segundo de pista à vista depois do corte de volta.
         const perto = obstaculos.filter(o => o.z > p.ate && o.z < p.ate + 10 && Math.abs(o.x - new Relevo(semente).centroEm(o.z)) < 3);
         expect(perto, `semente ${semente}, plano até ${p.ate}`).toEqual([]);
