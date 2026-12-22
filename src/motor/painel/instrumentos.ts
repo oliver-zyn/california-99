@@ -131,25 +131,33 @@ export class Mapa implements Instrumento {
     // de perto, fileira por fileira, do fundo para cá, porque a serra da frente cobre a de trás.
     const porFileira = zoom >= 460;
     let porTom: number[][] = [];
-    const tracar = (quadrados: readonly number[]) => {
-      for (const k of quadrados) {
-        g.moveTo(px[k]!, py[k]!);
-        g.lineTo(px[k + 1]!, py[k + 1]!);
-        g.lineTo(px[k + colunas + 1]!, py[k + colunas + 1]!);
-        g.lineTo(px[k + colunas]!, py[k + colunas]!);
-        g.closePath();
-      }
-    };
     const pintar = () => {
       porTom.forEach((quadrados, tom) => {
         const v = Math.round((tom / tons) * 245);
         g.fillStyle = `rgb(${v},${v},${Math.min(255, v + 4)})`;
         g.beginPath();
-        tracar(quadrados);
+        for (const k of quadrados) {
+          g.moveTo(px[k]!, py[k]!);
+          g.lineTo(px[k + 1]!, py[k + 1]!);
+          g.lineTo(px[k + colunas + 1]!, py[k + colunas + 1]!);
+          g.lineTo(px[k + colunas]!, py[k + colunas]!);
+        }
         g.fill();
       });
+      // Cada quadrado risca o lado de cima e o da esquerda; os outros dois, só quando não há vizinho que risque.
+      const tem = new Set(porTom.flat());
       g.beginPath();
-      porTom.forEach(tracar);
+      for (const k of tem) {
+        const abaixo = k + colunas;
+        g.moveTo(px[k + 1]!, py[k + 1]!);
+        g.lineTo(px[k]!, py[k]!);
+        g.lineTo(px[abaixo]!, py[abaixo]!);
+        if (!tem.has(abaixo)) g.lineTo(px[abaixo + 1]!, py[abaixo + 1]!);
+        if (!tem.has(k + 1)) {
+          g.moveTo(px[k + 1]!, py[k + 1]!);
+          g.lineTo(px[abaixo + 1]!, py[abaixo + 1]!);
+        }
+      }
       g.stroke();
       porTom = [];
     };
