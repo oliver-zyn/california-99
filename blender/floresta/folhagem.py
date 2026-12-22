@@ -1,6 +1,6 @@
-"""Desenha os tufos de folha e a parede de copas ao longe, com transparência, para public/modelos/floresta/.
+"""Desenha os tufos de folha, os da copa e a parede de copas ao longe, com transparência, para public/modelos/floresta/.
 
-    blender --background --factory-startup --python blender/floresta/folhagem.py [-- tufo parede]
+    blender --background --factory-startup --python blender/floresta/folhagem.py [-- tufo copa parede]
 """
 import math
 import sys
@@ -130,34 +130,52 @@ def tufo():
     gravar("tufo")
 
 
+def copa():
+    """Quatro tufos redondos de copa, num atlas de 2 por 2: folha miúda, miolo escuro e borda irregular."""
+    f = Folhas(21)
+    for quadro in range(4):
+        cx, cz = 0.5 + quadro % 2, 0.5 + quadro // 2
+        # Vários caroços fazem o contorno de nuvem.
+        carocos = [(0.0, -0.03, 0.27)] + [(0.25 * math.cos(a + quadro), 0.22 * math.sin(a + quadro) - 0.02, f.r.uniform(0.11, 0.17)) for a in np.arange(7) * 0.9]
+        for px, pz, raio in carocos:
+            for _ in range(int(1100 * raio)):
+                n = f.r.normal(size=3)
+                n /= np.linalg.norm(n)
+                n[1] = -abs(n[1])
+                base = np.array([cx + px, 0, cz + pz]) + n * raio * [0.62, 1, 0.62]
+                alto = 0.5 + 0.5 * n[2]
+                # De frente, o ramo se deita de lado: apontado para a câmera ele sumiria.
+                volta = f.r.uniform(0, 2 * math.pi)
+                d = n * [1, 0.2, 1] + np.array([math.cos(volta), -0.25, math.sin(volta) + 0.15]) * (0.25 + 0.9 * -n[1])
+                tom = (0.22 + 0.78 * alto) * (0.55 + 0.45 * -n[1]) * f.r.uniform(0.65, 1.15)
+                f.ramo(base, d, raio * f.r.uniform(0.34, 0.6), 7, 0.021, f.r.uniform(0.2, 0.9), min(1, tom), 0.002)
+    f.objeto(material("copa", "#0a201f", "#9fcdb0"))
+    cena(1024, 1024, 2.0, (1, 1), 0.75, 3.0, (30, 14, 0))
+    gravar("copa")
+
+
 def parede():
-    """Copas fechadas ao longe. Repete na horizontal: cada ramo perto da borda aparece dos dois lados."""
+    """Copas ao longe, com frestas por onde se vê o céu. Repete na horizontal: cada ramo perto da borda aparece dos dois lados."""
     f = Folhas(9)
     larg = 8.0
-    for fundo in range(5):
-        for i in range(330):
+    for fundo in range(1, 5):
+        for i in range(400):
             x, z = f.r.uniform(0, larg), f.r.uniform(-0.6, 4.0)
             a = f.r.uniform(0, 2 * math.pi)
             tom = f.r.uniform(0.35, 1.0) * (0.35 + 0.16 * fundo)
-            d = np.array([math.cos(a), -0.6, 0.45 * math.sin(a) + 0.12])
+            d = np.array([math.cos(a), -0.35, 0.8 * math.sin(a)])
             semente = int(f.r.integers(1 << 30))
             for dx in (0, larg) if x < 1 else (0, -larg) if x > larg - 1 else (0,):
                 f.r, antes = np.random.default_rng(semente), f.r
-                f.ramo([x + dx, 6 - fundo * 1.4, z], d, 0.75, 15, 0.13, 0.7, tom, 0.012)
+                f.ramo([x + dx, 6 - fundo * 1.4, z], d, 0.6, 14, 0.1, 0.8, tom, 0.01)
                 f.r = antes
     f.objeto(material("parede", "#04100f", "#4f9488"))
-    fundo = bpy.data.meshes.new("fundo")
-    fundo.from_pydata([(-2, 9, -3), (10, 9, -3), (10, 9, 8), (-2, 9, 8)], [], [[0, 1, 2, 3]])
-    m = bpy.data.materials.new("fundo")
-    next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = cor("#061210")
-    fundo.materials.append(m)
-    bpy.context.scene.collection.objects.link(bpy.data.objects.new("fundo", fundo))
     cena(1024, 512, larg, (larg / 2, 2), 0.7, 3.2)
     gravar("parede")
 
 
 if __name__ == "__main__":
     pedidos = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for nome in pedidos or ["tufo", "parede"]:
+    for nome in pedidos or ["tufo", "copa", "parede"]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        {"tufo": tufo, "parede": parede}[nome]()
+        {"tufo": tufo, "copa": copa, "parede": parede}[nome]()
