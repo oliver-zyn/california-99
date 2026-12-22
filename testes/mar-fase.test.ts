@@ -1,0 +1,159 @@
+import { type Object3D, Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as poses from '../src/fases/centro/poses';
+import { Diretor } from '../src/fases/mar/camera';
+import { BAIA, FIM } from '../src/fases/mar/fundo';
+import { Nadador } from '../src/fases/mar/nado';
+import { aguaEm, Onda } from '../src/fases/mar/onda';
+import { Moradores } from '../src/fases/mar/vida';
+import { CameraJogo } from '../src/motor/camera';
+import type { Comandos } from '../src/motor/entrada';
+import { Placar, TEMPO_INICIAL } from '../src/motor/placar';
+import { correr, type Partida } from './robo';
+
+vi.mock('../src/fases/centro/poses', async original => {
+  const de = await original<typeof poses>();
+  return { ...de, desfazer: vi.fn(de.desfazer), levarMao: vi.fn(de.levarMao) };
+});
+
+afterEach(() => void vi.restoreAllMocks());
+
+const PASSO = 1 / 60;
+
+/** Joga desenhando um quadro por passo, como no navegador a 60 Hz, e conta cada quadro a `olhar`. */
+async function filmar(
+  semente: number,
+  olhar: (quadro: { partida: Partida; camera: CameraJogo; cortou: boolean; repetir(): void }) => void,
+  mandar?: (partida: Partida) => Partial<Comandos>,
+) {
+  let camera!: CameraJogo;
+  let cortou = false;
+  const { mirar, cortar } = CameraJogo.prototype;
+  vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {
+    camera = this;
+    this.intensidade = 0;
+    mirar.apply(this, a);
+  });
+  vi.spyOn(CameraJogo.prototype, 'cortar').mockImplementation(function (this: CameraJogo) {
+    cortou = true;
+    cortar.call(this);
+  });
+  let desenhar: Partida['fase']['desenhar'] | undefined;
+  return correr('mar', semente, (_, partida) => {
+    const { fase } = partida;
+    if (!desenhar) {
+      desenhar = fase.desenhar.bind(fase);
+      // O robô desenha de seis em seis passos: aqui quem desenha é o teste.
+      fase.desenhar = () => undefined;
+    }
+    desenhar(1, PASSO);
+    const foi = cortou;
+    olhar({ partida, camera, cortou, repetir: () => desenhar!(1, 0) });
+    // Só o corte que este quadro mostrou; o que ele pediu ao desenhar vale também.
+    if (foi) cortou = false;
+    return mandar ? mandar(partida) : fase.piloto();
+  });
+}
+
+const moradoresDe = ({ cena }: Partida): Object3D[] => {
+  let achado: Object3D | undefined;
+  cena.traverse(o => void (o instanceof Moradores && (achado = o)));
+  return achado!.children;
+};
+
+describe('cortes de câmera no mar', () => {
+  it.each([7, 11])('no quadro do corte já está em cena quem aparece no seguinte, e ninguém tampa o jogador, na semente %i', async semente => {
+    let cortes = 0;
+    const [quem, ate, dele] = [new Vector3(), new Vector3(), new Vector3()];
+    await filmar(semente, ({ partida, camera, cortou, repetir }) => {
+      const z = partida.personagem.raiz.position.z;
+      if (!cortou || z > FIM + 6) return;
+      cortes++;
+      const vistos = moradoresDe(partida).map(o => o.visible);
+      const lente = camera.three.position.clone();
+      // A linha vai da lente ao quadril, que é onde o corpo gira.
+      quem.set(0, 0.97, 0).applyQuaternion(partida.personagem.raiz.quaternion).add(partida.personagem.raiz.position);
+      ate.copy(quem).sub(lente);
+      const comprimento = ate.length();
+      ate.divideScalar(comprimento);
+      for (const o of moradoresDe(partida)) {
+        // Os que andam no fundo não se desviam.
+        if (!o.visible || Math.abs(o.rotation.x) + Math.abs(o.rotation.z) < 1e-6) continue;
+        dele.copy(o.position).sub(lente);
+        const ao = dele.dot(ate);
+        if (ao < 0.2 || ao > comprimento) continue;
+        expect(dele.addScaledVector(ate, -ao).length(), `z ${z.toFixed(1)}`).toBeGreaterThan(1);
+      }
+      repetir();
+      expect(moradoresDe(partida).map(o => o.visible), `z ${z.toFixed(1)}`).toEqual(vistos);
+    });
+    expect(cortes).toBeGreaterThanOrEqual(5);
+  });
+
+  it('no surfe a câmera troca de plano e nunca entra na água, nem com ele no alto da parede', async () => {
+    let onda: Onda | undefined;
+    const cortes: number[] = [];
+    let quadro = 0;
+    await filmar(3, ({ partida, camera, cortou }) => {
+      if (partida.personagem.raiz.position.z < FIM + 60) return;
+      partida.cena.traverse(o => void (o instanceof Onda && (onda = o)));
+      quadro++;
+      if (cortou) cortes.push(quadro / 60);
+      const p = camera.three.position;
+      expect(p.y - aguaEm(p.z - onda!.position.z, p.x)).toBeGreaterThan(0.3);
+    }, ({ personagem, fase }) => (personagem.raiz.position.z < FIM + 60 ? fase.piloto() : { ...fase.piloto(), y: 1 }));
+    // A saída da água e os cinco planos, sem dois cortes emendados.
+    expect(cortes.length).toBeGreaterThanOrEqual(5);
+    for (let i = 1; i < cortes.length; i++) expect(cortes[i]! - cortes[i - 1]!).toBeGreaterThan(1.9);
+  });
+});
+
+describe('comando e corpo no mar', () => {
+  it('o lado que chega ao nado é o que o diretor de câmera traduziu', async () => {
+    const lados = new Set<number>();
+    vi.spyOn(Diretor.prototype, 'lateral').mockReturnValue(0.123);
+    const passo = Nadador.prototype.passo;
+    vi.spyOn(Nadador.prototype, 'passo').mockImplementation(function (this: Nadador, dt, c) {
+      if (this.posicao.z < BAIA + 60) lados.add(c.x);
+      passo.call(this, dt, c);
+    });
+    await correr('mar', 5, () => ({ x: 1, especial: true }));
+    lados.delete(0);
+    expect([...lados]).toEqual([0.123]);
+  });
+
+  it('os braços da carona são devolvidos antes de cada quadro e depois dela', async () => {
+    const [mao, solta] = [vi.mocked(poses.levarMao), vi.mocked(poses.desfazer)];
+    mao.mockClear();
+    solta.mockClear();
+    await correr('mar', 7);
+    const maos = mao.mock.invocationCallOrder;
+    const soltas = solta.mock.invocationCallOrder;
+    expect(maos.length).toBeGreaterThan(20);
+    // Duas mãos por quadro, e `desfazer` entre um quadro e o outro.
+    for (let i = 2; i < maos.length; i += 2) expect(soltas.some(x => x > maos[i - 1]! && x < maos[i]!)).toBe(true);
+    // Depois da carona vem o surfe: ali também, e não só no fim da fase.
+    expect(soltas.filter(x => x > maos.at(-1)!).length).toBeGreaterThan(20);
+  });
+});
+
+describe('relógio no mar', () => {
+  it('não acaba no meio da carona nem do salto final', async () => {
+    for (const quando of [FIM + 60, 0]) {
+      const placar = new Placar();
+      let apertou = false;
+      const { fim } = await correr('mar', 7, (_, { fase, personagem }) => {
+        // `queda_livre` começa na carona e no salto: o instante em que o jogador já não pode mais falhar.
+        if (!apertou && vi.mocked(poses.levarMao).mock.calls.length > 0 && quando === 0) apertou = Boolean(placar.passo(placar.tempo - 0.5)) || true;
+        if (!apertou && quando > 0 && personagem.raiz.position.y > 9 && personagem.raiz.position.z > quando) apertou = Boolean(placar.passo(placar.tempo - 0.5)) || true;
+        // No surfe o relógio volta a correr: aqui só interessa a carona.
+        if (quando === 0 && apertou && personagem.raiz.position.z > FIM + 60) placar.devolverTempo(PASSO);
+        return fase.piloto();
+      }, { placar });
+      expect(apertou).toBe(true);
+      expect(fim).toBe('concluir');
+      expect(placar.tempo).toBeLessThan(TEMPO_INICIAL);
+      vi.mocked(poses.levarMao).mockClear();
+    }
+  });
+});
