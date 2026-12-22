@@ -49,7 +49,7 @@ export default function libelula(ctx: Contexto): Fase {
   const tela = new CameraDeVoo();
   const esfera = new Esfera();
   const sol = new Sol({ direcao: SOL, sombra: 150, resolucao: 3072, forca: 0.85, cor: '#fff2dc' });
-  const ambiente = luzAmbiente('#d3d6ea', 0.9);
+  const ambiente = luzAmbiente('#d3d6ea', 0.76);
   /** Claridade que volta dos prédios iluminados: dá volume às faces na sombra. */
   const rebatida = new DirectionalLight('#d6dcff', 0.42 * Math.PI);
   const lanterna = new PointLight('#fff0e0', 0, 13, 1.1);
@@ -394,14 +394,14 @@ export default function libelula(ctx: Contexto): Fase {
     const k = (voo.s - c.s0) / (c.s1 - c.s0);
     if (c.vista === 'recuo') {
       if (k > 0.8) return { corta: false, taxa: 5 };
-      Object.assign(vista, { volta: 3.02, distancia: 4.7, altura: 1.75, mira: 0.45, desvio: 0.2, campo: 56, gira: 0.7 });
+      Object.assign(vista, { volta: 3.02, distancia: 4.3, altura: 1.6, mira: 0.45, desvio: 0.2, campo: 56, gira: 0.7 });
       return { corta: mudou, taxa: 2 };
     }
     if (c.vista === 'maquina') return { corta: false, taxa: 4 };
     if (k > 0.8) return { corta: false, taxa: 4.4 };
     const lado = c.vista === 'lado' && k < 0.36;
     if (lado) Object.assign(vista, { volta: 1.3, distancia: 4.2, altura: 0.75, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.6 });
-    else Object.assign(vista, { volta: 2.74, distancia: 4.7, altura: 1.3, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.85 });
+    else Object.assign(vista, { volta: 2.93, distancia: 4.3, altura: 1.25, mira: 0.4, desvio: -0.15, campo: 54, gira: 0.85 });
     return { corta: false, taxa: 3.6 };
   }
 
@@ -416,7 +416,7 @@ export default function libelula(ctx: Contexto): Fase {
       // MILO de perto, com a libélula chegando por trás dele.
       const k = (voo.s - c.s0) / (MAQUINA - 14 - c.s0);
       maquina.updateMatrixWorld();
-      v.set(3.4 - k * 5.2, 1.9 - k * 0.6, 7.6 + k * 0.8).applyMatrix4(maquina.matrixWorld);
+      v.set(4.2 - k * 6, 1.7 - k * 0.6, 10.4 + k * 0.8).applyMatrix4(maquina.matrixWorld);
       w.set(0.2, 2.35, 0).applyMatrix4(maquina.matrixWorld);
       camera.mirar({ posicao: v, olhar: w, campo: 48, rolagem: 0.05 - k * 0.12, taxa: Infinity }, dt);
       dePerfil = 1;
@@ -737,14 +737,14 @@ export default function libelula(ctx: Contexto): Fase {
       bicho.ordenarAsas(camera.three);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0006;
       const noCeu = degrau(CEU - 40, CEU + 260, voo.s);
-      ambiente.intensity = Math.PI * misturar(0.9, 0.78, noCeu);
+      ambiente.intensity = Math.PI * misturar(0.76, 0.66, noCeu);
       const rumo = trajeto.rumo(voo.s);
       const olhaParaTras = Math.abs(giroCurto(Math.atan2(visto.posicao.x - c.x, visto.posicao.z - c.z), rumo)) > 1.6 ? -1 : 1;
       v.set(visto.posicao.x + Math.sin(rumo) * 48 * olhaParaTras, visto.posicao.y, visto.posicao.z + Math.cos(rumo) * 48 * olhaParaTras);
       sol.seguir(v);
       // Luz curta junto da câmera: contra o sol, pele e listras ainda se leem.
       lanterna.position.lerpVectors(c, visto.posicao, 0.35).addScaledVector(CIMA, 1.6);
-      lanterna.intensity = misturar(4, 2.5, luz);
+      lanterna.intensity = misturar(3, 1, luz);
       lente.atualizar(camera.three, solEm(v3.copy(c)), dt);
       aquecerPlaca();
     },

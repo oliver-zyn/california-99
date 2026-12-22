@@ -195,7 +195,7 @@ export function materialDaFachada(estilo: Estilo, panorama: DataTexture): MeshLa
         float vidro = pintado.a;
         // Manchas de chuva e desbotado, em escala bem maior que a janela.
         float mancha = sin(vMundo.x * 0.071 + vMundo.y * 0.031) * sin(vMundo.z * 0.063 - vMundo.y * 0.047);
-        diffuseColor.rgb *= pintado.rgb * (0.97 + 0.07 * mancha);`,
+        diffuseColor.rgb *= pintado.rgb * (1.13 + 0.08 * mancha);`,
       )
       .replace(
         '#include <opaque_fragment>',

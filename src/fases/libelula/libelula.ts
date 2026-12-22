@@ -98,9 +98,10 @@ function pintarTorax(): DataTexture {
     const lado = Math.abs(((u + 0.25) % 1) - 0.5) * 2;
     const torce = fractal(u * 4, v * 4, 4, 31, 4) * 0.42;
     const onda = Math.sin((v * 3.4 + lado * 0.9 + torce) * TAU);
-    const faixa = degrau(0.38, 0.6, onda) * degrau(0.03, 0.12, lado);
+    const rasgo = degrau(-0.12, 0.2, fractal(u * 7 + 0.3, v * 5, 4, 53, 7));
+    const faixa = degrau(0.5, 0.78, onda) * degrau(0.1, 0.3, lado) * rasgo * 0.8;
     const manchado = 0.8 + fractal(u * 14, v * 14, 3, 7, 14) * 0.5;
-    const verde = [0.17, 0.19, 0.06] as const;
+    const verde = [0.15, 0.15, 0.06] as const;
     return [0, 1, 2].map(i => misturar(misturar(PRETO[i]!, verde[i]!, 0.6 + torce), OCRE[i]! * manchado, faixa)) as [number, number, number];
   });
 }
@@ -358,7 +359,7 @@ export class Libelula extends Group {
     this.add(this.#cabeca);
     peca(
       moldar(q => {
-        const olho = juntar(elipse(q, 0.27, 0.05, 0, 0.35, 0.47, 0.43), elipse(q, -0.27, 0.05, 0, 0.35, 0.47, 0.43), 0.035);
+        const olho = juntar(elipse(q, 0.27, 0.05, 0, 0.37, 0.42, 0.43), elipse(q, -0.27, 0.05, 0, 0.37, 0.42, 0.43), 0.05);
         return juntar(olho, elipse(q, 0, -0.12, 0.06, 0.36, 0.34, 0.4), 0.1);
       }, new Vector3(0, -0.02, 0), 72, 52),
       metal,
@@ -372,10 +373,10 @@ export class Libelula extends Group {
       suavizar(g);
       return g;
     };
-    peca(bloco(0.26, 0.255, 0.15, 0.7, -0.19, 0.36), borda, this.#cabeca);
-    peca(bloco(0.215, 0.14, 0.14, 0.7, -0.245, 0.42), creme, this.#cabeca);
-    peca(bloco(0.2, 0.075, 0.14, 0.72, -0.045, 0.405), creme, this.#cabeca);
-    peca(bloco(0.2, 0.1, 0.16, 0.7, -0.42, 0.24), escuro, this.#cabeca);
+    peca(bloco(0.27, 0.26, 0.17, 0.62, -0.1, 0.37), borda, this.#cabeca);
+    peca(bloco(0.215, 0.13, 0.15, 0.6, -0.15, 0.435), creme, this.#cabeca);
+    peca(bloco(0.205, 0.07, 0.15, 0.6, 0.045, 0.42), creme, this.#cabeca);
+    peca(bloco(0.24, 0.11, 0.2, 0.7, -0.36, 0.24), escuro, this.#cabeca);
     for (const l of [-1, 1]) {
       const antena = new CylinderGeometry(0.004, 0.012, 0.3, 6).rotateX(0.9).rotateZ(-l * 0.5).translate(l * 0.13, 0.12, 0.52);
       peca(antena, escuro, this.#cabeca);
@@ -400,8 +401,8 @@ export class Libelula extends Group {
         const quadril = new Group();
         const joelho = new Group();
         const pe = new Group();
-        const [femur, tibia] = [0.76 + i * 0.12, 0.84 + i * 0.16];
-        quadril.position.set(l * 0.2, -0.58, 1.62 - i * 0.3);
+        const [femur, tibia] = [0.86 + i * 0.1, 0.98 + i * 0.14];
+        quadril.position.set(l * 0.22, -0.52, 1.7 - i * 0.32);
         quadril.rotation.order = 'YXZ';
         joelho.position.y = -femur;
         pe.position.y = -tibia;
@@ -414,8 +415,8 @@ export class Libelula extends Group {
         quadril.add(joelho);
         this.add(quadril);
         // A da frente aponta para a frente, a de trás para trás.
-        quadril.rotation.y = -l * (0.75 - i * 0.62);
-        this.#patas.push({ quadril, joelho, abre: l * (1.12 - i * 0.05), desce: -l * (1.18 - i * 0.08), fase: i * 1.3 + l });
+        quadril.rotation.y = -l * (0.62 - i * 0.55);
+        this.#patas.push({ quadril, joelho, abre: l * (1.42 - i * 0.14), desce: -l * (1.02 - i * 0.02), fase: i * 1.3 + l });
       }
     }
 
