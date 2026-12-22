@@ -123,18 +123,39 @@ test('repetições emendam sem salto', () => {
         const mede = (a, b) => tipo === 'rotation'
           ? angulo(amostra(x, a / FPS), amostra(x, b / FPS))
           : Math.hypot(...amostra(x, a / FPS).map((v, i) => v - amostra(x, b / FPS)[i])) * 100
-        const fim = quadros(c)
-        assert.ok(mede(0, fim) < 0.1, `${n}: ${osso} termina diferente de como começa`)
-        // O passo que fecha o ciclo não pode ser maior que os outros: seria um salto escondido no último quadro.
-        let maior = 0
-        for (let i = 1; i < fim - 1; i++) maior = Math.max(maior, mede(i, i + 1))
-        assert.ok(mede(fim - 1, fim) <= maior * 1.5 + 0.6, `${n}: ${osso} salta na emenda`)
+        assert.ok(mede(0, quadros(c)) < 0.1, `${n}: ${osso} termina diferente de como começa`)
+      }
+    }
+  }
+})
+
+test('nenhum osso dá um salto de um quadro para o outro', () => {
+  // A perna que corre ou rola passa rápido de verdade; nos outros clipes, um passo muito maior que os vizinhos é defeito.
+  const rapidos = ['correr', 'correr_rapido', 'rolar']
+  for (const [n, c] of Object.entries(clipes)) {
+    const fim = quadros(c)
+    for (const [osso, canal] of Object.entries(c.canais)) {
+      for (const [tipo, x] of Object.entries(canal)) {
+        const quadro = Array.from({ length: fim + 1 }, (_, i) => amostra(x, i / FPS))
+        const passo = quadro.slice(1).map((q, i) => tipo === 'rotation'
+          ? angulo(quadro[i], q)
+          : Math.hypot(...q.map((v, k) => v - quadro[i][k])) * 100)
+        const limite = tipo === 'translation' ? 2 : rapidos.includes(n) ? 42 : 8
+        for (let i = 0; i < fim; i++) {
+          if (!c.extras.repete && (i === 0 || i === fim - 1)) continue
+          // Numa repetição o vizinho do último passo é o primeiro: a emenda entra na conta.
+          const vizinho = Math.max(passo[(i + fim - 1) % fim], passo[(i + 1) % fim])
+          const salto = passo[i] - 1.5 * vizinho
+          assert.ok(salto < limite, `${n}: ${osso} salta ${passo[i].toFixed(1)} do quadro ${i} ao ${i + 1}`)
+        }
       }
     }
   }
 })
 
 test('joelhos e cotovelos dobram para o lado certo, sem torcer', () => {
+  const repouso = animacoes.mundo()
+  const eixo = Object.fromEntries(['E', 'D'].map((l) => [l, eixoDoCotovelo(repouso, l)]))
   for (const [n, c] of Object.entries(clipes)) {
     for (let i = 0; i <= quadros(c); i++) {
       const m = animacoes.mundo(c, i / FPS)
@@ -144,6 +165,10 @@ test('joelhos e cotovelos dobram para o lado certo, sem torcer', () => {
         const frente = [2, 6, 10].map((k) => coxa[k])
         const dobra = -(d[0] * frente[0] + d[1] * frente[1] + d[2] * frente[2])
         assert.ok(dobra > -0.02, `${n} quadro ${i}: joelho ${l} para trás`)
+        const b = m(`braco_${l}`)
+        const certo = [0, 4, 8].map((k) => b[k] * eixo[l][0] + b[k + 1] * eixo[l][1] + b[k + 2] * eixo[l][2])
+        const lado = eixoDoCotovelo(m, l).reduce((s, v, k) => s + v * certo[k], 0) / Math.hypot(...certo)
+        assert.ok(lado > -0.05, `${n} quadro ${i}: cotovelo ${l} para trás`)
         for (const osso of [`coxa_${l}`, `canela_${l}`, `braco_${l}`, `antebraco_${l}`]) {
           const t = torcao(amostra(c.canais[osso].rotation, i / FPS))
           assert.ok(Math.abs(t) < 125, `${n} quadro ${i}: ${osso} torcido ${t.toFixed(0)} graus`)
@@ -153,6 +178,17 @@ test('joelhos e cotovelos dobram para o lado certo, sem torcer', () => {
   }
 })
 
+/** Eixo em que o cotovelo está dobrado; o tamanho é o seno do ângulo. */
+function eixoDoCotovelo(m, l) {
+  const [ombro, cotovelo, punho] = ['braco', 'antebraco', 'mao'].map((o) => [3, 7, 11].map((k) => m(`${o}_${l}`)[k]))
+  const direcao = (a, b) => {
+    const d = b.map((v, k) => v - a[k])
+    return d.map((v) => v / Math.hypot(...d))
+  }
+  const [a, b] = [direcao(ombro, cotovelo), direcao(cotovelo, punho)]
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
 /** Giro em torno do próprio osso, que no repouso desce pelo eixo Y. */
 function torcao([, y, , w]) {
   const g = (2 * Math.atan2(y, w) * 180) / Math.PI
@@ -161,8 +197,8 @@ function torcao([, y, , w]) {
 
 test('ninguém afunda no chão nem flutua', () => {
   // Cabelo e chapéu são rígidos e podem amassar no rolamento; o corpo, não.
-  for (const nome of ['ray', 'dutch']) {
-    const corpo = pecas[nome].filter((p) => p.nome !== 'cabelo')
+  for (const nome of NOMES) {
+    const corpo = pecas[nome].filter((p) => p.nome !== 'cabelo' && p.nome !== 'chapeu')
     for (const n of NO_CHAO) {
       let menor = Infinity
       for (let i = 0; i <= quadros(clipes[n]); i++) {
@@ -202,6 +238,7 @@ test('pé apoiado não escorrega na velocidade do clipe', () => {
 })
 
 test('na prancha os pés ficam colados no encaixe', () => {
+  const sapato = pecas.dutch.find((p) => p.nome === 'calcados')
   for (const n of [...REPETEM, ...UMA_VEZ].filter((x) => x.startsWith('prancha_') || x === 'surfar')) {
     const c = clipes[n]
     assert.equal(c.extras.encaixe, 'pes')
@@ -209,6 +246,14 @@ test('na prancha os pés ficam colados no encaixe', () => {
     for (let i = 0; i <= quadros(c); i++) {
       const m = animacoes.mundo(c, i / FPS)
       const b = m('encaixe_pes')
+      const v = posar(sapato, m)
+      const sola = { E: Infinity, D: Infinity }
+      for (let k = 0; k < v.length; k += 3) {
+        const alto = (v[k] - b[3]) * b[1] + (v[k + 1] - b[7]) * b[5] + (v[k + 2] - b[11]) * b[9]
+        const l = k < v.length / 2 ? 'E' : 'D'
+        sola[l] = Math.min(sola[l], alto)
+      }
+      for (const l of ['E', 'D']) perto(sola[l], 0, 0.015, `${n} quadro ${i}: sola ${l} na prancha`)
       for (const l of ['E', 'D']) {
         const pe = m(`pe_${l}`)
         const d = [3, 7, 11].map((k) => pe[k] - b[k])
