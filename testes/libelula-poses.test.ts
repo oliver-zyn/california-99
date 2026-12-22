@@ -1,12 +1,18 @@
-import { Color, type Object3D, Vector3 } from 'three';
+import { Color, type Object3D, Raycaster, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as poses from '../src/fases/centro/poses';
 import { CENAS } from '../src/fases/libelula/cenas';
 import { CEU } from '../src/fases/libelula/trajeto';
 import { geometriaDoDisco, ParafusoAereo, PUNHO_NA_CADEIRA } from '../src/fases/libelula/voadores';
 import { espiarVoo } from './libelula-apoio';
 import { correr } from './robo';
 
-afterEach(() => vi.restoreAllMocks());
+vi.mock('../src/fases/centro/poses', async original => {
+  const de = await original<typeof poses>();
+  return { ...de, desfazer: vi.fn(de.desfazer), levarMao: vi.fn(de.levarMao) };
+});
+
+afterEach(() => void vi.restoreAllMocks());
 
 const onde = (raiz: Object3D, nome: string) => raiz.getObjectByName(nome)!.getWorldPosition(new Vector3());
 
@@ -43,6 +49,36 @@ describe('mãos na libélula', () => {
     expect(ray.quadros).toBeGreaterThan(80);
     expect(ray.longe).toEqual([]);
     expect(milo).toBeLessThan(0.15);
+  });
+});
+
+describe('volta dos ossos', () => {
+  it('as mãos são devolvidas antes de cada quadro e quando a fase acaba', async () => {
+    const [mao, solta] = [vi.mocked(poses.levarMao), vi.mocked(poses.desfazer)];
+    mao.mockClear();
+    solta.mockClear();
+    await correr('libelula', 3);
+    const maos = mao.mock.invocationCallOrder;
+    const soltas = solta.mock.invocationCallOrder;
+    expect(maos.length).toBeGreaterThan(500);
+    // Até quatro mãos por quadro, duas de RAY e duas de MILO: nunca mais que isso sem devolver.
+    let [seguidas, maior, i] = [0, 0, 0];
+    for (const m of maos) {
+      while (soltas[i]! < m) [seguidas, i] = [0, i + 1];
+      maior = Math.max(maior, ++seguidas);
+    }
+    expect(maior).toBeLessThanOrEqual(4);
+    expect(soltas.at(-1)!).toBeGreaterThan(maos.at(-1)!);
+  });
+
+  it('o punho de MILO fica logo acima do braço da cadeira', () => {
+    const maquina = new ParafusoAereo();
+    maquina.updateMatrixWorld(true);
+    for (const lado of [1, -1]) {
+      const punho = PUNHO_NA_CADEIRA.clone().setX(PUNHO_NA_CADEIRA.x * lado);
+      const [madeira] = new Raycaster(punho, new Vector3(0, -1, 0)).intersectObject(maquina, true);
+      expect(madeira!.distance).toBeLessThan(0.08);
+    }
   });
 });
 

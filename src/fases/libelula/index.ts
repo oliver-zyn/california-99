@@ -652,8 +652,8 @@ export default function libelula(ctx: Contexto): Fase {
     coxa.getWorldPosition(v).lerp(canela.getWorldPosition(w), 0.62);
     const fora = lado === 'E' ? 1 : -1;
     // Por cima da coxa, na grossura dela, com o cotovelo para fora e para trás.
-    v.add(w.set(fora * 0.035, 0.12, 0).applyQuaternion(visto.giro));
-    levarMao(ray, lado, v, quanto, w.set(fora * 0.7, -0.35, -0.75).applyQuaternion(visto.giro));
+    v.add(w.set(fora * 0.035, 0.12, 0).applyQuaternion(ray.raiz.quaternion));
+    levarMao(ray, lado, v, quanto, w.set(fora * 0.7, -0.35, -0.75).applyQuaternion(ray.raiz.quaternion));
   }
 
   function moverCoadjuvantes(dt: number): void {

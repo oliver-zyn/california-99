@@ -551,8 +551,10 @@ export class Passaros extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
 /** Assento do piloto na máquina, a partir da origem dela. */
 export const ASSENTO_DA_MAQUINA = new Vector3(0, 0.62, 1.02);
 
+/** Braço da cadeira, do lado esquerdo: distância do meio e altura do topo. */
+const BRACO_DA_CADEIRA = { x: 0.42, topo: ASSENTO_DA_MAQUINA.y + 0.345 };
 /** Punho de quem segura a ponta dos braços da cadeira, do lado esquerdo; o direito é o espelho. */
-export const PUNHO_NA_CADEIRA = new Vector3(0.42, ASSENTO_DA_MAQUINA.y + 0.4, ASSENTO_DA_MAQUINA.z + 0.17);
+export const PUNHO_NA_CADEIRA = new Vector3(BRACO_DA_CADEIRA.x, BRACO_DA_CADEIRA.topo + 0.055, ASSENTO_DA_MAQUINA.z + 0.17);
 
 /** Parafuso aéreo dos cadernos de Da Vinci: vela em espiral, mastro, pernas, prato e cadeira de madeira. */
 export class ParafusoAereo extends Group {
@@ -624,7 +626,7 @@ export class ParafusoAereo extends Group {
     peca(new BoxGeometry(0.98, 1.3, 0.08).rotateX(-0.1).translate(0, y + 0.55, z - 0.36), madeira);
     for (const l of [-1, 1]) {
       peca(haste(v3(l * 0.42, 0.1, z + 0.28), v3(l * 0.42, y + 0.3, z + 0.22), 0.03), madeira);
-      peca(new BoxGeometry(0.08, 0.05, 0.62).translate(l * 0.42, y + 0.32, z - 0.02), madeira);
+      peca(new BoxGeometry(0.08, 0.05, 0.62).translate(l * BRACO_DA_CADEIRA.x, BRACO_DA_CADEIRA.topo - 0.025, z - 0.02), madeira);
       // Correia e roldanas de baixo do prato.
       peca(haste(v3(l * 0.5, -0.5, 0), v3(l * 0.12, -0.42, z + 1.5), 0.012, 0.012, 5), escura);
       peca(new CylinderGeometry(0.17, 0.17, 0.07, 18).rotateZ(Math.PI / 2).translate(l * 0.75, -0.16, -0.9), madeira);
