@@ -32,7 +32,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 const VISTA = {
   trilha: { volta: 0.12, distancia: 3.7, altura: 1.95, mira: 1.2, desvio: 0.45, campo: 54 },
-  fuga: { volta: 0.42, distancia: 5.4, altura: 2.35, mira: 1.05, desvio: 0.2, campo: 60 },
+  fuga: { volta: 0.52, distancia: 5.4, altura: 2.6, mira: 1.05, desvio: 0.2, campo: 60 },
   roda: { volta: 0.15, distancia: 5, altura: 2.5, mira: 1.1, desvio: 0.3, campo: 58 },
   mina: { volta: 0, distancia: 4.7, altura: 2.35, mira: 1.25, desvio: 0.25, campo: 62 },
   voo: { volta: 0.25, distancia: 5.6, altura: 1.4, mira: 1.7, desvio: 0.3, campo: 60 },
@@ -316,6 +316,7 @@ export default function floresta(ctx: Contexto): Fase {
   }
 
   const corpo = trilho.em(0, 1);
+  let ladoDaFuga = 1;
 
   function passoDaCapotagem(): void {
     const t = tempo;
@@ -540,7 +541,13 @@ export default function floresta(ctx: Contexto): Fase {
         return filmarTopo(dt);
       case 'mata': {
         const fuga = !segunda && urso.estado !== 'pastando';
-        const vista = fuga ? VISTA.fuga : turma.ativa ? VISTA.roda : VISTA.trilha;
+        if (fuga) {
+          // A câmera fica do lado em que o urso não está: ele nunca tapa o jogador.
+          const r = rumoDaTela();
+          const lado = (urso.x - visto.x) * Math.cos(r) - (urso.z - visto.z) * Math.sin(r);
+          if (Math.abs(lado) > 0.5) ladoDaFuga = Math.sign(lado);
+        }
+        const vista = fuga ? { ...VISTA.fuga, volta: VISTA.fuga.volta * ladoDaFuga } : turma.ativa ? VISTA.roda : VISTA.trilha;
         const rolagem = andar.inclina * 0.12;
         const abre = degrau(5, 8, andar.rapidez) * 3;
         const olha = olharOUrso();
