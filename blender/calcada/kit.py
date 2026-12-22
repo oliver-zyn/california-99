@@ -245,10 +245,11 @@ def toldo(o, tipo, z0, z1, a, b, y=3.05, sai=1.25):
     if tipo == "reto":
         for i in range(n):
             c = a if i % 2 else b
-            o.face([(.05, y + .75, zs[i + 1]), (.05, y + .75, zs[i]), (sai, y, zs[i]), (sai, y, zs[i + 1])], c)
-            o.face([(sai, y, zs[i + 1]), (sai, y, zs[i]), (sai, y - .20, zs[i]), (sai, y - .20, zs[i + 1])], c)
-            o.face([(.05, y + .73, zs[i]), (.05, y + .73, zs[i + 1]), (sai, y - .02, zs[i + 1]), (sai, y - .02, zs[i])], cor(c) * .55)
-            o.face([(sai - .005, y, zs[i]), (sai - .005, y, zs[i + 1]), (sai - .005, y - .2, zs[i + 1]), (sai - .005, y - .2, zs[i])], cor(c) * .6)
+            z0_, z1_ = zs[i], zs[i + 1]
+            o.face([(.05, y + .75, z0_), (.05, y + .75, z1_), (sai, y, z1_), (sai, y, z0_)], c)
+            o.face([(sai, y, z0_), (sai, y, z1_), (sai, y - .20, z1_), (sai, y - .20, z0_)], c)
+            o.face([(.05, y + .73, z1_), (.05, y + .73, z0_), (sai, y - .02, z0_), (sai, y - .02, z1_)], cor(c) * .55)
+            o.face([(sai - .005, y, z1_), (sai - .005, y, z0_), (sai - .005, y - .2, z0_), (sai - .005, y - .2, z1_)], cor(c) * .6)
         for z, s in ((z0, -1), (z1, 1)):
             p = [(.05, y + .75, z), (sai, y, z), (sai, y - .2, z), (.05, y - .2, z)]
             o.face(p if s < 0 else p[::-1], a)
@@ -263,7 +264,7 @@ def toldo(o, tipo, z0, z1, a, b, y=3.05, sai=1.25):
             linhas.append([(.05 + (sai + g) * np.sin(t) ** .8, y + (.85 + g) * np.cos(t), z) for z, g in zip(m, (0, .055, .075, .055, 0))])
         o.grade(linhas, c, fechada=False, avesso=False)
         o.grade(np.array(linhas) - [.012, .012, 0], cor(c) * .55, fechada=False, avesso=True)
-        o.face([(.05 + sai, y, zs[i + 1]), (.05 + sai, y, zs[i]), (.05 + sai, y - .18, zs[i]), (.05 + sai, y - .18, zs[i + 1])], c)
+        o.face([(.05 + sai, y, zs[i]), (.05 + sai, y, zs[i + 1]), (.05 + sai, y - .18, zs[i + 1]), (.05 + sai, y - .18, zs[i])], c)
 
 
 def loja(nome, letreiro, tema, moldura_, recheios, porta=0, toldo_=None, rodape="#5a5a62", alto=4.4, vao=2.95):
@@ -311,7 +312,7 @@ def loja(nome, letreiro, tema, moldura_, recheios, porta=0, toldo_=None, rodape=
     for s in (1, -1):
         z = zp + s * larg_porta
         p = [(0, 0, z), (r, 0, z), (r, vao, z), (0, vao, z)]
-        o.face(p if s < 0 else p[::-1], cor(parede) * .8, mat, escala=e)
+        o.face(p if s > 0 else p[::-1], cor(parede) * .8, mat, escala=e)
     o.face([(r, vao, zp - larg_porta), (0, vao, zp - larg_porta), (0, vao, zp + larg_porta), (r, vao, zp + larg_porta)], cor(parede) * .7)
     o.face([(r, .015, zp - larg_porta), (r, .015, zp + larg_porta), (0, .015, zp + larg_porta), (0, .015, zp - larg_porta)], "#7a7680")
     o.caixa((r - .02, vao / 2, zp), (.02, vao / 2, larg_porta), "#23222a", "metal", sem="x")
@@ -376,7 +377,10 @@ def andares():
             o.caixa((1.03, 1.25, 1), (.018, .018, 1.6), ferro)
             for s in (-.58, 2.58):
                 o.caixa((.55, 1.25, s), (.5, .018, .018), ferro)
-            o.caixa((.62, 2.15, 1), (.2, 2.1, .03), ferro, g=giro(x=38))
+            for x in (.42, .82):
+                o.cano([(x, .37, -.3), (x, 3.6, 2.2)], .02, ferro, n=4)
+            for t in np.linspace(.06, .94, 11):
+                o.caixa((.62, .37 + 3.23 * t, -.3 + 2.5 * t), (.2, .012, .05), ferro)
     o = obra("cimalha", False)
     o.caixa((.12, .20, 0), (.28, .22, 4), "#cfc6b4", sem="x")
     o.caixa((.06, .62, 0), (.16, .24, 4), "#bfb6a4", sem="xy")
@@ -743,7 +747,7 @@ def letras(o, texto, centro, alto_, s, tom, vertical=False, mat="luz", raio=.016
                 visto.add(k), laco.append(k)
             p = v[laco + [a]]
             y = y0 - i * alto_ * 1.12 if vertical else y0
-            p = np.stack([x0 - s * p[:, 0], y + p[:, 1] - alto_ * .36, np.full(len(p), z)], 1)
+            p = np.stack([x0 + s * p[:, 0], y + p[:, 1] - alto_ * .36, np.full(len(p), z)], 1)
             manter = [0] + [q for q in range(1, len(p)) if np.linalg.norm(p[q] - p[q - 1]) > 1e-4]
             if len(manter) > 2:
                 o.cano(p[manter], raio, tom, mat, n=4)
@@ -806,19 +810,25 @@ def carro(nome, comp, larg, alt, perfil_teto, conversivel=False, taxi=False, van
     if not conversivel:
         w0, w1 = hl * .86, hl * tr
         A = {(s, k): np.array([s * (w0 if k in (0, 3) else w1), b if k in (0, 3) else hs, zs[k]]) for s in (1, -1) for k in range(4)}
-        o.face([A[1, 1], A[-1, 1], A[-1, 2], A[1, 2]][::-1], "#ffffff", "pintura")
-        def vidro(q, folga=.07):
+        miolo = np.mean(list(A.values()), 0)
+
+        def para_fora(q):
             q = np.array(q)
+            return q if np.cross(q[1] - q[0], q[2] - q[0]) @ (q.mean(0) - miolo) > 0 else q[::-1]
+        o.face(para_fora([A[1, 1], A[-1, 1], A[-1, 2], A[1, 2]]), "#ffffff", "pintura")
+
+        def vidro(q, folga=.07):
+            q = para_fora(q)
             m = q.mean(0)
             o.face(q, "#ffffff", "pintura")
             n = np.cross(q[1] - q[0], q[2] - q[0])
             o.face(m + (q - m) * (1 - folga * 1.6) + n / np.linalg.norm(n) * .006, "#1a2230", "janela")
-        vidro([A[1, 0], A[-1, 0], A[-1, 1], A[1, 1]][::-1]), vidro([A[1, 3], A[1, 2], A[-1, 2], A[-1, 3]][::-1])
+        vidro([A[1, 0], A[-1, 0], A[-1, 1], A[1, 1]]), vidro([A[1, 3], A[1, 2], A[-1, 2], A[-1, 3]])
         for s in (1, -1):
             meio_b = (zs[0] + zs[3]) / 2 - .1
             mb, mt = np.array([s * w0, b, meio_b]), np.array([s * w1, hs, meio_b])
             for q in ([A[s, 0], mb, mt, A[s, 1]], [mb, A[s, 3], A[s, 2], mt]):
-                vidro(q[::-s])
+                vidro(q)
     else:
         o.caixa((0, .80, -.35), (hl * .80, .06, .85), "#2a1a18", topo="#1a1216")
         for x in (-.36, .36):
@@ -867,7 +877,7 @@ def onibus():
             m = (a[1] + b[1]) / 2
             c = faixa if 1.06 < m < 1.38 else creme
             q = [(a[0] * esc[i], a[1], zs[i]), (b[0] * esc[i], b[1], zs[i]), (b[0] * esc[i + 1], b[1], zs[i + 1]), (a[0] * esc[i + 1], a[1], zs[i + 1])]
-            o.face(q[::-1], c, "brilho")
+            o.face(q, c, "brilho")
     for z, s, e in ((-hc, -1, .95), (hc, 1, .95)):
         p = [(x * e, y, z) for x, y in perfil]
         o.face(p if s > 0 else p[::-1], creme, "brilho")

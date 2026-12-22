@@ -7,7 +7,7 @@ import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { AtrasDoOmbro, CORRENDO, type Plano } from './camera';
-import { Rua } from './cenario';
+import { Rua, SOL } from './cenario';
 import { Corredor } from './corredor';
 import { AGENTES, Gentes, PEDESTRES } from './gente';
 import {
@@ -25,7 +25,6 @@ type Momento = 'abertura' | 'corrida' | 'atropelado' | 'final';
 const LONGITUDE = -118.33;
 const LATITUDE = 34.1;
 const ABERTURA = 3.4;
-const SOL = new Vector3(0.42, 0.5, 0.86).normalize();
 const FRENTE = new Vector3(0, 0, 1);
 const CIMA = new Vector3(0, 1, 0);
 
@@ -39,7 +38,7 @@ export default function calcada(ctx: Contexto): Fase {
   const rua = new Rua();
   const radar = new RadarDaRua();
   const tela = new AtrasDoOmbro();
-  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.95, cor: '#ffe9c8' });
+  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.95, cor: '#ffdcae' });
   const poeira = new Discos(240, '#e8dcc8');
   const faiscas = new Discos(160, '#ffd23a', true);
   const lente = new Lente(SOL);
@@ -332,9 +331,9 @@ export default function calcada(ctx: Contexto): Fase {
       gente.povoar(cena, gentes, mapa.gente);
       transito.montar(cena, sorte => rua.carro(sorte));
       await pausa(0.9);
-      ceu = criarCeu({ topo: '#26309c', horizonte: '#9aa4f2', sombraDaNuvem: '#8490e0', sol: SOL, cobertura: 0.42, repeticao: 2 });
+      ceu = criarCeu({ topo: '#26309c', horizonte: '#9aa4f2', sombraDaNuvem: '#8490e0', sol: SOL, corDoSol: '#ffc07a', cobertura: 0.36, repeticao: 2 });
       cena.add(ceu, sol, sol.target, luzAmbiente('#8d90c8', 0.42), rua.preenchimento, poeira, faiscas, lente);
-      cena.fog = new Fog('#8f9ae0', 160, 900);
+      cena.fog = new Fog('#8a88d8', 120, 1100);
       for (const [i, lugar] of mapa.estrelas.entries()) {
         const e = criarEstrela();
         e.position.set(lugar.x, lugar.y, lugar.z);
