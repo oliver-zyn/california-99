@@ -3,7 +3,7 @@ import { aproximar, limitar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { CARRO, type Carro } from './carro';
 import {
-  COLINA, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, MIRANTE, PARQUE, PEDAGIO, type Percurso, SAIDA, SALTO, VIADUTO,
+  COLINA, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, MIRANTE, PARQUE, PEDAGIO, type Percurso, PILARES, SAIDA, SALTO, VIADUTO,
 } from './percurso';
 
 export type Tipo = 'sedan' | 'cupe' | 'compacto' | 'picape' | 'perua' | 'esportivo' | 'jipe' | 'onibus' | 'caminhao' | 'policia';
@@ -63,6 +63,9 @@ const ROSQUINHA_LIVRE = SAIDA + 20;
 /** No pedágio a pista alarga e as faixas se afastam. */
 export const abertura = (pista: Percurso, s: number) => (s > 560 && s < 860 ? pista.meia(s) / 11.4 : 1);
 
+/** Quem vem na contramão ainda tem espaço para trocar de faixa antes do pedágio. */
+const ANTES_DOS_PILARES = Math.max(...PILARES.map(p => p.s)) + 62;
+
 export const JANELA = { atras: 70, frente: 430 };
 
 const normal = new Vector3();
@@ -84,24 +87,25 @@ export class Transito {
     semente: number,
   ) {
     const s = new Sorteio(semente * 31 + 5);
-    const por = (tipo: Tipo, onde: number, u: number, estado: Veiculo['estado'], passeio: number, rumo = 0) =>
+    const por = (tipo: Tipo, onde: number, u: number, estado: Veiculo['estado'], passeio: number, rumo = 0, faixa = u) =>
       this.veiculos.push({
-        tipo, cor: s.valor(), s: onde, u, rumo, v: passeio, passeio, faixa: Math.abs(u) > 12 && estado === 'anda' ? u + alca(onde) : u, estado,
+        tipo, cor: s.valor(), s: onde, u, rumo, v: passeio, passeio, faixa, estado,
         ds: 0, du: 0, gira: 0, y: 0, rola: 0, freia: false, atento: s.chance(0.72), buzinou: false, passou: false,
       });
     const sortear = (grande: number): Tipo => (s.chance(grande) ? s.escolher(['onibus', 'caminhao'] as const) : s.escolher(CARROS));
 
     FAIXAS.forEach((u, i) => {
       for (let z = 62 + i * 27 + s.entre(0, 30); z < ALCAS - 40; z += s.entre(74, 124)) {
-        por(sortear(i === 2 ? 0.18 : 0.06), z, u, 'anda', [27, 24.5, 22][i]! + s.entre(-1.5, 1.5));
+        por(sortear(i === 2 ? 0.18 : 0.06), z, u * abertura(pista, z), 'anda', [27, 24.5, 22][i]! + s.entre(-1.5, 1.5), 0, u);
       }
       for (let z = 40 + i * 19 + s.entre(0, 26); z < SALTO; z += s.entre(52, 98)) {
-        por(sortear(i === 2 ? 0.2 : 0.07), z, -u - alca(z), 'anda', [26, 24, 21][i]! + s.entre(-1.5, 1.5), Math.PI);
+        por(sortear(i === 2 ? 0.2 : 0.07), z, -u * abertura(pista, z) - alca(z), 'anda', [26, 24, 21][i]! + s.entre(-1.5, 1.5), Math.PI, -u);
       }
     });
 
     // Cidade: mão dupla, carros parados junto do meio-fio e quem atravessa os cruzamentos.
-    for (let z = LADEIRAS + 8; z < PARQUE - 70; z += s.entre(62, 105)) por(s.chance(0.12) ? 'policia' : sortear(0.05), z, FAIXA_DA_RUA + 0.5, 'anda', s.entre(11, 14));
+    // Quem vai vira no penúltimo cruzamento: depois dele a rua não tem saída.
+    for (let z = LADEIRAS + 8; z < CRUZAMENTOS.at(-2)! - 10; z += s.entre(62, 105)) por(s.chance(0.12) ? 'policia' : sortear(0.05), z, FAIXA_DA_RUA + 0.5, 'anda', s.entre(11, 14));
     for (let z = LADEIRAS + 33; z < PARQUE - 30; z += s.entre(58, 96)) por(sortear(0.05), z, -FAIXA_DA_RUA - 0.5, 'anda', s.entre(11, 15), Math.PI);
     CRUZAMENTOS.slice(0, -1).forEach((c, i) => {
       for (const lado of [-1, 1]) {
@@ -176,20 +180,30 @@ export class Transito {
 
     // O jogador chegando: quem está atento abre espaço; quem vem contra foge para o lado.
     const d = (carro.lugar.s - v.s) * sentido;
-    const lado = carro.lugar.u - v.u;
+    // Onde a pista alarga, a mesma faixa fica mais longe do eixo: compara os dois na largura daqui.
+    const largura = abertura(this.pista, v.s);
+    const lado = (carro.lugar.u / abertura(this.pista, carro.lugar.s)) * largura - v.u;
     const chega = carro.velocidade.length() - v.v;
     if (ida && d < -6 && d > -52 && Math.abs(lado) < 1.8 && chega > 9 && v.atento && !v.buzinou) {
       const outra = this.#faixaLivre(v, carro);
       if (outra !== null) v.faixa = outra;
       v.buzinou = true;
     }
-    if (!ida && d > 0 && d < 78 && Math.abs(lado) < 2.1) {
+    const noPedagio = v.s > 690 && v.s < 1040;
+    const vemDeFrente = !ida && d > 0 && Math.abs(lado) < 2.1;
+    if (vemDeFrente && d < 78) {
       if (!v.buzinou) this.aoBuzinar(v);
       v.buzinou = true;
       const borda = this.pista.meia(v.s) - TIPOS[v.tipo].largura / 2 - 0.5;
-      v.faixa = limitar(v.u - (Math.sign(lado) || 1) * 3.2, -borda, Math.min(borda, 0.2));
+      if (!noPedagio) v.faixa = limitar(v.u - (Math.sign(lado) || 1) * 3.2, -borda, Math.min(borda, 0.2)) / largura;
       alvo *= 0.55;
     } else if (!ida && d < -4) v.faixa = Math.min(v.faixa, -FAIXA_DA_RUA);
+    if (!ida && noPedagio) {
+      // Entre os pilares só cabe a faixa inteira: foge para outra bem antes deles, e lá dentro não troca.
+      const foge = vemDeFrente && d < 260 && v.s > ANTES_DOS_PILARES;
+      const livres = foge ? FAIXAS.filter(f => Math.abs(-f * largura - v.u - lado) > 2.6) : FAIXAS;
+      v.faixa = -livres.reduce((a, b) => (Math.abs(b + v.faixa) < Math.abs(a + v.faixa) ? b : a));
+    }
     // Quem vai no mesmo sentido também não atropela o jogador parado.
     if (d > 0 && d < 26 && Math.abs(lado) < 1.9) alvo = Math.min(alvo, Math.max(0, carro.velocidade.length() * 0.8 + (d - 8) * 0.8));
 
@@ -197,7 +211,7 @@ export class Transito {
     v.v = aproximar(v.v, alvo, v.freia ? 3 : 0.9, dt);
 
     const desvio = v.s > ALCAS && v.s < SALTO + 40 ? alca(v.s) * Math.sign(v.faixa) : 0;
-    const mira = v.faixa * abertura(this.pista, v.s) + desvio;
+    const mira = v.faixa * largura + desvio;
     const quer = limitar((mira - v.u) * 0.09, -0.2, 0.2);
     const base = ida ? 0 : Math.PI;
     const torce = (ida ? quer : -quer) + (desvio ? Math.atan(0.0084 * (v.s - ALCAS)) * Math.sign(v.faixa) : 0);
