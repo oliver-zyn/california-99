@@ -36,7 +36,39 @@ describe('fendas da neve', () => {
   });
 });
 
+describe('descida fora da pista', () => {
+  it.each([[1, 1], [3, 1], [6, 1], [2, -1], [3, -1], [4, -1]])('com a direção presa cai no máximo uma vez em cada fenda e chega ao fim, na semente %i, lado %i', async (semente, x) => {
+    const quedas: number[] = [];
+    let vida = 1;
+    const { fim } = await correr('neve', semente, (_, { personagem, placar }) => {
+      const { z } = personagem.raiz.position;
+      const fenda = FENDAS.find(f => z > f.z - 2 && z < f.z + f.vao + 8);
+      if (fenda && placar.vida < vida - 0.1) quedas.push(fenda.z);
+      vida = placar.vida;
+      return { x };
+    });
+    expect(fim).toBe('concluir');
+    expect(quedas).toEqual([...new Set(quedas)]);
+  });
+});
+
 describe('rampas da neve', () => {
+  it('nem o salto mais embalado acaba dentro da fenda', () => {
+    for (let semente = 1; semente <= 30; semente++) {
+      const relevo = new Relevo(semente);
+      for (const r of relevo.rampas) {
+        const fenda = FENDAS.find(f => f.z > r.z);
+        if (!fenda) continue;
+        const prancha = new Prancha(relevo);
+        const z = r.z - 22;
+        prancha.por(relevo.centroEm(z) + r.u, z, Math.atan2(relevo.centroEm(r.z) - relevo.centroEm(z), r.z - z), 31);
+        while (!prancha.noAr) prancha.passo(PASSO, { x: 0, y: 0, pular: prancha.posicao.z < r.z - 1, pegada: false, encolher: true });
+        while (prancha.noAr) prancha.passo(PASSO, { x: 0, y: 0, pular: false, pegada: false, encolher: true });
+        expect(prancha.posicao.z, `semente ${semente}, rampa em ${r.z.toFixed(0)}`).toBeLessThan(fenda.z - 4);
+      }
+    }
+  });
+
   it.each([1, 4, 8])('lançam quem passa reto por elas, na semente %i', semente => {
     const relevo = new Relevo(semente);
     for (const r of relevo.rampas) {

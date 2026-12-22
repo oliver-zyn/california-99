@@ -119,13 +119,14 @@ export class Relevo {
     this.#semente = semente;
     const s = new Sorteio(semente * 31 + 5);
     this.#fases = Array.from({ length: 4 }, () => s.entre(0, Math.PI * 2));
-    for (const [z, solta] of [[226, 10], [552, 12], [934, 10]] as const) {
+    // As que têm fenda adiante são mais baixas: o voo mais longo tem de acabar antes dela.
+    for (const [z, solta, baixa] of [[204, 8, 0.6], [552, 12, 0], [896, 8, 0.6]] as const) {
       this.rampas.push({
         z: z + s.entre(-solta, solta) * 0.5,
         u: s.entre(-5, 5),
         largura: s.entre(9, 11),
         comprimento: s.entre(13, 17),
-        altura: s.entre(2, 2.9),
+        altura: s.entre(2, 2.9) - baixa,
       });
     }
 
@@ -224,7 +225,7 @@ export class Relevo {
     return h;
   }
 
-  #desenhar(u: number, z: number): number {
+  #desenhar(u: number, z: number, semFendas = false): number {
     const semente = this.#semente;
     const lado = Math.abs(u);
     if (z > PENHASCO) return this.#desenharVale(u, z);
@@ -248,7 +249,10 @@ export class Relevo {
       const t = (z - (f.z - LANCE)) / LANCE;
       if (t <= 0 || z > f.z + f.vao + 8) continue;
       const alcance = 1 - degrau(26, 62, fora);
-      if (t <= 1) h += 3 * t ** 1.9 * (1 - degrau(0, 10, fora));
+      const lance = 3 * (1 - degrau(0, 10, fora));
+      if (t <= 1) h += lance * t ** 1.9;
+      else if (semFendas) h += lance * (1 - degrau(f.z, f.z + f.vao, z));
+      if (semFendas) continue;
       const [de, ate] = this.beiras(f, u);
       h -= FUNDURA * degrau(0, 3.2, Math.min(z - de, ate - z)) * alcance;
     }
@@ -314,6 +318,13 @@ export class Relevo {
     const e = this.alturas[k + COLUNAS + 1]!;
     // Os mesmos dois triângulos da malha: a diagonal liga (i + 1, j) a (i, j + 1).
     return tx + tz <= 1 ? a + (b - a) * tx + (d - a) * tz : e + (d - e) * (1 - tx) + (b - e) * (1 - tz);
+  }
+
+  /** O chão da câmera: por cima da fenda a neve segue de beira a beira, para a lente não descer pela parede. */
+  alturaTapada(x: number, z: number): number {
+    const chao = this.altura(x, z);
+    const perto = FENDAS.some(f => z > f.z - 6 && z < f.z + f.vao + 12);
+    return perto ? Math.max(chao, this.#desenhar(this.uEm(x, z), z, true)) : chao;
   }
 
   /** Para que lado o chão aponta, medido no tamanho da prancha. */

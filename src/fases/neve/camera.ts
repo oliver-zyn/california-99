@@ -139,12 +139,16 @@ export const PLANOS: readonly Plano[] = [
   { de: PENHASCO - 42, ate: PENHASCO + 1, noAr: false, vista: { volta: -0.75, distancia: 2.7, altura: 0.5, mira: 0.95, desvio: 0.5, campo: 60 }, folga: 0.3 },
 ];
 
+/** Metros que um plano ainda precisa ter para valer o corte. */
+const ENTRADA = 10;
+
 /**
  * O plano que vale agora, ou nenhum: aí é a câmera de costas. No ar, um plano só entra se ainda houver
  * voo para ele; senão fica o `atual` até a hora de devolver a vista da pista.
  */
 export function planoEm(z: number, noAr: boolean, tempoNoAr: number, chegando: number, atual: Plano | null = null): Plano | null {
   const voa = noAr && chegando > 0.42;
-  const novo = PLANOS.find(p => z >= p.de && z < p.ate && (!p.noAr || (voa && tempoNoAr > 0.08 && (p === atual || chegando > 1.1))));
+  // Só entra quem ainda tem uns metros pela frente: senão seria um corte para voltar logo em seguida.
+  const novo = PLANOS.find(p => z >= p.de && z < p.ate - (p === atual ? 0 : ENTRADA) && (!p.noAr || (voa && tempoNoAr > 0.08 && (p === atual || chegando > 1.1))));
   return novo ?? (voa && atual?.noAr ? atual : null);
 }

@@ -33,7 +33,7 @@ const MEIO_CORREDOR = 3.9;
 const MEIO_DO_APERTO = 3;
 
 /** Passagens apertadas: pedra dos dois lados do corredor, rente a quem passa. */
-const APERTOS: readonly (readonly [de: number, ate: number])[] = [[152, 206], [388, 500], [884, 916]];
+const APERTOS: readonly (readonly [de: number, ate: number])[] = [[152, 192], [388, 500]];
 /** Pinheiros na beira do corredor, com a sombra atravessada. */
 const BOSQUES: readonly (readonly [de: number, ate: number])[] = [[62, 98], [566, 650], [846, 882], [918, 968]];
 /** Trechos sem nada no meio: o pouso das fendas e o que a câmera filma de lado ou rente ao chão. */

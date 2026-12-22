@@ -111,8 +111,10 @@ export async function correr(
 export function semTravar(trilha: Corrida['trilha']): void {
   for (const p of trilha) expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
   for (let i = 60; i < trilha.length; i++) {
-    const [a, b] = [trilha[i - 60]!, trilha[i]!];
-    expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(1);
+    const b = trilha[i]!;
+    // Quem caiu e voltou pode cruzar o mesmo ponto: preso é quem não saiu dali em nenhum momento.
+    const saiu = trilha.slice(i - 60, i).some(a => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 1);
+    expect(saiu, `parado em z ${b.z.toFixed(0)}`).toBe(true);
   }
 }
 
