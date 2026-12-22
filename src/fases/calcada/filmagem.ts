@@ -16,6 +16,8 @@ const FIM_DA_TOMADA = new Vector3();
 
 type Tomada = Trecho['tomada'] | 'salto';
 
+const direcao = (x: number) => (Math.abs(x) < 0.25 ? 0 : Math.sign(x));
+
 /** Lugar da câmera em volta de quem corre, sempre à frente dele. */
 interface Pose {
   raio: number;
@@ -61,22 +63,24 @@ export class Filmagem {
   readonly #olho = new Vector3();
   readonly #olhar = new Vector3();
 
-  /** Troca o lado do comando quando a câmera vira, mas só depois que o jogador solta ou inverte a direção. */
-  comandar(x: number): number {
+  /** Sinal que vale se o controle disser `x`: só troca quando o jogador solta ou inverte a direção. */
+  #sinalCom(x: number): number {
     const quer = this.tomada ? -1 : 1;
-    const agora = Math.abs(x) < 0.25 ? 0 : Math.sign(x);
-    if (quer !== this.#sinal && agora !== this.#segurando) this.#sinal = quer;
-    if (quer !== this.#sinal && !agora) this.#sinal = quer;
-    this.#segurando = agora;
+    const agora = direcao(x);
+    return !agora || agora !== this.#segurando ? quer : this.#sinal;
+  }
+
+  /** Troca o lado do comando quando a câmera vira, sem virar o jogador que segue segurando. */
+  comandar(x: number): number {
+    this.#sinal = this.#sinalCom(x);
+    this.#segurando = direcao(x);
     return x * this.#sinal;
   }
 
-  /** O que apertar para ir para a direita de quem olha das costas. */
+  /** O que apertar para `comandar` devolver `x`. Logo depois de um corte pode pedir para soltar por um passo. */
   traduzir(x: number): number {
-    const quer = this.tomada ? -1 : 1;
-    const agora = Math.abs(x) < 0.25 ? 0 : Math.sign(x);
-    if (quer === this.#sinal) return x * quer;
-    return !agora || agora * this.#sinal !== this.#segurando ? x * quer : x * this.#sinal;
+    for (const sinal of [1, -1]) if (this.#sinalCom(x * sinal) === sinal) return x * sinal;
+    return 0;
   }
 
   largar(): void {
@@ -98,7 +102,8 @@ export class Filmagem {
         ? p.z > this.#trecho.ate || p.z < this.#trecho.de - 2 || (this.tomada !== 'final' && this.#tempo > DEMAIS)
         : !j.noAr;
       if (acabou || (j.estado !== 'livre' && j.estado !== 'tropeco')) this.largar();
-      else j.protegido = Math.max(j.protegido, FOLGA);
+      // O salto passa por cima de quem agarra: ali o perigo continua valendo.
+      else if (this.#trecho) j.protegido = Math.max(j.protegido, FOLGA);
       return;
     }
     if (j.estado !== 'livre') return;
