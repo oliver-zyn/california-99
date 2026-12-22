@@ -15,11 +15,11 @@ import {
   Vector3,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TAU, degrau, limitar } from '../../motor/contas';
+import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { molhar, pintarGrao } from './agua';
-import { FIM, type Fundo } from './fundo';
+import { molhar, pintarGrao, SOME_NO_AZUL } from './agua';
+import { BAIA, FIM, type Fundo } from './fundo';
 
 /** Pedra e areia no mesmo material, lidas pela posição: nada estica na parede. */
 export function materialDoFundo(): MeshLambertMaterial {
@@ -91,8 +91,9 @@ export function materialDoFundo(): MeshLambertMaterial {
         vec3 grumo = vec3(grao.r - 0.5, 0.0, grao.g - 0.5) * 0.35 * deLonge + vec3(duna.r - 0.5, 0.0, duna.g - 0.5) * 0.4 + ruga * 0.35 + vec3(relevoDaFibra.x, 0.0, relevoDaFibra.y) * 1.3;
         nM = normalize(nM + mix(ruga * 1.7, grumo, ehAreia));
         normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz);`,
-      );
-  });
+      )
+      .replace(/(gl_FragColor\.rgb = turvar\(gl_FragColor\.rgb, daCamera\);)/, `$1${SOME_NO_AZUL}`);
+  }, '', 0.2);
 }
 
 function malhaDaGrade(posicoes: Float32Array, linhas: number, colunas: number, inverter: boolean): BufferGeometry {
@@ -134,21 +135,28 @@ export function criarFundo(fundo: Fundo, material: MeshLambertMaterial): Group {
   for (let z = z0; z < z1; ) {
     zs.push(z);
     const inclina = Math.abs(fundo.meiaLargura(z + 0.5) - fundo.meiaLargura(z - 0.5));
-    z += limitar(1.15 / (1 + inclina * 0.8), 0.3, 1.15);
+    // Na fenda a câmera passa rente: a malha precisa seguir de perto a conta que segura a lente.
+    z += limitar((z < BAIA + 6 ? 0.4 : 1.15) / (1 + inclina * 0.8), 0.25, 1.15);
   }
-  const andares = 34;
+  const alturas: number[] = [];
+  for (let y = -60; y < -4; y += y > -38 && y < -18 ? 0.55 : 1.4) alturas.push(y);
+  const andares = alturas.length;
   for (const lado of [-1, 1]) {
     const p = new Float32Array(zs.length * andares * 3);
     zs.forEach((z, j) => {
       const c = fundo.centro(z);
+      const crista = misturar(-28.5 + ruido(z / 4.5, lado * 3, fundo.semente + 12) * 5, 0, degrau(5, 14, z));
       for (let i = 0; i < andares; i++) {
-        const y = -31 + (i / (andares - 1)) * 32.5;
+        // Na boca a parede é baixa: por cima dela se vê o azul, e a pedra vira recorte.
+        const y = Math.min(alturas[i]!, crista);
         p.set([c + lado * fundo.parede(z, y, lado), y, z], (j * andares + i) * 3);
       }
     });
-    grupo.add(new Mesh(malhaDaGrade(p, zs.length, andares, lado < 0), material));
+    grupo.add(new Mesh(malhaDaGrade(p, zs.length, andares, lado > 0), material));
   }
-  for (const m of grupo.children) m.receiveShadow = m.castShadow = true;
+  for (const m of grupo.children) m.receiveShadow = true;
+  // A sombra das paredes acabaria numa linha reta, na beira do quadro de sombra do sol: só o chão projeta.
+  grupo.children[0]!.castShadow = true;
   return grupo;
 }
 
@@ -207,7 +215,7 @@ export class Cardumes extends Group {
           float rabo = smoothstep(0.25, -0.6, position.z);
           transformed.x += sin(tempo * 13.0 + instanceMatrix[3].x * 2.0 + instanceMatrix[3].y * 5.0 + position.z * 4.0) * 0.12 * rabo;`,
         );
-    });
+    }, '', 0.4);
     const cardume = (z: number, alto: number, quantos: number, tamanho: number, cor: string, raio: [number, number, number]) => {
       const malha = new InstancedMesh(forma, material, quantos);
       malha.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -222,16 +230,16 @@ export class Cardumes extends Group {
       }
       malha.instanceColor = new InstancedBufferAttribute(cores, 3);
       const x = fundo.caminho(z);
-      const centro = new Vector3(x, fundo.altura(x, z) + alto, z);
+      const centro = new Vector3(x, fundo.piso(x, z) + alto, z);
       this.#grupos.push({ malha, centro, raio: new Vector3(...raio), ritmo: s.entre(0.12, 0.2), fase: s.valor() * TAU, peixes });
       this.add(malha);
     };
-    cardume(22, 5.2, 46, 0.42, '#d99a3a', [7, 1.2, 9]);
-    cardume(38, 7, 30, 0.34, '#e0b04a', [4, 1, 6]);
-    cardume(66, 6, 34, 0.5, '#8fa39a', [1.4, 2.5, 9]);
-    cardume(118, 7, 60, 0.4, '#a9c0c4', [13, 3, 10]);
-    cardume(160, 5, 40, 0.5, '#d2a04a', [12, 2, 12]);
-    cardume(212, 6, 46, 0.38, '#b9c9c0', [6, 2, 9]);
+    cardume(9, 5.4, 40, 0.42, '#d99a3a', [4, 1.2, 5]);
+    cardume(24, 4.4, 26, 0.34, '#e0b04a', [1.6, 1, 6]);
+    cardume(44, 4.6, 30, 0.44, '#b9c9bd', [1.2, 1.2, 6]);
+    cardume(92, 9, 60, 0.4, '#a9c0c4', [13, 3, 10]);
+    cardume(140, 5, 40, 0.5, '#d2a04a', [11, 2, 10]);
+    cardume(182, 6, 46, 0.38, '#b9c9c0', [6, 2, 9]);
   }
 
   atualizar(tempo: number, jogador: Vector3): void {

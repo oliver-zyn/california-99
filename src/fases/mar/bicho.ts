@@ -28,7 +28,7 @@ export class CorpoDeTubarao {
   #curva = 0;
 
   constructor(modelo: Modelo | null, feitos: Map<Material, Material>) {
-    const objeto = modelo ? duplicar(modelo, m => molharVivo(m, 0.2, 2.4), feitos) : simples(feitos);
+    const objeto = modelo ? duplicar(modelo, m => molharVivo(m, 0.2, 1.4, 0.62), feitos) : simples(feitos);
     objeto.traverse(o => {
       if (o.name) this.#ossos.set(o.name, o);
       (o as Mesh).frustumCulled = false;
@@ -94,7 +94,6 @@ export function criarBarbatana(feitos: Map<Material, Material>): Mesh {
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
   g.setIndex(indices);
   g.computeVertexNormals();
-  const malha = new Mesh(g, pele);
-  malha.castShadow = true;
-  return malha;
+  // Sem `castShadow`: a onda não recebe sombra, e ligar isso compilaria um programa no meio do surfe.
+  return new Mesh(g, pele);
 }
