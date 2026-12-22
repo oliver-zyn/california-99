@@ -16,8 +16,9 @@ interface Pose {
   rola: number;
   volante: number;
   rodando: number;
+  rapidez: number;
 }
-const PARADO: Pose = { sobe: 0, arfa: 0, rola: 0, volante: 0, rodando: 0 };
+const PARADO: Pose = { sobe: 0, arfa: 0, rola: 0, volante: 0, rodando: 0, rapidez: 0 };
 
 /** O carro na cena: carroceria sobre molas, quatro rodas, volante e o lugar do motorista. */
 export class Conversivel extends Group {
@@ -26,6 +27,9 @@ export class Conversivel extends Group {
   readonly #direcao = new Group();
   #antes = PARADO;
   #agora = PARADO;
+  /** O volante e os m/s no instante desenhado, para o corpo e a câmera. */
+  volante = 0;
+  rapidez = 0;
 
   async montar(reflexo: Texture): Promise<void> {
     this.name = 'conversivel';
@@ -76,14 +80,16 @@ export class Conversivel extends Group {
   }
 
   /** Fim de um passo: guarda a pose para desenhar entre este e o anterior. */
-  guardar({ balanco, volante, rodando }: Carro): void {
+  guardar({ balanco, volante, rodando, rapidez }: Carro): void {
     this.#antes = this.#agora;
-    this.#agora = { ...balanco, volante, rodando };
+    this.#agora = { ...balanco, volante, rodando, rapidez };
   }
 
   atualizar(carro: Carro, alfa: number): void {
     const entre = (k: keyof Pose) => this.#antes[k] + (this.#agora[k] - this.#antes[k]) * alfa;
     const [sobe, arfa, rola, volante] = [entre('sobe'), entre('arfa'), entre('rola'), entre('volante')];
+    this.volante = volante;
+    this.rapidez = entre('rapidez');
     this.corpo.position.y = ERGUIDO + sobe;
     this.corpo.rotation.set(arfa, 0, rola);
     this.#direcao.rotation.set(0.49, 0, volante * 0.5);
@@ -92,7 +98,7 @@ export class Conversivel extends Group {
       // Quando o corpo afunda ou inclina, a roda fica no chão; no ar, ela cai.
       const canto = sobe - arfa * z * (CARRO.entreEixos / 2) + rola * x * (CARRO.bitola / 2);
       manga.position.y = CARRO.raio + (carro.noAr ? limitar(canto, -0.05, 0.1) - 0.13 : 0);
-      manga.rotation.set(0, i < 2 ? -volante * (0.5 - limitar(carro.rapidez / 160, 0, 0.3)) : 0, 0);
+      manga.rotation.set(0, i < 2 ? -volante * (0.5 - limitar(this.rapidez / 160, 0, 0.3)) : 0, 0);
       manga.children[0]!.rotation.x = entre('rodando');
     });
   }

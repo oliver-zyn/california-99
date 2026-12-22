@@ -28,6 +28,7 @@ const VISOR = { x: 36, y: 22, l: 198, a: 232 };
 
 /** A ponte em linhas, vista pela câmera, e o nível de bolha que mostra o equilíbrio. */
 export class MalhaDaPonte extends Malha {
+  protected override readonly misturados: readonly string[] = ['nivel', 'tombo'];
   camera: PerspectiveCamera | null = null;
   /** -1 a 1: 0 em pé, 1 caindo para a direita da tela. */
   tombo = 0;

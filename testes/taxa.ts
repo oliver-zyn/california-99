@@ -9,7 +9,8 @@ import { Personagem } from '../src/motor/personagem';
 import { Placar } from '../src/motor/placar';
 import { SOM_MUDO } from '../src/motor/som';
 import { Sorteio } from '../src/motor/sorteio';
-import type { Contexto } from '../src/motor/tipos';
+import type { Comandos } from '../src/motor/entrada';
+import type { Contexto, Fase } from '../src/motor/tipos';
 import { EntradaDoRobo } from './robo';
 
 /** Em quantos arquivos `taxa-N.test.ts` as fases se dividem. */
@@ -17,45 +18,54 @@ export const PARTES_DA_TAXA = 4;
 /** Nestes instantes, 12 por segundo, os quadros de 60, 144 e 240 Hz caem juntos. */
 const JUNTOS = 12;
 
-/** Joga a fase com o piloto e o laço do jogo, como num monitor de `hz` quadros por segundo. */
-export async function jogarNaTaxa(id: string, hz: number, semente = 3) {
+/** A fase carregada e ligada ao laço do jogo, como no navegador. `comandos` diz o que o jogador aperta a cada passo. */
+export async function montarFase(id: string, semente: number, comandos: (fase: Fase) => Partial<Comandos>) {
   await prepararFisica();
   const fisica = new Fisica();
   const entrada = new EntradaDoRobo();
   const placar = new Placar();
+  const camera = new CameraJogo();
   const personagem = new Personagem('buck');
-  let fim = '';
-  let passos = 0;
+  const estado = { fim: '', passos: 0 };
   const contexto: Contexto = {
-    cena: new Scene(), camera: new CameraJogo(), fisica, entrada, personagem, placar, semente,
+    cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
     painel: PAINEL_NULO, som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: false,
     congelar: s => laco.congelar(s),
-    concluir: () => (fim ||= 'concluir'),
-    falhar: () => (fim ||= 'falhar'),
+    concluir: () => (estado.fim ||= 'concluir'),
+    falhar: () => (estado.fim ||= 'falhar'),
   };
   const fase = (await carregarCodigo(id))(contexto);
   const laco = new Laco(
     dt => {
-      if (fim) return;
-      passos++;
-      entrada.ler(fase.piloto());
+      if (estado.fim) return;
+      estado.passos++;
+      entrada.ler(comandos(fase));
       fisica.passo();
       fase.passo(dt);
-      if (placar.passo(dt)) fim ||= 'falhar';
+      if (placar.passo(dt)) estado.fim ||= 'falhar';
     },
     (alfa, dt) => fase.desenhar(alfa, dt),
   );
   await fase.carregar(() => undefined);
   fase.iniciar();
+  const encerrar = () => {
+    fase.encerrar();
+    fisica.liberar();
+  };
+  return { laco, camera, personagem, placar, estado, encerrar };
+}
+
+/** Joga a fase com o piloto, como num monitor de `hz` quadros por segundo. */
+export async function jogarNaTaxa(id: string, hz: number, semente = 3) {
+  const { laco, personagem, placar, estado, encerrar } = await montarFase(id, semente, fase => fase.piloto());
   const fotos: Vector3[] = [];
-  for (let quadro = 1; quadro < hz * 240 && !fim; quadro++) {
+  for (let quadro = 1; quadro < hz * 240 && !estado.fim; quadro++) {
     laco.quadro(1 / hz);
     if (quadro % (hz / JUNTOS) === 0) fotos.push(personagem.raiz.position.clone());
   }
-  fase.encerrar();
-  fisica.liberar();
+  encerrar();
   const { pontos, vida, tempo, estrelas } = placar;
-  return { fim, passos, placar: { pontos, vida, tempo, estrelas }, fotos };
+  return { ...estado, placar: { pontos, vida, tempo, estrelas }, fotos };
 }
 
 export function compararTaxas(parte: number): void {
