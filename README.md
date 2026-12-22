@@ -103,7 +103,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 
 ### Regras que evitam surpresa
 
-- **Sem travada.** Depois de `iniciar`, o motor mostra tudo o que está em `cena`, inclusive o que está com `visible = false`, para a placa de vídeo receber malhas, texturas e programas ainda no carregamento. Crie e ponha na cena em `carregar` o que só aparece depois; o que nasce no meio da fase com material novo segura o jogo por 50 a 400 ms. Acender ou criar uma luz também refaz os programas: deixe a luz acesa com força zero.
+- **Sem travada.** Depois de `iniciar`, o motor mostra tudo o que está em `cena`, inclusive o que está com `visible = false`, para a placa de vídeo receber malhas, texturas e programas ainda no carregamento. Crie e ponha na cena em `carregar` o que só aparece depois; o que nasce no meio da fase com material novo segura o jogo por 50 a 400 ms. O painel também é ensaiado ali, com as linhas e o instrumento que `iniciar` pediu. Acender ou criar uma luz também refaz os programas: deixe a luz acesa com força zero.
 - **Lados.** Y é para cima e o jogador olha para +Z. Por isso a direita da tela é **-X**: `mover.x` positivo diminui o X.
 - **Movimento.** `passo` tem sempre 1/60 s. Guarde a posição anterior e desenhe entre as duas com `alfa`.
 - **Cores.** A luz é calculada nos valores da tela, como nas placas da época: a cor que você escreve é a que aparece. Use `luzAmbiente` e `Sol`, de `src/motor/luz.ts`; força 1 dá a cor exata do material.
@@ -114,7 +114,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 
 ### Testar uma fase
 
-O robô joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar, ficar parada ou deixar algo na placa de vídeo. As corridas se dividem entre os arquivos `testes/robo-N.test.ts`, que rodam ao mesmo tempo. O `testes/jornada.test.ts` joga as fases em sequência com um placar só e confere se o tempo e a vida dão, também para quem entra em cada fase com o mínimo. O `testes/navegador/fases.spec.ts` joga no Chrome, uma vez por fase que não seja oculta, e confere também o console e se o meio da tela não é de uma cor só. Uma fase nova entra em todos sem editar nada.
+O robô joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar, ficar parada ou deixar algo na placa de vídeo. As corridas se dividem entre os arquivos `testes/robo-N.test.ts`, que rodam ao mesmo tempo. O `testes/jornada.test.ts` joga as fases em sequência com um placar só e confere se o tempo e a vida dão; o `testes/jornada-minimo.test.ts` faz o mesmo com quem entra em cada fase no pior caso. O `testes/navegador/fases.spec.ts` joga no Chrome, uma vez por fase que não seja oculta, e confere também o console e se o meio da tela não é de uma cor só. Uma fase nova entra em todos sem editar nada.
 
 No navegador, `?fase=neve&semente=1&quieto=1` abre direto na fase, sem música nem abertura; `&personagem=milo` troca quem joga. Em desenvolvimento, `window.__jogo` tem `estado()`, `parar(true)`, `avancar(60)`, `piloto(true)` e `capturar()`.
 
