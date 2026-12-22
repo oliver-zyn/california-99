@@ -213,8 +213,8 @@ export class Relevo {
     const fator = noVale(z, u > 0 ? 2 : 3) * (0.85 + 0.3 * ruido(z / 60 + Math.sign(u) * 40, 3.3, semente + 3));
     const parede = fora < 14 ? 0.045 * fora * fora : 8.82 + 1.26 * (fora - 14);
     // Quanto mais baixa a encosta, mais cedo ela vira o topo arredondado do morro.
-    const teto = 7 + 34 * fator;
-    let h = teto * (1 - Math.exp((-parede * (0.35 + 0.65 * fator)) / teto));
+    const teto = 13 + 29 * fator;
+    let h = teto * (1 - Math.exp((-parede * (0.5 + 0.5 * fator)) / teto));
     const longe = degrau(18, 90, fora);
     h += longe * (26 * ruido(x / 95, z / 95, semente + 2) + 12 * ruido(x / 47, z / 47, semente + 5));
     h += degrau(120, 420, fora) * (20 + 60 * ruido(x / 260, z / 260, semente + 13));
