@@ -9,7 +9,9 @@ import { ALTURA_DA_ROSQUINHA, FURO, GOMO, sortearEstrelas } from './alvos';
 import { Perseguidora, vistaDeCorrida } from './camera';
 import { Carro, CARRO } from './carro';
 import { Cenario } from './cenario';
-import { BANCO, Conversivel } from './conversivel';
+import { BANCO, Conversivel, ESCALA } from './conversivel';
+import { Frota } from './frota';
+import { pintarReflexo } from './modelos';
 import {
   CANCELAS, COLINA, LADEIRAS, MIRANTE, naAgua, naRua, NIVEL_DO_RIO, PARQUE, Percurso, PILARES, PONTE, RIO, ROSQUINHA, SAIDA, SALTO,
 } from './percurso';
@@ -34,6 +36,7 @@ export default function fase(ctx: Contexto): Fase {
   const transito = new Transito(pista, semente);
   const piloto = new Piloto(pista, transito);
   const conversivel = new Conversivel();
+  const frota = new Frota(transito, pista);
   const tela = new Perseguidora(pista);
   const velocimetro = new Velocimetro();
   const lugares = sortearEstrelas(pista, semente);
@@ -63,7 +66,6 @@ export default function fase(ctx: Contexto): Fase {
   const visto = new Vector3();
   const v = new Vector3();
   const w = new Vector3();
-  const q = new Quaternion();
 
   ensinarSons(som);
 
@@ -81,9 +83,9 @@ export default function fase(ctx: Contexto): Fase {
         v.copy(carro.posicao).setY(carro.posicao.y + 0.08);
         v.x += sorteio.entre(-0.8, 0.8);
         v.z += sorteio.entre(-0.8, 0.8);
-        w.copy(carro.velocidade).multiplyScalar(0.72);
-        w.y = sorteio.entre(0.5, 3);
-        faiscas.emitir({ posicao: v, velocidade: w, espalhar: 3.4, vida: 0.45, tamanho: 0.05 });
+        w.copy(carro.velocidade).multiplyScalar(0.9);
+        w.y = sorteio.entre(0.5, 2.4);
+        faiscas.emitir({ posicao: v, velocidade: w, espalhar: 3, vida: 0.3, tamanho: 0.04 });
       }
     }
     if (tempoNoAr < 0.75 || momento !== 'corrida') return;
@@ -467,6 +469,7 @@ export default function fase(ctx: Contexto): Fase {
   function sentar(dt: number): void {
     const { raiz } = personagem;
     conversivel.updateWorldMatrix(true, true);
+    raiz.scale.setScalar(ESCALA);
     raiz.position.copy(BANCO);
     conversivel.corpo.localToWorld(raiz.position);
     conversivel.corpo.getWorldQuaternion(raiz.quaternion);
@@ -483,11 +486,14 @@ export default function fase(ctx: Contexto): Fase {
         progresso(parte);
         await new Promise<void>(r => setTimeout(r, 0));
       };
-      await conversivel.montar();
+      const reflexo = pintarReflexo();
+      await conversivel.montar(reflexo);
+      await pausa(0.12);
+      await frota.montar(reflexo);
       await pausa(0.2);
       cenario = new Cenario(pista, transito, semente);
       await cenario.montar(cena, camera, pausa);
-      cena.add(conversivel, cenario, faiscas, poeira, espuma, personagem.raiz);
+      cena.add(conversivel, frota, cenario, faiscas, poeira, espuma, personagem.raiz);
       faiscas.gravidade = -12;
       poeira.gravidade = 0.5;
       poeira.arrasto = 2;
@@ -552,13 +558,12 @@ export default function fase(ctx: Contexto): Fase {
       poeira.atualizar(dt);
       espuma.atualizar(dt);
       filmar(dt);
+      frota.desenhar((1 - alfa) / 60, dt);
       cenario.desenhar(carro, visto, alfa, dt);
-      q.identity();
     },
 
     encerrar() {
       for (const s of Object.values(sons ?? {})) s.parar();
-      cenario?.encerrar();
     },
 
     piloto: () => {

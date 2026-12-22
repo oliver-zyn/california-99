@@ -1,41 +1,78 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshPhongMaterial, Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshPhongMaterial, type Object3D, type Texture, Vector3 } from 'three';
+import { limitar } from '../../motor/contas';
 import { CARRO, type Carro } from './carro';
+import { abrirModelo, enxugar, materiaisDoCarro } from './modelos';
 
-/** Onde o motorista senta e onde fica o volante, no corpo do carro (X é a esquerda). */
-export const BANCO = new Vector3(0.38, 0.1, -0.35);
+/** Onde ficam os pés do motorista, no corpo do carro (X é a esquerda). */
+export const BANCO = new Vector3(0.38, 0.12, -0.36);
+/** O elenco tem 1,80 m: um pouco menor, ele cabe atrás do para-brisa. */
+export const ESCALA = 0.93;
 
-/** O carro na cena: carroceria sobre molas, quatro rodas e o lugar do motorista. */
+/** O carro na cena: carroceria sobre molas, quatro rodas, volante e o lugar do motorista. */
 export class Conversivel extends Group {
   readonly corpo = new Group();
   readonly #rodas: Group[] = [];
+  readonly #direcao = new Group();
 
-  async montar(): Promise<void> {
+  async montar(reflexo: Texture): Promise<void> {
+    this.name = 'conversivel';
     this.add(this.corpo);
-    const azul = new MeshPhongMaterial({ color: '#10107a', shininess: 90 });
-    const caixa = new Mesh(new BoxGeometry(1.86, 0.55, 4.7).translate(0, 0.62, 0), azul);
-    caixa.castShadow = true;
-    this.corpo.add(caixa);
+    const modelo = await abrirModelo('conversivel');
+    const partes = modelo ? this.#doModelo(modelo, reflexo) : this.#deCaixas();
+    this.corpo.add(...partes.corpo, this.#direcao);
+    this.#direcao.add(...partes.volante);
+    this.#direcao.position.copy(BANCO).add(new Vector3(0, 0.86 * ESCALA, 0.47 * ESCALA));
+    this.#direcao.rotation.order = 'XYZ';
     for (const z of [1, -1]) {
       for (const x of [1, -1]) {
+        // Vira no eixo de cima e roda no eixo do cubo.
+        const manga = new Group();
         const roda = new Group();
-        const pneu = new Mesh(new CylinderGeometry(CARRO.raio, CARRO.raio, 0.24, 24).rotateZ(Math.PI / 2), new MeshPhongMaterial({ color: '#111111' }));
-        pneu.castShadow = true;
-        roda.add(pneu);
-        roda.position.set((x * CARRO.bitola) / 2, CARRO.raio, (z * CARRO.entreEixos) / 2);
-        this.#rodas.push(roda);
-        this.add(roda);
+        const face = new Group();
+        face.add(...partes.roda.map(m => m.clone()));
+        if (x < 0) face.rotation.y = Math.PI;
+        roda.add(face);
+        manga.add(roda);
+        manga.position.set((x * CARRO.bitola) / 2, CARRO.raio, (z * CARRO.entreEixos) / 2);
+        this.#rodas.push(manga);
+        this.add(manga);
       }
     }
+  }
+
+  #doModelo(modelo: Object3D, reflexo: Texture): Record<'corpo' | 'roda' | 'volante', Mesh[]> {
+    let mapa: Texture | null = null;
+    modelo.traverse(o => {
+      const m = (o as Mesh<never, MeshPhongMaterial>).material;
+      if (m?.name === 'pintura') mapa = m.map;
+    });
+    const materiais = materiaisDoCarro(reflexo, mapa);
+    const parte = (nome: string) => enxugar(modelo.getObjectByName(nome)!, materiais);
+    return { corpo: parte('corpo'), roda: parte('roda'), volante: parte('volante') };
+  }
+
+  #deCaixas(): Record<'corpo' | 'roda' | 'volante', Mesh[]> {
+    const azul = new MeshPhongMaterial({ color: '#0a0b60' });
+    const preto = new MeshPhongMaterial({ color: '#111111' });
+    return {
+      corpo: [new Mesh(new BoxGeometry(CARRO.meiaLargura * 2, 0.6, CARRO.meioComprimento * 2).translate(0, 0.6, 0), azul)],
+      roda: [new Mesh(new CylinderGeometry(CARRO.raio, CARRO.raio, 0.24, 20).rotateZ(Math.PI / 2), preto)],
+      volante: [new Mesh(new CylinderGeometry(0.17, 0.17, 0.02, 16).rotateX(Math.PI / 2), preto)],
+    };
   }
 
   atualizar(carro: Carro): void {
     const { sobe, arfa, rola } = carro.balanco;
     this.corpo.position.y = sobe;
     this.corpo.rotation.set(arfa, 0, rola);
-    this.#rodas.forEach((roda, i) => {
-      roda.position.y = CARRO.raio - (carro.noAr ? 0.1 : 0);
-      roda.rotation.set(0, i < 2 ? -carro.volante * 0.42 : 0, 0);
-      roda.children[0]!.rotation.x = carro.rodando;
+    this.#direcao.rotation.set(0.49, 0, carro.volante * 0.5);
+    this.#rodas.forEach((manga, i) => {
+      const [x, z] = [i % 2 ? -1 : 1, i < 2 ? 1 : -1];
+      // Quando o corpo afunda ou inclina, a roda fica no chão; no ar, ela cai.
+      const canto = sobe - arfa * z * (CARRO.entreEixos / 2) + rola * x * (CARRO.bitola / 2);
+      manga.position.y = CARRO.raio + (carro.noAr ? limitar(canto, -0.05, 0.1) - 0.13 : 0);
+      manga.rotation.set(0, i < 2 ? -carro.volante * (0.5 - limitar(carro.rapidez / 160, 0, 0.3)) : 0, 0);
+      manga.children[0]!.rotation.x = carro.rodando;
     });
   }
 }

@@ -1,0 +1,139 @@
+import {
+  BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4,
+  type Mesh, MeshPhongMaterial, MixOperation, Quaternion, type Texture, Vector3,
+} from 'three';
+import type { Percurso } from './percurso';
+import { abrirModelo } from './modelos';
+import { TIPOS, type Tipo, type Transito, type Veiculo } from './transito';
+
+/** Tintas do clipe: amarelo, vermelho, verde-água, roxo, creme e os cinzas de sempre. */
+const TINTAS = ['#c41410', '#e3d21a', '#8a0f16', '#6fb3ab', '#8f1fae', '#d8cf96', '#8b929f', '#1c1e26', '#2f5fae', '#e6e6ea', '#d8541a', '#7f9a2a', '#5a7fb8', '#c98fae'];
+const DOS_GRANDES = ['#e8e8ec', '#c9ccd6', '#d7d2c0', '#b9c6dc'];
+
+interface Peca {
+  pintura: InstancedMesh;
+  detalhe: InstancedMesh | null;
+  eixos: number[];
+  raio: number;
+  bitola: number;
+}
+
+const m = new Matrix4();
+const local = new Matrix4();
+const q = new Quaternion();
+const e = new Euler(0, 0, 0, 'YXZ');
+const p = new Vector3();
+const escala = new Vector3();
+const cor = new Color();
+
+/** Desenha o trânsito: uma malha instanciada por modelo, e uma só para todas as rodas. */
+export class Frota extends Group {
+  readonly #pecas = new Map<Tipo, Peca>();
+  #rodas!: InstancedMesh;
+  #giro = 0;
+
+  constructor(
+    private readonly transito: Transito,
+    private readonly pista: Percurso,
+  ) {
+    super();
+  }
+
+  async montar(reflexo: Texture): Promise<void> {
+    const modelo = await abrirModelo('transito');
+    const tinta = new MeshPhongMaterial({ specular: '#8a8ea0', shininess: 80, envMap: reflexo, combine: MixOperation, reflectivity: 0.12 });
+    const cores = new MeshPhongMaterial({ vertexColors: true, specular: '#6a6e80', shininess: 60, envMap: reflexo, combine: MixOperation, reflectivity: 0.1 });
+    const quantos = new Map<Tipo, number>();
+    for (const v of this.transito.veiculos) quantos.set(v.tipo, (quantos.get(v.tipo) ?? 0) + 1);
+    const criar = (g: BufferGeometry, material: MeshPhongMaterial, n: number) => {
+      const malha = new InstancedMesh(g, material, n);
+      malha.instanceMatrix.setUsage(DynamicDrawUsage);
+      malha.castShadow = malha.receiveShadow = true;
+      malha.frustumCulled = false;
+      malha.count = 0;
+      this.add(malha);
+      return malha;
+    };
+    let total = 0;
+    for (const [tipo, n] of quantos) {
+      const { comprimento, largura, altura } = TIPOS[tipo];
+      const pintada = modelo?.getObjectByName(`${tipo}_pintura`) as Mesh | undefined;
+      const detalhe = modelo?.getObjectByName(`${tipo}_detalhe`) as Mesh | undefined;
+      const notas = (pintada?.userData ?? {}) as { eixos?: number[]; raio?: number; bitola?: number };
+      const caixa = () => new BoxGeometry(largura, altura - 0.3, comprimento).translate(0, altura / 2 + 0.15, 0);
+      this.#pecas.set(tipo, {
+        pintura: criar(pintada?.geometry ?? caixa(), tinta, n),
+        detalhe: detalhe ? criar(detalhe.geometry, cores, n) : null,
+        eixos: notas.eixos ?? [-comprimento * 0.3, comprimento * 0.3],
+        raio: notas.raio ?? 0.33,
+        bitola: notas.bitola ?? largura * 0.83,
+      });
+      total += n;
+    }
+    const roda = modelo?.getObjectByName('roda_detalhe') as Mesh | undefined;
+    this.#rodas = criar(roda?.geometry ?? rodaSimples(), cores, total * 4);
+  }
+
+  /** `atraso`: quanto do último passo ainda não foi mostrado, em segundos. */
+  desenhar(atraso: number, dt: number): void {
+    this.#giro += dt;
+    for (const { pintura, detalhe } of this.#pecas.values()) {
+      pintura.count = 0;
+      if (detalhe) detalhe.count = 0;
+    }
+    let rodas = 0;
+    for (const v of this.transito.perto) {
+      const peca = this.#pecas.get(v.tipo);
+      if (!peca || v.s < -900) continue;
+      this.#matriz(v, atraso);
+      const i = peca.pintura.count++;
+      peca.pintura.setMatrixAt(i, m);
+      peca.pintura.setColorAt(i, this.#tinta(v));
+      if (peca.detalhe) peca.detalhe.setMatrixAt(peca.detalhe.count++, m);
+      const { raio, bitola, eixos } = peca;
+      for (const z of eixos) {
+        for (const lado of [1, -1]) {
+          q.setFromEuler(e.set(((this.#giro * v.v * lado) / raio) % 6.2831853, lado > 0 ? 0 : Math.PI, 0, 'YXZ'));
+          local.compose(p.set((lado * bitola) / 2, raio, z), q, escala.setScalar(raio)).premultiply(m);
+          this.#rodas.setMatrixAt(rodas++, local);
+        }
+      }
+    }
+    this.#rodas.count = rodas;
+    this.#rodas.instanceMatrix.needsUpdate = true;
+    for (const { pintura, detalhe } of this.#pecas.values()) {
+      pintura.visible = pintura.count > 0;
+      pintura.instanceMatrix.needsUpdate = true;
+      if (pintura.instanceColor) pintura.instanceColor.needsUpdate = true;
+      if (!detalhe) continue;
+      detalhe.visible = detalhe.count > 0;
+      detalhe.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  #tinta(v: Veiculo): Color {
+    if (v.tipo === 'policia') return cor.set('#15161c');
+    const lista = v.tipo === 'onibus' || v.tipo === 'caminhao' ? DOS_GRANDES : TINTAS;
+    return cor.set(lista[Math.floor(v.cor * lista.length)]!);
+  }
+
+  #matriz(v: Veiculo, atraso: number): void {
+    const batido = v.estado === 'batido';
+    const s = v.s - (batido ? v.ds : Math.cos(v.rumo) * v.v) * atraso;
+    const u = v.u - (batido ? v.du : Math.sin(v.rumo) * v.v) * atraso;
+    this.pista.ponto(s, u, p);
+    const altura = (a: number) => this.transito.altura(s + Math.cos(v.rumo) * a, u + Math.sin(v.rumo) * a);
+    const meio = TIPOS[v.tipo].comprimento * 0.3;
+    const [f, t] = [altura(meio), altura(-meio)];
+    p.y = (f + t) / 2;
+    const arfa = Math.abs(f - t) > 3 ? 0 : -Math.atan2(f - t, meio * 2);
+    q.setFromEuler(e.set(arfa + (v.freia ? 0.014 : 0), this.pista.rumo(s) - v.rumo, v.rola, 'YXZ'));
+    m.compose(p, q, escala.setScalar(1));
+  }
+}
+
+function rodaSimples(): BufferGeometry {
+  const g = new CylinderGeometry(1, 1, 0.66, 12).rotateZ(Math.PI / 2);
+  g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes['position']!.count * 3).fill(0.05), 3));
+  return g;
+}

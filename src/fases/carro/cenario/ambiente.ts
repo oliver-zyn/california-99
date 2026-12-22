@@ -1,0 +1,187 @@
+import {
+  BackSide, Color, CylinderGeometry, Fog, Group, type AmbientLight, Mesh, PlaneGeometry, type Scene, ShaderMaterial, type Texture, Vector3, DoubleSide,
+} from 'three';
+import { degrau, limitar, misturar } from '../../../motor/contas';
+import { type Ceu, criarCeu } from '../../../motor/efeitos/ceu';
+import { Lente } from '../../../motor/efeitos/lente';
+import { pintarTextura } from '../../../motor/efeitos/texturas';
+import { luzAmbiente, Sol } from '../../../motor/luz';
+import { fractal, ruido } from '../../../motor/sorteio';
+import type { PerspectiveCamera } from 'three';
+import { semTela } from '../modelos';
+import { COLINA, LADEIRAS, NIVEL_DO_RIO, RIO, SAIDA } from '../percurso';
+import { relevoDaAgua } from './tintas';
+
+/** Alto e atrás de quem dirige, um pouco à direita: a traseira do carro fica clara e a rua, na sombra dos prédios. */
+export const SOL = new Vector3(-0.44, 0.66, -0.61).normalize();
+
+interface Clima {
+  nevoa: Color;
+  perto: number;
+  longe: number;
+  luz: Color;
+  forca: number;
+  sol: number;
+}
+const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number): Clima => ({ nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
+
+const CLIMAS = {
+  ponte: clima('#9aa7f3', 50, 1050, '#c8ccf2', 0.64, 0.74),
+  cidade: clima('#97a4f1', 25, 620, '#bcc1ee', 0.6, 0.8),
+  colina: clima('#8fa4ee', 60, 1100, '#bdc2e6', 0.58, 0.78),
+  fundo: clima('#0c1a5c', 1, 74, '#4f6ad0', 0.72, 0.34),
+};
+
+/** Silhuetas de arranha-céus na neblina, em três distâncias. */
+function pintarCidadeAoLonge(): Texture {
+  const [l, a] = semTela ? [4, 4] : [2048, 256];
+  const camadas = [[90, 0.62, 0.3], [64, 0.44, 0.55], [46, 0.3, 0.85]] as const;
+  return pintarTextura(l, a, (u, v) => {
+    let r = [0.62, 0.68, 0.97, 0];
+    for (const [k, [n, alto, forca]] of camadas.entries()) {
+      for (const meio of [0, 0.5]) {
+        const i = Math.floor(u * n + meio) % n;
+        const x = (u * n + meio) % 1;
+        const sorte = ruido(i * 3.7 + 0.5, meio * 9 + k * 5 + 0.5, 201) * 0.5 + 0.5;
+        const centro = 0.45 + 0.55 * Math.max(0, fractal(u * 5, k, 2, 202 + k, 5) * 2 + 0.3);
+        const topo = 0.08 + alto * sorte * centro;
+        if (x < 0.12 || x > 0.5 + sorte * 0.42 || v > topo) continue;
+        const janela = (x * 40) % 1 > 0.5 && (v * 90) % 1 > 0.45 ? 0.06 : 0;
+        const claro = x < 0.3 ? 0.05 : 0;
+        const e = misturar(0.98, 0.7, forca) + janela + claro;
+        r = [0.6 * e, 0.65 * e, 0.96 * misturar(1, 0.86, forca) + janela * 0.4, 1];
+      }
+    }
+    const pe = degrau(0, 0.2, v);
+    return [misturar(0.62, r[0]!, 0.25 + pe * 0.75), misturar(0.68, r[1]!, 0.25 + pe * 0.75), misturar(0.97, r[2]!, 0.25 + pe * 0.75), r[3]!];
+  });
+}
+
+/** Mar e rio numa superfície só: roxo-azulado, com manchas claras e o sol quebrado nas ondas. */
+function criarAgua(): Mesh<PlaneGeometry, ShaderMaterial> {
+  const ondas = relevoDaAgua();
+  const material = new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { ondas: { value: ondas }, tempo: { value: 0 }, sol: { value: SOL }, longe: { value: new Color() }, alcance: { value: 900 }, fundo: { value: CLIMAS.fundo.nevoa } },
+    vertexShader: /* glsl */ `
+      varying vec3 vMundo;
+      void main() {
+        vec4 m = modelMatrix * vec4(position, 1.0);
+        vMundo = m.xyz;
+        gl_Position = projectionMatrix * viewMatrix * m;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D ondas;
+      uniform float tempo, alcance;
+      uniform vec3 sol, longe, fundo;
+      varying vec3 vMundo;
+      vec3 onda(vec2 p, float metros, vec2 corrente) { return texture2D(ondas, p / metros + corrente * tempo).xyz * 2.0 - 1.0; }
+      void main() {
+        vec3 paraOlho = cameraPosition - vMundo;
+        float d = length(paraOlho);
+        vec3 v = paraOlho / d;
+        vec2 p = vMundo.xz;
+        vec3 a = onda(p, 13.0, vec2(0.035, 0.05));
+        vec3 b = onda(p.yx, 47.0, vec2(-0.018, 0.013));
+        vec3 c = onda(p, 230.0, vec2(0.004, 0.0024));
+        if (cameraPosition.y < 0.0) {
+          // Por baixo: a claridade só entra pela janela em cima da cabeça.
+          float cima = pow(max(-v.y, 0.0), 1.7);
+          float brilho = 0.5 + 0.9 * a.x + 0.7 * b.y;
+          vec3 cor = mix(vec3(0.07, 0.13, 0.5), vec3(0.42, 0.6, 1.0), clamp(cima * 1.25 + (brilho - 0.5) * 0.34, 0.0, 1.0));
+          cor += vec3(0.6, 0.72, 0.9) * smoothstep(0.82, 1.25, brilho) * cima;
+          gl_FragColor = vec4(mix(cor, fundo, smoothstep(6.0, 74.0, d)), 1.0);
+          return;
+        }
+        float perto = exp(-d / 130.0);
+        vec2 r = a.xy * (0.02 + 0.16 * perto) + b.xy * 0.1 + c.xy * 0.06;
+        vec3 n = normalize(vec3(r.x, 1.0, r.y));
+        float rasante = pow(1.0 - max(dot(n, v), 0.0), 3.4);
+        vec3 cor = mix(vec3(0.075, 0.07, 0.4), vec3(0.16, 0.17, 0.62), 0.5 + 1.1 * r.y + 0.6 * r.x);
+        cor = mix(cor, vec3(0.46, 0.53, 0.95), clamp(rasante * 0.8, 0.0, 1.0));
+        // Manchas claras e compridas, como os riscos de luz do clipe.
+        float risco = smoothstep(0.16, 0.6, b.x * 0.6 + a.x * 0.35 + c.y * 0.4);
+        cor = mix(cor, vec3(0.62, 0.68, 0.99), risco * 0.34);
+        vec3 meio = normalize(v + sol);
+        cor += vec3(1.0, 0.97, 0.92) * (pow(max(dot(n, meio), 0.0), 170.0) * 1.3 + pow(max(dot(normalize(vec3(r.x * 0.35, 1.0, r.y * 0.35)), meio), 0.0), 50.0) * 0.14);
+        cor = mix(cor, longe, smoothstep(alcance * 0.12, alcance * 1.6, d));
+        gl_FragColor = vec4(cor, 1.0);
+      }`,
+  });
+  material.userData['texturas'] = [ondas];
+  const agua = new Mesh(new PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), material);
+  agua.position.y = NIVEL_DO_RIO;
+  agua.frustumCulled = false;
+  return agua;
+}
+
+/** Céu, luz, neblina, horizonte e água. Muda de clima conforme o trecho e quando a câmera afunda. */
+export class Ambiente extends Group {
+  readonly sol = new Sol({ direcao: SOL, sombra: 120, forca: 0.74, cor: '#fff1dc', resolucao: 2048 });
+  readonly #luz: AmbientLight = luzAmbiente('#b4baee', 0.56);
+  readonly #nevoa = new Fog('#98a6f2', 90, 1500);
+  readonly #ceu: Ceu = criarCeu({ topo: '#6f86ea', horizonte: '#a3b0f6', nuvem: '#dfe4ff', sombraDaNuvem: '#9aa6ee', cobertura: 0.36, sol: SOL, repeticao: 2 });
+  readonly #cidade: Mesh<CylinderGeometry, ShaderMaterial>;
+  readonly #agua = criarAgua();
+  readonly #lente = new Lente(SOL);
+  readonly #foco = new Vector3();
+  submersa = false;
+
+  constructor() {
+    super();
+    const mapa = pintarCidadeAoLonge();
+    // Um cilindro que anda com a câmera e fica atrás de tudo.
+    this.#cidade = new Mesh(
+      new CylinderGeometry(100, 100, 24, 64, 1, true),
+      new ShaderMaterial({
+        side: BackSide, depthTest: false, depthWrite: false,
+        uniforms: { mapa: { value: mapa } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D mapa; varying vec2 vUv; void main() { vec4 c = texture2D(mapa, vec2(vUv.x * 3.0, vUv.y)); if (c.a < 0.5) discard; gl_FragColor = vec4(c.rgb, 1.0); }',
+      }),
+    );
+    this.#cidade.renderOrder = -900;
+    this.#cidade.frustumCulled = false;
+    this.add(this.sol, this.sol.target, this.#luz, this.#ceu, this.#cidade, this.#agua, this.#lente);
+  }
+
+  ligar(cena: Scene): void {
+    cena.fog = this.#nevoa;
+    cena.background = this.#nevoa.color;
+  }
+
+  #clima(s: number): Clima {
+    if (this.submersa) return CLIMAS.fundo;
+    if (s < 560) return CLIMAS.ponte;
+    return s < COLINA ? CLIMAS.cidade : CLIMAS.colina;
+  }
+
+  atualizar(s: number, carro: Vector3, frente: Vector3, camera: PerspectiveCamera, dt: number): void {
+    const afundou = camera.position.y < NIVEL_DO_RIO && s > RIO - 40 && s < SAIDA + 60;
+    const corte = afundou !== this.submersa;
+    this.submersa = afundou;
+    const c = this.#clima(s);
+    const k = corte ? 1 : 1 - Math.exp(-0.9 * dt);
+    this.#nevoa.color.lerp(c.nevoa, k);
+    this.#nevoa.near = misturar(this.#nevoa.near, c.perto, k);
+    this.#nevoa.far = misturar(this.#nevoa.far, c.longe, k);
+    this.#luz.color.lerp(c.luz, k);
+    this.#luz.intensity = misturar(this.#luz.intensity, c.forca * Math.PI, k);
+    this.sol.intensity = misturar(this.sol.intensity, c.sol * Math.PI, k);
+    this.#ceu.visible = this.#cidade.visible = !afundou;
+    // Fora do rio a água só aparece de cima da ponte; o chão da cidade cobre o resto.
+    this.#agua.position.x = Math.round(camera.position.x / 50) * 50;
+    this.#agua.position.z = Math.round(camera.position.z / 50) * 50;
+    const u = this.#agua.material.uniforms;
+    u['tempo']!.value += dt;
+    (u['longe']!.value as Color).copy(this.#nevoa.color);
+    u['alcance']!.value = this.#nevoa.far;
+    this.#ceu.material.uniforms['deslocar']!.value += dt * 0.0006;
+    this.#cidade.position.copy(camera.position);
+    this.#cidade.position.y += 9.2 - 0.02 * limitar(camera.position.y, 0, 100);
+    this.#cidade.rotation.y = 0.4;
+    // A sombra cobre mais à frente do carro do que atrás.
+    this.sol.seguir(this.#foco.copy(carro).addScaledVector(frente, s > LADEIRAS - 140 && s < RIO ? 34 : 28));
+    this.#lente.atualizar(camera, afundou ? 0 : 0.55, dt);
+  }
+}

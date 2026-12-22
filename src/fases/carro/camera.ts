@@ -21,11 +21,11 @@ export function vistaDeCorrida(carro: Carro): Vista {
   const v = limitar((carro.rapidez - 12) / 38, 0, 1.25);
   return {
     volta: 0,
-    distancia: misturar(5.3, 6.1, v),
-    altura: misturar(2.25, 1.95, v),
-    mira: misturar(0.75, 0.95, v),
+    distancia: misturar(4.5, 5, v),
+    altura: misturar(2.3, 2.12, v),
+    mira: misturar(0.8, 0.95, v),
     desvio: 0.5,
-    campo: misturar(52, 65, v) + (carro.turbo ? 5 : 0),
+    campo: misturar(50, 61, v) + (carro.turbo ? 5 : 0),
   };
 }
 
