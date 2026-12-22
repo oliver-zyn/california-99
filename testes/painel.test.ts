@@ -13,6 +13,7 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
+import { CUBO, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 
 /** Pincel de mentira: conta os riscos e recusa número que não existe. */
 function criarPincel() {
@@ -71,5 +72,25 @@ describe('instrumentos do painel', () => {
     const vezes = riscar.mock.calls.length;
     riscar.mockRestore();
     expect(vezes).toBeLessThan(200);
+  });
+});
+
+describe('letreiros do painel', () => {
+  const borda = ({ x, largura }: { x: number; largura: number }) => [x - largura / 2, x + largura / 2] as const;
+  // 4:3, 16:10, 16:9 e 21:9, com 1080 de altura.
+  it.each([1440, 1728, 1920, 2520])('com %i de largura, não tapam quem joga, o cubo nem as cabeças', largura => {
+    for (const comCabecas of [false, true]) {
+      const [de, ate] = borda(vagaDoBonus(largura, comCabecas));
+      expect(ate - de).toBeGreaterThan(200);
+      expect(de).toBeGreaterThan(CUBO.x + CUBO.lado);
+      expect(ate).toBeLessThanOrEqual(largura - (comCabecas ? 102 + 152 : 102));
+      expect(ate <= largura / 2 - 150 || de >= largura / 2 + 150).toBe(true);
+    }
+    const [de, ate] = borda(vagaDoAviso(largura));
+    expect((de + ate) / 2).toBe(largura / 2);
+    expect(ate - de).toBeGreaterThan(300);
+    expect(de).toBeGreaterThan(CUBO.x + CUBO.lado);
+    // Os pontos e o relógio ocupam 330 à direita.
+    expect(ate).toBeLessThanOrEqual(largura - 102 - 330);
   });
 });

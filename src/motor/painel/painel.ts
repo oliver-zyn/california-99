@@ -2,7 +2,7 @@ import type { IdPersonagem } from '../tipos';
 import { PERSONAGENS } from '../tipos';
 import { TAU, aproximar, entradaSaida, limitar, saidaCubica } from '../contas';
 import { relogio, type Placar } from '../placar';
-import { escrever, escreverNumero } from './fonte';
+import { escrever, escreverNumero, larguraDoTexto } from './fonte';
 import { ALTURA, LARGURA, type Instrumento, Mapa } from './instrumentos';
 
 export type Linha = readonly [valor: string, rotulo: string];
@@ -15,9 +15,9 @@ export interface Painel {
   instrumento(novo: Instrumento | null): void;
   /** Mostra o mapa com o alvo no lugar da fase e depois troca pelo instrumento dado. */
   localizar(longitude: number, latitude: number, depois: Instrumento): void;
-  /** `BONUS` em letra grande. `detalhe` é a linha pequena embaixo, como `360 +500`. */
+  /** `BONUS` em letra grande, ao lado de quem joga. `detalhe` é a linha pequena embaixo, como `360 +500`. */
   bonus(detalhe?: string): void;
-  /** Aviso curto no centro, como `GO!`. */
+  /** Aviso curto no alto da tela, como `GO!`. */
   aviso(texto: string, segundos?: number): void;
   /** Mostra a cunha com o coração. */
   vida(visivel: boolean): void;
@@ -39,11 +39,43 @@ const CLARO = '#f1f4fb';
 const LUZ_AMARELA = 'rgba(214,240,60,.85)';
 const VERDE = '#cfe34a';
 const TROCA = 0.55;
+const FIO = 'rgba(16,20,38,.72)';
+/** Segundos de `BONUS` na tela. No clipe ele pisca e some. */
+const DURACAO_DO_BONUS = 1.05;
+/** Um quadro só pode ser descartado sem ir para a tela: dois garantem. */
+const ENSAIOS = 2;
+const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', peso: 1.4 } as const;
+const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,0,.7)', peso: 1.4 } as const;
+/** Meia largura do meio da tela, onde fica quem joga. */
+const CORREDOR = 150;
 
 /** Medidas tiradas do quadro 4:3 de 1440 × 1080 do clipe. */
 export const CUBO = { x: 82, y: 74, lado: 259 };
 const QUADRO = { x: 82, y: 603 };
 const DIREITA = 102;
+
+export interface Vaga {
+  /** Centro e largura livre, em unidades do painel. */
+  x: number;
+  largura: number;
+}
+
+/** Onde o `BONUS` cabe sem tapar quem joga: entre o cubo e o personagem ou, em 4:3, do outro lado. */
+export function vagaDoBonus(largura: number, comCabecas = false): Vaga {
+  const entre = (de: number, ate: number): Vaga => ({ x: (de + ate) / 2, largura: ate - de });
+  const esquerda = entre(CUBO.x + CUBO.lado + 24, largura / 2 - CORREDOR);
+  if (esquerda.largura >= 320) return esquerda;
+  return entre(largura / 2 + CORREDOR, largura - DIREITA - (comCabecas ? 152 : 0));
+}
+
+/** Faixa dos avisos: no alto, entre o cubo e os pontos, acima da cabeça de quem joga. */
+export function vagaDoAviso(largura: number): Vaga {
+  const de = CUBO.x + CUBO.lado + 24;
+  const ate = largura - DIREITA - 330;
+  // Centrado na tela enquanto dá: em 4:3 o cubo e os pontos deixam a faixa torta.
+  const meia = Math.min(largura / 2 - de, ate - largura / 2);
+  return { x: largura / 2, largura: meia * 2 };
+}
 
 export class PainelJogo implements Painel {
   /** Retratos das quatro cabeças, prontos depois do carregamento. */
@@ -68,6 +100,8 @@ export class PainelJogo implements Painel {
   #cabeca: IdPersonagem | null = null;
   #cabecasVisiveis = 0;
   #entrada = 0;
+  /** Quadros que faltam do ensaio, ver `preparar`. */
+  #ensaios = 0;
 
   constructor(
     readonly tela: HTMLCanvasElement,
@@ -92,6 +126,41 @@ export class PainelJogo implements Painel {
     this.#entrada = 0;
   }
 
+  /**
+   * Desenha, por baixo da tela de carregamento, tudo o que a fase vai mostrar no painel. O navegador monta
+   * um programa de vídeo para cada tipo de traço na primeira vez, e isso seguraria o jogo por até 170 ms.
+   */
+  async preparar(): Promise<void> {
+    this.#ensaios = ENSAIOS;
+    // Aba escondida não desenha: sem esperar para sempre.
+    for (let i = 0; i < 40 && this.#ensaios > 0; i++) await new Promise(r => setTimeout(r, 10));
+    this.#ensaios = 0;
+  }
+
+  #ensaiar(g: CanvasRenderingContext2D, largura: number): void {
+    for (const instrumento of [this.#anterior, this.#atual, this.#fila?.instrumento ?? null]) {
+      // Parado e no meio da troca, quando o quadro estreita.
+      for (const largo of [1, 0.6]) {
+        g.save();
+        g.translate(QUADRO.x, QUADRO.y);
+        g.scale(largo, 1);
+        this.#quadro(g, instrumento, 0);
+        g.restore();
+      }
+    }
+    this.#direita(g, largura, 0);
+    // Os algarismos dos pontos crescem ao mudar: cada tamanho é uma imagem.
+    for (let salto = 0; salto <= 4; salto++) escreverNumero(g, '9876543210', largura, 300, { ...PONTOS, altura: PONTOS.altura + salto });
+    escreverNumero(g, '9876543210', largura, 400, RELOGIO);
+    Object.values(this.retratos).forEach((r, i) => g.drawImage(r, i * 100, 0, 100, 100));
+    const [bonus, aviso] = [this.#bonus, this.#aviso];
+    this.#bonus = { detalhe: 'STAR +250', tempo: 0.3 };
+    this.#aviso = { texto: 'JUMP!', tempo: 0.3, duracao: 1 };
+    this.#centro(g, largura, 0);
+    this.#bonus = bonus;
+    this.#aviso = aviso;
+  }
+
   linhas(linhas: readonly Linha[]): void {
     this.#linhas = linhas;
   }
@@ -113,7 +182,7 @@ export class PainelJogo implements Painel {
     this.#bonus = { detalhe, tempo: 0 };
   }
 
-  aviso(texto: string, segundos = 1.4): void {
+  aviso(texto: string, segundos = 1.1): void {
     this.#aviso = { texto, tempo: 0, duracao: segundos };
   }
 
@@ -131,9 +200,15 @@ export class PainelJogo implements Painel {
     const g = this.#g;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, l, a);
-    if (!this.visivel) return;
     const u = a / 1080;
     const largura = l / u;
+    if (!this.visivel) {
+      if (this.#ensaios <= 0) return;
+      this.#ensaios--;
+      g.scale(u, u);
+      this.#ensaiar(g, largura);
+      return;
+    }
     this.#entrada = Math.min(1, this.#entrada + dt / 0.5);
     const entrou = saidaCubica(this.#entrada);
     g.scale(u, u);
@@ -153,11 +228,11 @@ export class PainelJogo implements Painel {
     const base = titulo ? 503 : this.#atual?.semMoldura ? 560 : 609;
     this.#linhas.forEach(([valor, rotulo], i) => {
       const y = base - (this.#linhas.length - i) * 46;
-      escrever(g, valor, 182, y, { altura: 26, cor: CLARO, alinhar: 'direita', relevo: 'rgba(0,0,0,.6)' });
-      escrever(g, rotulo, 203, y, { altura: 26, cor: '#e4e8f2', tipo: 'contorno', relevo: 'rgba(0,0,0,.45)' });
+      escrever(g, valor, 182, y, { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, peso: 1.35 });
+      escrever(g, rotulo, 203, y, { altura: 26, cor: '#eef1f8', tipo: 'contorno', fio: FIO, peso: 1.6 });
     });
     if (titulo) {
-      escrever(g, titulo, 208, 537, { altura: 46, cor: CLARO, tipo: 'contorno', alinhar: 'centro', peso: 1.35 });
+      escrever(g, titulo, 208, 537, { altura: 46, cor: CLARO, tipo: 'contorno', alinhar: 'centro', peso: 1.35, fio: FIO });
     }
 
     g.save();
@@ -225,20 +300,14 @@ export class PainelJogo implements Painel {
     this.#salto = aproximar(this.#salto, 0, 6, dt);
     const pontos = String(this.#pontos).padStart(5, '0');
     escreverNumero(g, pontos, x, 78 - this.#salto * 2, {
-      altura: 50 + this.#salto * 4,
-      cor: '#fdfff0',
-      brilho: LUZ_AMARELA,
-      relevo: 'rgba(40,50,0,.8)',
-      peso: 1.4,
+      ...PONTOS,
+      altura: PONTOS.altura + this.#salto * 4,
     });
 
     const acabando = placar.tempo < 20 && placar.tempo % 0.6 < 0.3;
     escreverNumero(g, relogio(placar.tempo), x, 143, {
-      altura: 45,
-      cor: acabando ? '#ff6a55' : '#d4d8e0',
-      tipo: 'vazada',
-      relevo: 'rgba(0,0,0,.7)',
-      peso: 1.4,
+      ...RELOGIO,
+      cor: acabando ? '#ff6a55' : RELOGIO.cor,
     });
     const rx = x - 253;
     g.strokeStyle = 'rgba(228,234,246,.9)';
@@ -312,7 +381,7 @@ export class PainelJogo implements Painel {
     const nivel = limitar(Math.abs(this.#cabecasVisiveis) + (some ? -dt : dt) * 3, 0, 1);
     this.#cabecasVisiveis = some ? -nivel : nivel;
     const ordem: IdPersonagem[] = ['milo', 'dutch', 'ray', 'buck'];
-    const lado = 148;
+    const lado = 184;
     const alfa = g.globalAlpha;
     g.globalAlpha = alfa * nivel;
     ordem.forEach((id, i) => {
@@ -336,23 +405,26 @@ export class PainelJogo implements Painel {
   #centro(g: CanvasRenderingContext2D, largura: number, dt: number): void {
     const b = this.#bonus;
     b.tempo += dt;
-    if (b.tempo < 1.7) {
-      const cresce = b.tempo < 0.16 ? 0.4 + 0.75 * (b.tempo / 0.16) : 1 + 0.15 * Math.exp(-(b.tempo - 0.16) * 14);
+    if (b.tempo < DURACAO_DO_BONUS) {
+      const cresce = b.tempo < 0.12 ? 0.4 + 0.75 * (b.tempo / 0.12) : 1 + 0.15 * Math.exp(-(b.tempo - 0.12) * 14);
       const alfa = g.globalAlpha;
+      const vaga = vagaDoBonus(largura, this.#cabecasVisiveis > 0);
+      const cabe = (texto: string, altura: number) => Math.min(1, vaga.largura / (larguraDoTexto(texto, altura) * 1.08));
       g.save();
-      g.globalAlpha = alfa * limitar((1.7 - b.tempo) / 0.35, 0, 1);
-      g.translate(Math.max(largura * 0.5 - 130, 590), 560);
+      g.globalAlpha = alfa * limitar((DURACAO_DO_BONUS - b.tempo) / 0.2, 0, 1);
+      g.translate(vaga.x, 560);
       g.scale(cresce, cresce);
       escrever(g, 'BONUS', 0, -30, {
-        altura: 60,
+        altura: 56 * cabe('BONUS', 56),
         cor: '#fbffe6',
         alinhar: 'centro',
         brilho: LUZ_AMARELA,
-        relevo: 'rgba(60,70,0,.9)',
+        fio: 'rgba(60,70,0,.85)',
         peso: 1.35,
       });
       if (b.detalhe) {
-        escrever(g, b.detalhe, 0, 50, { altura: 27, cor: '#fbffe6', alinhar: 'centro', relevo: 'rgba(0,0,0,.7)' });
+        const altura = 27 * cabe(b.detalhe, 27);
+        escrever(g, b.detalhe, 0, 46, { altura, cor: '#fbffe6', alinhar: 'centro', fio: FIO });
       }
       g.restore();
     }
@@ -360,18 +432,18 @@ export class PainelJogo implements Painel {
     v.tempo += dt;
     if (v.tempo < v.duracao) {
       const alfa = g.globalAlpha;
-      g.globalAlpha = alfa * limitar(Math.min(v.tempo / 0.12, (v.duracao - v.tempo) / 0.3), 0, 1);
-      escrever(g, v.texto, largura / 2, 300, {
-        altura: 70,
+      const vaga = vagaDoAviso(largura);
+      g.globalAlpha = alfa * limitar(Math.min(v.tempo / 0.08, (v.duracao - v.tempo) / 0.2), 0, 1);
+      escrever(g, v.texto, vaga.x, 104, {
+        altura: 58 * Math.min(1, vaga.largura / (larguraDoTexto(v.texto, 58) * 1.08)),
         cor: '#ffffff',
         tipo: 'vazada',
         alinhar: 'centro',
         brilho: 'rgba(120,150,255,.8)',
-        relevo: 'rgba(0,0,30,.7)',
+        fio: FIO,
         peso: 1.4,
       });
       g.globalAlpha = alfa;
     }
   }
 }
-
