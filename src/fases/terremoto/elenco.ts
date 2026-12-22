@@ -1,4 +1,4 @@
-import { type Object3D, Quaternion, Vector3 } from 'three';
+import { BackSide, type Material, type Mesh, type Object3D, Quaternion, Vector3 } from 'three';
 import { degrau } from '../../motor/contas';
 import { Elenco } from '../../motor/modelos';
 import { Personagem } from '../../motor/personagem';
@@ -7,6 +7,17 @@ import { semTela } from './materiais';
 
 const TODOS: readonly IdPersonagem[] = ['milo', 'ray', 'buck', 'dutch'];
 const DE_LADO = new Vector3(1, 0, 0);
+
+/**
+ * Roupa e cabelo de dois lados pedem um programa de sombra só deles, montado quando o primeiro entra
+ * na luz: um tranco no meio da corrida. Com a face de trás, todos usam o mesmo.
+ */
+export function sombraDeUmLado(raiz: Object3D): void {
+  raiz.traverse(o => {
+    const { material } = o as Mesh;
+    for (const m of ([] as (Material | undefined)[]).concat(material)) if (m) m.shadowSide = BackSide;
+  });
+}
 
 /** Os quatro corredores juntos na cena. No robô são bonecos. */
 export async function chamarOsQuatro(): Promise<Record<IdPersonagem, Personagem>> {

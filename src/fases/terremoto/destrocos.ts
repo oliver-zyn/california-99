@@ -2,28 +2,28 @@ import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, Mesh, Mesh
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
-import { type Abalo, type Abalos, aberta, carroArrastado, carroLancado, onibus, parteDe, QUEDA_DO_BLOCO, rosca, TOMBO_DO_ONIBUS, tomboDoPoste } from './abalos';
+import { type Abalo, type Abalos, aberta, ALTO_DA_TORRE, carroArrastado, carroLancado, onibus, parteDe, QUEBRA_DO_ONIBUS, QUEDA_DO_BLOCO, rosca, tomboDoPoste, torre } from './abalos';
 import { corDoCarro, criarOnibus, Garagem } from './carros';
 import type { Chao } from './chao';
-import { Obra } from './cidade';
+import { Obra, type Tombado } from './cidade';
 import type { Entulho } from './entulho';
 import type { Fachadas } from './fachadas';
 import { comum, material } from './materiais';
 import { criarPoste, criarRosca } from './mobiliario';
 import { pintada } from './montagem';
+import type { Faiscas } from '../ponte/faiscas';
+import { ondaEm } from './onda';
 import type { Cacos, Poeira } from './poeira';
-import { MEDIDAS, ONIBUS, type Perigo, POSTE, ROSCA, VAO } from './roteiro';
-import { CALCADA, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
+import { BATIDA_DA_TORRE, carroDaTorre, MEDIDAS, ONIBUS, type Perigo, POSTE, ROSCA, TORRE, VAO } from './roteiro';
+import { CALCADA, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
-/** Altura em que a passarela liga os dois prédios. */
-const ALTO_DA_PASSARELA = 12.5;
-const PASSARELA = { comprida: PAREDE * 2 - VAO, alta: 6, funda: 3.7 };
 /** Pedaço de prédio que cai atrás do jogador. */
 const QUEDA = { largo: 17, alto: 15, fundo: 9, y: 26 };
 
 export interface Efeitos {
   poeira: Poeira;
   cacos: Cacos;
+  faiscas: Faiscas;
   entulho: Entulho;
   tremer(quanto: number): void;
   tocar(nome: string, volume: number, tom?: number): void;
@@ -40,10 +40,10 @@ const lugar = { x: 0, z: 0, rumo: 0 };
 const v = new Vector3();
 const w = new Vector3();
 
-/** Põe o objeto em (s, u), virado para a frente da rua mais `giro` para a direita. */
+/** Põe o objeto em (s, u), em cima da onda, virado para a frente da rua mais `giro` para a direita. */
 function por(o: Object3D, s: number, u: number, y: number, giro = 0): void {
   noMundo(s, u, lugar);
-  o.position.set(lugar.x, y, lugar.z);
+  o.position.set(lugar.x, y + ondaEm(lugar.x, lugar.z), lugar.z);
   o.rotation.set(0, lugar.rumo - giro, 0);
 }
 
@@ -52,27 +52,33 @@ function ponto(s: number, u: number, y: number, alvo = v): Vector3 {
   return alvo.set(lugar.x, y, lugar.z);
 }
 
-/** Bloco de concreto lascado, com ferros à mostra. */
+/** Pedaço de fachada: caixa de concreto claro, comprida e de quina viva, com uma ponta quebrada e os ferros à mostra. */
 function bloco(largo: number, alto: number, fundo: number, semente: number, grao: Texture): Mesh {
   const s = new Sorteio(semente);
-  const g = new BoxGeometry(largo, alto, fundo, 6, 4, 4).toNonIndexed();
+  const g = new BoxGeometry(largo, alto, fundo, 5, 2, 2).toNonIndexed();
   const p = g.attributes['position']!;
-  const amassa = new Map<string, number[]>();
+  const lasca = new Map<string, number>();
   for (let i = 0; i < p.count; i++) {
-    const chave = [p.getX(i), p.getY(i), p.getZ(i)].map(n => n.toFixed(2)).join();
-    let d = amassa.get(chave);
-    if (!d) {
-      const naQuina = [Math.abs(p.getX(i)) > largo * 0.45, Math.abs(p.getY(i)) > alto * 0.45, Math.abs(p.getZ(i)) > fundo * 0.45].filter(Boolean).length;
-      const k = naQuina > 1 ? 0.13 : 0.03;
-      d = [-Math.sign(p.getX(i)) * s.valor() * k, -Math.sign(p.getY(i)) * s.valor() * k, -Math.sign(p.getZ(i)) * s.valor() * k];
-      amassa.set(chave, d);
-    }
-    p.setXYZ(i, p.getX(i) + d[0]!, p.getY(i) + d[1]!, p.getZ(i) + d[2]!);
+    const x = p.getX(i);
+    // Só a ponta da direita quebrou; o resto é caixa.
+    if (x < largo * 0.29) continue;
+    const chave = [x, p.getY(i), p.getZ(i)].map(n => n.toFixed(2)).join();
+    const d = lasca.get(chave) ?? s.entre(-0.26, 0.05) * largo * (x > largo * 0.45 ? 1 : 0.3);
+    lasca.set(chave, d);
+    p.setX(i, x + d);
   }
   g.computeVertexNormals();
-  const ferros = Array.from({ length: 6 }, () =>
-    pintada(new CylinderGeometry(0.018, 0.018, s.entre(0.3, 0.7), 5).rotateZ(Math.PI / 2 + s.entre(-0.5, 0.5)).translate((s.chance(0.5) ? 1 : -1) * (largo / 2 + 0.12), s.entre(-0.3, 0.3) * alto, s.entre(-0.3, 0.3) * fundo), '#5a3526'));
-  const m = new Mesh(mergeGeometries([pintada(g, '#8a8d9a'), ...ferros]), material({ vertexColors: true, shininess: 6, specular: '#101116', aspero: grao }));
+  const tom = '#a3a7b6';
+  const ferros = Array.from({ length: 7 }, () =>
+    pintada(new CylinderGeometry(0.016, 0.016, s.entre(0.35, 0.8), 5).rotateZ(Math.PI / 2 + s.entre(-0.6, 0.6)).rotateY(s.entre(-0.4, 0.4)).translate(largo * 0.4 + 0.12, s.entre(-0.34, 0.34) * alto, s.entre(-0.36, 0.36) * fundo), '#3d2a24'));
+  // Moldura e janela partida numa das faces: dá para ver de onde ele caiu.
+  const janela = [
+    pintada(new BoxGeometry(largo * 0.42, alto * 0.62, 0.04).translate(-largo * 0.18, 0, fundo / 2 + 0.005), '#171c2c'),
+    pintada(new BoxGeometry(largo * 0.03, alto * 0.62, 0.06).translate(-largo * 0.18, 0, fundo / 2 + 0.01), '#8c93a8'),
+    pintada(new BoxGeometry(largo * 0.5, alto * 0.07, 0.12).translate(-largo * 0.18, -alto * 0.34, fundo / 2 + 0.03), '#b9bdca'),
+    pintada(new BoxGeometry(largo * 0.96, alto * 0.08, fundo * 1.06).translate(-largo * 0.02, alto * 0.47, 0), '#b4b8c6'),
+  ];
+  const m = new Mesh(mergeGeometries([pintada(g, tom), ...janela, ...ferros]), material({ vertexColors: true, shininess: 6, specular: '#101116', aspero: grao }));
   m.castShadow = m.receiveShadow = true;
   return m;
 }
@@ -88,12 +94,49 @@ function mancha(): Mesh<CircleGeometry, MeshBasicMaterial> {
 export class Destrocos extends Group {
   readonly #pecas: Peca[] = [];
   readonly #garagem = new Garagem();
+  readonly #tombos: ((dt: number) => void)[] = [];
+  readonly #sorteio = new Sorteio(23);
+  /** Que parte do passo atual já passou, no quadro que se desenha. */
+  alfa = 1;
   /** Pedaço do prédio e quanto dele já caiu, de 0 a 1. */
   queda = 0;
 
-  constructor(abalos: Abalos, private readonly fachadas: Fachadas, private readonly efeitos: Efeitos, private readonly chaos: readonly Chao[], private readonly grao: Texture) {
+  constructor(abalos: Abalos, private readonly fachadas: Fachadas, private readonly efeitos: Efeitos, private readonly chaos: readonly Chao[], private readonly grao: Texture, tombados: readonly (Tombado & { s: number })[]) {
     super();
     for (const a of abalos.todos) this.#montar(a);
+    for (const t of tombados) this.#tombo(t);
+    TRECHOS.forEach((t, i) => t.rua.vira && this.#esquina(i));
+  }
+
+  /** Carros batidos e blocos do outro lado de uma esquina: a corrida vira antes, e a vista para na bagunça. */
+  #esquina(rua: number): void {
+    const s = new Sorteio(rua * 13 + 41);
+    const { rua: { comprimento, vira }, ate } = TRECHOS[rua]!;
+    const g = new Group();
+    const d = comprimento + PAREDE * 2;
+    const parados: [Object3D, number][] = [];
+    const por_ = (o: Object3D, dd: number, u: number, y: number, giro: number) => {
+      naReta(rua, d + dd, u, lugar);
+      o.position.set(lugar.x, y, lugar.z);
+      o.rotation.set(0, lugar.rumo - giro, 0);
+      parados.push([o, y]);
+      g.add(o);
+    };
+    const carros = [['perua', 3.4, -3.6, 1.2], ['fusca', 5.2, 1.4, -0.7], ['sedan', 9.5, -1.6, 0.5], ['kombi', 11, 4.2, 0.15]] as const;
+    for (const [modelo, dd, u, giro] of carros) por_(this.#garagem.criar(modelo, corDoCarro(modelo, s.valor())), dd, u * vira, 0, giro * vira);
+    for (const [dd, u, tamanho] of [[2.4, 4.4, 2.2], [3.2, -0.6, 1.5], [7, 4, 1.8]] as const) {
+      const altura = tamanho * s.entre(0.5, 0.62);
+      const pedra = bloco(tamanho, altura, tamanho * 0.72, rua * 10 + Math.round(dd), this.grao);
+      por_(pedra, dd, u * vira, altura / 2 - 0.05, s.entre(-1, 1));
+      pedra.rotateZ(s.entre(-0.2, 0.2));
+    }
+    this.add(g);
+    this.#tombos.push(() => {
+      const falta = this.distancia(ate);
+      g.visible = falta > -30 && falta < 120;
+      if (!g.visible) return;
+      for (const [o, y] of parados) o.position.y = y + ondaEm(o.position.x, o.position.z);
+    });
   }
 
   #peca(a: Abalo, objeto: Object3D | null, mover: Peca['mover']): void {
@@ -198,8 +241,8 @@ export class Destrocos extends Group {
           }
         });
       }
-      case 'passarela':
-        return this.#passarela(a, p);
+      case 'torre':
+        return this.#torre(a);
       case 'onibus':
         return this.#onibus(a);
       case 'rosca': {
@@ -242,71 +285,139 @@ export class Destrocos extends Group {
   /** Quantos metros faltam do jogador até `s`, no quadro que se desenha. */
   distancia: (s: number) => number = () => 99;
 
-  #passarela(a: Abalo, p: Extract<Perigo, { tipo: 'passarela' }>): void {
-    const { comprida, alta, funda } = PASSARELA;
-    const caixa = (longa: number): Mesh[] => {
-      const o = new Obra();
-      const [c, f] = [longa / 2, funda / 2];
-      o.bloco('ciano', { d0: -f, d1: f, u0: -c, u1: c }, 0.4, alta - 0.3, new Color(1.2, 1.24, 1.26), [0.7, 1.9], 0.7, false);
-      for (const y of [0, alta - 0.35]) o.bloco('lisa', { d0: -f - 0.14, d1: f + 0.14, u0: -c, u1: c }, y, y + 0.42, new Color('#8b95b2'), [0.7, 0], undefined, true);
-      for (let k = 0; k <= 5; k++) {
-        const u = misturar(-c + 0.15, c - 0.15, k / 5);
-        o.bloco('lisa', { d0: -f - 0.08, d1: f + 0.08, u0: u - 0.14, u1: u + 0.14 }, 0.3, alta - 0.1, new Color('#aab4d0'), [0.7, 0]);
-      }
-      const malhas = o.malhas(this.fachadas);
-      for (const m of malhas) m.castShadow = m.receiveShadow = true;
-      return malhas;
-    };
+  /** Um pedaço inteiro de prédio de vidro escorrega de cima do vizinho e bate de pé, fechando a rua. */
+  #torre(a: Abalo): void {
+    const { p } = a;
+    const { efeitos: e } = this;
+    const [largo, alta] = [PAREDE * 2 - VAO, TORRE.alta];
+    const [c, f] = [largo / 2, TORRE.hs];
+    const o = new Obra();
+    const fase = 0.7;
+    o.bloco('ciano', { d0: -f, d1: f, u0: -c, u1: c }, 0.5, alta - 0.4, new Color(1, 1.03, 1.06), [fase, 1.15], 0.9, false);
+    for (const y of [0, alta - 0.4]) o.bloco('lisa', { d0: -f - 0.12, d1: f + 0.12, u0: -c - 0.05, u1: c + 0.05 }, y, y + 0.5, new Color('#7f88a4'), [fase, 0], undefined, true);
+    // Lajes quebradas por baixo: é o que se vê enquanto ela vem caindo.
+    for (let k = 0; k < 7; k++) o.bloco('lisa', { d0: -f, d1: f, u0: -c + 0.3 + (k / 6) * (largo - 1.2), u1: -c + 0.8 + (k / 6) * (largo - 1.2) }, -0.28, 0.05, new Color('#565d74'), [fase, 0], undefined, true);
+    const malhas = o.malhas(this.fachadas);
+    for (const m of malhas) m.castShadow = m.receiveShadow = true;
     const g = new Group();
     const cai = new Group();
-    cai.add(...caixa(comprida));
-    const fica = new Group();
-    const preso = new Group();
-    preso.add(...caixa(VAO));
-    fica.add(preso);
-    g.add(cai, fica);
-    // Para a esquerda da tela é +X; o lado livre é `p.lado`.
-    const meioDaQueda = p.lado * (PAREDE - comprida / 2);
+    cai.add(...malhas);
+    const carro = this.#garagem.criar('esporte', corDoCarro('esporte', 0));
+    const meio = MEDIDAS.esporte.teto / 2;
+    const gira = new Group();
+    carro.position.y = -meio;
+    gira.add(carro);
+    g.add(cai, gira);
+    const onde = carroDaTorre(p);
+    let bateu = false;
     this.#peca(a, g, b => {
-      por(g, p.s, 0, 0);
-      const k = parteDe(b);
-      const H = ALTO_DA_PASSARELA;
-      const range = b.t >= 0 && k < 0.35 ? Math.sin(b.t * 31) * 0.05 : 0;
-      const c = Math.max(0, (k - 0.3) / 0.7);
-      const solta = H * (1 - Math.min(1, c * 1.22) ** 2);
-      const presa = H * (1 - Math.max(0, (c - 0.24) / 0.76) ** 2);
-      cai.position.set(meioDaQueda, (solta + presa) / 2 + range, 0);
-      cai.rotation.z = p.lado * Math.asin(limitar((presa - solta) / comprida, -0.95, 0.95)) + (c >= 1 ? p.lado * 0.03 : 0);
-      cai.rotation.x = 0.1 * degrau(0.5, 1, c);
-      fica.position.set(-p.lado * PAREDE, H, 0);
-      preso.position.set(p.lado * (VAO / 2), 0, 0);
-      fica.rotation.z = -p.lado * 0.3 * degrau(0, 0.5, c);
+      noMundo(p.s, 0, lugar);
+      g.position.set(lugar.x, 0, lugar.z);
+      g.rotation.set(0, lugar.rumo, 0);
+      const { u, y, inclina } = torre(b);
+      cai.position.set(-u, y, 0);
+      cai.rotation.z = inclina;
+      // Parado de frente para ela até a pancada; daí ele voa e cai atravessado.
+      const k = limitar((b.t - BATIDA_DA_TORRE) / (p.dura - BATIDA_DA_TORRE), 0, 1);
+      gira.position.set(-onde.u + p.lado * 1.2 * (1 - k), meio + 4 * 4.4 * k * (1 - k), onde.s - p.s - 0.7 * (1 - k));
+      gira.rotation.set(0, -misturar(0.25, onde.giro, k), 0);
+      gira.rotateX(-k * Math.PI * 2);
+      gira.rotateZ(Math.sin(k * Math.PI) * 0.7);
+      if (b.t >= BATIDA_DA_TORRE && !bateu) {
+        bateu = true;
+        this.#impacto(p);
+      } else if (b.t >= 0 && b.t < 0.7) e.poeira.soltar(ponto(p.s, -p.lado * PAREDE, ALTO_DA_TORRE), p.lado * 1.5, -1, 0, 2.6, 1.3, 0.4, 3);
     });
   }
 
+  #impacto(p: Perigo): void {
+    const { poeira, cacos, entulho, tremer, tocar } = this.efeitos;
+    for (let k = 0; k <= 6; k++) {
+      const u = (-p.lado * VAO) / 2 + (k / 3 - 1) * (PAREDE - VAO / 2);
+      poeira.baque(ponto(p.s - TORRE.hs, u, 0.5), 1.9, 6);
+      for (let i = 0; i < 16; i++) cacos.soltar(ponto(p.s - TORRE.hs - 0.4, u, 3, w), 0, 4, 0, 6);
+      entulho.soltar(ponto(p.s - TORRE.hs - 0.6, u, 1, w), 0, 4, 0, 5);
+    }
+    tremer(0.85);
+    tocar('vidraca', 1);
+    tocar('desaba', 1, 0.6);
+  }
+
   #onibus(a: Abalo): void {
-    const o = criarOnibus();
-    const g = new Group();
-    const deita = new Group();
-    deita.add(o);
-    g.add(deita);
     const { p } = a;
-    this.#peca(a, g, b => {
-      const { s, u, giro, tomba } = onibus(b);
-      por(g, s, u, 0, giro);
+    const { efeitos: e } = this;
+    const metades = criarOnibus();
+    const g = new Group();
+    const pecas = (['frente', 'tras'] as const).map(nome => {
+      const [chao, quina, deita] = [new Group(), new Group(), metades[nome]];
+      quina.add(deita);
+      chao.add(quina);
+      g.add(chao);
+      return { nome, chao, quina, deita };
+    });
+    const rua = ruaEm(p.s);
+    this.#peca(a, g, (b, dt) => {
       g.visible = b.t >= 0;
-      // Tomba para o meio da rua, girando na quina de baixo: +X é a esquerda.
-      const paraOnde = p.lado;
-      const quina = paraOnde * ONIBUS.hu;
-      deita.position.set(quina, 0, 0);
-      o.position.set(-quina, 0, 0);
-      deita.rotation.z = -paraOnde * (Math.PI / 2) * tomba;
-      o.rotation.z = tomba > 0 ? 0 : Math.sin(b.t * 7) * 0.05;
-      // Depois de tombar ele ocupa a faixa em volta de `u`.
-      deita.position.x = quina - tomba * paraOnde * (ONIBUS.hu + ONIBUS.altura / 2);
-      if (b.t > TOMBO_DO_ONIBUS + 0.3 && !b.feito) {
-        for (const d of [-3, 0, 3]) this.efeitos.poeira.soltar(ponto(s + d, u - p.lado * 1.4, 0.3), 0, 0.9, 0, 1.8, 1.1, 0.35, 2);
-      } else if (b.t > 0 && b.t < TOMBO_DO_ONIBUS) this.efeitos.poeira.soltar(ponto(s - 5.5, u, 0.3), 0, 0.5, 0, 1.4, 0.7, 0.2);
+      if (!g.visible) return;
+      const partes = onibus(b, misturar(b.seguiu[0], b.seguiu[1], this.alfa));
+      for (const { nome, chao, quina, deita } of pecas) {
+        const m = partes[nome];
+        naReta(rua, m.s - TRECHOS[rua]!.de, m.u, lugar);
+        chao.position.set(lugar.x, ondaEm(lugar.x, lugar.z), lugar.z);
+        chao.rotation.set(0, lugar.rumo - m.giro, 0);
+        // Tomba em volta da quina de baixo e continua com o meio em `u`.
+        const [lado, k] = [Math.sign(m.tomba), Math.abs(m.tomba)];
+        quina.position.set(-lado * ONIBUS.hu + lado * k * (ONIBUS.hu + ONIBUS.altura / 2), 0, 0);
+        deita.position.set(lado * ONIBUS.hu, 0, 0);
+        quina.rotation.z = m.tomba * (Math.PI / 2) + (k ? 0 : Math.sin(b.t * 7) * 0.02);
+      }
+      const q = b.t - QUEBRA_DO_ONIBUS;
+      if (dt <= 0 || q < 0 || b.feito) return;
+      const { frente, tras } = partes;
+      const de = TRECHOS[rua]!.de;
+      const solta = (m: { s: number; u: number }, ds: number, du: number, y: number, alvo = v) => {
+        naReta(rua, m.s - de + ds, m.u + du, lugar);
+        return alvo.set(lugar.x, y, lugar.z);
+      };
+      const [fx, fz] = [Math.sin(TRECHOS[rua]!.rumo), Math.cos(TRECHOS[rua]!.rumo)];
+      for (let i = 0; i < 5; i++) {
+        e.faiscas.emitir(solta(tras, (i / 4 - 0.5) * 6, p.lado * 1.3, 0.12), w.set(fx * 9, 2.6, fz * 9), 4.5, 0.5);
+        if (q < 2 && i < 2) e.faiscas.emitir(solta(frente, 3, -p.lado * 1.2, 0.12), w.set(fx * 5, 2.4, fz * 5), 4, 0.45);
+      }
+      e.poeira.soltar(solta(tras, -2, p.lado * 1.2, 0.3), 0, 0.8, 0, 1.6, 1, 0.3, 2);
+      if (q < 0.35) for (let i = 0; i < 6; i++) cacos(solta(frente, -3, 0, 2));
+    });
+    const cacos = (em: Vector3) => e.cacos.soltar(em, 0, 3, 0, 5);
+  }
+
+  /** Prédio que tomba até encostar no da frente, com um repique no fim. */
+  #tombo(t: Tombado & { s: number }): void {
+    const { poeira, cacos, entulho, tremer, tocar } = this.efeitos;
+    const deita = Math.asin(Math.min(0.9, (PAREDE * 2 - 0.6) / t.alto));
+    let tempo = 0;
+    let bateu = false;
+    this.#tombos.push(dt => {
+      if (this.distancia(t.s) < 46) tempo += dt;
+      const k = limitar(tempo / 3, 0, 1);
+      const range = tempo > 0 && k < 0.3 ? Math.sin(tempo * 30) * 0.004 : 0;
+      const repique = k < 1 ? 0 : Math.exp(-(tempo - 3) * 3) * Math.sin((tempo - 3) * 9) * 0.02;
+      t.grupo.rotation.z = -t.lado * (deita * k ** 2.6 + range - repique);
+      t.grupo.position.y = -1.6 * k ** 2;
+      if (dt <= 0 || tempo <= 0) return;
+      if (k < 1) {
+        poeira.soltar(ponto(t.s + this.#sorteio.entre(-9, 9), t.lado * (PAREDE + 0.3), 0.4), 0, 1.2, 0, 2.6, 1.6, 0.42, 3);
+        if (this.#sorteio.chance(dt * 9)) entulho.soltar(ponto(t.s + this.#sorteio.entre(-7, 7), t.lado * 4, 14), 0, -3, 0, 2);
+      } else if (!bateu) {
+        bateu = true;
+        const y = t.alto * Math.cos(deita) - 2;
+        for (let i = -2; i <= 2; i++) {
+          poeira.baque(ponto(t.s + i * 4, -t.lado * (PAREDE - 1), y), 2.6, 6);
+          for (let j = 0; j < 10; j++) cacos.soltar(ponto(t.s + i * 4, -t.lado * (PAREDE - 1.5), y - 2, w), 0, 0, 0, 5);
+          entulho.soltar(ponto(t.s + i * 3, -t.lado * (PAREDE - 1.6), 20, w), 0, -2, 0, 2);
+        }
+        tremer(0.6);
+        tocar('desaba', 0.9, 0.55);
+      }
     });
   }
 
@@ -337,9 +448,13 @@ export class Destrocos extends Group {
 
   /** `s` do jogador neste quadro e a rua dele: só as ruas vizinhas aparecem. */
   desenhar(alfa: number, dt: number, rua: number): void {
+    this.alfa = alfa;
+    for (const tombar of this.#tombos) tombar(dt);
     for (const peca of this.#pecas) {
       const perto = Math.abs(peca.rua - rua) <= 1;
-      if (peca.objeto) peca.objeto.visible = perto;
+      // O que ficou para trás da câmera ou ainda está longe não gasta desenho.
+      const d = this.distancia(peca.a.p.s);
+      if (peca.objeto) peca.objeto.visible = perto && d > -46 && d < 130;
       if (!perto) continue;
       const { a } = peca;
       peca.mover(a.t < 0 || a.p.dura === 0 ? a : { ...a, t: Math.max(0, a.t - (1 - alfa) / 60) }, dt);
@@ -356,7 +471,7 @@ export class Destrocos extends Group {
       case 'bloco':
         poeira.baque(ponto(p.s, p.u, 0.3), 1.2);
         lascas(p.s, p.u, 6, 3.4);
-        tremer(0.35);
+        tremer(Math.abs(p.u) > 5 ? 0.14 : 0.35);
         return tocar('desaba', 0.9, 1.1);
       case 'poste':
         for (const k of [0.4, 0.75, 1]) poeira.baque(ponto(p.s, p.u - p.lado * POSTE.altura * k, 0.2), 0.6, 6);
@@ -368,16 +483,13 @@ export class Destrocos extends Group {
         lascas(p.s, 8, 4, 3);
         tremer(0.4);
         return tocar('lataria', 1, 0.55);
-      case 'passarela':
-        for (let u = -9; u <= 9; u += 3) {
-          const onde = -p.lado * 3 + u * 0.8;
-          poeira.baque(ponto(p.s, onde, 0.6), 1.8, 7);
-          for (let i = 0; i < 16; i++) cacos.soltar(ponto(p.s - 2, onde, 2, w), 0, 4, 0, 5);
-        }
-        lascas(p.s - 2, -p.lado * 4, 10, 4.5);
-        tremer(0.75);
-        tocar('vidraca', 1);
-        return tocar('desaba', 1, 0.7);
+      case 'torre': {
+        const c = carroDaTorre(p);
+        poeira.baque(ponto(c.s, c.u, 0.2), 0.8, 8);
+        for (let i = 0; i < 18; i++) cacos.soltar(ponto(c.s, c.u, 0.9, w), 0, 2.5, 0, 3);
+        tremer(0.35);
+        return tocar('lataria', 1);
+      }
       case 'cruza':
       case 'voador':
         poeira.baque(ponto(p.s, p.u, 0.2), 0.8, 8);
