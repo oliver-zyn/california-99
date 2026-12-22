@@ -15,6 +15,7 @@ export interface Vista {
 
 const RAIO_DA_LENTE = 0.42;
 const MAIS_ALTO = -0.75;
+const PERTO_DEMAIS = 0.12;
 
 /** Câmera que nada atrás do jogador. Encurta a distância quando há pedra no caminho. */
 export class Mergulhadora {
@@ -26,7 +27,6 @@ export class Mergulhadora {
   #folga = 1;
   readonly posicao = new Vector3();
   readonly #olhar = new Vector3();
-  readonly #livre = new Vector3();
 
   constructor(private readonly fundo: Fundo) {}
 
@@ -52,16 +52,16 @@ export class Mergulhadora {
     // Encurta na hora, estica devagar: nunca atravessa a pedra nem fica pulando.
     const livre = this.fundo.alcance(alvo, p, RAIO_DA_LENTE);
     this.#folga = livre < this.#folga ? livre : aproximar(this.#folga, livre, 2.2, dt);
-    p.lerpVectors(alvo, p, limitar(this.#folga, 0.12, 1));
-    this.#livre.copy(p);
-    for (let i = 0; i < 3 && this.fundo.empurrar(this.#livre, RAIO_DA_LENTE); i++);
-    p.copy(this.#livre);
+    // Colada no jogador, a lente ainda cabe na bola livre em volta dele.
+    p.lerpVectors(alvo, p, Math.max(this.#folga, PERTO_DEMAIS / p.distanceTo(alvo)));
 
     this.#olhar.copy(alvo);
     const [dx, dz] = [alvo.x - p.x, alvo.z - p.z];
     const d = Math.hypot(dx, dz) || 1;
-    this.#olhar.x += (dz / d) * v.desvio;
-    this.#olhar.z -= (dx / d) * v.desvio;
+    // De muito perto, o mesmo desvio viraria a câmera de lado.
+    const desvio = v.desvio * limitar(d / 1.6, 0, 1);
+    this.#olhar.x += (dz / d) * desvio;
+    this.#olhar.z -= (dx / d) * desvio;
     camera.mirar({ posicao: p, olhar: this.#olhar, campo: v.campo, rolagem: this.#rolagem, taxa: Infinity }, dt);
   }
 }

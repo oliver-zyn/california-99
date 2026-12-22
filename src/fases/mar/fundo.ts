@@ -116,6 +116,13 @@ export class Fundo {
    * `normal` a direção do empurrão. Diz se encostou em algo.
    */
   empurrar(p: Vector3, raio: number, normal?: Vector3): boolean {
+    if (!this.#afastar(p, raio, normal)) return false;
+    // Onde pedra e parede se cruzam, sair de uma entra na outra: repete até ficar livre das duas.
+    for (let i = 0; i < 24 && this.#afastar(p, raio, normal); i++);
+    return true;
+  }
+
+  #afastar(p: Vector3, raio: number, normal?: Vector3): boolean {
     let bateu = false;
     const soma = (x: number, y: number, z: number) => {
       bateu = true;
@@ -125,7 +132,12 @@ export class Fundo {
       const [ax, ay, az] = [r.rx + raio, r.ry + raio, r.rz + raio];
       const [dx, dy, dz] = [(p.x - r.x) / ax, (p.y - r.y) / ay, (p.z - r.z) / az];
       const k = Math.hypot(dx, dy, dz);
-      if (k >= 1 || k < 1e-4) continue;
+      if (k >= 1) continue;
+      if (k < 1e-4) {
+        p.y = r.y + ay;
+        soma(0, 1, 0);
+        continue;
+      }
       p.set(r.x + (dx / k) * ax, r.y + (dy / k) * ay, r.z + (dz / k) * az);
       const n = Math.hypot(dx / ax, dy / ay, dz / az);
       soma(dx / ax / n, dy / ay / n, dz / az / n);
@@ -163,13 +175,13 @@ export class Fundo {
     const passos = Math.max(4, Math.ceil(de.distanceTo(ate) / 0.25));
     for (let i = 1; i <= passos; i++) {
       teste.lerpVectors(de, ate, i / passos);
-      if (this.empurrar(teste, raio)) return (i - 1) / passos;
+      if (this.#afastar(teste, raio)) return (i - 1) / passos;
     }
     return 1;
   }
 
   livre(x: number, y: number, z: number, raio: number): boolean {
-    return !this.empurrar(teste.set(x, y, z), raio);
+    return !this.#afastar(teste.set(x, y, z), raio);
   }
 
   #sortear(): void {
