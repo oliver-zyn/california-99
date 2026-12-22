@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { Trajeto } from '../src/fases/libelula/trajeto';
+import { CameraJogo } from '../src/motor/camera';
 import type { Corrida } from './robo';
 
 /** Nunca longe do corredor, nem no chão, nem de volta para trás do começo. */
@@ -29,4 +30,15 @@ export function semGrudar(trilha: Corrida['trilha']): void {
     const [a, ...resto] = trilha.slice(i, i + 30);
     expect(Math.max(...resto.map(b => Math.hypot(a!.x - b.x, a!.y - b.y, a!.z - b.z)))).toBeGreaterThan(5);
   }
+}
+
+/** Guarda a câmera que a fase move, para o teste ler onde ela está. */
+export function espiarCamera(): () => CameraJogo {
+  let camera: CameraJogo | undefined;
+  const original = CameraJogo.prototype.mirar;
+  vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {
+    camera = this;
+    return original.apply(this, a);
+  });
+  return () => camera!;
 }

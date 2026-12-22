@@ -63,7 +63,7 @@ export const CENAS: readonly Cena[] = [
   },
   // A nave-mãe com BUCK despencando dela, e MILO na máquina de madeira: a câmera é da fase.
   { s0: NAVE_MAE - 46, s1: NAVE_MAE + 106, planos: [] },
-  { s0: MAQUINA - 104, s1: MAQUINA + 26, planos: [] },
+  { s0: MAQUINA - 104, s1: SALTO, planos: [] },
 ];
 export const CENA_DA_NAVE = 4;
 export const CENA_DA_MAQUINA = 5;
