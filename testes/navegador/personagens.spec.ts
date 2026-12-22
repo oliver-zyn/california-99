@@ -33,7 +33,8 @@ test('os 34 clipes tocam nos quatro personagens, com as notas de cada um', async
       const gente = turma.criar(id as 'ray');
       const pose = () => {
         const numeros: number[] = [];
-        gente.raiz.traverse(o => numeros.push(...o.quaternion.toArray(), ...o.position.toArray()));
+        // A pálpebra é do motor e pisca em qualquer clipe: não conta.
+        gente.raiz.traverse(o => o.name !== 'palpebras' && numeros.push(...o.quaternion.toArray(), ...o.position.toArray()));
         return numeros;
       };
       for (const { name, duration } of animacoes) {

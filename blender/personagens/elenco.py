@@ -79,15 +79,15 @@ def ondas_nas_costas(img, c, p, costas):
     return _tinta(img, m * costas, 0.78)
 
 
-def pintor_pele(tom, cabelo, sobrancelha, barba, raspado, desenhos):
+def pintor_pele(tom, cabelo, sobrancelha, barba, raspado, desenhos, volume=1.0):
     def pintar(c, mapa):
         p, ao, curva = mapa["p"], mapa["ao"], mapa["curva"]
         img = np.ones(p.shape) * tom
         img = img * (0.94 + 0.12 * ruido(p, 38, 1))[..., None] * (0.965 + 0.07 * ruido(p, 330, 2))[..., None]
         # Músculo desenhado na textura: vincos escurecem e relevos clareiam.
-        img = misturar(img, tom * [0.42, 0.30, 0.27], rampa(curva, 0.0004, 0.0042) * 0.34)
-        img = misturar(img, np.minimum(tom * [1.22, 1.20, 1.18], 1), rampa(-curva, 0.0004, 0.0034) * 0.40)
-        img = misturar(img, tom * [0.36, 0.22, 0.20], np.clip(1 - ao, 0, 1) ** 1.3 * 0.70)
+        img = misturar(img, tom * [0.42, 0.30, 0.27], rampa(curva, 0.0004, 0.0042) * min(0.34 * volume, 0.9))
+        img = misturar(img, np.minimum(tom * [1.22, 1.20, 1.18], 1), rampa(-curva, 0.0004, 0.0034) * min(0.40 * volume, 0.9))
+        img = misturar(img, tom * [0.36, 0.22, 0.20], np.clip(1 - ao, 0, 1) ** 1.3 * min(0.70 * volume, 0.95))
         ox, oy, oz = c.olho
         x, y, z = p[..., 0], p[..., 1] - oy, p[..., 2]
         ax = np.abs(x)
@@ -104,11 +104,13 @@ def pintor_pele(tom, cabelo, sobrancelha, barba, raspado, desenhos):
         img = misturar(img, sobrancelha, rampa(np.abs(y - arco), grossura + .0014, grossura - .0008) * (ax < .058) * (ax > .010) * frente * np.clip(pelo, 0, 1))
         olho = ((ax - ox) / 0.0175) ** 2 + ((y - 0.0005) / 0.0082) ** 2
         img = misturar(img, tom * [0.30, 0.18, 0.17], rampa(olho, 1.6, 0.95) * frente * 0.55)
-        boca = -0.0710
+        boca = co.BOCA
         lx = np.clip(ax / 0.0265, 0, 1)
         lab = np.abs(y - boca - 0.0008) / (0.0088 * np.sqrt(np.maximum(1 - lx ** 2.2, 1e-4)) + 1e-4)
         img = misturar(img, tom * [0.84, 0.58, 0.54], rampa(lab, 1.15, 0.8) * (ax < .0265) * frente * 0.7)
         img = misturar(img, tom * [0.26, 0.12, 0.12], rampa(np.abs(y - boca), .0016, .0006) * (ax < .025) * frente * 0.85)
+        if "forro" in mapa:
+            img = misturar(img, [0.13, 0.03, 0.035], rampa(mapa["forro"], 0.35, 0.75))
         if barba:
             m = rampa(y, -0.030, -0.055) * rampa(z, oz - 0.105, oz - 0.060) * rampa(y, -0.165, -0.125) * rampa(np.hypot((y - boca) / .012, ax / .031), .9, 1.25)
             img = misturar(img, cabelo * 0.8, m * barba * (0.5 + 0.7 * ruido(p, 520, 4)))
@@ -132,31 +134,43 @@ def _curto(grosso):
     return ponta, volume
 
 
+FOSCO = 0.92  # sem brilho de plástico: o volume vem da luz e da pintura
+VOLUME = 1.45
+TRONCO = dict(ombro=0.017, cintura=0.13, braco=0.08)
+
+
 def ray():
-    c = co.Corpo({"torso-vshape-incr": 0.35, "head-oval": 0.5, "head-fat-decr": 0.3})
-    tom, loiro = cor("#c98f68"), cor("#d9c184")
+    c = co.Corpo({"torso-vshape-incr": 0.0, "head-oval": 0.5, "head-fat-decr": 0.3}, **TRONCO)
+    tom, castanho = cor("#cc9878"), cor("#4a3a20")
     pele = co.pele(c, 0.985, (0.17, 0.44), pintor_pele(tom, cor("#8a6d40"), cor("#6b5230"), 0.10, 0.5, [
         ondas_nas_costas, lambda i, c, p: faixa_dentes(i, c, p, "E", 0.46, 0.62),
-        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.46, 0.62)]))
+        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.46, 0.62)], VOLUME), aspereza=FOSCO)
     fios = ([0, 8, 20, 34, 50, 66, 84, 110, 140, 180],
-            [.066, .040, .008, -.004, -.034, -.052, -.058, -.066, -.084, -.094])
+            [.020, .006, -.004, -.010, -.034, -.050, -.056, -.062, -.078, -.086])
 
     def volume(a, t):
-        return (0.012 + 0.010 * np.sin(np.clip(t, 0, 1) * np.pi * 0.8)) * (0.75 + 0.25 * rampa(a, 0, 40)) * (0.35 + 0.65 * rampa(t, 0, .18) + 0)
-    cab = co.cabelo(c, 54, 9, lambda a: c.olho[1] + np.interp(a, *fios), volume, loiro, cor("#fff4cf"),
-                    cor("#6a4f24"), mecha=0.013, cair=True)
+        return 0.006 * (0.6 + 0.4 * np.sin(t * np.pi)) * (1 - rampa(t, 0.9, 1)) + 0.001
+    couro = co.cabelo(c, 30, 7, lambda a: c.olho[1] + max(np.interp(a, *co.CONTORNO), -.055), volume, castanho,
+                      cor("#8a7446"), cor("#1c150c"))
+
+    def ponta(sobra):
+        return lambda a: c.olho[1] + np.interp(a, *fios) + sobra
+    tons = [cor("#2a2115"), cor("#857250"), cor("#d3c39a"), cor("#fbf0d6")]
+    cab = co.juntar(couro, co.mechas(c, [
+        (30, ponta(-.004), .009, .0150, [.60, .30, .10, 0]), (34, ponta(.004), .0155, .0125, [.26, .24, .34, .16]),
+        (22, ponta(.018), .022, .0090, [.16, .14, .36, .34])], tons))
     calca = ro.calca(c, 0.985, 0.335, lambda y: np.interp(y, [.33, .55, .85], [.094, .092, .10]), 0.016,
                      pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#1d1c21"), cor("#3a3840")))
     botas = ro.calcados(c, 0.235, (cor("#1b1919"), cor("#6f6a62"), cor("#6b5a36")), ro.pintar_bota)
-    return [pele, co.olhos(c, cor("#5b7f8c")), cab, calca, botas]
+    return [pele, co.olhos(c, cor("#5b7f8c"), True), cab, calca, botas]
 
 
 def dutch():
-    c = co.Corpo({"head-square": 0.6, "universal-male-young-maxmuscle-minweight": 0.9,
-                  "universal-male-young-averagemuscle-minweight": 0.1, "torso-muscle-dorsi-incr": 0.4})
-    tom, escuro = cor("#bd8260"), cor("#1d1613")
+    c = co.Corpo({"head-square": 0.6, "universal-male-young-maxmuscle-minweight": 0.9, "torso-vshape-incr": 0.0,
+                  "universal-male-young-averagemuscle-minweight": 0.1, "torso-muscle-dorsi-incr": 0.2}, **TRONCO)
+    tom, escuro = cor("#c28c6e"), cor("#1d1613")
     pele = co.pele(c, 1.005, None, pintor_pele(tom, escuro, cor("#2a1d16"), 0.30, 0.92, [
-        sol_nas_costas, lambda i, c, p: faixa_onda(i, c, p, "E", 0.30, 0.56)]))
+        sol_nas_costas, lambda i, c, p: faixa_onda(i, c, p, "E", 0.30, 0.56)], VOLUME), aspereza=FOSCO)
     ponta, vol = _curto(0.0035)
     cab = co.cabelo(c, 40, 8, ponta(c), vol, cor("#2a201b"), cor("#4a382d"), cor("#14100e"), contraste=0.5)
     azul = cor("#1c2a5c")
@@ -167,21 +181,21 @@ def dutch():
     calca = ro.calca(c, 1.005, 0.046, lambda y: np.interp(y, [.05, .5, .85], [.083, .080, .092]), 0.010, dobra=0.008,
                      pintar=pinta, semente=4)
     tenis = ro.calcados(c, 0.098, (cor("#e4e2dc"), cor("#f4f2ec"), cor("#8f979f")), ro.pintar_tenis)
-    return [pele, co.olhos(c, cor("#4d6a7a")), cab, calca, tenis]
+    return [pele, co.olhos(c, cor("#4d6a7a"), True), cab, calca, tenis]
 
 
 def milo():
     c = co.Corpo({"universal-male-young-maxmuscle-minweight": 0.45, "universal-male-young-averagemuscle-minweight": 0.55,
-                  "torso-vshape-incr": 0.05, "head-rectangular": 0.7, "head-fat-decr": 0.4, "stomach-tone-incr": 0.3})
-    tom, preto = cor("#c08a6a"), cor("#0f0d10")
-    pele = co.pele(c, 1.020, None, pintor_pele(tom, preto, cor("#17120f"), 0.22, 0.95, [
-        lambda i, c, p: faixa_onda(i, c, p, "D", 0.22, 0.44), lambda i, c, p: faixa_lisa(i, c, p, "E", -0.62, -0.70)]))
+                  "torso-vshape-incr": 0.0, "head-rectangular": 0.7, "head-fat-decr": 0.4, "stomach-tone-incr": 0.3}, **TRONCO)
+    tom, preto = cor("#c69278"), cor("#0f0d10")
+    pele = co.pele(c, 1.038, None, pintor_pele(tom, preto, cor("#17120f"), 0.22, 0.95, [
+        lambda i, c, p: faixa_onda(i, c, p, "D", 0.22, 0.44), lambda i, c, p: faixa_lisa(i, c, p, "E", -0.62, -0.70)], VOLUME), aspereza=FOSCO)
     ponta, vol = _curto(0.013)
     cab = co.cabelo(c, 40, 9, ponta(c, 0.004), vol, preto * 1.3, cor("#3d3a4a"), preto * 0.5, mecha=0.003)
-    jeans = cor("#24387e")
+    jeans = cor("#1a2a72")
 
     def pinta(c, mp, ci, ba):
-        img = ro.pano(mp, jeans, cor("#4460ae"), 0.18)
+        img = ro.pano(mp, jeans, cor("#2f4798"), 0.14)
         x, y, z = np.moveaxis(mp["p"], -1, 0)
         costura = np.zeros(x.shape)
         costas = mp["n"][..., 2] < -0.35
@@ -193,26 +207,26 @@ def milo():
             d = np.hypot(np.abs(x) - rx, by - ry)
             img = misturar(img, cor("#d9cfa8"), rampa(d, 0.0055, 0.0040) * costas)
         return img
-    calca = ro.calca(c, 0.965, 0.034, lambda y: np.interp(y, [.03, .3, .55, .85], [.120, .108, .104, .108]), 0.020,
+    calca = ro.calca(c, 0.965, 0.034, lambda y: np.interp(y, [.03, .3, .55, .85], [.106, .094, .092, .104]), 0.018,
                      queda=0.055, dobra=0.014, pintar=pinta, semente=7)
     tenis = ro.calcados(c, 0.100, (cor("#2747a8"), cor("#eceae4"), cor("#e4e4ea")), ro.pintar_tenis)
-    return [pele, co.olhos(c, cor("#4a3322")), cab, ro.elastico(c, 0.948, 1.020), calca, tenis]
+    return [pele, co.olhos(c, cor("#4a3322"), True), cab, ro.elastico(c, 0.950, 1.040), calca, tenis]
 
 
 def buck():
     c = co.Corpo({"universal-male-young-maxmuscle-minweight": 0.85, "universal-male-young-averagemuscle-averageweight": 0.15,
-                  "universal-male-young-averagemuscle-minweight": 0.0, "torso-vshape-incr": 0.45,
-                  "torso-muscle-dorsi-incr": 0.6, "measure-shoulder-dist-incr": 0.35, "head-triangular": 0.5})
-    tom, castanho = cor("#c79470"), cor("#2b1d14")
+                  "universal-male-young-averagemuscle-minweight": 0.0, "torso-vshape-incr": 0.1,
+                  "torso-muscle-dorsi-incr": 0.3, "head-triangular": 0.5}, **TRONCO)
+    tom, castanho = cor("#cf9f80"), cor("#2b1d14")
     pele = co.pele(c, 1.010, None, pintor_pele(tom, castanho, cor("#2b1d14"), 0.26, 0.9, [
         lambda i, c, p: faixa_lisa(faixa_lisa(i, c, p, "E", 0.34, 0.43), c, p, "E", 0.47, 0.50),
-        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.32, 0.54, 7)]))
+        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.32, 0.54, 7)], VOLUME), aspereza=FOSCO)
     ponta, vol = _curto(0.005)
     cab = co.cabelo(c, 36, 7, ponta(c), vol, castanho * 1.3, cor("#5b412c"), castanho * 0.6)
-    calca = ro.calca(c, 1.010, 0.034, lambda y: np.interp(y, [.03, .3, .55, .85], [.116, .104, .098, .104]), 0.017,
+    calca = ro.calca(c, 1.010, 0.034, lambda y: np.interp(y, [.03, .3, .55, .85], [.106, .096, .092, .102]), 0.017,
                      dobra=0.012, pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#17161b"), cor("#34323c")), semente=11)
     tenis = ro.calcados(c, 0.102, (cor("#17171b"), cor("#efede6"), cor("#efede6")), ro.pintar_tenis)
-    return [pele, co.olhos(c, cor("#3d4a3a")), cab, co.chapeu(c), calca, tenis]
+    return [pele, co.olhos(c, cor("#3d4a3a"), True), cab, co.chapeu(c), calca, tenis]
 
 
 ELENCO = {"ray": ray, "dutch": dutch, "milo": milo, "buck": buck}

@@ -3,9 +3,9 @@
 Só precisa rodar de novo se a base mudar. Os arquivos gerados ficam no repositório.
 
     blender --background --factory-startup --python blender/personagens/base/importar.py -- \\
-        <pasta do makehuman> <UAL1_Standard.glb> <UAL2_Standard.glb>
+        <pasta do makehuman> [<UAL1_Standard.glb> <UAL2_Standard.glb>]
 
-A pasta do MakeHuman tem base.obj, default_weights.mhw e alvos/*.target.
+A pasta do MakeHuman tem base.obj, default_weights.mhw e alvos/*.target. Sem os dois GLB, só o corpo é refeito.
 """
 import collections
 import json
@@ -34,6 +34,11 @@ for mh, nosso in (("L", "E"), ("R", "D")):
         f"canela_{nosso}": [f"lowerleg01.{mh}", f"lowerleg02.{mh}"],
         f"pe_{nosso}": [f"foot.{mh}"],
     }
+# O que abre com o queixo e o que desce no piscar. Somam no osso da cabeça quando ninguém os separa.
+ROSTO_MH = {
+    "queixo": ("jaw", "tongue", "special04", "oris01", "oris02", "oris06.", "oris07."),
+    "palpebras": ("orbicularis03",),
+}
 JUNTAS = ["pelvis", "spine-1", "spine-2", "spine-3", "spine-4", "neck", "head", "head-2", "ground"] + [
     f"{l}-{j}" for l in "lr" for j in (
         "clavicle", "shoulder", "elbow", "hand", "upper-leg", "knee", "ankle", "foot-1", "foot-2", "eye",
@@ -101,6 +106,7 @@ def corpo(pasta):
     nomes = sorted(set(dono.values()))
     w = np.zeros((len(v), len(nomes)), "f4")
     dedos = np.zeros((len(v), 30), "f4")
+    rosto = np.zeros((len(v), len(ROSTO_MH)), "f4")
     for mh, pares in pesos.items():
         i = np.array([p[0] for p in pares])
         x = np.array([p[1] for p in pares], "f4")
@@ -108,7 +114,11 @@ def corpo(pasta):
         if mh.startswith("finger"):
             d, f = int(mh[6]) - 1, int(mh[8]) - 1
             np.add.at(dedos[:, d * 3 + f + (0 if mh.endswith("L") else 15)], i, x)
-    saida |= {"ossos_peso": np.array(nomes), "w": w.astype("f2"), "w_dedos": dedos.astype("f2")}
+        for k, comeco in enumerate(ROSTO_MH.values()):
+            if mh.startswith(comeco):
+                np.add.at(rosto[:, k], i, x)
+    saida |= {"ossos_peso": np.array(nomes), "w": w.astype("f2"), "w_dedos": dedos.astype("f2"),
+              "w_rosto": rosto.astype("f2")}
 
     saida["alvos"] = np.array(ALVOS)
     for k, nome in enumerate(ALVOS):
@@ -191,6 +201,7 @@ def movimentos(caminhos):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     corpo(Path(args[0]))
-    movimentos({1: args[1], 2: args[2]})
+    if len(args) > 1:
+        movimentos({1: args[1], 2: args[2]})
     for f in ("corpo.npz", "movimentos.npz"):
         print(f, (AQUI / f).stat().st_size)

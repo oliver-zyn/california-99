@@ -14,12 +14,16 @@ export const test = base.extend<{ jogo: Page }>({
 export const estado = (p: Page) => p.evaluate(() => window.__jogo!.estado());
 export const naTela = (p: Page, tela: string) =>
   expect.poll(() => p.evaluate(() => window.__jogo?.estado()['tela']), { timeout: 60_000 }).toBe(tela);
-/** Espera o jogo desenhar: sem placa de vídeo, um quadro pode levar mais que um toque de verdade. */
+/**
+ * Espera o jogo desenhar e ler a entrada. Sem placa de vídeo, um quadro pode levar mais que um toque de verdade;
+ * num monitor de 240 Hz, três quadros cabem entre dois passos do jogo, e o toque passaria sem ser visto.
+ */
 export const quadros = (p: Page, n = 3) =>
   p.evaluate(
     n =>
       new Promise<void>(pronto => {
-        const outro = () => (n-- > 0 ? requestAnimationFrame(outro) : pronto());
+        const fim = performance.now() + 60;
+        const outro = () => (n-- > 0 || performance.now() < fim ? requestAnimationFrame(outro) : pronto());
         outro();
       }),
     n,
