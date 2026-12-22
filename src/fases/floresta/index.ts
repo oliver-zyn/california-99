@@ -700,7 +700,7 @@ export default function floresta(ctx: Contexto): Fase {
       visto.copy(raiz.position);
       v.lerpVectors(antes.carro, agora.carro, alfa);
       q.slerpQuaternions(antes.giroDoCarro, agora.giroDoCarro, alfa);
-      cenario.porCarrinho(v, q, carrinho.s);
+      cenario.porCarrinho(v, q);
       personagem.atualizar(dt);
       if (momento === 'mina') {
         personagem.girarOsso('coluna', FRENTE, carrinho.pende * 0.25);

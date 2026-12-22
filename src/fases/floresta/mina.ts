@@ -81,7 +81,7 @@ function naParede(p: PontoDoTrilho, lado: Vector3, m: ReturnType<typeof molduraE
 }
 
 /** Soma das lâmpadas em cada vértice: direção × força, no atributo `luz`. */
-export function assar(g: BufferGeometry, lampadas: readonly Lampada[]): BufferGeometry {
+function assar(g: BufferGeometry, lampadas: readonly Lampada[]): BufferGeometry {
   const p = g.attributes['position']!;
   const luz = new Float32Array(p.count * 3);
   const porBloco = new Map<number, Lampada[]>();
@@ -106,7 +106,7 @@ export function assar(g: BufferGeometry, lampadas: readonly Lampada[]): BufferGe
 }
 
 /** Quanto uma lâmpada ilumina a `d` metros. */
-export const forcaA = (d: number) => (3.6 / (1 + (d / 2.2) ** 2)) * (1 - degrau(8, 14, d));
+const forcaA = (d: number) => (3.6 / (1 + (d / 2.2) ** 2)) * (1 - degrau(8, 14, d));
 
 /** Caixa no lugar e no giro dados, com o veio da madeira ao longo do lado mais comprido. */
 function caixa(m: Molde, centro: Vector3, giro: Quaternion, [l, a, c]: [number, number, number], cor: [number, number, number] = [1, 1, 1], veio = 0.55): void {

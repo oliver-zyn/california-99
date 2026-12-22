@@ -68,7 +68,7 @@ export function costurar(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
-export const ALTURA_DO_TRONCO = 36;
+const ALTURA_DO_TRONCO = 36;
 
 /** Formato de cada tipo de tronco: sulcos fundos, raízes, barriga e, em dois deles, o oco queimado. */
 interface Forma {
@@ -124,7 +124,7 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
         sombra *= 1 - 0.45 * (1 - degrau(abre, abre + 0.5, lado)) * (1 - degrau(3, 6, y));
       }
       // Musgo no pé e do lado da sombra, sumindo para cima.
-      const musgo = limitar((1.25 - y) * 0.55 + ruido(Math.cos(a) * 4, y * 1.7 + Math.sin(a) * 4, semente + 3) * 0.5, 0, 0.85) * (h < 0 ? 1 : 1);
+      const musgo = limitar((1.25 - y) * 0.55 + ruido(Math.cos(a) * 4, y * 1.7 + Math.sin(a) * 4, semente + 3) * 0.5, 0, 0.85);
       const queimado = 1 - 0.3 * degrau(0.25, 0.6, fractal(Math.cos(a) * 1.6 + 3, y * 0.22 + Math.sin(a) * 1.6, 2, semente + 4));
       const cor: [number, number, number] = [
         sombra * queimado * misturar(1, 0.42, musgo),

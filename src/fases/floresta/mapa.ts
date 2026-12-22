@@ -302,7 +302,7 @@ const chave = (i: number, j: number) => (i + 500) * 4096 + (j + 500);
 export const ehTora = (c: Pilar | Tora): c is Tora => 'x1' in c;
 
 /** Distância de um ponto ao eixo da tora, no chão. */
-export function distanciaAoSegmento(x: number, z: number, t: Tora): number {
+function distanciaAoSegmento(x: number, z: number, t: Tora): number {
   const [px, pz] = maisPerto(x, z, t);
   return Math.hypot(x - px, z - pz);
 }

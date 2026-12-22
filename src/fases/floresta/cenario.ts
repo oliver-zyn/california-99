@@ -160,6 +160,7 @@ export class Cenario {
   acenar(): void {
     this.#moradora?.acenar();
   }
+
   /** O carrinho bate no fim da linha e passa rodando por cima do jogador. */
   empinar(p: Vector3, rumo: number): void {
     this.#solto = {
@@ -170,8 +171,7 @@ export class Cenario {
     this.#carrinho.position.copy(p);
   }
 
-
-  porCarrinho(p: Vector3, q: Quaternion, _s: number): void {
+  porCarrinho(p: Vector3, q: Quaternion): void {
     if (this.#solto) return;
     this.#carrinho.position.copy(p);
     this.#carrinho.quaternion.copy(q);

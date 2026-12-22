@@ -6,7 +6,7 @@ import { type Mapa, ehTora, maisPerto } from './mapa';
 const GRAVIDADE = 17;
 const IMPULSO = 6.1;
 const CORRIDA = 7.4;
-export const RAIO_DO_CORPO = 0.36;
+const RAIO_DO_CORPO = 0.36;
 const DURACAO_DO_ROLAMENTO = 0.72;
 /** O que tem até esta altura se sobe andando. */
 const DEGRAU = 0.24;
