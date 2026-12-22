@@ -5,7 +5,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from esqueleto import INDICE, OSSOS, unit
+from esqueleto import INDICE, OSSOS
 
 N_OSSOS = len(OSSOS)
 

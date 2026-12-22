@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 import corpo
-from esqueleto import (INDICE, NOMES, PAI, base, eixo_angulo, entre, matriz, quat, rx, ry, rz, slerp, unit)
+from esqueleto import (INDICE, NOMES, PAI, base, eixo_angulo, entre, matriz, quat, rx, ry, rz, unit)
 
 FPS = 30
 REST = corpo.esqueleto()
