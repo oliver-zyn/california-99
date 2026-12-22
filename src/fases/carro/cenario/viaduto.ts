@@ -1,7 +1,7 @@
 import { Group, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3 } from 'three';
 import { degrau } from '../../../motor/contas';
 import { Sorteio } from '../../../motor/sorteio';
-import { type Percurso, PASSARELAS, PORTICOS, SALTO } from '../percurso';
+import { ALTURA_DA_VIGA, type Percurso, PASSARELAS, PORTICOS, SALTO, VIGA_DA_RUA } from '../percurso';
 import { ALCAS, alca } from '../transito';
 import { Bloco } from './bloco';
 import type { Materiais } from './materiais';
@@ -77,10 +77,10 @@ export function erguerViaduto(pista: Percurso, m: Materiais, semente: number): G
     for (const f of [-4.6, 4.6]) obra.caixa({ d: [-150, 150], y: [y + 1.7, y + 2.7], f: [f - 0.2, f + 0.2], cor: '#b4b6c6' });
     for (const d of [-60, -17.5, 17.5, 60]) obra.caixa({ d: [d - 1.2, d + 1.2], y: [-30, y], f: [-2, 2], cor: '#8e90a4', semTopo: true });
   }
-  // A que cruza por baixo do salto, na altura da rua.
-  obra.em(SALTO + 86, 0, RUA, -0.1).caixa({ d: [-140, 140], y: [7.6, 9.3], f: [-4.2, 4.2], cor: '#a9abba', topo: '#5e5f6c', fundo: true });
-  for (const f of [-4.2, 4.2]) obra.caixa({ d: [-140, 140], y: [9.3, 10.2], f: [f - 0.2, f + 0.2], cor: '#b9bbc9' });
-  for (const d of [-60, -13, 13, 60]) obra.tubo([d, -1, 0], [d, 5.4, 0], 1.25, '#dcdde6', { lados: 16, ponta: 1.35 }).tubo([d, 5.4, 0], [d, 7.6, 0], 1.35, '#dcdde6', { lados: 16, ponta: 2.6 }).caixa({ d: [d - 2, d + 2], y: [-1, 1.2], f: [-2, 2], cor: '#c4c5d0' });
+  // A que segue por cima da primeira travessa: o carro que saltou já está no chão ali.
+  obra.em(VIGA_DA_RUA, 0, RUA).caixa({ d: [-140, 140], y: [ALTURA_DA_VIGA, ALTURA_DA_VIGA + 1.7], f: [-4.2, 4.2], cor: '#a9abba', topo: '#5e5f6c', fundo: true });
+  for (const f of [-4.2, 4.2]) obra.caixa({ d: [-140, 140], y: [ALTURA_DA_VIGA + 1.7, ALTURA_DA_VIGA + 2.6], f: [f - 0.2, f + 0.2], cor: '#b9bbc9' });
+  for (const d of [-60, -13, 13, 60]) obra.tubo([d, -1, 0], [d, 5.4, 0], 1.25, '#dcdde6', { lados: 16, ponta: 1.35 }).tubo([d, 5.4, 0], [d, ALTURA_DA_VIGA, 0], 1.35, '#dcdde6', { lados: 16, ponta: 2.6 }).caixa({ d: [d - 2, d + 2], y: [-1, 1.2], f: [-2, 2], cor: '#c4c5d0' });
 
   // Placas verdes em pórticos; a última fica por cima do salto.
   const textos = [[['DOWNTOWN', 'EXIT 2'], ['HILLS', '1 MILE']], [['ALL TRAFFIC', 'KEEP OUT'], ['ROAD ENDS', 'EXIT NOW']], [['RIVER ST'], ['SUNSET HILL']]] as const;

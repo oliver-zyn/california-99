@@ -29,6 +29,9 @@ export const CANCELAS = [705.4, 741.4] as const;
 export const COBERTURA = { de: 694, ate: 748, altura: 9 };
 /** Vigas de viaduto que passam por cima da pista. */
 export const PASSARELAS = [905, 1080, 1262, 1385] as const;
+/** Pista elevada sobre a primeira travessa, com `ALTURA_DA_VIGA` metros livres embaixo. */
+export const VIGA_DA_RUA = LADEIRAS + 8.5;
+export const ALTURA_DA_VIGA = 7.6;
 export const PORTICOS = [610, 1010, 1330, SALTO + 12] as const;
 export const TORRES = [150, 470] as const;
 

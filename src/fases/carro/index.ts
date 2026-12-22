@@ -128,7 +128,7 @@ export default function fase(ctx: Contexto): Fase {
     som.tocar('mergulho', { volume: limitar(velocidade / 30, 0.4, 1) });
     camera.tremer(0.45);
     entrada.vibrar(0.9, 0.3);
-    espirrar(130, 9);
+    espirrar(230, 11);
   };
 
   transito.aoBuzinar = quem => som.tocar('buzina', { volume: 0.5, tom: quem.tipo === 'caminhao' || quem.tipo === 'onibus' ? 0.55 : 0.9 + quem.cor * 0.35 });
@@ -221,7 +221,7 @@ export default function fase(ctx: Contexto): Fase {
       v.z += sorteio.entre(-2.2, 2.2);
       w.copy(carro.velocidade).multiplyScalar(0.3);
       w.y = sorteio.entre(0.25, 1) * forca;
-      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.4, vida: 1, tamanho: sorteio.entre(0.1, 0.42), alfa: 0.8 });
+      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.4, vida: 1, tamanho: sorteio.entre(0.12, 0.62), alfa: 0.8 });
     }
   }
 
