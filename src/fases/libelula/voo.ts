@@ -51,7 +51,8 @@ export class Voo {
     Object.assign(this, { s, u, v, vs, vu: 0, vv: 0, rolagem: 0, arfagem: 0, guinada: 0, tombo: 0, acelerando: 0 });
   }
 
-  passo(dt: number, c: ComandosDeVoo): void {
+  /** `aperto` estreita o corredor, em metros para cada lado. */
+  passo(dt: number, c: ComandosDeVoo, aperto = 0): void {
     const { t } = this;
     if (Math.abs(c.x) > 0.3 && Math.abs(this.tombo) < 0.5) this.#lado = Math.sign(c.x);
     this.tombo = aproximar(this.tombo, c.tombar ? this.#lado : 0, c.tombar ? 9 : 6.5, dt);
@@ -65,7 +66,7 @@ export class Voo {
     this.vv = aproximar(this.vv, c.y * PARA_CIMA * (1 - deLado * 0.3), RESPOSTA, dt);
 
     // Vento que devolve ao corredor: mola macia, nunca uma parede.
-    const [largura, folga] = [t.largura(this.s), t.folga(this.s)];
+    const [largura, folga] = [t.largura(this.s) - aperto, t.folga(this.s)];
     const foraU = Math.abs(this.u) - largura;
     const foraV = Math.abs(this.v) - folga;
     if (foraU > 0) this.vu -= Math.sign(this.u) * Math.min(foraU, 6) * 26 * dt + this.vu * Math.min(1, foraU * 3 * dt);

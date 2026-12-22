@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { type Pedreiro, retangulo } from './pedreiro';
-import { type Estrutura, LARGURA_DA_COLUNATA, medidasDaColunata, medidasDoGuindaste, MEIO_VAO, pontasDoTubo } from './percurso';
+import { type Estrutura, LARGURA_DA_COLUNATA, medidasDaColunata, medidasDoGuindaste, MEIO_VAO, PONTOS_DO_ARCO, pontasDoTubo, topoDoAndaime } from './percurso';
 import type { Trajeto } from './trajeto';
 
 const VERDE = '#8fe01e';
@@ -101,16 +101,13 @@ export function construir(obra: Pedreiro, t: Trajeto, e: Estrutura): void {
       obra.em('vidro', e.s, '#ffffff').caixa(c.x, c.y + 0.1, c.z, MEIO_VAO, 1.7, 2.9, giro, { celula: 3.4, topo: false });
       obra.em('liso', e.s, '#c9cede').caixa(c.x, c.y + 2.2, c.z, MEIO_VAO, 0.42, 3.2, giro);
       obra.em('liso', e.s, '#c9cede').caixa(c.x, c.y - 2.1, c.z, MEIO_VAO, 0.5, 3.2, giro);
-      const vaos = 14;
-      const arco = (k: number) => -2.4 - 5.2 * (2 * (k / vaos) - 1) ** 2 * 1.15;
       for (const b of [-2.8, 2.8]) {
-        for (let i = 0; i < vaos; i++) {
-          const a = ((i / vaos) * 2 - 1) * MEIO_VAO;
-          const a2 = (((i + 1) / vaos) * 2 - 1) * MEIO_VAO;
+        for (let i = 0; i + 1 < PONTOS_DO_ARCO.length; i++) {
+          const [[a, y], [a2, y2]] = [PONTOS_DO_ARCO[i]!, PONTOS_DO_ARCO[i + 1]!];
           obra.em('liso', e.s, '#b9c0d6').barra(deLado(eixos, a, b, -1.7), deLado(eixos, a, b, 1.9), 0.34);
           if (!e.arco) continue;
-          obra.barra(deLado(eixos, a, b, arco(i)), deLado(eixos, a2, b, arco(i + 1)), 0.75);
-          obra.barra(deLado(eixos, a, b, arco(i)), deLado(eixos, a, b, -2.2), 0.3);
+          obra.barra(deLado(eixos, a, b, y), deLado(eixos, a2, b, y2), 0.75);
+          obra.barra(deLado(eixos, a, b, y), deLado(eixos, a, b, -2.2), 0.3);
         }
       }
       break;
@@ -122,7 +119,7 @@ export function construir(obra: Pedreiro, t: Trajeto, e: Estrutura): void {
     }
     case 'andaime': {
       obra.em('aco', e.s, LARANJA);
-      const alto = Math.max(...e.vigas) + 16;
+      const alto = topoDoAndaime(e);
       for (const u of e.torres) {
         const base = lugar(u);
         mastro(obra, base.x, base.z, rumo, 1.15, 0, alto, 0.36, 3);

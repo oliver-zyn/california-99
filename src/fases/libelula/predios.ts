@@ -1,8 +1,7 @@
 import { Color, Vector3 } from 'three';
-import { misturar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { girado, type OpcoesDoPrisma, type Pedreiro, retangulo, roda } from './pedreiro';
-import type { Estilo, Predio } from './percurso';
+import { corposDo, type Estilo, INCLINADO, type Predio } from './percurso';
 import type { Trajeto } from './trajeto';
 
 /** Tamanho de uma janela, em metros. */
@@ -34,6 +33,7 @@ export function levantar(obra: Pedreiro, t: Trajeto, predio: Predio): void {
     obra.em(estilo, s, tom).prisma(contorno, y0, y1, { celula, salto, topo: false, ...mais });
   const laje = (contorno: [number, number][], y0: number, y1: number, mais: OpcoesDoPrisma = {}) =>
     obra.em('liso', s, pedra).prisma(contorno, y0, y1, { celula: 3.5, ...mais });
+  const corpos = corposDo(predio);
   const caixa = (folga: number) => retangulo(x, z, mx + folga, mz + folga, giro);
 
   /** Mureta, casa de máquinas e antena: o que dá escala ao telhado. */
@@ -66,21 +66,16 @@ export function levantar(obra: Pedreiro, t: Trajeto, predio: Predio): void {
       break;
     }
     case 'degraus': {
-      const cortes = [0, misturar(0.42, 0.6, acaso.valor()), misturar(0.74, 0.86, acaso.valor()), 1];
-      let [ax, az] = [mx, mz];
-      for (let i = 0; i < 3; i++) {
-        const [y0, y1] = [cortes[i]! * altura, cortes[i + 1]! * altura];
+      for (const [i, { y0, y1, mx: ax, mz: az }] of corpos.entries()) {
         const c = retangulo(x, z, ax, az, giro);
         parede(c, y0, y1 - 1.2);
         laje(retangulo(x, z, ax + 0.4, az + 0.4, giro), y1 - 1.2, y1);
         if (i === 2) telhado(y1, ax, az);
-        ax *= acaso.entre(0.66, 0.84);
-        az *= acaso.entre(0.66, 0.84);
       }
       break;
     }
     case 'chanfrado': {
-      const k = Math.min(mx, mz) * acaso.entre(0.28, 0.5);
+      const k = corpos[0]!.chanfro;
       const oito = (f: number) =>
         girado([[-mx, -mz + k], [-mx, mz - k], [-mx + k, mz], [mx - k, mz], [mx, mz - k], [mx, -mz + k], [mx - k, -mz], [-mx + k, -mz]].map(([a, b]) => [a! * f, b! * f] as const), x, z, giro);
       parede(oito(1), 0, altura - 3);
@@ -115,11 +110,11 @@ export function levantar(obra: Pedreiro, t: Trajeto, predio: Predio): void {
     }
     case 'inclinado': {
       // Bloco de janelas embaixo e, em cima, a parede que se deita para trás.
-      const meio = altura * 0.4;
+      const meio = altura * INCLINADO.meio;
       obra.em('furos', s, tom).prisma(caixa(0), 0, meio, { celula: 3.7, salto, topo: false });
       laje(caixa(0.4), meio, meio + 1.2);
-      const [dx, dz] = girado([[Math.sign(u) * mx * 0.22, 0]], 0, 0, giro)[0]!;
-      parede(caixa(0), meio + 1.2, altura - 1, { encolhe: 0.72, desloca: [dx, dz] });
+      const [dx, dz] = girado([[Math.sign(u) * mx * INCLINADO.recua, 0]], 0, 0, giro)[0]!;
+      parede(caixa(0), meio + 1.2, altura - 1, { encolhe: INCLINADO.encolhe, desloca: [dx, dz] });
       laje(retangulo(x + dx, z + dz, mx * 0.74, mz * 0.74, giro), altura - 1, altura + 0.8);
       telhado(altura + 0.8, mx * 0.5, mz * 0.6);
       break;

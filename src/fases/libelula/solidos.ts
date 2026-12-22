@@ -2,8 +2,8 @@ import { Vector3 } from 'three';
 
 /** Formas em que se pode bater, em metros e no mundo. */
 export type Solido =
-  /** `giro` em torno de Y; `m*` são as meias-medidas. */
-  | { forma: 'caixa'; x: number; y: number; z: number; mx: number; my: number; mz: number; giro: number }
+  /** `giro` em torno de Y; `m*` são as meias-medidas; `chanfro`, quanto as quinas em pé foram cortadas. */
+  | { forma: 'caixa'; x: number; y: number; z: number; mx: number; my: number; mz: number; giro: number; chanfro?: number }
   | { forma: 'cilindro'; x: number; z: number; y0: number; y1: number; raio: number }
   | { forma: 'viga'; a: Vector3; b: Vector3; raio: number }
   /** Achatado ou esticado em Y: balão e disco voador. */
@@ -72,6 +72,13 @@ export function distancia(o: Solido, p: Vector3, fora: Vector3): number {
     nx /= d;
     ny /= d;
     nz /= d;
+  }
+  if (o.chanfro) {
+    const quina = (Math.abs(lx) + Math.abs(lz) - (o.mx + o.mz - o.chanfro)) * Math.SQRT1_2;
+    if (quina > d) {
+      d = quina;
+      [nx, ny, nz] = [Math.sign(lx) * Math.SQRT1_2, 0, Math.sign(lz) * Math.SQRT1_2];
+    }
   }
   fora.set(nx * c + nz * s, ny, -nx * s + nz * c);
   return d;

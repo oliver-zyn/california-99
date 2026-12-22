@@ -304,9 +304,7 @@ export class Libelula extends Group {
             '#include <begin_vertex>',
             `vec3 transformed = position;
             float atras = max(0.0, -position.z - 0.9);
-            transformed.xy += curva * atras * atras * 0.075;
-            vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;
-            vNormalDoMundo = mat3(modelMatrix) * objectNormal;`,
+            transformed.xy += curva * atras * atras * 0.075;`,
           );
       });
 

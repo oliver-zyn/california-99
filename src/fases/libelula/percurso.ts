@@ -239,7 +239,7 @@ function colidir(e: Estrutura, t: Trajeto, solidos: Solidos): void {
   switch (e.tipo) {
     case 'guindaste': {
       const { mastro, lanca, contra, carga } = medidasDoGuindaste(e);
-      caixa(e.u, (e.y + mastro.topo) / 2, mastro.meio, (e.y + mastro.topo) / 2, mastro.meio, e.giro);
+      caixa(e.u, mastro.topo / 2, mastro.meio, mastro.topo / 2, mastro.meio, e.giro);
       const base = t.ponto(e.s, e.u, 0, new Vector3()).setY(e.y);
       const [dx, dz] = [Math.cos(rumo + e.giro) * -e.lado, -Math.sin(rumo + e.giro) * -e.lado];
       const em = (d: number, y = 0) => new Vector3(base.x + dx * d, base.y + y, base.z + dz * d);
@@ -250,6 +250,14 @@ function colidir(e: Estrutura, t: Trajeto, solidos: Solidos): void {
     }
     case 'passarela':
       caixa(0, e.y, MEIO_VAO, 2.6, 3.2, e.giro);
+      if (e.arco) {
+        const giro = rumo + e.giro;
+        t.ponto(e.s, 0, 0, p1);
+        for (const b of [-2.8, 2.8]) {
+          const em = ([a, y]: readonly [number, number]) => new Vector3(p1.x + Math.cos(giro) * a + Math.sin(giro) * b, e.y + y, p1.z - Math.sin(giro) * a + Math.cos(giro) * b);
+          PONTOS_DO_ARCO.slice(1).forEach((q, i) => solidos.por({ forma: 'viga', a: em(PONTOS_DO_ARCO[i]!), b: em(q), raio: 0.4 }, e.s, 45));
+        }
+      }
       break;
     case 'trelica':
       caixa(0, e.y, MEIO_VAO, 1.7, 1.5, e.giro);
@@ -259,10 +267,15 @@ function colidir(e: Estrutura, t: Trajeto, solidos: Solidos): void {
       solidos.por({ forma: 'viga', a, b, raio: e.raio }, e.s, 45);
       break;
     }
-    case 'andaime':
-      for (const u of e.torres) caixa(u, 60, 1.25, 60, 1.25);
+    case 'andaime': {
+      const alto = topoDoAndaime(e) / 2;
+      for (const u of e.torres) caixa(u, alto, 1.25, alto, 1.25);
+      const [t1, t2] = e.torres.map(u => t.ponto(e.s, u, 0, new Vector3())) as [Vector3, Vector3];
+      const viga = Math.max(...e.vigas);
+      for (const [a, b] of [[t1, t2], [t2, t1]] as const) solidos.por({ forma: 'viga', a: a.clone().setY(alto * 2), b: b.clone().setY(viga), raio: 0.12 }, e.s, 45);
       for (const y of e.vigas) caixa(0, y, MEIO_VAO, 1, 1);
       break;
+    }
     case 'torre':
       t.ponto(e.s, e.u, 0, p1);
       solidos.por({ forma: 'cilindro', x: p1.x, z: p1.z, y0: 0, y1: e.altura, raio: e.raio }, e.s, 30);
@@ -287,6 +300,69 @@ function colidir(e: Estrutura, t: Trajeto, solidos: Solidos): void {
 /** Metade do que uma passarela ou viga atravessa: entra nos prédios dos dois lados. */
 export const MEIO_VAO = 41;
 export const LARGURA_DA_COLUNATA = 53;
+
+export const topoDoAndaime = (e: Extract<Estrutura, { tipo: 'andaime' }>) => Math.max(...e.vigas) + 16;
+
+const VAOS_DO_ARCO = 14;
+/** Arco por baixo da passarela: metros a partir do meio e altura em relação ao piso. */
+export const PONTOS_DO_ARCO: readonly (readonly [a: number, y: number])[] = Array.from({ length: VAOS_DO_ARCO + 1 }, (_, i) => {
+  const k = (i / VAOS_DO_ARCO) * 2 - 1;
+  return [k * MEIO_VAO, -2.4 - 5.98 * k * k] as const;
+});
+
+/** Um andar do volume do prédio: de `y0` a `y1`, com as meias-medidas e o quanto saiu do centro. */
+export interface Corpo {
+  y0: number;
+  y1: number;
+  mx: number;
+  mz: number;
+  /** Deslocamento para longe do corredor. */
+  dx: number;
+  chanfro: number;
+}
+
+/** Quanto a parede do prédio `inclinado` encolhe e recua até o alto. */
+export const INCLINADO = { meio: 0.4, encolhe: 0.72, recua: 0.22 };
+
+/** Volumes de cada forma, os mesmos no desenho e na batida: nada de parede invisível onde o prédio afina. */
+export function corposDo({ forma, altura, largura, fundo, sorte }: Pick<Predio, 'forma' | 'altura' | 'largura' | 'fundo' | 'sorte'>): Corpo[] {
+  const s = new Sorteio(Math.floor(sorte * 1e6) + 77);
+  const [mx, mz] = [fundo / 2, largura / 2];
+  const corpo = (y0: number, y1: number, k = 1, chanfro = 0): Corpo => ({ y0, y1, mx: mx * k, mz: mz * k, dx: 0, chanfro });
+  switch (forma) {
+    case 'caixa': {
+      const casa = Math.min(7, altura * 0.08);
+      return [corpo(0, altura - casa + 1.4), corpo(altura - casa + 1.4, altura, 0.86)];
+    }
+    case 'degraus': {
+      const cortes = [0, s.entre(0.42, 0.6), s.entre(0.74, 0.86), 1];
+      let [ax, az] = [mx, mz];
+      return [0, 1, 2].map(i => {
+        const andar = { y0: cortes[i]! * altura, y1: cortes[i + 1]! * altura, mx: ax, mz: az, dx: 0, chanfro: 0 };
+        ax *= s.entre(0.66, 0.84);
+        az *= s.entre(0.66, 0.84);
+        return andar;
+      });
+    }
+    case 'chanfrado':
+      return [corpo(0, altura, 1, Math.min(mx, mz) * s.entre(0.28, 0.5))];
+    case 'redondo':
+      return [corpo(0, altura * 0.93 + 1.5), corpo(altura * 0.93 + 1.5, altura, 0.84)];
+    case 'inclinado': {
+      const { meio, encolhe, recua } = INCLINADO;
+      const fatias = 8;
+      return [
+        corpo(0, altura * meio),
+        ...Array.from({ length: fatias }, (_, i) => {
+          // Cada fatia usa a medida do próprio meio: erra no máximo meia fatia.
+          const k = (i + 0.5) / fatias;
+          const y = (j: number) => altura * misturar(meio, 1, j / fatias);
+          return { ...corpo(y(i), y(i + 1), misturar(1, encolhe, k)), dx: mx * recua * k };
+        }),
+      ];
+    }
+  }
+}
 
 export function medidasDoGuindaste(e: Extract<Estrutura, { tipo: 'guindaste' }>) {
   return { mastro: { meio: 1.5, topo: e.y + 13 }, lanca: 1.25, contra: 17, carga: { cabo: 6.5, alto: 2.4, largo: 2.6 } };
@@ -365,11 +441,15 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
       const predio: Predio = { s: centro, u: lado * u, largura, fundo, altura, forma, estilo, giro: 0, longe: false, sorte: s.valor() };
       predios.push(predio);
       t.ponto(centro, predio.u, 0, p1);
-      const solido: Solido =
-        forma === 'redondo'
-          ? { forma: 'cilindro', x: p1.x, z: p1.z, y0: 0, y1: altura, raio: largura / 2 }
-          : { forma: 'caixa', x: p1.x, y: altura / 2, z: p1.z, mx: fundo / 2, my: altura / 2, mz: largura / 2, giro: t.rumo(centro) };
-      solidos.por(solido, centro, ocupa / 2 + 16);
+      const giro = t.rumo(centro);
+      for (const { y0, y1, mx, mz, dx, chanfro } of corposDo(predio)) {
+        const [x, z] = [p1.x + Math.cos(giro) * dx * lado, p1.z - Math.sin(giro) * dx * lado];
+        const solido: Solido =
+          forma === 'redondo'
+            ? { forma: 'cilindro', x, z, y0, y1, raio: mz }
+            : { forma: 'caixa', x, y: (y0 + y1) / 2, z, mx, my: (y1 - y0) / 2, mz, giro, chanfro };
+        solidos.por(solido, centro, ocupa / 2 + 16);
+      }
       [penultimo, ultimo] = [ultimo, estilo];
       k = Math.max(k + 8, centro + ocupa / 2 + s.entre(3, 9) / cabe);
     }

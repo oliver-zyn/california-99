@@ -162,8 +162,8 @@ export default function libelula(ctx: Contexto): Fase {
     for (const { p, raio, asa } of CORPO) {
       v.copy(p).applyQuaternion(agora.giro).add(agora.posicao);
       const d = livreEm(v, voo.s, fora) - raio;
-      if (d >= fundo && !(d < 0 && deAsa && !asa)) continue;
-      if (d >= 0) continue;
+      // Corpo na parede é batida de corpo, mesmo que uma asa tenha entrado mais fundo.
+      if (d >= 0 || (asa ? d >= fundo || !deAsa : !deAsa && d >= fundo)) continue;
       fundo = d;
       deAsa = asa;
       pior.copy(fora);
@@ -173,9 +173,12 @@ export default function libelula(ctx: Contexto): Fase {
     const ns = pior.x * Math.sin(rumo) + pior.z * Math.cos(rumo);
     const nu = pior.x * Math.cos(rumo) - pior.z * Math.sin(rumo);
     const forca = voo.bater(ns, nu, pior.y, -fundo);
-    if (protegido > 0) return;
     // Devagar contra a parede também rodopia: senão ficaria grudada nela.
-    if (ns < -0.5 && (forca > BATIDA_FORTE || voo.vs < 9)) return rodopiar();
+    const deFrente = ns < -0.5 && (forca > BATIDA_FORTE || voo.vs < 9);
+    // Nas cenas não há castigo, mas ela ainda precisa voltar ao caminho livre.
+    if (deFrente && naCena() >= 0) return rodopiar(false);
+    if (protegido > 0) return;
+    if (deFrente) return rodopiar();
     if (forca < 1.5 && raspou > 0) return;
     if (raspou <= 0) {
       som.tocar(deAsa ? 'raspao' : 'batida', { volume: 0.5, tom: 1.2 });
@@ -190,7 +193,7 @@ export default function libelula(ctx: Contexto): Fase {
   }
 
   /** Batida de frente: rodopia para trás e volta sozinha ao caminho livre. */
-  function rodopiar(): void {
+  function rodopiar(fere = true): void {
     momento = 'rodopio';
     tempo = 0;
     voo.vs = -36;
@@ -202,7 +205,7 @@ export default function libelula(ctx: Contexto): Fase {
     entrada.vibrar(1, 0.3);
     ctx.congelar(0.08);
     soltarFiapos(46, 9);
-    if (!acabou && !placar.ferir(0.18)) acabou = true;
+    if (fere && !acabou && !placar.ferir(0.18)) acabou = true;
   }
 
   function passoDoRodopio(dt: number): void {
@@ -253,6 +256,8 @@ export default function libelula(ctx: Contexto): Fase {
   }
 
   const naCena = () => CENAS.findIndex(c => voo.s > c.s0 && voo.s < c.s1);
+  /** Nas cenas o corredor estreita aos poucos: quem não vê a frente não alcança os prédios. */
+  const aperto = () => Math.max(...CENAS.map(c => 6 * degrau(c.s0 - 30, c.s0, voo.s) * (1 - degrau(c.s1, c.s1 + 15, voo.s))));
 
   function passoDoVoo(dt: number): void {
     protegido -= dt;
@@ -262,7 +267,7 @@ export default function libelula(ctx: Contexto): Fase {
       y: entrada.mover.y,
       tombar: entrada.segurando('pular'),
       acelerar: entrada.segurando('especial'),
-    });
+    }, aperto());
     if (entrada.apertou('pular')) som.tocar('tombo', { volume: 0.6 });
     if (entrada.apertou('especial')) {
       som.tocar('zunido', { volume: 0.5, tom: 1.3 });
@@ -336,8 +341,7 @@ export default function libelula(ctx: Contexto): Fase {
     if (tempo >= ENCAIXE && tempo - dt < ENCAIXE) {
       som.tocar('pouso', { volume: 0.8 });
       camera.tremer(0.35);
-      placar.somar(500);
-      painel.bonus('CATCH +500');
+      pegarRay();
       ray.tocar('montar_garupa', { transicao: 0.18 });
     }
     const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
@@ -345,11 +349,28 @@ export default function libelula(ctx: Contexto): Fase {
     decolar();
   }
 
+  let pegou = false;
+  function pegarRay(): void {
+    if (pegou) return;
+    pegou = true;
+    placar.somar(500);
+    painel.bonus('CATCH +500');
+  }
+
   function decolar(): void {
     momento = 'voo';
     tempo = 0;
+    pegarRay();
+    const pulou = voo.s < 0;
     ray.tocar('montar_garupa', { transicao: 0.1 });
     voo.por(Math.max(voo.s, 0), 0, 0, 18);
+    if (pulou) {
+      // Quem pula a abertura já aparece voando: nada de arrastar a libélula e a câmera até lá.
+      posar();
+      guardar();
+      tela.cortar(trajeto.rumo(voo.s));
+      camera.cortar();
+    }
     protegido = 1;
     painel.aviso('GO!');
     som.tocar('zunido', { volume: 0.5 });
@@ -702,6 +723,7 @@ export default function libelula(ctx: Contexto): Fase {
       tela.cortar(trajeto.rumo(voo.s));
       camera.cortar();
       painel.localizar(LONGITUDE, LATITUDE, esfera);
+      linhas();
     },
 
     passo(dt) {
