@@ -1,16 +1,18 @@
 import { Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar } from '../../motor/contas';
 import type { Sorteio } from '../../motor/sorteio';
-import { BAIA, FIM, FLORESTA, type Fundo } from './fundo';
+import { BAIA, FIM, FLORESTA, type Fundo, type Pedra } from './fundo';
 import type { Nadador } from './nado';
 
 export type EstadoDoTubarao = 'longe' | 'ronda' | 'anuncio' | 'investida' | 'passou' | 'tonto';
 
 /** Metros do centro do tubarão até o focinho. */
 export const FOCINHO = 2.3;
-const DISTANCIA_DA_MORDIDA = 1.25;
-/** A esta distância o tubarão não corrige mais o rumo: é a hora de escapar. */
-const TRAVA = 6.5;
+const DISTANCIA_DA_MORDIDA = 1.15;
+/** Segundos do parafuso da arrancada em que os dentes não pegam: vale a hora, não só o lado. */
+const ESQUIVA = 0.38;
+/** Com o focinho a esta distância, o tubarão não corrige mais o rumo: é a hora de escapar. */
+const TRAVA = 6;
 const VELOCIDADE_DO_ATAQUE = 11.5;
 export const ANUNCIO = 1.15;
 /** Daqui em diante, o próximo ataque é o último. */
@@ -44,6 +46,8 @@ export class Cacador {
   #descanso = 2.5;
   #acertou = false;
   #menor = Infinity;
+  /** Pedra em que ele bate depois do último ataque. */
+  #pedra: Pedra | null = null;
 
   constructor(
     readonly fundo: Fundo,
@@ -101,15 +105,15 @@ export class Cacador {
         if (ultimo) agilidade = 2.8;
         const naFrente = Math.abs(giroCurto(jogador.rumo, Math.atan2(this.posicao.x - j.x, this.posicao.z - j.z)));
         const d = this.posicao.distanceTo(j);
-        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 9 && d < 17) || this.#descanso < (ultimo ? -2.2 : -7))) {
+        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 11 && d < 18) || this.#descanso < (ultimo ? -2.2 : -7))) {
           this.#mudar('anuncio');
           this.aoAnunciar();
         }
         break;
       }
       case 'anuncio':
-        alvo.copy(j);
-        rapidez = 1.6;
+        this.#mirar(jogador);
+        rapidez = 1.2;
         agilidade = 4.5;
         if (this.tempo > ANUNCIO) {
           this.#mudar('investida');
@@ -123,10 +127,10 @@ export class Cacador {
         const d = this.focinho.distanceTo(j);
         this.#menor = Math.min(this.#menor, d);
         rapidez = VELOCIDADE_DO_ATAQUE;
-        // Mira onde o jogador vai estar, até travar.
-        alvo.copy(j).addScaledVector(jogador.velocidade, Math.min(0.9, d / 16));
-        agilidade = d > TRAVA && this.#menor > TRAVA ? 1.9 : 0;
-        if (d < DISTANCIA_DA_MORDIDA && !this.#acertou) {
+        // Corrige até travar; dali em diante segue reto.
+        this.#mirar(jogador);
+        agilidade = this.#menor > TRAVA ? 2.4 : 0;
+        if (d < DISTANCIA_DA_MORDIDA && !this.#acertou && jogador.desdeArrancada > ESQUIVA) {
           this.#acertou = true;
           this.aoMorder();
           this.#mudar('passou');
@@ -143,12 +147,13 @@ export class Cacador {
         alvo.copy(j).addScaledVector(jogador.frente(rota), 20).setY(j.y + 4);
         if (j.z > ULTIMO) {
           // O último: contorna o jogador com raiva demais e bate de cabeça na pedra à frente dele.
-          const z = Math.min(j.z + 9, FIM - 9);
-          alvo.set(this.fundo.caminho(z), 0, z);
-          alvo.y = limitar(j.y + 0.5, this.fundo.altura(alvo.x, z) + 2.5, -5);
+          const r = (this.#pedra ??= this.#pedraAFrente(j));
+          alvo.set(r.x, limitar(j.y + 0.5, r.y - r.ry * 0.3, r.y + r.ry * 0.5), r.z);
           rapidez = 14;
           agilidade = this.tempo > 0.5 ? 4 : 0.1;
-          if (this.posicao.distanceTo(alvo) < 2.6 || this.tempo > 4.5) {
+          const f = this.focinho;
+          const bateu = Math.hypot((f.x - r.x) / (r.rx + 0.3), (f.y - r.y) / (r.ry + 0.3), (f.z - r.z) / (r.rz + 0.3)) < 1;
+          if (bateu || this.tempo > 6) {
             this.#mudar('tonto');
             this.velocidade.multiplyScalar(-0.15);
             this.aoBater();
@@ -182,6 +187,16 @@ export class Cacador {
     this.boca = aproximar(this.boca, abre, this.estado === 'passou' ? 9 : 6, dt);
   }
 
+  /** Aponta para onde o jogador vai estar se seguir como está: quem não desvia leva a mordida. */
+  #mirar(jogador: Nadador): void {
+    const { posicao, velocidade } = jogador;
+    let falta = 0;
+    for (let i = 0; i < 4; i++) {
+      alvo.copy(posicao).addScaledVector(velocidade, falta);
+      falta = Math.min(1.4, Math.max(0, alvo.distanceTo(this.posicao) - FOCINHO) / VELOCIDADE_DO_ATAQUE);
+    }
+  }
+
   #virar(dt: number, agilidade: number): void {
     rota.copy(alvo).sub(this.posicao);
     const plano = Math.hypot(rota.x, rota.z);
@@ -191,6 +206,14 @@ export class Cacador {
     this.rumo += this.curva * dt;
     const sobe = limitar(Math.atan2(rota.y, plano), -0.9, 0.9);
     this.subida += limitar((sobe - this.subida) * 3, -agilidade, agilidade) * dt;
+  }
+
+  /** O pilar mais perto de um ponto adiante do jogador, sempre dentro da passagem. */
+  #pedraAFrente(j: Vector3): Pedra {
+    const z = Math.min(j.z + 9, FIM - 14);
+    const x = this.fundo.caminho(z);
+    const longe = (r: Pedra) => Math.hypot(r.x - x, r.z - z);
+    return this.fundo.pedras.reduce((a, b) => (longe(b) < longe(a) ? b : a));
   }
 
   #mudar(estado: EstadoDoTubarao): void {
