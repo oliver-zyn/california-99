@@ -20,6 +20,8 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { comSombraDaCidade } from './fachadas';
+import type { SombraDaCidade } from './sombra';
 import { CEU, FIM, type Trajeto } from './trajeto';
 
 const m4 = new Matrix4();
@@ -175,11 +177,20 @@ export function criarDesfiladeiro(t: Trajeto, semente: number): Group {
 }
 
 /** Do alto o chão vira claridade: no fim da fase só há céu por baixo. */
-function sumirNoAlto(material: MeshLambertMaterial): MeshLambertMaterial {
+function sumirNoAlto(material: MeshLambertMaterial, sombra: SombraDaCidade): MeshLambertMaterial {
+  material.userData['texturas'] = [sombra.textura];
   material.onBeforeCompile = q => {
+    q.vertexShader = q.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo;');
+    comSombraDaCidade(q, sombra);
     q.fragmentShader = q.fragmentShader.replace(
       '#include <opaque_fragment>',
-      'outgoingLight = mix(outgoingLight, vec3(0.55, 0.7, 1.0), smoothstep(110.0, 270.0, cameraPosition.y));\n#include <opaque_fragment>',
+      `outgoingLight = reflectedLight.directDiffuse * solNaCidade(vMundo, vec3(0.0)) + reflectedLight.indirectDiffuse * 0.6;
+      float longe = max(smoothstep(110.0, 270.0, cameraPosition.y), 0.7 * smoothstep(180.0, 900.0, distance(cameraPosition, vMundo)));
+      outgoingLight = mix(outgoingLight, vec3(0.42, 0.58, 0.96), longe);
+      #include <opaque_fragment>`,
     );
   };
   material.customProgramCacheKey = () => 'libelula-chao';
@@ -199,7 +210,7 @@ export class Ruas extends Group {
   readonly #carros: InstancedMesh;
   readonly #lista: { s: number; u: number; vel: number }[] = [];
 
-  constructor(private readonly t: Trajeto) {
+  constructor(private readonly t: Trajeto, sombra: SombraDaCidade) {
     super();
     const s = new Sorteio(8);
     const asfalto = pintarTextura(256, 512, (u, v) => {
@@ -232,7 +243,7 @@ export class Ruas extends Group {
       malha.receiveShadow = true;
       this.add(malha);
     };
-    fita(-MEIA_RUA, MEIA_RUA, 0.06, 64, sumirNoAlto(new MeshLambertMaterial({ map: asfalto, side: DoubleSide })));
+    fita(-MEIA_RUA, MEIA_RUA, 0.06, 64, sumirNoAlto(new MeshLambertMaterial({ map: asfalto, side: DoubleSide }), sombra));
     // Quarteirões vistos do alto: calçada, lotes com telhado e sombra, praças e estacionamentos.
     const quarteirao = pintarTextura(1024, 1024, (u, v) => {
       const [x, y] = [(u * 4) % 1, (v * 4) % 1];
@@ -258,7 +269,7 @@ export class Ruas extends Group {
       const tom = (0.36 + sorte(li, lj, 4) * 0.26 + grao * 0.06) * sombra * caixa;
       return tipo > 0.62 ? [tom * 0.92, tom * 0.74, tom * 0.7] : [tom * 0.94, tom * 0.96, tom * 1.08];
     });
-    const chao = new Mesh(new PlaneGeometry(5200, 5200).rotateX(-Math.PI / 2), sumirNoAlto(new MeshLambertMaterial({ map: quarteirao })));
+    const chao = new Mesh(new PlaneGeometry(5200, 5200).rotateX(-Math.PI / 2), sumirNoAlto(new MeshLambertMaterial({ map: quarteirao }), sombra));
     quarteirao.repeat.set(15, 15);
     t.ponto(1200, 0, 0, chao.position).setY(0);
     chao.receiveShadow = true;

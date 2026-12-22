@@ -1,11 +1,11 @@
-import { DirectionalLight, Fog, Group, MeshPhongMaterial, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
+import { Fog, Group, HemisphereLight, MeshPhongMaterial, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, Mola, misturar, saidaCubica } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
 import { Discos } from '../../motor/efeitos/particulas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
-import { luzAmbiente, Sol } from '../../motor/luz';
+import { Sol } from '../../motor/luz';
 import { ALTURA, Esfera, LARGURA } from '../../motor/painel/instrumentos';
 import { PASSO } from '../../motor/laco';
 import type { Personagem } from '../../motor/personagem';
@@ -20,6 +20,7 @@ import { Pedreiro } from './pedreiro';
 import { CENAS, type Estilo, MAQUINA, NAVE_MAE, type Percurso, rota, sortearPercurso, type Voador } from './percurso';
 import { levantar } from './predios';
 import { distancia, type Solido } from './solidos';
+import { SombraDaCidade } from './sombra';
 import { CEU, FIM, Trajeto } from './trajeto';
 import { altoDoVoador, ASSENTO_DA_MAQUINA, criarPranchaAmarela, Esquadrilha, Helicoptero, ParafusoAereo, Passaros, Voadores } from './voadores';
 import { CORPO, Voo } from './voo';
@@ -49,10 +50,8 @@ export default function libelula(ctx: Contexto): Fase {
   const voo = new Voo(trajeto);
   const tela = new CameraDeVoo();
   const esfera = new Esfera();
-  const sol = new Sol({ direcao: SOL, sombra: 150, resolucao: 3072, forca: 0.85, cor: '#fff2dc' });
-  const ambiente = luzAmbiente('#d3d6ea', 0.76);
-  /** Claridade que volta dos prédios iluminados: dá volume às faces na sombra. */
-  const rebatida = new DirectionalLight('#d6dcff', 0.42 * Math.PI);
+  const sol = new Sol({ direcao: SOL, sombra: 150, resolucao: 3072, forca: 1, cor: '#fff4e0' });
+  const ambiente = new HemisphereLight('#b4c2f4', '#4a4f78', 0.5 * Math.PI);
   const lanterna = new PointLight('#fff0e0', 0, 13, 1.1);
   const nevoa = new Fog('#8fb0fb', 90, 1700);
   const lente = new Lente(SOL);
@@ -652,16 +651,17 @@ export default function libelula(ctx: Contexto): Fase {
         } else construir(obra, trajeto, e);
       }
       await pausa(0.45);
-      const materiais: Record<string, ReturnType<typeof materialDaFachada> | MeshPhongMaterial> = { aco: materialDoAco(), tubo: materialDoTubo(panorama) };
+      const sombra = new SombraDaCidade(percurso.predios, trajeto, SOL);
+      const materiais: Record<string, ReturnType<typeof materialDaFachada> | MeshPhongMaterial> = { aco: materialDoAco(sombra), tubo: materialDoTubo(panorama) };
       const estilos = new Set<Estilo>(['liso', 'vidro', 'noite', 'furos', 'persianas', ...percurso.predios.map(p => p.estilo)]);
       let feitos = 0;
       for (const estilo of estilos) {
-        materiais[estilo] = materialDaFachada(estilo, panorama);
+        materiais[estilo] = materialDaFachada(estilo, panorama, sombra);
         await pausa(0.45 + (0.25 * ++feitos) / estilos.size);
       }
       cena.add(...obra.entregar(materiais));
       cena.add(criarDesfiladeiro(trajeto, semente), criarNuvens(trajeto, semente));
-      ruas = new Ruas(trajeto);
+      ruas = new Ruas(trajeto, sombra);
       await pausa(0.78);
 
       bicho = new Libelula(panorama);
@@ -679,8 +679,7 @@ export default function libelula(ctx: Contexto): Fase {
       passaros = new Passaros(3);
       ceu = criarCeu({ topo: '#2f63e4', horizonte: '#8db4ff', nuvem: '#ffffff', sombraDaNuvem: '#a9c4ff', cobertura: 0.32, sol: SOL, corDoSol: '#fffaf0', repeticao: 2 });
       cena.add(ceu, ruas, montaria, voadores, maquina, helicoptero, jatos, avioes, passaros, fiapos, lente);
-      rebatida.position.set(-0.45, 0.25, -0.85);
-      cena.add(sol, sol.target, ambiente, rebatida, lanterna);
+      cena.add(sol, sol.target, ambiente, lanterna);
       cena.fog = nevoa;
       await pausa(0.92);
 
@@ -767,7 +766,7 @@ export default function libelula(ctx: Contexto): Fase {
       bicho.ordenarAsas(camera.three);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0006;
       const noCeu = degrau(CEU - 40, CEU + 260, visto.s);
-      ambiente.intensity = Math.PI * misturar(0.76, 0.66, noCeu);
+      ambiente.intensity = Math.PI * misturar(0.5, 0.6, noCeu);
       const rumo = trajeto.rumo(visto.s);
       const olhaParaTras = Math.abs(giroCurto(Math.atan2(visto.posicao.x - c.x, visto.posicao.z - c.z), rumo)) > 1.6 ? -1 : 1;
       v.set(visto.posicao.x + Math.sin(rumo) * 48 * olhaParaTras, visto.posicao.y, visto.posicao.z + Math.cos(rumo) * 48 * olhaParaTras);

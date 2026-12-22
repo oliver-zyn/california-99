@@ -13,8 +13,9 @@ export type Estilo =
   | 'verde'
   | 'marrom'
   | 'branca'
-  | 'terracota'
+  | 'pilares'
   | 'noite'
+  | 'preto'
   | 'liso';
 
 export interface Predio {
@@ -90,7 +91,7 @@ export interface Percurso {
   solidos: Solidos;
 }
 
-const ESTILOS: readonly Estilo[] = ['vidro', 'furos', 'marrom', 'verde', 'faixas', 'rosa', 'terracota', 'noite', 'branca', 'furos', 'persianas'];
+const ESTILOS: readonly Estilo[] = ['vidro', 'furos', 'marrom', 'verde', 'faixas', 'rosa', 'pilares', 'noite', 'branca', 'preto', 'persianas', 'vidro', 'pilares', 'preto'];
 
 export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   const s = new Sorteio(semente * 53 + 11);
@@ -453,6 +454,8 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
       [penultimo, ultimo] = [ultimo, estilo];
       k = Math.max(k + 8, centro + ocupa / 2 + s.entre(3, 9) / cabe);
     }
+    let vizinho: Estilo = 'liso';
+    const diferente = () => (vizinho = s.escolher(ESTILOS.filter(e => e !== vizinho)));
     // Filas de trás: fecham o horizonte entre um prédio e outro.
     for (const [longe, passo, alto] of [[100, 52, 1.12], [190, 74, 1.3], [320, 110, 1.45]] as const) {
       for (let j = -140; j < 2420; j += passo * s.entre(0.8, 1.35)) {
@@ -463,7 +466,7 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
         predios.push({
           s: j, u: lado * u, largura, fundo: s.entre(26, 44), altura,
           forma: s.escolher(['caixa', 'degraus', 'redondo', 'caixa', 'chanfrado'] as const),
-          estilo: s.escolher(ESTILOS), giro: s.entre(-0.5, 0.5), longe: true, sorte: s.valor(),
+          estilo: diferente(), giro: s.entre(-0.5, 0.5), longe: true, sorte: s.valor(),
         });
       }
     }
