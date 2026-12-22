@@ -58,9 +58,8 @@ export class Carro {
   marcha = 1;
   /** Milhares de rotações. */
   rotacao = 1;
-  /** Ângulo das rodas, em radianos, e o quanto cada uma sobe (frente esquerda, direita, trás esquerda, direita). */
+  /** Ângulo das rodas, em radianos. */
   rodando = 0;
-  readonly rodas: [number, number, number, number] = [0, 0, 0, 0];
 
   aoPousar: (impacto: number, tempoNoAr: number) => void = () => undefined;
   aoRaspar: (toque: Toque) => void = () => undefined;
@@ -88,9 +87,6 @@ export class Carro {
   get deriva(): number {
     const { x, z } = this.velocidade;
     return Math.hypot(x, z) < 3 ? 0 : giroCurto(Math.atan2(x, z), this.rumo);
-  }
-  get altura(): number {
-    return this.posicao.y - this.pista.chao(this.lugar.s, this.lugar.u);
   }
 
   por(s: number, u: number, velocidade: number): void {

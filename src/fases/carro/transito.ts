@@ -6,11 +6,11 @@ import {
   COLINA, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, MIRANTE, PARQUE, PEDAGIO, type Percurso, SAIDA, SALTO, VIADUTO,
 } from './percurso';
 
-export type Tipo = 'sedan' | 'cupe' | 'fusca' | 'picape' | 'perua' | 'esportivo' | 'jipe' | 'onibus' | 'caminhao' | 'policia';
+export type Tipo = 'sedan' | 'cupe' | 'compacto' | 'picape' | 'perua' | 'esportivo' | 'jipe' | 'onibus' | 'caminhao' | 'policia';
 export const TIPOS: Record<Tipo, { comprimento: number; largura: number; altura: number; massa: number }> = {
   sedan: { comprimento: 4.9, largura: 1.86, altura: 1.4, massa: 1 },
   cupe: { comprimento: 4.6, largura: 1.84, altura: 1.3, massa: 0.95 },
-  fusca: { comprimento: 4.0, largura: 1.58, altura: 1.5, massa: 0.7 },
+  compacto: { comprimento: 4.0, largura: 1.58, altura: 1.5, massa: 0.7 },
   picape: { comprimento: 5.0, largura: 1.92, altura: 1.72, massa: 1.2 },
   perua: { comprimento: 5.0, largura: 1.88, altura: 1.5, massa: 1.1 },
   esportivo: { comprimento: 4.4, largura: 1.88, altura: 1.18, massa: 0.9 },
@@ -19,7 +19,7 @@ export const TIPOS: Record<Tipo, { comprimento: number; largura: number; altura:
   caminhao: { comprimento: 8.6, largura: 2.45, altura: 3.2, massa: 3 },
   policia: { comprimento: 4.9, largura: 1.86, altura: 1.55, massa: 1 },
 };
-const CARROS: readonly Tipo[] = ['sedan', 'cupe', 'fusca', 'picape', 'perua', 'esportivo', 'jipe', 'sedan', 'cupe', 'perua'];
+const CARROS: readonly Tipo[] = ['sedan', 'cupe', 'compacto', 'picape', 'perua', 'esportivo', 'jipe', 'sedan', 'cupe', 'perua'];
 
 /** Faixas da ponte e do viaduto, do eixo para a direita. À esquerda, as mesmas em contramão. */
 export const FAIXAS = [2.05, 5.65, 9.25] as const;

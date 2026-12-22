@@ -15,7 +15,6 @@ export const MIRANTE = 3562;
 /** Um pouco de chão além do fim, para o voo final e para a câmera. */
 export const FIM = MIRANTE + 130;
 
-export const NIVEL_DO_MAR = 0;
 export const NIVEL_DA_PONTE = 97;
 const RUA_ALTA = 80;
 const RUA_BAIXA = 4;

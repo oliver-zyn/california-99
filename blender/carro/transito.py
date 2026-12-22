@@ -190,7 +190,7 @@ def jipe():
     return carro("jipe", f, (-1.18, 1.2), .39, 1.58, pecas)
 
 
-def fusca():
+def compacto():
     f = Forma([(-1.9, .46), (-1.5, .62), (-.7, .70), (.5, .69), (1.2, .60), (1.75, .42)], [(-1.9, .62), (-1.6, .86), (-1.1, 1.02), (.55, 1.0), (1.1, .94), (1.5, .78), (1.75, .58)],
               [(-1.9, .56), (-1.2, .86), (.4, .86), (1.2, .78), (1.75, .52)], [(-1.9, .36), (-1.2, .26), (1.1, .26), (1.75, .36)], chanfro=.09)
     pecas = cabine((-1.42, .62, .56, .63), (-.62, .10, .47, .50), .98, 1.40, ((-1.0, -.55, .20), (-.12, -.14, .07), (.48, .05, .05)), curvo=.085)
@@ -207,7 +207,7 @@ def fusca():
     for z, s in ((1.86, 1), (-2.0, -1)):
         pecas.append(m.tubo([(x, .42, z - s * .10 * (x / .7) ** 2) for x in np.linspace(-.72, .72, 7)][::s], m.retangulo(.05, .08, .02, 2), "cromo"))
         pecas.append(m.caixa(.36, .12, .02, 0, .54, z - s * .03, "placa"))
-    return carro("fusca", f, (-1.18, 1.18), .31, 1.34, pecas, vao=.35, estacoes=26)
+    return carro("compacto", f, (-1.18, 1.18), .31, 1.34, pecas, vao=.35, estacoes=26)
 
 
 def onibus():
@@ -260,7 +260,7 @@ def montar(mats):
     atributo.layer_name = "cor"
     nos.links.new(atributo.outputs["Color"], b.inputs["Base Color"])
     obs = []
-    for f in (sedan, cupe, esportivo, perua, picape, jipe, fusca, onibus, caminhao):
+    for f in (sedan, cupe, esportivo, perua, picape, jipe, compacto, onibus, caminhao):
         obs += f()
     obs += sedan(True)
     roda = m.objeto("roda", roda_comum(), MATS)

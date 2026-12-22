@@ -11,7 +11,7 @@ import { asfaltar, espelhar, fixar, perfil, pontoLargo, vaos } from './via';
 
 const BAIXO = 5;
 /** Encosta do letreiro, à esquerda do mirante. */
-const LETREIRO = { s: MIRANTE + 235, u: -40, alto: 100 };
+const LETREIRO = { s: MIRANTE + 235, u: -24, alto: 100 };
 
 /** De que lado está o barranco: 1 é pedra à esquerda e queda à direita; -1, o contrário. */
 function barranco(pista: Percurso, s: number): number {
