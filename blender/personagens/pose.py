@@ -118,6 +118,7 @@ def braco(p, l, alvo, polo, mao=None, punho=(0, 0, 0), ombro=(0, 0), solto=0.30)
 
 
 DEDOS = {l: _REP[l]["dedos"] for l in "ED"}
+POLEGAR = {l: unit(_REP[l]["polegar"] + _REP[l]["dedos"]) for l in "ED"}
 DOBRA = {l: _REP[l]["dobra"] for l in "ED"}  # eixo em que o cotovelo dobra, preso ao braço
 
 

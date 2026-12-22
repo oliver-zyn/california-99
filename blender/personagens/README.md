@@ -51,6 +51,7 @@ blender --background --factory-startup --python blender/personagens/ver.py -- <p
 - Além dos ossos do contrato, os quatro têm os miúdos: `falange_X` (base dos quatro dedos), `ponta_X` (o resto deles) e
   `polegar_X` em cada mão, `queixo` e `palpebras` na cabeça. Os clipes mexem nos dedos e no queixo; quem pisca é o motor.
   Boneco sem esses ossos toca os mesmos clipes: `Personagem` tira as trilhas que ele não tem.
+- Mão e antebraço não atravessam a calça: `afastar`, em `controles.py`, desvia o braço nos clipes em que ele passaria pela perna.
 - Limites do teste: 14 mil triângulos por personagem e 4 MB na pasta toda.
 
 As notas de cada clipe vêm em `extras` (no three.js, `clip.userData`):
@@ -64,7 +65,7 @@ As notas de cada clipe vêm em `extras` (no three.js, `clip.userData`):
 | `parede` | `escalar` | distância da origem até a parede, em `+Z` |
 | `gira` | `prancha_giro` | a volta de 360° já está no clipe: não girar também por código |
 | `encaixe` | `prancha_*`, `surfar` | usa `encaixe_pes` |
-| `instrumento` | `tocar_guitarra`, `tocar_baixo` | o braço do instrumento vai para a esquerda; a mão esquerda segue o que `src/motor/painel/cubo.ts` prende no osso `coluna` |
+| `instrumento` | `tocar_guitarra`, `tocar_baixo` | o braço do instrumento vai para a esquerda; as duas mãos seguem o que `src/motor/painel/cubo.ts` prende no osso `coluna`. Mudou lá, mude `GUITARRA` e `BAIXO` em `animacoes.py`: o teste compara |
 
 Em `nadar*` e `queda_livre` o quadril fica a cerca de 0,97 m da origem, como de pé: a linha da água é decisão do motor.
 Em `pular` e `ar` a altura do salto também é do motor.

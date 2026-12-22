@@ -1,5 +1,6 @@
 // Confere os GLB dos personagens contra o contrato. Rodar: node --test blender/personagens/conferir.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { amostra, angulo, Glb, posar } from './leitor.mjs'
@@ -303,7 +304,7 @@ function alcance(ponta, m, l) {
 // Quem dá a volta num cabo não fecha tanto quanto o punho cerrado: [mãos, alcance máximo da ponta dos dedos].
 const PEGAM = {
   dirigir: ['ED', 3.4], montar: ['ED', 3.4], escalar: ['ED', 3.4], cantar: ['D', 3.2], prancha_pegada: ['D', 2], tocar_bateria: ['ED', 2],
-  tocar_guitarra: ['D', 2.2], tocar_baixo: ['D', 2.2], empurrar: ['ED', 1.2], correr_rapido: ['ED', 1.2],
+  tocar_guitarra: ['D', 2.2], tocar_baixo: ['D', 2.2], empurrar: ['ED', 1.2],
 }
 
 test('dedos fechados em quem segura, meio fechados em quem corre, soltos em repouso', () => {
@@ -317,7 +318,9 @@ test('dedos fechados em quem segura, meio fechados em quem corre, soltos em repo
       for (const [n, [lados, limite]] of Object.entries(PEGAM)) {
         if (lados.includes(l)) assert.ok(Math.max(...mede(n)) < limite, `${nome} em ${n}: mão ${l} aberta (${mede(n)})`)
       }
-      for (const x of mede('correr')) assert.ok(x > 1.5 && x < aberta[0] - 1, `${nome}: mão ${l} na corrida ${x}`)
+      for (const n of ['correr', 'correr_rapido']) {
+        for (const x of mede(n)) assert.ok(x > 1.5 && x < aberta[0] - 1, `${nome} em ${n}: mão ${l} ${x}`)
+      }
     }
   }
 })
@@ -342,49 +345,168 @@ test('dedo nenhum fura a palma', () => {
   }
 })
 
-test('mão e antebraço não entram no tronco', () => {
-  const partes = (pele, qual) => {
-    const dono = Array.from({ length: pele.v.length / 3 }, (_, i) => {
-      const k = [0, 1, 2, 3].reduce((a, b) => (pele.w[i * 4 + b] > pele.w[i * 4 + a] ? b : a))
-      return pele.ossos[pele.j[i * 4 + k]]
-    })
-    return dono.flatMap((osso, i) => (qual.test(osso) ? [i] : []))
+/** Osso que manda em cada vértice. */
+const donos = (peca) => Array.from({ length: peca.v.length / 3 }, (_, i) => {
+  const k = [0, 1, 2, 3].reduce((a, b) => (peca.w[i * 4 + b] > peca.w[i * 4 + a] ? b : a))
+  return peca.ossos[peca.j[i * 4 + k]]
+})
+
+/** Maior distância, em metros, entre a superfície e um dos pontos que estão dentro dela. */
+function fundo(pontos, v, faces) {
+  const caixa = [Infinity, -Infinity, Infinity, -Infinity]
+  for (let i = 0; i < pontos.length; i += 3) {
+    for (const e of [0, 1]) {
+      caixa[e * 2] = Math.min(caixa[e * 2], pontos[i + e])
+      caixa[e * 2 + 1] = Math.max(caixa[e * 2 + 1], pontos[i + e])
+    }
   }
-  for (const nome of NOMES) {
-    const pele = pecas[nome].find((p) => p.nome === 'pele')
-    const tronco = new Set(partes(pele, /^(quadril|coluna|peito)/))
-    const maos = partes(pele, /^(mao|falange|ponta|polegar|antebraco)/).filter((_, i) => i % 3 === 0)
-    const faces = []
+  const perto = []
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [faces[f] * 3, faces[f + 1] * 3, faces[f + 2] * 3]
+    if (Math.max(v[a], v[b], v[c]) < caixa[0] || Math.min(v[a], v[b], v[c]) > caixa[1]) continue
+    if (Math.max(v[a + 1], v[b + 1], v[c + 1]) < caixa[2] || Math.min(v[a + 1], v[b + 1], v[c + 1]) > caixa[3]) continue
+    perto.push(a, b, c)
+  }
+  let maior = 0
+  for (let i = 0; i < pontos.length; i += 3) {
+    const [x, y, z] = [pontos[i], pontos[i + 1], pontos[i + 2]]
+    let [frente, tras] = [0, 0]
+    for (let f = 0; f < perto.length; f += 3) {
+      const [a, b, c] = [perto[f], perto[f + 1], perto[f + 2]]
+      const area = (v[b] - v[a]) * (v[c + 1] - v[a + 1]) - (v[c] - v[a]) * (v[b + 1] - v[a + 1])
+      if (Math.abs(area) < 1e-12) continue
+      const u = ((x - v[a]) * (v[c + 1] - v[a + 1]) - (v[c] - v[a]) * (y - v[a + 1])) / area
+      const w = ((v[b] - v[a]) * (y - v[a + 1]) - (x - v[a]) * (v[b + 1] - v[a + 1])) / area
+      if (u < 0 || w < 0 || u + w > 1) continue
+      if (v[a + 2] + u * (v[b + 2] - v[a + 2]) + w * (v[c + 2] - v[a + 2]) > z) frente++
+      else tras++
+    }
+    if (frente % 2 === 0 || tras % 2 === 0) continue
+    let longe = Infinity
+    for (const k of faces) longe = Math.min(longe, Math.hypot(v[k * 3] - x, v[k * 3 + 1] - y, v[k * 3 + 2] - z))
+    maior = Math.max(maior, longe)
+  }
+  return maior
+}
+
+for (const nome of NOMES) {
+  test(`${nome}: mão e antebraço não entram na calça nem no tronco`, () => {
+    const [pele, calca] = ['pele', 'calca'].map((x) => pecas[nome].find((p) => p.nome === x))
+    const dono = donos(pele)
+    const tronco = []
     for (let i = 0; i < pele.indices.length; i += 3) {
       const f = [0, 1, 2].map((k) => pele.indices[i + k])
-      if (f.every((k) => tronco.has(k))) faces.push(f.map((k) => k * 3))
+      if (f.every((k) => /^(quadril|coluna|peito)/.test(dono[k]))) tronco.push(...f)
     }
+    const maos = ['E', 'D'].map((l) => {
+      const quais = dono.flatMap((osso, i) => (new RegExp(`^(mao|falange|ponta|polegar|antebraco)_${l}`).test(osso) ? [i] : []))
+      return recorte(pele, quais.filter((_, i) => i % 2 === 0))
+    })
     for (const [n, c] of Object.entries(clipes)) {
-      for (const t of [0, 0.35, 0.7]) {
-        const v = posar(pele, animacoes.mundo(c, c.duracao * t))
-        const caixa = [0, 1, 2].map((e) => {
-          const x = [...tronco].map((i) => v[i * 3 + e])
-          return [Math.min(...x), Math.max(...x)]
-        })
-        for (const i of maos) {
-          const q = [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]
-          if (q.some((x, e) => x < caixa[e][0] || x > caixa[e][1])) continue
-          let [frente, tras] = [0, 0]
-          for (const [a, b, d] of faces) {
-            const area = (v[b] - v[a]) * (v[d + 1] - v[a + 1]) - (v[d] - v[a]) * (v[b + 1] - v[a + 1])
-            if (Math.abs(area) < 1e-12) continue
-            const u = ((q[0] - v[a]) * (v[d + 1] - v[a + 1]) - (v[d] - v[a]) * (q[1] - v[a + 1])) / area
-            const w = ((v[b] - v[a]) * (q[1] - v[a + 1]) - (q[0] - v[a]) * (v[b + 1] - v[a + 1])) / area
-            if (u < 0 || w < 0 || u + w > 1) continue
-            if (v[a + 2] + u * (v[b + 2] - v[a + 2]) + w * (v[d + 2] - v[a + 2]) > q[2]) frente++
-            else tras++
+      let raspa = 0
+      for (let i = 0; i <= quadros(c); i++) {
+        const m = animacoes.mundo(c, i / FPS)
+        const corpo = [[posar(calca, m), calca.indices], [posar(pele, m), tronco]]
+        for (const mao of maos) {
+          const pontos = posar(mao, m)
+          for (const [v, faces] of corpo) {
+            const x = fundo(pontos, v, faces)
+            assert.ok(x < 0.025, `${nome} em ${n}, quadro ${i}: mão ou antebraço ${(x * 100).toFixed(1)} cm dentro do corpo`)
+            if (x > 0.01) raspa++
           }
-          if (frente % 2 === 0 || tras % 2 === 0) continue
-          const fundo = Math.min(...[...tronco].map((k) => Math.hypot(v[k * 3] - q[0], v[k * 3 + 1] - q[1], v[k * 3 + 2] - q[2])))
-          assert.ok(fundo < 0.02, `${nome} em ${n} (${t}): mão ${(fundo * 100).toFixed(1)} cm dentro do tronco`)
         }
       }
+      assert.ok(raspa <= 2, `${nome} em ${n}: a mão raspa por dentro do corpo em ${raspa} quadros`)
     }
+  })
+}
+
+/** Uma peça da pele vista do referencial de um osso, com o lugar e o giro dados nele. Metros, um trio por vértice. */
+function visaoDe(peca, m, osso, lugar, giro) {
+  const v = posar(peca, m)
+  const o = m(osso)
+  const pontos = []
+  for (let i = 0; i < v.length; i += 3) {
+    const d = [v[i] - o[3], v[i + 1] - o[7], v[i + 2] - o[11]]
+    const local = [0, 1, 2].map((c) => d[0] * o[c] + d[1] * o[4 + c] + d[2] * o[8 + c] - lugar[c])
+    pontos.push(giro.map((e) => e[0] * local[0] + e[1] * local[1] + e[2] * local[2]))
+  }
+  return pontos
+}
+
+/** Distância de um ponto a uma caixa; negativa por dentro. */
+function ateCaixa(p, centro, lados) {
+  const d = p.map((x, i) => Math.abs(x - centro[i]) - lados[i] / 2)
+  return Math.hypot(...d.map((x) => Math.max(x, 0))) + Math.min(Math.max(...d), 0)
+}
+
+test('as mãos seguram a guitarra e o baixo onde o painel os põe', () => {
+  const cubo = readFileSync(new URL('../../src/motor/painel/cubo.ts', import.meta.url), 'utf8')
+  const numeros = (x) => x.split(',').map(Number)
+  const [, grosso] = /new BoxGeometry\(comprimento, ([\d., ]+)\), madeira/.exec(cubo)
+  const [, comeco, meio] = /braco\.position\.set\(comprimento \/ 2 \+ ([\d.]+), ([\d., -]+)\)/.exec(cubo)
+  const tampo = Number(/depth: ([\d.]+)/.exec(cubo)[1]) + Number(/bevelThickness: ([\d.]+)/.exec(cubo)[1])
+  const coluna = animacoes.mundo()('coluna')
+  for (const [nome, n] of [['milo', 'tocar_guitarra'], ['dutch', 'tocar_baixo']]) {
+    const posto = new RegExp(`'${nome}'\\) prender\\('coluna', guitarra\\('#\\w+', ([\\d.]+)\\), new Vector3\\(([^)]+)\\), \\[([^\\]]+)\\]`).exec(cubo)
+    assert.ok(posto, `não achei o instrumento de ${nome} em cubo.ts`)
+    const [longo, lugar, [gx, gy, gz]] = [Number(posto[1]), numeros(posto[2]), numeros(posto[3])]
+    assert.equal(gx, 0, 'a conta abaixo só sabe girar em Y e Z')
+    const [cy, sy, cz, sz] = [Math.cos(gy), Math.sin(gy), Math.cos(gz), Math.sin(gz)]
+    const giro = [[cy * cz, sz, -sy * cz], [-cy * sz, cz, sy * sz], [sy, 0, cy]]
+    const solto = lugar.map((x, i) => x - coluna[3 + 4 * i])
+    const [centro, lados] = [[longo / 2 + Number(comeco), ...numeros(meio)], [longo, ...numeros(grosso)]]
+    const pele = pecas[nome].find((p) => p.nome === 'pele')
+    const peca = (...ossos) => recorte(pele, parte(pele, ossos))
+    const [palma, dedos, polegar] = [peca('mao_E'), peca('falange_E', 'ponta_E'), peca('polegar_E')]
+    const direita = peca('falange_D', 'ponta_D', 'polegar_D')
+    for (let i = 0; i <= quadros(clipes[n]); i += 5) {
+      const m = animacoes.mundo(clipes[n], i / FPS)
+      const ve = (x) => visaoDe(x, m, 'coluna', solto, giro)
+      const madeira = (p) => ateCaixa(p, centro, lados)
+      const onde = `${nome}, quadro ${i}`
+      const [a, b, c] = [palma, dedos, polegar].map((x) => Math.min(...ve(x).map(madeira)))
+      assert.ok(a > -0.004 && a < 0.01, `${onde}: palma a ${a.toFixed(3)} do braço do instrumento`)
+      assert.ok(b > -0.004 && c > -0.004, `${onde}: dedo dentro da madeira (${b.toFixed(3)}, ${c.toFixed(3)})`)
+      const nasCordas = ve(dedos).filter((p) => p[2] > centro[2] && Math.abs(p[1]) < lados[1] / 2 && madeira(p) < 0.012)
+      assert.ok(nasCordas.length > 20, `${onde}: os dedos não passam pela frente do braço`)
+      const alto = ve(direita).filter((p) => Math.abs(p[0]) < 0.17 && Math.abs(p[1]) < 0.13).map((p) => p[2] - tampo)
+      assert.ok(Math.min(...alto) > 0 && Math.min(...alto) < 0.03, `${onde}: mão direita a ${Math.min(...alto).toFixed(3)} do tampo`)
+    }
+  }
+})
+
+test('na pegada a mão direita segura a borda da prancha', () => {
+  // Prancha de 28 cm por 2,5 cm, com o topo na altura do encaixe.
+  const [centro, lados, reto] = [[0, -0.0125, 0], [0.28, 0.025, 1.5], [[1, 0, 0], [0, 1, 0], [0, 0, 1]]]
+  for (const nome of NOMES) {
+    const pele = pecas[nome].find((p) => p.nome === 'pele')
+    const [dedos, polegar, mao] = [['falange_D', 'ponta_D'], ['polegar_D'], ['mao_D']].map((x) => recorte(pele, parte(pele, x)))
+    for (let i = 0; i <= quadros(clipes.prancha_pegada); i += 4) {
+      const m = animacoes.mundo(clipes.prancha_pegada, i / FPS)
+      const [a, b, c] = [dedos, polegar, mao].map((x) => visaoDe(x, m, 'encaixe_pes', [0, 0, 0], reto))
+      const perto = [...a, ...b, ...c].map((p) => ateCaixa(p, centro, lados))
+      const onde = `${nome}, quadro ${i}`
+      assert.ok(Math.min(...perto) < 0.008, `${onde}: mão a ${Math.min(...perto).toFixed(3)} da prancha`)
+      assert.ok(Math.min(...perto) > -0.008, `${onde}: mão ${Math.min(...perto).toFixed(3)} dentro da prancha`)
+      assert.ok(a.some((p) => p[0] > -0.14 && p[1] < -0.025), `${onde}: os dedos não passam por baixo da borda`)
+      assert.ok(b.some((p) => p[0] > -0.14 && p[1] > 0), `${onde}: o polegar não fica por cima`)
+    }
+  }
+})
+
+test('corrida ereta, de braços abertos', () => {
+  for (const [n, limite] of [['correr', 16], ['correr_rapido', 31]]) {
+    let [inclina, abre] = [0, 0]
+    const fim = quadros(clipes[n])
+    for (let i = 0; i < fim; i++) {
+      const m = animacoes.mundo(clipes[n], i / FPS)
+      const [q, p] = [m('quadril'), m('pescoco')]
+      inclina += (Math.atan2(p[11] - q[11], p[7] - q[7]) * 180) / Math.PI / fim
+      abre += (m('mao_E')[3] - m('mao_D')[3]) / fim
+    }
+    assert.ok(inclina > 3 && inclina < limite, `${n}: tronco a ${inclina.toFixed(0)} graus`)
+    assert.ok(abre > 0.76, `${n}: mãos a ${abre.toFixed(2)} m uma da outra`)
   }
 })
 
@@ -481,6 +603,8 @@ test('boca fechada em repouso e aberta no canto, sem ver através da cabeça', (
 
 test('a pálpebra fecha o olho e só ela mexe com o osso', () => {
   for (const c of Object.values(clipes)) assert.ok(!c.canais.palpebras, 'quem pisca é o motor')
+  const motor = readFileSync(new URL('../../src/motor/personagem.ts', import.meta.url), 'utf8')
+  const graus = Number(/PALPEBRA = \((\d+) \* Math\.PI\) \/ 180/.exec(motor)?.[1])
   for (const nome of NOMES) {
     const pele = pecas[nome].find((p) => p.nome === 'pele')
     const quais = parte(pele, ['palpebras'], 0.5)
@@ -489,15 +613,14 @@ test('a pálpebra fecha o olho e só ela mexe com o osso', () => {
       const longe = Math.hypot(Math.abs(pele.v[i * 3]) - 0.032, pele.v[i * 3 + 1] - olho[7])
       assert.ok(longe < 0.03, `${nome}: pálpebra a ${longe} do olho`)
     }
-    // 30 graus é o giro da piscada em `src/motor/personagem.ts`.
-    const conta = (graus) => {
-      const s = Math.sin((graus * Math.PI) / 360)
+    const conta = (giro) => {
+      const s = Math.sin((giro * Math.PI) / 360)
       const canais = { palpebras: { rotation: { t: [0], x: Float64Array.of(s, 0, 0, Math.sqrt(1 - s * s)), k: 4 } } }
       const area = { x: [0.018, 0.046], y: [olho[7] - 0.012, olho[7] + 0.012], passo: [0.002, 0.0005] }
       return visto(nome, animacoes.mundo({ canais }, 0), area).filter((q) => q !== 'pele').length
     }
     assert.ok(conta(0) > 100, `${nome}: olho fechado em repouso (${conta(0)})`)
-    assert.ok(conta(30) <= 5, `${nome}: a pálpebra não cobre o olho (${conta(30)})`)
+    assert.ok(conta(graus) <= 5, `${nome}: a pálpebra não cobre o olho com ${graus} graus (${conta(graus)})`)
   }
 })
 

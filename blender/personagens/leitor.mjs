@@ -93,13 +93,16 @@ export class Glb {
 export function posar(peca, mundo) {
   const ms = peca.ossos.map((n, k) => vezes(mundo(n), peca.inv[k]))
   const saida = new Float64Array(peca.v.length)
-  for (let i = 0; i < peca.v.length / 3; i++) {
-    const [x, y, z] = peca.v.subarray(i * 3, i * 3 + 3)
-    for (let k = 0; k < 4; k++) {
-      const w = peca.w[i * 4 + k]
-      if (!w) continue
-      const m = ms[peca.j[i * 4 + k]]
-      for (let c = 0; c < 3; c++) saida[i * 3 + c] += w * (m[c * 4] * x + m[c * 4 + 1] * y + m[c * 4 + 2] * z + m[c * 4 + 3])
+  const { v, w, j } = peca
+  for (let i = 0; i < v.length / 3; i++) {
+    const [a, b, c] = [i * 3, i * 3 + 1, i * 3 + 2]
+    for (let k = i * 4; k < i * 4 + 4; k++) {
+      const p = w[k]
+      if (!p) continue
+      const m = ms[j[k]]
+      saida[a] += p * (m[0] * v[a] + m[1] * v[b] + m[2] * v[c] + m[3])
+      saida[b] += p * (m[4] * v[a] + m[5] * v[b] + m[6] * v[c] + m[7])
+      saida[c] += p * (m[8] * v[a] + m[9] * v[b] + m[10] * v[c] + m[11])
     }
   }
   return saida

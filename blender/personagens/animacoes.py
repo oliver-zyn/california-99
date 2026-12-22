@@ -1,7 +1,7 @@
 """As 34 animações do contrato. Rodar com gerar.py."""
 import numpy as np
 
-from controles import alinhar_bracos, animar, assentar, curva, encostar, firmar, girar, misturar
+from controles import afastar, alinhar_bracos, animar, assentar, curva, encostar, firmar, girar, misturar
 from esqueleto import eixo_angulo, rx, ry, rz
 from pose import (DESVIO, DOBRA, FPS, REST, abrir_boca, braco, euler, fechar, gravar as gravar_glb, levar_pe, pronto,
                   segurar)
@@ -81,7 +81,7 @@ def pular():
     for i, p in enumerate(ps):
         k = i / (len(ps) - 1)
         p.q[1] = min(p.q[1], ALTURA - 0.03) + NO_ALTO * k * k * (3 - 2 * k)
-    return assentar(ps)
+    return assentar(afastar(ps))
 
 
 @clipe(True)
@@ -99,7 +99,7 @@ def ar():
 
 @clipe(False)
 def cair_no_chao():
-    return assentar(pronto("Jump_Land")[2:30])
+    return assentar(afastar(assentar(pronto("Jump_Land")[2:30])))
 
 
 @clipe(False)
@@ -107,7 +107,7 @@ def rolar():
     ps = pronto("Roll")[4:36]
     for p in ps:  # o original é um mergulho alto; aqui o corpo passa rente ao chão
         p.q[1] -= 0.55 * max(p.q[1] - ALTURA * 0.72, 0)
-    return alinhar_bracos(assentar(alinhar_bracos(encostar(ps, 8, 20, 5))))
+    return alinhar_bracos(assentar(afastar(assentar(alinhar_bracos(encostar(ps, 8, 20, 5))))))
 
 
 @clipe(True, velocidade=0.42)
@@ -144,11 +144,12 @@ def tropecar():
 
 BASE_PRANCHA = dict(
     q=[.085, -.17, -.01], qr=[17, -74, 0], co=[16, 8, 0], pt=[13, 24, 0], ca=[6, -14, 0],
-    mE=[.24, -.33, .28], mD=[.27, -.36, .16], cE=[.9, -.1, -.6], cD=[.9, -.1, -.6], uE=[8, 0, 0], uD=[8, 0, 0])
+    mE=[.30, -.27, .28], mD=[.42, -.20, .16], cE=[.9, -.1, -.6], cD=[.9, -.1, -.6], uE=[8, 0, 0], uD=[8, 0, 0])
 
 
 def na_prancha(duracao, chaves, repete, fixo=None, extra=None, maos="peito"):
-    return animar(duracao, chaves, repete, BASE_PRANCHA | (fixo or {}), extra, pes="prancha", maos=maos)
+    ps = animar(duracao, chaves, repete, BASE_PRANCHA | (fixo or {}), extra, pes="prancha", maos=maos)
+    return afastar(ps, repete) if maos == "peito" else ps
 
 
 @clipe(True, encaixe="pes")
@@ -167,7 +168,7 @@ def _curva(lado):
     """Curva com o corpo jogado para dentro; +1 esquerda (calcanhar), -1 direita (ponta dos pés)."""
     if lado > 0:
         fixo = dict(q=[.30, -.30, -.02], qr=[30, -66, 9], co=[20, 6, 0], pt=[12, 26, 0], ca=[2, 8, 10],
-                    br=[0, 0, 24], mE=[.42, -.10, .22], mD=[.40, -.30, .20], b=[0, .02, 0])
+                    br=[0, 0, 24], mE=[.42, -.10, .22], mD=[.47, -.14, .18], b=[0, .02, 0])
     else:
         fixo = dict(q=[-.20, -.25, 0], qr=[-4, -80, -16], co=[14, 6, 0], pt=[14, 20, 0], ca=[2, -20, -12],
                     br=[0, 0, -24], mE=[.36, -.26, .26], mD=[.44, .02, .02], b=[0, .02, 0])
@@ -195,7 +196,7 @@ def prancha_direita():
 @clipe(True, encaixe="pes")
 def prancha_agachar():
     fixo = dict(q=[.17, -.40, -.02], qr=[34, -70, 0], co=[26, 6, 0], pt=[16, 22, 0], ca=[6, -8, 0],
-                mE=[.16, -.36, .34], mD=[.20, -.40, .18])
+                mE=[.28, -.24, .36], mD=[.44, -.14, .22])
 
     def solto(c, f):
         c["q"] += [0, -.012 * seno(f, 2), .006 * seno(f)]
@@ -247,13 +248,13 @@ def prancha_giro():
 @clipe(True, encaixe="pes")
 def prancha_pegada():
     """Mão de trás segura a borda entre os pés; a da frente aponta para o céu."""
-    fixo = dict(q=[.02, -.27, -.04], b=[0, .26, 0], br=[-10, 0, -16], qr=[34, -70, -6], co=[30, 2, 0], pt=[18, 8, -6],
-                ca=[14, -2, 0], mE=[.34, .40, -.06], cE=[.9, 0, -.4], uE=[-14, 0, 0], cD=[.9, .3, .3])
+    fixo = dict(q=[.03, -.33, -.05], b=[0, .26, 0], br=[-10, 0, -16], qr=[36, -70, -8], co=[32, 2, 0], pt=[18, 8, -6],
+                ca=[14, -2, 0], mE=[.34, .40, -.06], cE=[.9, 0, -.4], uE=[-14, 0, 0], cD=[.9, .6, .7])
 
     def solto(c, f):
         c["br"] += [4 * seno(f), 0, 4 * seno(f, 1, 1)]
         # Dedos por baixo da borda, polegar por cima.
-        c["mD"], dedos, palma = segurar("D", [-.146, -.004, -.05], [.10, -1, .12], [1, .15, 0])
+        c["mD"], dedos, palma = segurar("D", [-.140, -.030, -.05], [.50, -.87, .12], [.87, .50, 0])
         c["vD"] = np.concatenate([euler(c["br"]) @ dedos, euler(c["br"]) @ palma])
         c["qr"] += [2 * seno(f, 1, .7), 3 * seno(f), 0]
         c["mE"] += [.05 * seno(f, 1, .4), .03 * seno(f, 2), .05 * seno(f)]
@@ -286,7 +287,7 @@ def nadar():
     m = np.mean([p.q[1] for p in ps[:-1]])
     for p in ps:
         p.q[1] += ALTURA - m
-    return ps
+    return afastar(ps, True)
 
 
 @clipe(True, velocidade=2.6)
@@ -469,7 +470,7 @@ def caido():
 
 @clipe(False)
 def levantar():
-    return assentar(encostar(pronto("LayToIdle")))
+    return assentar(afastar(assentar(encostar(pronto("LayToIdle")))))
 
 
 @clipe(True)
@@ -531,11 +532,19 @@ def no_tronco(c, ponto, giro):
     return REST["quadril"] + c["q"] + rq @ DESVIO["coluna"] + r @ (np.array(ponto) - REST["coluna"]), r @ giro
 
 
-def no_braco(c, corpo, inclina, casa):
-    """Mão esquerda no braço do instrumento, a `casa` metros do corpo dele: palma por baixo, dedos subindo pela frente."""
+# Lugar e giro que src/motor/painel/cubo.ts dá aos instrumentos; o contrato confere a pega com os números de lá.
+GUITARRA, BAIXO = ([-.08, 1.06, .14], .42), ([-.10, 1.0, .14], .50)
+
+
+def tocar(c, instrumento, casa, palhetada):
+    """As duas mãos no instrumento: a esquerda a `casa` metros do meio do corpo dele, a direita palhetando na frente do tampo."""
+    corpo, inclina = instrumento
     onde, r = no_tronco(c, corpo, ry(np.degrees(-.18)) @ rz(np.degrees(inclina)))
-    punho, dedos, palma = segurar("E", onde + r @ [casa, -.023, .038], r @ [0, .26, .966], r @ [0, .966, -.26])
-    return punho, np.concatenate([dedos, palma])
+    # Palma por baixo do braço, dedos subindo pela frente das cordas.
+    c["mE"], dedos, palma = segurar("E", onde + r @ [casa, -.011, .060], r @ [0, .26, .966], r @ [0, .966, -.26])
+    c["vE"] = np.concatenate([dedos, palma])
+    c["mD"] = onde + r @ [-.013, .100 - .040 * palhetada, .171]
+    c["vD"] = np.concatenate([r @ [.66, -.66 - .20 * palhetada, -.12], r @ [-.20, -.05, -.97]])
 
 
 def _batida(f, forca=1.0):
@@ -560,12 +569,8 @@ def tocar_guitarra():
         c["qr"] += [2 * b, 4 * seno(f), 4 * seno(f)]
         c["pt"] += [4 * b, 5 * seno(f, 1, .4), 0]
         c["ca"] += [9 * b, 5 * seno(f, 1, -.6), 5 * seno(f, 1, .9)]
-        quadril = np.array([c["q"][0], c["q"][1], c["q"][2]])
         casa = .5 + .5 * np.tanh(3 * seno(f, 1, -.5))
-        c["mE"], c["vE"] = no_braco(c, [-.08, 1.06, .14], .42, .43 - .13 * casa + .004 * seno(f, 8))
-        pal = seno(f, 8, .3)
-        c["mD"] = quadril + np.array([-.20, 1.13, .25]) + np.array([.02, -.055, .012]) * pal
-        c["vD"] = np.array([.90, -.42 - .28 * pal, .10, .10, -.10, -1])
+        tocar(c, GUITARRA, .43 - .13 * casa + .004 * seno(f, 8), seno(f, 8, .3))
     return assentar(animar(COMPASSO, [], True, fixo, toca, maos="mundo"))
 
 
@@ -585,12 +590,8 @@ def tocar_baixo():
         c["ca"] += [22 * b - 10, 12 * seno(f, 1, .4), 7 * seno(f, 2, 1)]
         c["pE"] += np.array([.02, .34, .30]) * chute
         c["fE"] += np.array([8, 0, 0]) * chute
-        quadril = np.array(c["q"])
         casa = .5 + .5 * np.tanh(3 * seno(f, 2, .4))
-        c["mE"], c["vE"] = no_braco(c, [-.10, 1.0, .14], .50, .50 - .14 * casa + .004 * seno(f, 8))
-        pal = seno(f, 8, .3)
-        c["mD"] = quadril + np.array([-.17, 1.04, .27]) + np.array([.01, -.040, .02]) * pal
-        c["vD"] = np.array([.75, -.62 - .15 * pal, .12, .12, -.05, -1])
+        tocar(c, BAIXO, .50 - .14 * casa + .004 * seno(f, 8), seno(f, 8, .3))
     return assentar(animar(COMPASSO, [], True, fixo, toca, maos="mundo"))
 
 
@@ -659,7 +660,7 @@ SOLTA, MEIA, PUNHO = (0, 0, 0, 0), (20, 22, 4, -4), (48, 44, 15, -10)
 ABERTA, APOIO = (-16, -30, -8, -6), (-12, -24, -4, 0)
 CHAO = (-20, -48, -34, 0)  # espalmada: a mão que apoia o corpo não fura o chão
 CABO = (8, 28, 7, 14)  # em volta de um cabo de 3 cm, ao longo do polegar e no meio da palma
-BORDA = (32, 34, 10, 0)
+BORDA = (44, 54, 12, 0)
 MICROFONE = (14, 22, 10, 10)
 BAQUETA = (34, 30, 12, 6)  # a baqueta sai ao longo dos dedos
 PALHETA = (26, 40, 10, 0)
@@ -668,7 +669,7 @@ PALHETA = (26, 40, 10, 0)
 def dedilhar(u):
     """A mão no braço do instrumento aperta e solta as cordas."""
     a = np.sin(2 * np.pi * 8 * u)
-    return 4 * a, 6 - 8 * a, 0, 0
+    return -9 + 3 * a, 20 - 5 * a, 0, 0
 
 
 def espalmar(de, ate, fora):
@@ -682,7 +683,7 @@ def espalmar(de, ate, fora):
 
 # Clipe: forma das duas mãos, ou (esquerda, direita). Forma pode ser função do tempo, de 0 a 1.
 MAOS = {
-    "correr": MEIA, "correr_rapido": PUNHO, "pular": MEIA, "ar": SOLTA, "rolar": espalmar(0, .45, MEIA),
+    "correr": MEIA, "correr_rapido": MEIA, "pular": MEIA, "ar": SOLTA, "rolar": espalmar(0, .45, MEIA),
     "levantar": espalmar(.05, .75, SOLTA), "tropecar": ABERTA, "empurrar": PUNHO,
     "prancha_ar": SOLTA, "prancha_pegada": (SOLTA, BORDA), "nadar": APOIO, "nadar_rapido": APOIO, "nadar_parado": APOIO,
     "surfar": APOIO, "dirigir": CABO, "montar": CABO, "montar_garupa": MEIA, "escalar": CABO, "queda_livre": ABERTA,
