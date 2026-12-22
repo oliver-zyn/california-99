@@ -227,7 +227,7 @@ export default function neve(ctx: Contexto): Fase {
   }
 
   function animar(): void {
-    if (momento === 'tombo') return personagem.misturar({ rolar: 1 }, 0.08);
+    if (momento === 'tombo') return personagem.misturar({ prancha_ar: 0.55, prancha_agachar: 0.45 }, 0.08);
     if (momento === 'teto') {
       if (teto.h > 0.05) return personagem.misturar({ prancha_ar: 1 }, 0.12);
       const baixo = limitar(teto.carga + teto.tropeco, 0, 1);
@@ -522,7 +522,7 @@ export default function neve(ctx: Contexto): Fase {
     nevoa.color.copy(cor.set(nevoa0)).lerp(cor2.set(nevoa1), t);
     const breu = degrau(PENHASCO + 4, PENHASCO + 40, z);
     u['forcaDoSol']!.value = 1 - breu;
-    cordilheira.material.color.setScalar(misturar(0.62 + 0.38 * degrau(700, 1000, z), 0.1, breu));
+    cordilheira.material.uniforms['claro']!.value = misturar(0.6 + 0.4 * degrau(700, 1000, z), 0.1, breu);
     ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
 
     // A luz do jogador é a do lugar onde ele está; o cenário desfaz isso no material.
@@ -683,7 +683,7 @@ export default function neve(ctx: Contexto): Fase {
       raiz.position.lerpVectors(antes.posicao, agora.posicao, alfa);
       raiz.quaternion.slerpQuaternions(antes.giro, agora.giro, alfa);
       // Acabou de voltar de um tombo: pisca enquanto está protegido.
-      raiz.visible = !(momento === 'descida' && protegido > 0.4 && Math.floor(protegido * 9) % 2 === 1);
+      raiz.visible = !(momento === 'descida' && protegido > 0.4 && Math.floor(protegido * 12) % 3 === 2);
       visto.copy(raiz.position);
       if (momento === 'descida' && prancha.mortal) visto.lerpVectors(antes.posicao, prancha.posicao, 1);
       carreta.position.set(0, vale, carretaZ - VELOCIDADE_DA_CARRETA * (1 - alfa) * (1 / 60));

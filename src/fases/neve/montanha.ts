@@ -1,7 +1,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   CylinderGeometry,
   Group,
   IcosahedronGeometry,
@@ -9,15 +8,15 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
-  MeshBasicMaterial,
   type MeshLambertMaterial,
   Quaternion,
+  type ShaderMaterial,
   Vector3,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { materialDoPinheiro, materialLiso, SOL, SOL_DO_VALE } from './materiais';
+import { materialDaCordilheira, materialDoPinheiro, materialLiso, SOL, SOL_DO_VALE } from './materiais';
 import { deformarPedra, FORMAS_DE_PEDRA, type Obstaculo, type Percurso } from './percurso';
 import { ARCO, ARCOS, COLUNAS, CRISTA, LINHAS, PENHASCO, type Relevo, TUNEL } from './relevo';
 
@@ -350,7 +349,7 @@ export function criarArcos(relevo: Relevo, material: MeshLambertMaterial): Group
 }
 
 /** Cordilheira azul no fundo. Anda junto com a câmera: nunca chega mais perto. */
-export function criarCordilheira(): Mesh<BufferGeometry, MeshBasicMaterial> {
+export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
   const voltas = 480;
   const faixas = 64;
   const posicoes: number[] = [];
@@ -381,29 +380,7 @@ export function criarCordilheira(): Mesh<BufferGeometry, MeshBasicMaterial> {
   g.setAttribute('position', new BufferAttribute(new Float32Array(posicoes), 3));
   g.setIndex(indices);
   g.computeVertexNormals();
-  const normal = g.attributes['normal']!;
-  const cores = new Float32Array(posicoes.length);
-  const cor = new Color();
-  const sombra = new Color('#1a2f70');
-  const pedra = new Color('#36539a');
-  const neveNaSombra = new Color('#3f5da8');
-  const claro = new Color('#cfe0fa');
-  const bruma = new Color('#3a549a');
-  const luz = new Vector3(0.78, 0.42, -0.46).normalize();
-  for (let i = 0; i < normal.count; i++) {
-    v.fromBufferAttribute(normal, i);
-    if (v.y < 0) v.negate();
-    const [x, y, z] = [posicoes[i * 3]!, posicoes[i * 3 + 1]!, posicoes[i * 3 + 2]!];
-    const lado = degrau(0.12, 0.72, v.dot(luz));
-    const quebra = fractal(x / 150, z / 150 + y / 110, 4, 310) * 1.5;
-    const neve = degrau(-0.12, 0.22, quebra + (v.y - 0.5) * 1.1 + y / 1400);
-    cor.copy(sombra).lerp(pedra, lado);
-    cor.lerp(neveNaSombra.clone().lerp(claro, lado), neve);
-    cor.lerp(bruma, 0.72 * degrau(60, -520, y));
-    cor.toArray(cores, i * 3);
-  }
-  g.setAttribute('color', new BufferAttribute(cores, 3));
-  const malha = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, fog: false, side: 2 }));
+  const malha = new Mesh(g, materialDaCordilheira());
   malha.frustumCulled = false;
   malha.renderOrder = -900;
   return malha;

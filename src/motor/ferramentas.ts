@@ -6,7 +6,7 @@ export interface Ferramentas {
   estado(): Record<string, unknown>;
   /** Segura o relógio: daí em diante só `avancar` move o jogo. */
   parar(sim: boolean): void;
-  /** Anda tantos passos de 1/60 s e desenha só o último. */
+  /** Anda tantos passos de 1/60 s e desenha só os últimos. */
   avancar(passos: number): void;
   /** Liga o piloto da fase, ou comandos fixos. */
   piloto(modo: boolean | Partial<Comandos>): void;
@@ -48,10 +48,13 @@ export function instalarFerramentas(jogo: Jogo, tela: Tela): void {
     avancar(passos) {
       const { renderer } = tela;
       const { render } = renderer;
-      renderer.render = () => undefined;
-      for (let i = 1; i < passos; i++) quadro(1 / 60);
+      if (passos > 4) renderer.render = () => undefined;
+      for (let i = passos; i > 0; i--) {
+        // O cubo do painel não é redesenhado em todo quadro.
+        if (i === 4) renderer.render = render;
+        quadro(1 / 60);
+      }
       renderer.render = render;
-      if (passos > 0) quadro(1 / 60);
     },
     piloto(modo) {
       jogo.entrada.piloto = modo === true ? () => jogo.fase?.piloto() ?? {} : modo ? () => modo : null;

@@ -5,6 +5,7 @@ import {
   type Material,
   MeshLambertMaterial,
   ShaderChunk,
+  ShaderMaterial,
   Vector3,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
@@ -121,6 +122,46 @@ export function materialDaMontanha(): MeshLambertMaterial {
   });
 }
 
+/** Picos do fundo: rocha azul em sombra e placas de neve acesas de um lado. `claro` apaga tudo. */
+export function materialDaCordilheira(): ShaderMaterial {
+  const pedra = pintarGrao(512, (u, v) => limitar(fractal(u * 5, v * 5, 7, 15, 5) * 1.6, -1, 1), 5);
+  return new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { pedra: { value: pedra }, claro: { value: 1 }, luz: { value: new Vector3(0.8, 0.4, -0.45).normalize() } },
+    vertexShader: /* glsl */ `
+      varying vec3 vPonto;
+      varying vec3 vN;
+      void main() {
+        vPonto = position;
+        vN = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D pedra;
+      uniform float claro;
+      uniform vec3 luz;
+      varying vec3 vPonto;
+      varying vec3 vN;
+      void main() {
+        vec3 n = normalize(vN);
+        n *= sign(n.y + 0.0001);
+        float volta = atan(vPonto.x, vPonto.z) * 3.0;
+        // Lida de frente, para a mancha não esticar na parede do pico.
+        vec4 g = texture2D(pedra, vec2(volta, vPonto.y / 1150.0));
+        vec4 f = texture2D(pedra, vec2(volta * 3.0, vPonto.y / 380.0));
+        vec3 nr = normalize(n + vec3((g.r - 0.5) * 1.5 + (f.r - 0.5) * 0.7, (g.g - 0.5) * 0.9 + (f.g - 0.5) * 0.5, 0.0));
+        float lado = smoothstep(0.05, 0.6, dot(nr, luz));
+        float alto = smoothstep(-420.0, 420.0, vPonto.y);
+        float neve = smoothstep(0.36, 0.52, g.b * 0.6 + f.b * 0.22 + n.y * 0.35 + alto * 0.28 - 0.32);
+        vec3 rocha = mix(vec3(0.075, 0.13, 0.33), vec3(0.2, 0.31, 0.6), lado);
+        vec3 branca = mix(vec3(0.2, 0.31, 0.63), vec3(0.84, 0.9, 1.0), lado);
+        vec3 cor = mix(rocha, branca, neve);
+        cor = mix(cor, vec3(0.2, 0.3, 0.6), 0.75 * smoothstep(40.0, -520.0, vPonto.y));
+        gl_FragColor = vec4(cor * claro, 1.0);
+      }`,
+  });
+}
+
 /** Galho de pinheiro visto de cima: do tronco (u = 0) à ponta. */
 export function materialDoPinheiro(): MeshLambertMaterial {
   const galho = pintarTextura(256, 128, (u, v) => {
@@ -140,7 +181,7 @@ export function materialDoPinheiro(): MeshLambertMaterial {
       '#include <alphatest_fragment>',
       `#include <alphatest_fragment>
       float grade = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-      if (smoothstep(2.6, 5.0, length(vViewPosition)) < grade) discard;`,
+      if (smoothstep(3.4, 7.0, length(vViewPosition)) < grade) discard;`,
     );
   });
 }
