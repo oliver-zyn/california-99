@@ -140,7 +140,8 @@ export class Corredor {
 
   /** Empurra para fora das caixas e devolve a altura em que os pés podem ficar. */
   #encostar(caixas: readonly Caixa[], dt: number): number {
-    let apoio = piso(this.s, this.u);
+    const chao = piso(this.s, this.u);
+    let apoio = chao;
     if (this.caiu) return -Infinity;
     const corpo = this.rolando >= 0 ? ENROLADO : EM_PE;
     for (const c of caixas) {
@@ -155,7 +156,8 @@ export class Corredor {
         if (fa > RAIO * 0.6 && fb > RAIO * 0.6) apoio = Math.max(apoio, c.y1);
         continue;
       }
-      if (this.y + corpo <= c.y0) continue;
+      // A viga atravessa rua e calçada: o vão se mede do piso onde ele está.
+      if (this.y - chao + corpo <= c.y0) continue;
       // Sai pelo lado mais perto.
       const porA = fa < fb;
       const ns = porA ? Math.sign(a) * cos : -Math.sign(b) * sen;

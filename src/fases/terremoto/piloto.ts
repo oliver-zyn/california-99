@@ -30,7 +30,8 @@ export function pilotar(quem: Corredor, abalos: Abalos, estrelas: readonly { s: 
     } else if (p.tipo === 'rosca') {
       if (d > 4 && d < 5.4) pular = true;
     } else if (p.tipo === 'viga') {
-      if (d > 0 && d < 2.4) acao = true;
+      // Só o toque faz rolar: tonto ou já rolando ele solta o botão, para apertar de novo depois.
+      if (d > 0 && d < 2.4 && quem.rolando < 0 && !quem.noAr && quem.tropeco > 0.6) acao = true;
     } else if (p.tipo === 'vidro') {
       lateral = p.lado > 0 ? [-6, 0.6] : [-0.6, 6];
     } else if (p.tipo !== 'predio') {

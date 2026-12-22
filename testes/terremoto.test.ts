@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Buraco, Corredor, type Ordens, PULO, TROTE } from '../src/fases/terremoto/corredor';
 import { caixasDe, type Caixa, DISPARADA, noCaminho, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
-import { FENDA, MARGEM, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { FENDA, MARGEM, MEIO_FIO, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { limitar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
@@ -142,6 +142,13 @@ describe('corrida', () => {
     const rolando = correr(c => ({ rolar: c.s > 29 && c.s < 30 }), [viga]);
     expect(rolando.trombadas).toBe(0);
     expect(rolando.c.s).toBeGreaterThan(33);
+  });
+
+  it('na calçada também se passa rolando por baixo da viga', () => {
+    const { c, trombadas } = correr(q => ({ x: 1, rolar: q.s > 29 && q.s < 30 }), [viga]);
+    expect(Math.abs(c.u)).toBeGreaterThan(MEIO_FIO);
+    expect(trombadas).toBe(0);
+    expect(c.s).toBeGreaterThan(33);
   });
 
   it('quem para na viga não escorrega para a parede, e rolar dali ainda passa', () => {

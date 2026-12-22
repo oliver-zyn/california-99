@@ -114,10 +114,12 @@ export class Destrocos extends Group {
     const { rua: { comprimento, vira }, ate } = TRECHOS[rua]!;
     const g = new Group();
     const d = comprimento + PAREDE * 2;
+    const parados: [Object3D, number][] = [];
     const por_ = (o: Object3D, dd: number, u: number, y: number, giro: number) => {
       naReta(rua, d + dd, u, lugar);
       o.position.set(lugar.x, y, lugar.z);
       o.rotation.set(0, lugar.rumo - giro, 0);
+      parados.push([o, y]);
       g.add(o);
     };
     const carros = [['perua', 3.4, -3.6, 1.2], ['fusca', 5.2, 1.4, -0.7], ['sedan', 9.5, -1.6, 0.5], ['kombi', 11, 4.2, 0.15]] as const;
@@ -133,9 +135,7 @@ export class Destrocos extends Group {
       const falta = this.distancia(ate);
       g.visible = falta > -30 && falta < 120;
       if (!g.visible) return;
-      naReta(rua, d + 4, 0, lugar);
-      g.position.y = ondaEm(lugar.x, lugar.z);
-      if (g.visible) g.position.y = ondaEm(lugar.x, lugar.z) * 0;
+      for (const [o, y] of parados) o.position.y = y + ondaEm(o.position.x, o.position.z);
     });
   }
 
