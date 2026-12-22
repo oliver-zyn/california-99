@@ -227,6 +227,7 @@ export default function estudio(ctx: Contexto): Fase {
   function terminar(): void {
     momento = 'final';
     tempo = 0;
+    equipe.largar(jogador);
     const ultima = estrelas.at(-1);
     if (ultima?.visible) {
       ultima.visible = false;
@@ -300,7 +301,8 @@ export default function estudio(ctx: Contexto): Fase {
       cantos.forEach((c, i) => linhas.push([...c, ...cantos[(i + 1) % 4]!]));
     });
     radar.paredes = linhas;
-    radar.rumo = (tela.rumo * 180) / Math.PI;
+    // Virar à direita diminui o rumo e aumenta a bússola.
+    radar.rumo = -(tela.rumo * 180) / Math.PI;
   }
 
   function escolherPlano(): number {
@@ -474,10 +476,8 @@ export default function estudio(ctx: Contexto): Fase {
       for (const { figura } of equipe.ativas) if (Math.hypot(figura.raiz.position.x - c.x, figura.raiz.position.z - c.z) < 0.9) figura.raiz.visible = false;
     },
 
-    encerrar() {
-      mecanismos.liberar();
-      cenario.liberar();
-    },
+    // Tudo o que vai para a placa de vídeo está na cena, e o motor libera a cena.
+    encerrar() {},
 
     piloto: () => (momento === 'corrida' ? piloto.comandos(jogador, s, tela.rumo) : {}),
   };

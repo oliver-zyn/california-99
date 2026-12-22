@@ -61,7 +61,7 @@ export class Mecanismos {
 
   constructor(
     mapa: Mapa,
-    private readonly mundo: Mundo,
+    mundo: Mundo,
     private readonly avisos: AvisosDoCenario,
   ) {
     this.lasers = mapa.lasers.map(l => ({ ...l, ligado: false, falta: 1 }));
@@ -114,9 +114,5 @@ export class Mecanismos {
         this.avisos.barril(-1);
       }
     }
-  }
-
-  liberar(): void {
-    this.mundo.moveis.length = 0;
   }
 }

@@ -277,10 +277,4 @@ export class Rua {
       v.visible = Math.abs(center.z - olho.z) < radius + LONGE_DA_VITRINE;
     }
   }
-
-  /** Os moldes de carro não estão na cena: a fase não os alcança para liberar. */
-  liberar(): void {
-    for (const molde of this.#moldes.values()) for (const m of molde) m.geometry.dispose();
-    for (const m of this.#materiais.values()) m.dispose();
-  }
 }

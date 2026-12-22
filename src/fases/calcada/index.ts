@@ -424,9 +424,8 @@ export default function calcada(ctx: Contexto): Fase {
       lente.atualizar(camera.three, rua.solVisivel(camera.three.position), dt);
     },
 
-    encerrar() {
-      rua.liberar();
-    },
+    // Tudo o que vai para a placa de vídeo está na cena, e o motor libera a cena.
+    encerrar() {},
 
     piloto: () => (momento === 'corrida' ? piloto.comandos(jogador) : {}),
   };

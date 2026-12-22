@@ -87,11 +87,6 @@ export class Estudio {
     this.#apagaTiro = agora + 0.32;
   }
 
-  /** As peças de molde e os materiais que nenhuma malha usa não estão na cena: a fase não os alcança. */
-  liberar(): void {
-    for (const m of this.#materiais.values()) m.dispose();
-  }
-
   // ---------------------------------------------------------------- montagem
 
   #montar(sala: IdSala, lugares: readonly Lugar[], casca: (m: Montagem) => void, enfeite: (m: Montagem) => void): void {

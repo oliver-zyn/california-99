@@ -51,6 +51,8 @@ export class Equipe {
   #segurando: Membro | null = null;
   #apertos = 0;
   #tempoPreso = 0;
+  /** O jogador acabou de voltar e ainda não andou: ninguém vai até ele. */
+  #espera = false;
 
   constructor(
     private readonly mundo: Mundo,
@@ -70,6 +72,7 @@ export class Equipe {
 
   passo(dt: number, jogador: Corredor, sala: IdSala, s: number, apertou: boolean): void {
     const { posicao: j } = jogador;
+    if (jogador.rapidez > 1.5) this.#espera = false;
     this.ativas.length = 0;
     for (const p of this.pessoas) {
       p.antes.copy(p.posicao);
@@ -111,9 +114,9 @@ export class Equipe {
       return;
     }
     const { posicao: j } = jogador;
-    if (!p.alerta && longe < VIGIA && p.sala === salaEm(j.x, j.z, p.sala)) p.alerta = true;
+    if (!this.#espera && !p.alerta && longe < VIGIA && p.sala === salaEm(j.x, j.z, p.sala)) p.alerta = true;
     let [vx, vz] = [0, 0];
-    if (p.alerta && p.estado !== 'desistiu' && jogador.estado !== 'caido') {
+    if (p.alerta && !this.#espera && p.estado !== 'desistiu' && jogador.estado !== 'caido') {
       p.s = this.trilho.onde(q.x, q.z, p.s || s);
       const atras = s - p.s;
       // Perto, vai direto; longe, segue o trilho, que contorna parede e porta.
@@ -247,19 +250,30 @@ export class Equipe {
     }
   }
 
+  /** Solta o jogador, se alguém o segura. */
+  largar(jogador: Corredor): void {
+    if (!this.#segurando) return;
+    this.#segurando.mudar('normal');
+    this.#segurando = null;
+    jogador.soltar();
+  }
+
   /** O jogador voltou para uma porta: quem estava em cima dele volta para o lugar. */
   recuar(s: number): void {
     this.#segurando = null;
+    this.#espera = true;
     for (const p of this.pessoas) {
       if (!p.persegue) continue;
       p.mudar('normal');
       p.velocidade.set(0, 0, 0);
-      if (p.alguem.papel === 'pega') {
+      // Quem persegue recomeça atrás do jogador, mas nunca antes de onde vigiava.
+      const atras = Math.max(0, s - 11);
+      if (p.alguem.papel === 'pega' || atras < this.trilho.onde(p.alguem.x, p.alguem.z, s)) {
         p.posicao.set(p.alguem.x, 0, p.alguem.z);
         p.sala = p.alguem.sala;
         p.alerta = false;
       } else {
-        const [x, z] = this.trilho.ponto(Math.max(0, s - 11));
+        const [x, z] = this.trilho.ponto(atras);
         p.posicao.set(x + p.fase * 0.2 - 0.6, 0, z);
         p.sala = salaEm(x, z, p.sala);
       }
