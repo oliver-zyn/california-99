@@ -96,6 +96,7 @@ export default function flores(ctx: Contexto): Fase {
   const q = new Quaternion();
   const v = new Vector3();
   const w = new Vector3();
+  const olhado = new Vector3();
   const p2 = new Vector2();
   const corDoCeu = new Color(CEU);
   const corDoBreu = new Color(BREU);
@@ -283,7 +284,6 @@ export default function flores(ctx: Contexto): Fase {
     const pular = caiu > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
     if (pular && caiu < DEITADO) tempo = dura + DEITADO;
     if (tempo >= dura + DEITADO && tempo - dt < dura + DEITADO) personagem.tocar('levantar', { transicao: 0.25 });
-    if (pular && caiu < DEITADO) personagem.tocar('levantar', { transicao: 0.25 });
     if (caiu < DEITADO + LEVANTA && !(caiu > DEITADO + 1.3 && Math.hypot(entrada.mover.x, entrada.mover.y) > 0.3)) return;
     momento = 'corrida';
     tempo = 0;
@@ -408,13 +408,12 @@ export default function flores(ctx: Contexto): Fase {
   }
 
   function animar(dt: number): void {
-    const { x, y } = entrada.mover;
+    const { y } = entrada.mover;
     if (momento === 'queda' || momento === 'abertura') {
       personagem.misturar({ queda_livre: 1 }, 0.3);
       const mergulha = degrau(QUEDA + 3, MERGULHO, desce);
       inclina.lado = aproximar(inclina.lado, limitar(-vel.x / PARA_O_LADO, -1, 1) * 0.6, 6, dt);
       inclina.frente = aproximar(inclina.frente, (momento === 'queda' ? y * 0.22 : 0) + mergulha * 0.85 - degrau(QUEDA - 3, FREADA, desce) * 0.3, 5, dt);
-      void x;
     } else {
       inclina.lado = aproximar(inclina.lado, 0, 3, dt);
       inclina.frente = aproximar(inclina.frente, 0, 3, dt);
@@ -522,7 +521,7 @@ export default function flores(ctx: Contexto): Fase {
       if (momento === 'desmaio') v.y += tempo * 5;
       // Raspando no dirigível, a câmera escorrega por fora do casco em vez de entrar nele.
       const [cx, cz] = [v.x, v.z];
-      const olhado = w.clone();
+      olhado.copy(w);
       for (const o of ceuSorteado.perigos) {
         if (o.tipo !== 'dirigivel' || Math.abs(o.y - v.y) > DIRIGIVEL.raio + 3) continue;
         const dentro = encostar(o, cx, v.y, cz, p2) - 1.1;

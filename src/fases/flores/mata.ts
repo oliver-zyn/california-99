@@ -105,7 +105,7 @@ function fechar({ p, n, c, i }: Peca): BufferGeometry {
 }
 
 /** Talo grosso e torto, com quinas arredondadas: a mata é o canteiro visto por uma formiga. */
-function talo(s: Sorteio, inclina: number, rumo: number, altura: number, raio: number, semente: number): { g: BufferGeometry; em: (t: number) => Vector3 } {
+function talo(inclina: number, rumo: number, altura: number, raio: number, semente: number): { g: BufferGeometry; em: (t: number) => Vector3 } {
   const lados = 11;
   const aneis = 13;
   const em = (t: number) => {
@@ -130,7 +130,6 @@ function talo(s: Sorteio, inclina: number, rumo: number, altura: number, raio: n
       peca.i.push(b, b + 1, b + lados + 1, b + 1, b + lados + 2, b + lados + 1);
     }
   }
-  void s;
   return { g: fechar(peca), em };
 }
 
@@ -176,7 +175,7 @@ function criarForma(n: number): BufferGeometry {
   for (let k = 0; k < talos; k++) {
     const altura = s.entre(12, 15);
     const rumo = k * Math.PI + s.entre(-0.4, 0.4);
-    const { g, em } = talo(s, talos === 1 ? 0.8 : s.entre(1.4, 2.8), rumo, altura, k ? 0.42 : 0.55, n * 7 + k);
+    const { g, em } = talo(talos === 1 ? 0.8 : s.entre(1.4, 2.8), rumo, altura, k ? 0.42 : 0.55, n * 7 + k);
     partes.push(g);
     const folhas = 8;
     for (let f = 0; f < folhas; f++) {

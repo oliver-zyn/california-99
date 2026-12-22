@@ -11,7 +11,6 @@ import {
   type PerspectiveCamera,
   PlaneGeometry,
   Sphere,
-  Vector2,
   Vector3,
   Vector4,
   type WebGLProgramParametersWithUniforms,
@@ -255,4 +254,3 @@ export function dentroDaMata(x: number, z: number, folga = 0): number {
   const r = Math.hypot((x - MATA.x) / (MATA.meiaX + folga), (z - MATA.z) / (MATA.meiaZ + folga));
   return limitar((1.02 - r) / 0.16, 0, 1);
 }
-export const aoCentroDaMata = new Vector2(MATA.x, MATA.z);

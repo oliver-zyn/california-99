@@ -291,7 +291,7 @@ export default function ponte(ctx: Contexto): Fase {
     const rapidez = prancha.rapidez;
     // No meio o cabo segura sozinho; passando de um tanto, o peso puxa cada vez mais.
     const puxa = degrau(0.05, 0.2, longe) * (1.5 + limitar((rapidez - 18) / 14, 0, 1) * 0.7) - 1.1 * (1 - degrau(0.05, 0.2, longe));
-    let forca = a * puxa - 0 + entrada.mover.x * 4.6;
+    let forca = a * puxa + entrada.mover.x * 4.6;
     if (protegido <= 0) forca += ruido(tempo * 1.1, 3.3, semente) * 0.85;
     if (rajada) {
       rajada.tempo += dt;

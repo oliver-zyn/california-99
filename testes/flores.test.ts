@@ -1,9 +1,9 @@
+import { Vector2 } from 'three';
 import { expect, it } from 'vitest';
 import { dentroDaMata } from '../src/fases/flores/campo';
 import { DIRIGIVEL, livre, sortearCeu } from '../src/fases/flores/ceu';
 import { BORDA, caminho, FIM, sortearMata } from '../src/fases/flores/mata';
 import { Sorteio } from '../src/motor/sorteio';
-import { Vector2 } from 'three';
 import { correr } from './robo';
 
 const SEMENTES = Array.from({ length: 40 }, (_, i) => i + 1);
