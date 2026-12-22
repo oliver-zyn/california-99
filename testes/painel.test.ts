@@ -13,6 +13,7 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
+import { escrever } from '../src/motor/painel/fonte';
 import { CUBO, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 
@@ -113,6 +114,17 @@ describe('ensaio do painel no carregamento', () => {
     await painel.preparar();
     expect(quadro()).toBe(0);
   });
+});
+
+it('número que muda a cada quadro não cria imagem nova', () => {
+  const { g } = criarPincel();
+  const criar = vi.spyOn(document, 'createElement');
+  const estilo = { altura: 26, cor: '#abc', fio: '#000' };
+  escrever(g, '-0123456789.°', 0, 0, estilo);
+  const antes = criar.mock.calls.length;
+  expect(antes).toBeGreaterThan(0);
+  for (let i = 0; i < 500; i++) escrever(g, (i * 7.3).toFixed(1), 0, 0, estilo);
+  expect(criar.mock.calls.length).toBe(antes);
 });
 
 describe('letreiros do painel', () => {

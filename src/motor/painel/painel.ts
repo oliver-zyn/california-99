@@ -46,6 +46,7 @@ const DURACAO_DO_BONUS = 1.05;
 const ENSAIOS = 2;
 const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', peso: 1.4 } as const;
 const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,0,.7)', peso: 1.4 } as const;
+const VALOR = { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, peso: 1.35 } as const;
 /** Meia largura do meio da tela, onde fica quem joga. */
 const CORREDOR = 150;
 
@@ -139,7 +140,7 @@ export class PainelJogo implements Painel {
 
   #ensaiar(g: CanvasRenderingContext2D, largura: number): void {
     const guardado = [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] as const;
-    if (!this.#linhas.length) this.#linhas = [['0123456789', 'ALTITUDE']];
+    if (!this.#linhas.length) this.#linhas = [['', 'ALTITUDE']];
     this.#bonus = { detalhe: 'STAR +250', tempo: 0.05 };
     this.#aviso = { texto: 'JUMP!', tempo: 0.3, duracao: 1 };
     this.#cabeca = 'ray';
@@ -164,6 +165,7 @@ export class PainelJogo implements Painel {
     // Os algarismos dos pontos crescem ao mudar: cada tamanho é uma imagem.
     for (let salto = 0; salto <= 4; salto++) escreverNumero(g, '9876543210', largura, 300, { ...PONTOS, altura: PONTOS.altura + salto });
     escreverNumero(g, '9876543210', largura, 400, RELOGIO);
+    escrever(g, '-0123456789.°:', 400, 500, VALOR);
     [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] = guardado;
   }
 
@@ -234,7 +236,7 @@ export class PainelJogo implements Painel {
     const base = titulo ? 503 : this.#atual?.semMoldura ? 560 : 609;
     this.#linhas.forEach(([valor, rotulo], i) => {
       const y = base - (this.#linhas.length - i) * 46;
-      escrever(g, valor, 182, y, { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, peso: 1.35 });
+      escrever(g, valor, 182, y, VALOR);
       escrever(g, rotulo, 203, y, { altura: 26, cor: '#eef1f8', tipo: 'contorno', fio: FIO, peso: 1.6 });
     });
     if (titulo) {

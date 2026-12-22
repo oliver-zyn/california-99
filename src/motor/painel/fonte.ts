@@ -137,13 +137,15 @@ const MARGEM = 0.5;
 const MIOLO = 'rgba(26,30,48,.62)';
 const guardados = new Map<string, HTMLCanvasElement>();
 const LIMITE_GUARDADOS = 500;
+let rascunho: HTMLCanvasElement | undefined;
+/** Altitude, coordenada, velocidade: mudam a cada quadro. */
+const NUMERO = /^[-+\d.,:° ]{2,}$/;
 
 function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLCanvasElement {
   const { altura, cor, tipo, peso, brilho, relevo, fio } = estilo;
   const e = altura / 6;
   const borda = Math.ceil(altura * MARGEM);
-  const folha = () => {
-    const tela = document.createElement('canvas');
+  const folha = (tela = document.createElement('canvas')) => {
     tela.width = Math.ceil(larguraDoTexto(texto, altura) + altura * INCLINACAO + borda * 2);
     tela.height = Math.ceil(altura + borda * 2);
     return { tela, g: tela.getContext('2d')! };
@@ -160,7 +162,9 @@ function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLC
       x += largura + ESPACO;
     }
   };
-  const { tela, g } = folha();
+  const enfeitado = !!(brilho || relevo || fio);
+  // O rascunho é um só: jogado fora a cada texto, ele pesa na coleta de lixo do navegador.
+  const { tela, g } = folha(enfeitado ? (rascunho ??= document.createElement('canvas')) : undefined);
   tracar(g);
   g.strokeStyle = cor;
   g.lineWidth = peso * e;
@@ -179,7 +183,7 @@ function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLC
     }
     g.globalCompositeOperation = 'source-over';
   }
-  if (!brilho && !relevo && !fio) return tela;
+  if (!enfeitado) return tela;
 
   const { tela: final, g: f } = folha();
   if (fio) {
@@ -211,13 +215,17 @@ function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLC
 
 /**
  * Desenha com o topo da letra em `y`. Textos repetidos saem de imagens guardadas, feitas no
- * tamanho real da tela mesmo quando o contexto está escalado.
+ * tamanho real da tela mesmo quando o contexto está escalado. Número é montado com as imagens dos
+ * algarismos: uma imagem por valor seriam centenas para o navegador jogar fora, e ele para o jogo
+ * por 50 a 90 ms quando faz isso.
  */
 export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, y: number, estilo: Estilo): void {
   if (!texto) return;
   const { a, b } = g.getTransform();
   const escala = Math.hypot(a, b) || 1;
   const pixels = Math.max(4, Math.round(estilo.altura * escala));
+  const largura = (larguraDoTexto(texto, pixels) + pixels * INCLINACAO) / escala;
+  const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
   const completo = {
     altura: pixels,
     cor: estilo.cor ?? '#ffffff',
@@ -227,19 +235,26 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
     relevo: estilo.relevo ?? '',
     fio: estilo.fio ?? '',
   };
-  const chave = `${texto}|${Object.values(completo).join('|')}`;
+  const borda = Math.ceil(pixels * MARGEM) / escala;
+  let onde = x - recuo - borda;
+  for (const pedaco of NUMERO.test(texto) ? texto : [texto]) {
+    const imagem = imagemDe(pedaco, completo);
+    g.drawImage(imagem, onde, y - borda, imagem.width / escala, imagem.height / escala);
+    onde += (larguraDoTexto(pedaco, pixels) + (ESPACO * pixels) / 6) / escala;
+  }
+}
+
+function imagemDe(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLCanvasElement {
+  const chave = `${texto}|${Object.values(estilo).join('|')}`;
   let imagem = guardados.get(chave);
   if (!imagem) {
-    imagem = pintar(texto, completo);
+    imagem = pintar(texto, estilo);
     if (guardados.size >= LIMITE_GUARDADOS) guardados.delete(guardados.keys().next().value!);
   } else {
     guardados.delete(chave);
   }
   guardados.set(chave, imagem);
-  const largura = (larguraDoTexto(texto, pixels) + pixels * INCLINACAO) / escala;
-  const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
-  const borda = Math.ceil(pixels * MARGEM) / escala;
-  g.drawImage(imagem, x - recuo - borda, y - borda, imagem.width / escala, imagem.height / escala);
+  return imagem;
 }
 
 /** Escreve algarismo por algarismo em casas fixas, para o número não tremer ao mudar. */
