@@ -2,7 +2,7 @@ import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, 
 import { degrau } from '../../../motor/contas';
 import { pintarTextura } from '../../../motor/efeitos/texturas';
 import { semTela } from '../modelos';
-import { CANCELAS, COBERTURA, NIVEL_DA_PONTE, type Percurso, PILARES, PORTICOS, TORRES } from '../percurso';
+import { COBERTURA, NIVEL_DA_PONTE, type Percurso, PILARES, PORTICOS, TORRES } from '../percurso';
 import { Bloco } from './bloco';
 import type { Materiais } from './materiais';
 import { pintarPainel } from './tintas';
@@ -163,7 +163,7 @@ function cobrirPedagio(pista: Percurso, m: Materiais): Group {
 
   // Ilhas pintadas antes de cada fileira de pilares.
   const zebra = new Bloco(pista);
-  for (const c of CANCELAS) for (const p of PILARES) if (Math.abs(p.s - c) < 5) zebra.em(c - 1, p.u).quadro([[-0.6, 0.025, -5], [0.6, 0.025, -5], [0.6, 0.025, 3.5], [-0.6, 0.025, 3.5]], [0, 1, 0], '#c9c9b8', [0, 0, 1, 0, 1, 7, 0, 7]);
+  for (const p of PILARES) zebra.em(p.s - 4.4, p.u).quadro([[-0.6, 0.025, -5], [0.6, 0.025, -5], [0.6, 0.025, 3.5], [-0.6, 0.025, 3.5]], [0, 1, 0], '#c9c9b8', [0, 0, 1, 0, 1, 7, 0, 7]);
   const pintura = m.listras.clone() as MeshLambertMaterial;
   pintura.polygonOffset = true;
   pintura.polygonOffsetFactor = -2;

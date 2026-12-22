@@ -111,7 +111,7 @@ export class Quebraveis extends Group {
     pintada(braco, '#ffffff');
     const uvb = braco.attributes['uv']!;
     for (let i = 0; i < uvb.count; i++) uvb.setX(i, uvb.getX(i) * 9);
-    for (const c of CANCELAS) for (const [u, lado] of [[-11.3, -1], [-5.7, -1], [0, -1], [0, 1], [5.7, 1], [11.3, 1]] as const) this.#bracos.push({ s: c + 3.4, u, lado, sobe: 0, quebrado: false });
+    for (const c of CANCELAS) for (const [u, lado] of [[-11.3, -1], [-5.7, -1], [0, -1], [0, 1], [5.7, 1], [11.3, 1]] as const) this.#bracos.push({ s: c, u, lado, sobe: 0, quebrado: false });
     this.#criar('braco', braco, m0.listras, this.#bracos.length).frustumCulled = false;
     this.#moverBracos(0);
   }
@@ -143,7 +143,7 @@ export class Quebraveis extends Group {
   /** O braço que estava na faixa do carro sai voando. */
   quebrarCancela(s: number, u: number, velocidade: Vector3): void {
     this.#bracos.forEach((b, i) => {
-      if (b.quebrado || Math.abs(b.s - s - 3.4) > 0.1) return;
+      if (b.quebrado || Math.abs(b.s - s) > 0.1) return;
       const centro = b.u + b.lado * 2.9;
       if (Math.abs(centro - u) > 3.2) return;
       b.quebrado = true;

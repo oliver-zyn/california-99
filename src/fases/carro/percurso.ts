@@ -20,8 +20,10 @@ const RUA_ALTA = 80;
 const RUA_BAIXA = 4;
 export const FUNDO_DO_RIO = -8.5;
 
-/** Fileiras de cancelas do pedágio coberto. */
-export const CANCELAS = [702, 738] as const;
+/** De ré, o carro para aqui: atrás da largada não há mais jogo. */
+export const COMECO = -30;
+/** Fileiras de cancelas do pedágio coberto: onde o braço fecha a faixa, entre dois pilares. */
+export const CANCELAS = [705.4, 741.4] as const;
 export const COBERTURA = { de: 694, ate: 748, altura: 9 };
 /** Vigas de viaduto que passam por cima da pista. */
 export const PASSARELAS = [905, 1080, 1262, 1385] as const;
@@ -103,7 +105,7 @@ const LARGURAS: [s: number, meia: number][] = [
 ];
 
 /** Pilares do pedágio coberto: separam as faixas e são sólidos. */
-export const PILARES = CANCELAS.flatMap(s => [-11.3, -5.7, 0, 5.7, 11.3].map(u => ({ s: s + 3.4, u, raio: 0.62 })));
+export const PILARES = CANCELAS.flatMap(s => [-11.3, -5.7, 0, 5.7, 11.3].map(u => ({ s, u, raio: 0.62 })));
 
 export interface Lugar {
   s: number;
