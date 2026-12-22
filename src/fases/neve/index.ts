@@ -659,8 +659,9 @@ export default function neve(ctx: Contexto): Fase {
   function chaoDaCamera(x: number, z: number): number {
     let y = relevo.altura(x, z);
     for (const o of pedras.get(Math.floor(z / 8)) ?? []) {
-      const perto = 1 - ((x - o.x) ** 2 + (z - o.z) ** 2) / (o.raio + 0.25) ** 2;
-      if (perto > 0) y = Math.max(y, o.y + o.altura * Math.sqrt(perto));
+      // Em rampa, começando antes da pedra: a prumo, a lente daria um pulo ao cruzar a beira.
+      const perto = (o.raio + 1.5 - Math.hypot(x - o.x, z - o.z)) / (o.raio * 0.6 + 1.5);
+      if (perto > 0) y = Math.max(y, misturar(y, o.y + o.altura, Math.min(1, perto)));
     }
     return y;
   }
@@ -674,7 +675,7 @@ export default function neve(ctx: Contexto): Fase {
       percurso = sortearPercurso(relevo, semente);
       for (const o of percurso.obstaculos) {
         if (o.tipo !== 'pedra') continue;
-        for (let n = Math.floor((o.z - o.raio) / 8); n <= Math.floor((o.z + o.raio) / 8); n++) {
+        for (let n = Math.floor((o.z - o.raio - 1.5) / 8); n <= Math.floor((o.z + o.raio + 1.5) / 8); n++) {
           pedras.set(n, [...(pedras.get(n) ?? []), o]);
         }
       }
