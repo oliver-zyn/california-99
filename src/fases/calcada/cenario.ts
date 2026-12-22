@@ -51,6 +51,14 @@ interface CarroNaAvenida {
   fase: number;
 }
 
+/** Na névoa dos prédios o morro sumiria: nele, ela para no meio. */
+export function nevoaDoMorro(material: Material): void {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.34 * smoothstep(60.0, 420.0, vFogDepth));');
+  };
+  material.customProgramCacheKey = () => 'morro-da-calcada';
+}
+
 /** Tudo o que se vê na rua, fora a gente: prédios, chão, mobiliário e o trânsito da avenida. */
 export class Rua {
   readonly raiz = new Group();
@@ -99,15 +107,12 @@ export class Rua {
     m('chao').reflectivity = 0.05;
     m('chao').specular.set('#4a382c');
     m('chao').shininess = 90;
-    // O morro fica na contraluz: metade da cor é luz própria. Na névoa dos prédios ele sumiria; aqui ela para no meio.
+    // O morro fica na contraluz: metade da cor é luz própria.
     const mato = m('mato');
     mato.color.set('#d8dcc8');
     mato.emissive.set('#767a70');
     mato.emissiveMap = mato.map;
-    mato.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.34 * smoothstep(60.0, 420.0, vFogDepth));');
-    };
-    mato.customProgramCacheKey = () => 'morro-da-calcada';
+    nevoaDoMorro(mato);
     m('liso').color.setScalar(0.76);
     m('janela').reflectivity = 0.24;
     m('janela').specular.set('#584c48');

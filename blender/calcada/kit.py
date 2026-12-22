@@ -853,7 +853,7 @@ def carro(nome, comp, larg, alt, perfil_teto, conversivel=False, taxi=False, van
             x = s * (hl - .085)
             o.torno([(.0, -.10), (.30, -.10), (.335, -.07), (.335, .07), (.30, .10), (.21, .10), (.20, .06), (.02, .075)], (x, .335, z), [cor(q) for q in ["#121216"] * 6 + ["#b8bac4"] * 2], "liso", n=16, g=giro(z=-90 * s))
             # Caixa de roda: o túnel escuro e a borda do para-lama.
-            a = np.linspace(-.35, np.pi + .35, 14)
+            a = np.linspace(-.22, np.pi + .22, 14)
             volta = a if s > 0 else a[::-1]
             o.grade([[(s * (hl + d), .335 + r * np.sin(q), z + r * np.cos(q)) for q in volta] for r, d in ((.02, -.36), (.392, -.36), (.392, -.01))], [cor("#050506"), cor("#070708"), cor("#101013")], "liso", fechada=False, liso=False)
             a = np.linspace(0, np.pi, 14)
