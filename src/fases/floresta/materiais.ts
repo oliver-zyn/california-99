@@ -94,6 +94,7 @@ export interface Receita extends MeshPhongMaterialParameters {
   triplanar?: number;
   /** Balanço do vento, em metros na ponta (altura 1 da peça). */
   vento?: number;
+  perto?: boolean;
   /** Luz de lâmpada calculada no carregamento, no atributo `luz`. */
   assada?: boolean;
   /** Anda com o jogador: recebe a lâmpada mais perto e uma luz de preenchimento. */
@@ -105,21 +106,23 @@ export interface Receita extends MeshPhongMaterialParameters {
 }
 
 /** Material da época com os ajustes da mata: sol entre as copas, vento, lâmpada e projeção. */
-export function material({ triplanar, vento, assada, preenche, mais, extras, ...resto }: Receita): MeshPhongMaterial {
+export function material({ triplanar, vento, assada, preenche, perto, mais, extras, ...resto }: Receita): MeshPhongMaterial {
   const m = new MeshPhongMaterial({ specular: '#16140f', shininess: 12, ...resto });
-  ajustar(m, { triplanar, vento, assada, preenche, mais, extras });
+  ajustar(m, { triplanar, vento, assada, preenche, perto, mais, extras });
   return m;
 }
 
 type Ajustes = Partial<Record<'triplanar' | 'vento' | 'preenche', number | undefined>> & {
   assada?: boolean | undefined;
+  /** Some aos poucos, em pontinhos, quando encosta na câmera. */
+  perto?: boolean | undefined;
   mais?: Receita['mais'] | undefined;
   extras?: Texture[] | undefined;
 };
 
-export function ajustar(m: Material, { triplanar, vento, assada, preenche, mais, extras = [] }: Ajustes): void {
+export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto, mais, extras = [] }: Ajustes): void {
   m.userData['texturas'] = [comum.mancha.value, ...extras];
-  m.customProgramCacheKey = () => `mata ${triplanar} ${vento} ${assada} ${preenche} ${mais ? mais.toString().length : 0}`;
+  m.customProgramCacheKey = () => `mata ${triplanar} ${vento} ${assada} ${preenche} ${perto} ${mais ? mais.toString().length : 0}`;
   m.onBeforeCompile = p => {
     Object.assign(p.uniforms, comum);
     p.vertexShader = p.vertexShader
@@ -207,6 +210,14 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, mais,
         totalEmissiveRadiance += diffuseColor.rgb * ${preenche.toFixed(3)} * vec3(0.92, 0.96, 1.12) * (0.45 + 0.55 * max(normal.z, 0.0));`,
       );
     }
+    if (perto) {
+      f = f.replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        float daCamera = distance(vMundo, cameraPosition);
+        if (daCamera < 1.7 && fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > smoothstep(0.6, 1.7, daCamera)) discard;`,
+      );
+    }
     p.fragmentShader = f;
     mais?.(p);
   };
@@ -243,7 +254,7 @@ export function materialDoChao(t: Texturas): MeshPhongMaterial {
 /** Folha recortada: aparece dos dois lados e some onde a textura é vazia. */
 export const materialDeFolha = (mapa: Texture, cor: ColorRepresentation, vento: number, corte = 0.45) =>
   material({
-    map: mapa, color: cor, alphaTest: corte, side: DoubleSide, vertexColors: true, vento, shininess: 2, specular: '#080a08',
+    map: mapa, color: cor, alphaTest: corte, side: DoubleSide, perto: true, vertexColors: true, vento, shininess: 2, specular: '#080a08',
     // O avesso da folha recebe a mesma luz: com a normal virada, metade da moita sairia preta.
     mais: p => {
       p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');

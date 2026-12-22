@@ -3,6 +3,7 @@ import { aproximar, degrau, limitar, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Discos } from '../../motor/efeitos/particulas';
 import { Sol } from '../../motor/luz';
+import { type Modelo, carregarModelo } from '../../motor/modelos';
 import type { Personagem } from '../../motor/personagem';
 import { Sorteio } from '../../motor/sorteio';
 import { Alto } from './alto';
@@ -10,9 +11,11 @@ import { criarCabana } from './cabana';
 import type { Carrinho } from './carrinho';
 import { type Escalada, TOPO } from './escalada';
 import type { Turma } from './lenhadores';
-import { BOCA, type Mapa } from './mapa';
+import { Fera } from './fera';
+import { Moradora, Serrador } from './gente';
+import { BOCA, LONGE, type Mapa } from './mapa';
 import { type Matas, criarMatas } from './mata';
-import { COR_DO_SOL, SOL, ajustar, carregarTexturas, comum, pintarManchas } from './materiais';
+import { COR_DO_SOL, SOL, ajustar, carregarTexturas, comum, pintarManchas, semTela } from './materiais';
 import { type Mina, criarCarrinho, criarMina, iluminarQuemAnda } from './mina';
 import type { Urso } from './urso';
 
@@ -53,6 +56,9 @@ export class Cenario {
   #mina!: Mina;
   #alto!: Alto;
   #carrinho!: Group;
+  #fera: Fera | null = null;
+  readonly #serradores: Serrador[] = [];
+  #moradora: Moradora | null = null;
   readonly #desfazer: (() => void)[] = [];
   #quadros = 0;
   #pesos = { mina: 0, alto: 0 };
@@ -88,7 +94,19 @@ export class Cenario {
       this.#ceu, this.#sol, this.#sol.target, this.#ambiente, this.#matas.primeira, this.#matas.segunda,
       this.#mina.raiz, this.#carrinho, this.#alto.raiz, this.#folhas, this.#faiscas,
     );
-    progresso(0.95);
+    progresso(0.9);
+    if (!semTela) await this.#povoar();
+    progresso(0.98);
+  }
+
+  async #povoar(): Promise<void> {
+    const [urso, lenhador, moradora, serra, animacoes] = await Promise.all(
+      ['floresta/urso.glb', 'floresta/lenhador.glb', 'floresta/moradora.glb', 'floresta/motosserra.glb', 'personagens/animacoes.glb'].map(carregarModelo),
+    ) as [Modelo, Modelo, Modelo, Modelo, Modelo];
+    this.#fera = new Fera(this.mapa, urso);
+    for (let i = 0; i < 6; i++) this.#serradores.push(new Serrador(lenhador, animacoes, serra, i));
+    this.#moradora = new Moradora(this.mapa, moradora, animacoes);
+    this.raiz.add(this.#fera.raiz, ...this.#serradores.map(s => s.raiz), this.#moradora.raiz);
   }
 
   /** O personagem é do motor: troca só o material por uma cópia que recebe a luz da mata. */
@@ -131,7 +149,9 @@ export class Cenario {
     }
   }
 
-  acenar(): void {}
+  acenar(): void {
+    this.#moradora?.acenar();
+  }
   empinar(_p: Vector3, _rumo: number): void {}
   alertar(_p: Carrinho['proximo']): void {}
 
@@ -140,9 +160,12 @@ export class Cenario {
     this.#carrinho.quaternion.copy(q);
   }
 
-  passo(_dt: number, _v: Vivos): void {}
+  passo(_dt: number, v: Vivos): void {
+    this.#fera?.passo(v.urso);
+    this.#serradores.forEach((s, i) => s.passo(v.turma.todos[i]!));
+  }
 
-  desenhar(_alfa: number, dt: number, camera: PerspectiveCamera, visto: Vector3, momento: string, v: Vivos): void {
+  desenhar(alfa: number, dt: number, camera: PerspectiveCamera, visto: Vector3, momento: string, v: Vivos): void {
     comum.tempo.value += dt;
     const { mapa } = this;
     const naMina = momento === 'mina' || momento === 'capotou';
@@ -171,6 +194,19 @@ export class Cenario {
     this.#sol.seguir(this.#foco);
     if (naMina || momento === 'embarque') iluminarQuemAnda(this.#mina.lampadas, visto, 1.1);
     else comum.lampada.value.set(0, 0, 0);
+    if (this.#fera) {
+      this.#fera.raiz.visible = aquece || (momento === 'mata' && !segunda) || momento === 'embarque' || momento === 'abertura';
+      if (this.#fera.raiz.visible) this.#fera.desenhar(alfa, dt, v.urso);
+    }
+    const naClareira = segunda && visto.z > mapa.saida.z + LONGE.cabana + 20;
+    this.#serradores.forEach((s, i) => {
+      s.raiz.visible = aquece || (naClareira && momento !== 'topo');
+      if (s.raiz.visible) s.desenhar(alfa, dt, v.turma.todos[i]!);
+    });
+    if (this.#moradora) {
+      this.#moradora.raiz.visible = aquece || (segunda && visto.z < mapa.saida.z + LONGE.cabana + 40);
+      if (this.#moradora.raiz.visible) this.#moradora.desenhar(dt, visto);
+    }
     this.#folhas.atualizar(dt);
     this.#faiscas.atualizar(dt);
   }
