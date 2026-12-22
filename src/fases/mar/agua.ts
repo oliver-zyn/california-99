@@ -24,6 +24,7 @@ import {
 import { limitar } from '../../motor/contas';
 import { compartilhar, pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { BAIA, NAUFRAGIO } from './fundo';
 
 /** Do fundo para o sol: quase a pino, um pouco à frente de quem nada. */
 export const SOL_DO_FUNDO = new Vector3(0.34, 0.9, 0.3).normalize();
@@ -84,10 +85,19 @@ export const agua = {
   /** Força da rede de luz. */
   rede: { value: 1 },
   solDaAgua: { value: SOL_DO_FUNDO },
+  /** Onde está quem nada: as plantas se abrem entre a câmera e ele. */
+  quem: { value: new Vector3() },
   mapaDaRede: { value: null as DataTexture | null },
 } satisfies Record<string, IUniform>;
 
+/** O breu da boca e da fenda, de 0 a 1: lá dentro só chega um fio de luz, e a saída é o azul lá fora. */
+const BREU = /* glsl */ `
+  float breu(vec3 p) { return 1.0 - smoothstep(${(BAIA - 2).toFixed(1)}, ${(BAIA + 8).toFixed(1)}, p.z); }
+  // Quanto a câmera já saiu para a água aberta: de lá a fenda é azul como o resto, não um buraco preto.
+  float deFora() { return smoothstep(${(BAIA + 8).toFixed(1)}, ${(BAIA + 26).toFixed(1)}, cameraPosition.z); }`;
+
 const DECLARA = /* glsl */ `
+  ${BREU}
   uniform float tempo, imerso, turva, rede;
   uniform vec3 fundo, meio, alto, solDaAgua;
   uniform sampler2D mapaDaRede;
@@ -109,8 +119,16 @@ const DECLARA = /* glsl */ `
     float some = 1.0 - exp(-pow(d * turva, 1.25));
     // O vermelho some primeiro.
     vec3 filtrada = cor * mix(vec3(1.0), vec3(0.55, 0.9, 1.0), min(1.0, d * 0.035) * imerso);
-    return mix(filtrada, corDaAgua(desdeACamera / max(d, 0.001)), some * imerso);
+    vec3 p = cameraPosition + desdeACamera;
+    // O que está muito fundo já não se vê.
+    some = max(some, smoothstep(-48.0, -62.0, p.y));
+    return mix(filtrada, corDaAgua(desdeACamera / max(d, 0.001)) * (1.0 - 0.88 * breu(p) * (1.0 - deFora())), some * imerso);
   }`;
+
+/** Na água aberta as paredes que seguram o jogador só aparecem de perto, e o alto de todas se desfaz no azul. Depois de `turvar`, no material do fundo. */
+export const SOME_NO_AZUL = /* glsl */ `
+  float vazio = max(deFora(), smoothstep(${(BAIA + 6).toFixed(1)}, ${(BAIA + 16).toFixed(1)}, noMundo.z)) * smoothstep(${(NAUFRAGIO + 10).toFixed(1)}, ${(NAUFRAGIO - 6).toFixed(1)}, noMundo.z);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, corDaAgua(normalize(daCamera)), max(vazio * smoothstep(9.0, 20.0, length(daCamera)), smoothstep(-17.0, -7.0, noMundo.y)));`;
 
 const uniformes = () => {
   agua.mapaDaRede.value ??= texturaDaRede();
@@ -128,9 +146,10 @@ const LUZ = ShaderChunk.lights_fragment_begin.replace(
  * Põe um material de luz (Lambert ou Phong) debaixo d'água: rede de luz do sol, vermelho que some
  * e névoa azul com a mesma conta do fundo. `mais` ajusta o programa depois; os números que ele
  * escreve no programa vão também em `chave`, senão o Three reaproveita o programa de outro material.
+ * `noBreu` é quanto da luz sobra na fenda.
  */
-export function molhar<T extends Material>(material: T, mais?: (p: Programa) => void, chave = ''): T {
-  material.customProgramCacheKey = () => `molhar ${chave} ${mais ?? ''}`;
+export function molhar<T extends Material>(material: T, mais?: (p: Programa) => void, chave = '', noBreu = 0.1): T {
+  material.customProgramCacheKey = () => `molhar ${chave} ${noBreu} ${mais ?? ''}`;
   material.onBeforeCompile = p => {
     Object.assign(p.uniforms, uniformes());
     p.fragmentShader = p.fragmentShader
@@ -142,6 +161,7 @@ export function molhar<T extends Material>(material: T, mais?: (p: Programa) => 
         vec3 noMundo = cameraPosition + daCamera;`,
       )
       .replace('#include <lights_fragment_begin>', LUZ)
+      .replace('#include <opaque_fragment>', `outgoingLight *= mix(1.0, ${noBreu.toFixed(3)}, breu(noMundo) * imerso);\n#include <opaque_fragment>`)
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = turvar(gl_FragColor.rgb, daCamera);');
     mais?.(p);
   };
@@ -153,15 +173,16 @@ export const GRADE = 'fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(
 
 /**
  * Pele e bicho debaixo d'água. A luz azul que vem de todo lado de cima desenha o corpo, e a cor
- * quente da pele vira ciano, como no clipe. Quem encosta na lente se desfaz em `some` metros.
+ * quente da pele vira ciano, como no clipe. Na fenda sobra só o contorno. Quem encosta na lente some em `some` metros:
+ * é a última defesa, porque a câmera e os bichos já se desviam um do outro. `seco` escurece o corpo fora d'água.
  */
-export function molharVivo<T extends Material>(material: T, forca = 1, some = 1.1): T {
+export function molharVivo<T extends Material>(material: T, forca = 1, some = 0.7, seco = 1): T {
   return molhar(material, p => {
     p.fragmentShader = p.fragmentShader
       .replace(
         '#include <alphatest_fragment>',
         `#include <alphatest_fragment>
-        if (imerso > 0.5 && smoothstep(${(some * 0.45).toFixed(2)}, ${some.toFixed(2)}, length(vViewPosition)) < ${GRADE}) discard;`,
+        if (imerso > 0.5 && smoothstep(${(some * 0.55).toFixed(2)}, ${some.toFixed(2)}, length(vViewPosition)) < ${GRADE}) discard;`,
       )
       .replace(
       '#include <opaque_fragment>',
@@ -169,11 +190,14 @@ export function molharVivo<T extends Material>(material: T, forca = 1, some = 1.
       vec3 paraCima = normalize(normal * mat3(viewMatrix));
       float ceuAzul = paraCima.y * 0.5 + 0.5;
       float beira = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5);
-      vec3 cheia = ${forca.toFixed(2)} * diffuseColor.rgb * vec3(0.42, 0.86, 0.98) * (ceuAzul * ceuAzul * 0.75 + beira * 0.5 * ceuAzul);
-      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + ${(forca * 0.22).toFixed(3)} * alto * beira * ceuAzul, imerso);
+      float escuro = breu(noMundo);
+      vec3 cheia = ${forca.toFixed(2)} * diffuseColor.rgb * vec3(0.42, 0.86, 0.98) * (ceuAzul * ceuAzul * 0.75 + beira * 0.5 * ceuAzul) * (1.0 - 0.72 * escuro);
+      // Contraluz: a fresta à frente e o alto acendem só a beira do corpo.
+      vec3 contorno = vec3(0.34, 0.80, 0.92) * (diffuseColor.rgb + 0.04) * escuro * (pow(beira, 1.2) * ceuAzul * 3.4 + pow(max(paraCima.y, 0.0), 3.0) * 1.1);
+      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + contorno + ${(forca * 0.22).toFixed(3)} * alto * beira * ceuAzul * (1.0 - 0.7 * escuro), imerso) * mix(${seco.toFixed(2)}, 1.0, imerso);
       #include <opaque_fragment>`,
     );
-  }, `${forca} ${some}`);
+  }, `${forca} ${some} ${seco}`, 0.12);
 }
 
 const NO_MUNDO = /* glsl */ `
@@ -211,6 +235,9 @@ export function criarAzul(): Mesh<SphereGeometry, ShaderMaterial> {
   return azul;
 }
 
+/** Abaixo desta altura a câmera já não vê a superfície. */
+export const ESPELHO_SOME = -21;
+
 /** A superfície vista de baixo: janela de céu em cima, espelho azul nas laterais. Siga a câmera em X e Z. */
 export function criarEspelho(): Mesh<CircleGeometry, ShaderMaterial> {
   const material = new ShaderMaterial({
@@ -237,7 +264,9 @@ export function criarEspelho(): Mesh<CircleGeometry, ShaderMaterial> {
         ceu += vec3(1.0, 0.97, 0.85) * pow(max(dot(normalize(d + vec3(inclina.x, 0.0, inclina.y) * 0.5), solDaAgua), 0.0), 40.0) * 1.4;
         vec3 espelho = mix(meio, alto, 0.35 + 0.55 * a.b) * (0.75 + 0.5 * b.b);
         espelho += alto * 0.7 * smoothstep(0.62, 0.9, a.b * 0.6 + b.b * 0.5);
-        gl_FragColor = vec4(turvar(mix(espelho, ceu, janela), daCamera * 0.8), 1.0);
+        // De muito fundo a superfície não se vê: só aparece na subida.
+        float some = smoothstep(${ESPELHO_SOME.toFixed(1)}, ${(ESPELHO_SOME + 9).toFixed(1)}, cameraPosition.y);
+        gl_FragColor = vec4(mix(corDaAgua(d), turvar(mix(espelho, ceu, janela), daCamera * 0.8), some), 1.0);
       }`,
   });
   const espelho = new Mesh(new CircleGeometry(170, 48).rotateX(Math.PI / 2), material);
@@ -272,18 +301,19 @@ export class Feixes extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
           varying vec2 vUv;
           varying float vPeso;
           varying float vSorte;
+          ${BREU}
           void main() {
             vUv = uv;
             vSorte = dados.w;
             vec2 xz = mod(dados.xy - cameraPosition.xz, 80.0) - 40.0 + cameraPosition.xz;
-            vec3 topo = vec3(xz.x, 0.0, xz.y);
+            vec3 topo = vec3(xz.x, min(0.0, cameraPosition.y + 17.0), xz.y);
             float comprimento = 26.0 + dados.w * 10.0;
             vec3 eixo = -solDaAgua;
             vec3 meioDoFeixe = topo + eixo * comprimento * 0.5;
             vec3 deLado = normalize(cross(eixo, cameraPosition - meioDoFeixe));
             vec3 p = topo + eixo * (1.0 - uv.y) * comprimento + deLado * position.x * dados.z * (1.0 + (1.0 - uv.y) * 0.7);
             float d = length(meioDoFeixe.xz - cameraPosition.xz);
-            vPeso = smoothstep(4.0, 13.0, d) * (1.0 - smoothstep(26.0, 39.0, d));
+            vPeso = smoothstep(4.0, 13.0, d) * (1.0 - smoothstep(26.0, 39.0, d)) * (1.0 - breu(cameraPosition)) * (1.0 - breu(topo));
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: /* glsl */ `
@@ -341,6 +371,7 @@ export class Plancton extends Points<BufferGeometry, ShaderMaterial> {
           uniform float tempo, lado;
           varying float vAlfa;
           ${PIXELS}
+          ${BREU}
           void main() {
             vec3 leva = vec3(sin(tempo * 0.4 + sorte * 50.0) * 0.4, sin(tempo * 0.3 + sorte * 90.0) * 0.5 - tempo * 0.06, tempo * 0.12);
             vec3 q = mod(position + leva - cameraPosition, lado) - lado * 0.5 + cameraPosition;
@@ -348,7 +379,7 @@ export class Plancton extends Points<BufferGeometry, ShaderMaterial> {
             gl_Position = projectionMatrix * visao;
             float px = pixels(0.012 + sorte * sorte * 0.03, visao);
             float longe = 1.0 - smoothstep(lado * 0.3, lado * 0.5, length(q - cameraPosition));
-            vAlfa = q.y > -0.1 ? 0.0 : longe * smoothstep(0.4, 1.4, -visao.z) * min(1.0, px * 0.6) * 0.5;
+            vAlfa = q.y > -0.1 ? 0.0 : longe * smoothstep(0.4, 1.4, -visao.z) * min(1.0, px * 0.6) * 0.5 * (1.0 - 0.75 * breu(q));
             gl_PointSize = clamp(px, 1.0, 26.0);
           }`,
         fragmentShader: /* glsl */ `
