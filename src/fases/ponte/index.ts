@@ -655,7 +655,7 @@ export default function ponte(ctx: Contexto): Fase {
       transito = new Transito(semente);
       gaivotas = new Gaivotas(percurso.gaivotas);
       caminhao = criarCaminhao();
-      await conversivel.montar();
+      await conversivel.montar(personagem.id);
       caminhao.visible = conversivel.visible = false;
       cena.add(ceu, transito, gaivotas, caminhao, conversivel);
       cena.add(sol, sol.target, luzAmbiente('#8088c4', 0.26), rebatedor, faiscas, nevoa, lente);
@@ -790,7 +790,7 @@ export default function ponte(ctx: Contexto): Fase {
       const contraOSol = degrau(0.1, 0.8, camera.three.getWorldDirection(v).setY(0).normalize().dot(w.copy(SOL).setY(0).normalize()));
       rebatedor.position.copy(c);
       rebatedor.position.y += 0.6;
-      rebatedor.intensity = 7 * contraOSol;
+      rebatedor.intensity = (7 + (pousado < CLOSE ? 4 * degrau(0, 0.5, pousado) : 0)) * contraOSol;
       mar.position.set(c.x, MAR, c.z);
       const agua = mar.material.uniforms;
       agua['tempo']!.value += dt;
