@@ -16,7 +16,7 @@ const acaso = (i: number, j: number, semente: number) => ruido(i * 7.31 + 0.5, j
 /** 1 dentro da faixa de `a` a `b`, com a borda macia. */
 const faixa = (v: number, a: number, b: number, borda = 0.004) => degrau(a - borda, a + borda, v) * (1 - degrau(b - borda, b + borda, v));
 
-/** Asfalto granulado do clipe: brita clara, piche escuro e manchas. 6 m de lado. */
+/** Asfalto granulado do clipe: brita clara e piche escuro. 6 m de lado. */
 export function pintarAsfalto(): DataTexture {
   const n = lado(1024);
   return pintarTextura(n, n, (u, v) => {
@@ -24,8 +24,8 @@ export function pintarAsfalto(): DataTexture {
     const grao = fractal(u * 64, v * 64, 3, 4, 64);
     const mancha = fractal(u * 5, v * 5, 4, 5, 5);
     const pedra = Math.max(0, ruido(u * 130, v * 130, 12, 130) - 0.3) * 0.4;
-    const furo = Math.max(0, ruido(u * 80, v * 80, 13, 80) - 0.5) * 0.8;
-    const g = 0.74 + brita * 0.24 + grao * 0.12 + mancha * 0.12 + pedra - furo;
+    const furo = Math.max(0, ruido(u * 80, v * 80, 13, 80) - 0.5) * 0.45;
+    const g = 0.74 + brita * 0.24 + grao * 0.12 + mancha * 0.05 + pedra - furo;
     return [g * 1.02, g, g * 0.98];
   });
 }
@@ -172,15 +172,16 @@ export function pintarMato(): DataTexture {
   });
 }
 
-/** Rocha marrom com camadas deitadas e fendas, como o corte da estrada no clipe. 14 m de lado. */
+/** Rocha quase preta com veios quentes deitados e fendas, como o corte da estrada no clipe. 14 m de lado. */
 export function pintarRocha(): DataTexture {
   const n = lado(1024);
-  const [clara, funda, ferrugem] = [cor('#8d7458'), cor('#33271f'), cor('#6f4a30')];
+  const [clara, funda, ferrugem] = [cor('#4a4a44'), cor('#14161a'), cor('#8a5426')];
   return pintarTextura(n, n, (u, v) => {
     const torce = fractal(u * 4, v * 4, 4, 101, 4) * 0.12;
     const camada = fractal(u * 3, (v + torce) * 22, 5, 102, 1) + 0.5 * fractal(u * 9, (v + torce) * 60, 3, 103, 3);
     const fenda = Math.abs(fractal(u * 6 + torce, v * 6, 4, 104, 6));
-    const c = entre(entre(funda, clara, limitar(0.5 + camada * 1.1, 0, 1)), ferrugem, limitar(fractal(u * 5, v * 5, 3, 105, 5) * 1.6, 0, 0.7));
+    const veio = degrau(0.2, 0.42, camada + 0.5 * fractal(u * 5, v * 5, 3, 105, 5));
+    const c = entre(entre(funda, clara, limitar(0.42 + camada * 0.9, 0, 1)), ferrugem, veio * 0.75);
     return vezes(c, (0.5 + 0.55 * degrau(0, 0.07, fenda)) * (0.95 + ruido(u * 120, v * 120, 106, 120) * 0.14));
   });
 }

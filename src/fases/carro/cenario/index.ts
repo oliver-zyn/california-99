@@ -1,8 +1,8 @@
-import { Group, type Material, type Mesh, type Object3D, type PerspectiveCamera, type Scene, Vector3 } from 'three';
+import { Group, type Mesh, type Object3D, type PerspectiveCamera, type Scene, Vector3 } from 'three';
 import type { CameraJogo } from '../../../motor/camera';
-import { Mola } from '../../../motor/contas';
+import { degrau, Mola } from '../../../motor/contas';
 import type { Carro } from '../carro';
-import { COLINA, LADEIRAS, PARQUE, type Percurso, SALTO } from '../percurso';
+import { COLINA, LADEIRAS, PARQUE, type Percurso, SAIDA, SALTO } from '../percurso';
 import type { Transito } from '../transito';
 import { Ambiente } from './ambiente';
 import { materiaisDeArvore, plantar, type Planta } from './arvores';
@@ -10,7 +10,7 @@ import { erguerCidade } from './cidade';
 import { erguerColina } from './colina';
 import { criarMateriais } from './materiais';
 import { erguerPonte } from './ponte';
-import { erguerParque, erguerRio, erguerRosquinha } from './rio';
+import { erguerParque, erguerRio, erguerRosquinha, type LuzDoFundo } from './rio';
 import { erguerViaduto } from './viaduto';
 import { Pedestres, Quebraveis } from './vida';
 
@@ -23,7 +23,7 @@ interface Fria {
 
 /** Tudo o que não é o carro do jogador, do primeiro cabo da ponte ao letreiro da colina. */
 export class Cenario extends Group {
-  readonly #ambiente = new Ambiente();
+  readonly #ambiente: Ambiente;
   readonly #trechos: { grupo: Group; de: number; ate: number }[] = [];
   readonly #amassa = new Mola(40, 3);
   readonly #frente = new Vector3();
@@ -31,10 +31,10 @@ export class Cenario extends Group {
   #pedestres!: Pedestres;
   #rosquinha!: Mesh;
   #camera!: PerspectiveCamera;
-  #feixes: Object3D | undefined;
   readonly #frias: Fria[] = [];
   #mornas: Fria[] = [];
-  #luzDoFundo: { value: number } | undefined;
+  #luzDoFundo!: LuzDoFundo;
+  #embalo = { value: 0 };
 
   constructor(
     readonly pista: Percurso,
@@ -42,6 +42,7 @@ export class Cenario extends Group {
     readonly semente: number,
   ) {
     super();
+    this.#ambiente = new Ambiente(pista.ponto(SAIDA - 14, 0, new Vector3()));
   }
 
   set aoQuebrar(ouvir: Quebraveis['aoQuebrar']) {
@@ -55,6 +56,7 @@ export class Cenario extends Group {
     this.add(this.#ambiente);
     await pausa(0.25);
     const m = criarMateriais();
+    this.#embalo = m.embalo;
     await pausa(0.5);
     const folhas = materiaisDeArvore();
     const plantas: Planta[] = [];
@@ -72,7 +74,9 @@ export class Cenario extends Group {
     await pausa(0.7);
     const { grupo, malha } = erguerRosquinha(pista, m);
     this.#rosquinha = malha;
-    trecho(LADEIRAS - 120, COLINA + 260, erguerParque(pista, m, semente, plantas), erguerRio(pista, m, semente), grupo);
+    const rio = erguerRio(pista, m, semente);
+    this.#luzDoFundo = rio.luz;
+    trecho(LADEIRAS - 120, COLINA + 260, erguerParque(pista, m, semente, plantas), rio.grupo, grupo);
     await pausa(0.78);
     trecho(PARQUE - 200, 9999, erguerColina(pista, m, semente, plantas));
     await pausa(0.88);
@@ -82,11 +86,6 @@ export class Cenario extends Group {
     this.#pedestres = new Pedestres(pista, semente);
     trecho(-200, COLINA + 60, this.#quebraveis);
     trecho(SALTO - 200, COLINA + 60, this.#pedestres);
-    this.traverse(o => {
-      const material = (o as Mesh).material as Material | undefined;
-      this.#luzDoFundo ??= material?.userData?.['tempo'] as { value: number } | undefined;
-      if (o.name === 'feixes') this.#feixes = o;
-    });
     for (const grupo of [mata, ...this.#trechos.map(t => t.grupo)]) {
       grupo.traverse(o => {
         if ((o as Mesh).isMesh) this.#frias.push({ malha: o, grupo, corta: o.frustumCulled });
@@ -125,10 +124,12 @@ export class Cenario extends Group {
     this.#quebraveis.desenhar(alfa);
     this.#pedestres.desenhar(s);
     this.#rosquinha.rotation.x = this.#amassa.valor * 0.4;
-    if (this.#luzDoFundo) this.#luzDoFundo.value += dt;
     this.#frente.set(Math.sin(carro.rumo), 0, Math.cos(carro.rumo));
+    this.#embalo.value = degrau(14, 46, carro.rapidez);
+    this.#luzDoFundo.tempo.value += dt;
+    this.#luzDoFundo.carro.value.copy(visto);
+    this.#luzDoFundo.rumo.value.set(this.#frente.x, this.#frente.z);
     this.#ambiente.atualizar(s, visto, this.#frente, this.#camera, dt);
-    if (this.#feixes) this.#feixes.visible = this.#ambiente.submersa;
     this.#aquecer();
   }
 }

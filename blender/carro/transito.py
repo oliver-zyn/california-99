@@ -10,7 +10,10 @@ CORES = {
     "vidro": (.055, .065, .10), "preto": (.025, .025, .03), "escuro": (.05, .05, .06), "cinza": (.30, .30, .33), "cromo": (.80, .81, .85),
     "vermelho": (.80, .05, .03), "leitoso": (.93, .92, .84), "ambar": (.95, .50, .10), "branco": (.93, .93, .95), "couro": (.09, .08, .08),
     "azul": (.08, .16, .72), "madeira": (.42, .25, .12), "aluminio": (.66, .67, .70), "placa": (.80, .83, .90), "verde": (.10, .42, .40),
+    "vidro_escuro": (.020, .024, .045),
 }
+# Quanto cada peça reflete. Vai no quarto canal da cor do vértice, e o jogo usa como máscara do reflexo.
+BRILHO = {"cromo": 1, "aluminio": .6, "vidro_escuro": .62, "leitoso": .3, "vermelho": .3, "ambar": .2, "placa": .15, "branco": .15, "azul": .2}
 
 
 def cabine(base, teto, y0, y1, colunas=(), curvo=.035, mat_teto="pintura", n=6):
@@ -92,9 +95,10 @@ def separar(nome, objetos, eixos, raio, bitola):
         if not quer:
             cor = c.data.color_attributes.new("cor", "BYTE_COLOR", "CORNER")
             for p in c.data.polygons:
-                k = CORES.get(nomes[p.material_index], (.5, .5, .5))
+                nome_da_peca = nomes[p.material_index]
+                k = (0, 0, 0) if nome_da_peca == "pintura" else CORES[nome_da_peca]
                 for li in p.loop_indices:
-                    cor.data[li].color_srgb = (*k, 1)
+                    cor.data[li].color_srgb = (*k, BRILHO.get(nome_da_peca, .05))
             c.data.color_attributes.active_color = cor
         apagar(c, [i for i, eh in enumerate(pintura) if eh != quer])
         c.data.materials.clear()
@@ -240,8 +244,8 @@ def caminhao():
 
 def roda_comum():
     """Raio 1 e largura 0,66, para caber em qualquer carro."""
-    pecas = [m.torno([(.62, .32), (.90, .34), (.98, .27), (1, .15), (1, -.15), (.98, -.27), (.90, -.34), (.62, -.32)][::-1], "preto", 22, 40),
-             m.torno([(.62, .33), (.55, .20), (.30, .22), (.24, .30), (0, .31)], "aluminio", 22, 30)]
+    pecas = [m.torno([(.62, .32), (.90, .34), (.98, .27), (1, .15), (1, -.15), (.98, -.27), (.90, -.34), (.62, -.32)], "preto", 22, 40),
+             m.torno([(0, .33), (.22, .31), (.28, .22), (.52, .20), (.60, .31), (.65, .33)], "cromo", 22, 30)]
     for k in range(5):
         pecas.append(m.caixa(.03, .13, .16, .225, .41, 0, "escuro").girar("x", k * 72))
     return pecas

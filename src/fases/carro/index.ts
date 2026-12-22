@@ -1,19 +1,19 @@
 import { PointLight, Quaternion, Vector3 } from 'three';
-import { degrau, giroCurto, limitar } from '../../motor/contas';
+import { degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
 import { Velocimetro } from '../../motor/painel/instrumentos';
 import { relogio } from '../../motor/placar';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { ALTURA_DA_ROSQUINHA, FURO, GOMO, sortearEstrelas } from './alvos';
-import { Perseguidora, vistaDeCorrida } from './camera';
-import { Carro, CARRO } from './carro';
+import { Perseguidora, Planos, vistaDeCorrida } from './camera';
+import { Carro, CARRO, GRAVIDADE } from './carro';
 import { Cenario } from './cenario';
 import { BANCO, Conversivel, ESCALA } from './conversivel';
 import { Frota } from './frota';
 import { pintarReflexo } from './modelos';
 import {
-  CANCELAS, COLINA, LADEIRAS, MIRANTE, naAgua, naRua, NIVEL_DO_RIO, PARQUE, Percurso, PILARES, PONTE, RIO, ROSQUINHA, SAIDA, SALTO,
+  CANCELAS, COLINA, LADEIRAS, MIRANTE, naAgua, naRua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, PILARES, PONTE, ROSQUINHA, SAIDA, SALTO,
 } from './percurso';
 import { Piloto } from './piloto';
 import { ensinarSons } from './sons';
@@ -24,9 +24,13 @@ type Momento = 'abertura' | 'corrida' | 'trombada' | 'voo';
 const LONGITUDE = -122.48;
 const LATITUDE = 37.82;
 const ABERTURA = 5.2;
+/** Segundos da abertura em que a câmera chega ao capô e em que corta para trás do carro. */
+const MERGULHO = { chega: 2.9, sai: 4.2 };
 const DURA_O_MAPA = 4.6;
 /** Batida de frente acima disto para o carro; abaixo, só tira vida e velocidade. */
 const TROMBADA = 40;
+/** Quanto o tempo anda no voo do fim. */
+const CAMERA_LENTA = 0.42;
 const VOLTAS = { antes: '06:22', melhor: '05:07' };
 
 /** Conversível da ponte ao letreiro: pedágio, viaduto, ladeiras, rio, rosquinha e colina. */
@@ -39,6 +43,7 @@ export default function fase(ctx: Contexto): Fase {
   const conversivel = new Conversivel();
   const frota = new Frota(transito, pista);
   const tela = new Perseguidora(pista);
+  const planos = new Planos(pista);
   const velocimetro = new Velocimetro();
   const lugares = sortearEstrelas(pista, semente);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
@@ -71,6 +76,7 @@ export default function fase(ctx: Contexto): Fase {
   const soltos = new Map(['coluna', 'cabeca'].map(nome => [nome, personagem.osso(nome)?.quaternion.clone() ?? new Quaternion()]));
   const v = new Vector3();
   const w = new Vector3();
+  const rosto = new Vector3();
 
   ensinarSons(som);
 
@@ -122,7 +128,7 @@ export default function fase(ctx: Contexto): Fase {
     som.tocar('mergulho', { volume: limitar(velocidade / 30, 0.4, 1) });
     camera.tremer(0.45);
     entrada.vibrar(0.9, 0.3);
-    espirrar(130, 9);
+    espirrar(230, 11);
   };
 
   transito.aoBuzinar = quem => som.tocar('buzina', { volume: 0.5, tom: quem.tipo === 'caminhao' || quem.tipo === 'onibus' ? 0.55 : 0.9 + quem.cor * 0.35 });
@@ -182,8 +188,10 @@ export default function fase(ctx: Contexto): Fase {
     const { s } = seguro;
     // No pedágio as faixas se afastam para caber entre os pilares.
     const faixas = s > COLINA - 30 ? [2.7] : naRua(s) ? [2.4] : [5.65, 2.05, 9.25].map(f => f * abertura(pista, s));
-    let u = naAgua(s) || (s > SALTO - 90 && s < LADEIRAS - 30) ? 0 : faixas[0]!;
-    if (u) u = faixas.find(f => transito.livre(s, f)) ?? u;
+    const [noRio, noSalto] = [naAgua(s), s > SALTO - 90 && s < LADEIRAS - 30];
+    // No rio, à direita das pedras; na rampa, no meio dela.
+    let u = noRio ? (s < SAIDA - 55 ? 4.6 : 0) : noSalto ? 0 : faixas[0]!;
+    if (!noRio && !noSalto) u = faixas.find(f => transito.livre(s, f)) ?? u;
     transito.abrir(s, u);
     carro.por(s, u, naAgua(s) ? 10 : 17);
     momento = 'corrida';
@@ -193,6 +201,7 @@ export default function fase(ctx: Contexto): Fase {
     mergulhou = naAgua(s);
     guardar();
     guardar();
+    planos.voltar();
     tela.cortar(carro, vistaDeCorrida(carro));
     camera.cortar();
     som.tocar('zunido', { volume: 0.5 });
@@ -214,7 +223,7 @@ export default function fase(ctx: Contexto): Fase {
       v.z += sorteio.entre(-2.2, 2.2);
       w.copy(carro.velocidade).multiplyScalar(0.3);
       w.y = sorteio.entre(0.25, 1) * forca;
-      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.4, vida: 1, tamanho: sorteio.entre(0.1, 0.42), alfa: 0.8 });
+      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.4, vida: 1, tamanho: sorteio.entre(0.12, 0.62), alfa: 0.8 });
     }
   }
 
@@ -250,6 +259,7 @@ export default function fase(ctx: Contexto): Fase {
     if (lugar.s > MIRANTE + 1.5) {
       momento = 'voo';
       tempo = 0;
+      personagem.misturar({ parado: 1 }, 0.55);
       painel.cabecas(personagem.id);
       som.tocar('zunido', { volume: 0.9, tom: 0.6 });
       camera.empurrar(5);
@@ -268,6 +278,12 @@ export default function fase(ctx: Contexto): Fase {
       const puxa = limitar(-lugar.u * 5 - lado * 2.4, -7, 7) * dt;
       velocidade.x -= Math.cos(r) * puxa;
       velocidade.z += Math.sin(r) * puxa;
+      // E para a altura dele, qualquer que seja o embalo da saída.
+      const falta = (ROSQUINHA - lugar.s) / Math.max(20, Math.hypot(velocidade.x, velocidade.z));
+      if (falta > 0.12) {
+        const sobe = (ALTURA_DA_ROSQUINHA - 0.6 - carro.posicao.y) / falta + (GRAVIDADE * falta) / 2;
+        velocidade.y += limitar(sobe - velocidade.y, -20 * dt, 20 * dt);
+      }
     }
     if (carro.submerso) mergulhou = true;
     if (mergulhou && !saiuDaAgua && lugar.s > SAIDA - 30 && carro.posicao.y > NIVEL_DO_RIO) {
@@ -280,11 +296,14 @@ export default function fase(ctx: Contexto): Fase {
     }
   }
 
+  /** Pilares do pedágio e pedras do rio. */
   function baterEmPilares(): void {
     const { lugar } = carro;
-    for (const p of PILARES) {
+    for (const p of naAgua(lugar.s) ? PEDRAS_DO_LEITO : PILARES) {
       if (Math.abs(p.s - lugar.s) > 4) continue;
       pista.ponto(p.s, p.u, w);
+      // Quem ainda está afundando passa por cima da pedra.
+      if ('alto' in p && carro.posicao.y > w.y + p.alto) continue;
       for (const a of [-1.4, 0, 1.42]) {
         const dx = carro.posicao.x + Math.sin(carro.rumo) * a - w.x;
         const dz = carro.posicao.z + Math.cos(carro.rumo) * a - w.z;
@@ -364,15 +383,19 @@ export default function fase(ctx: Contexto): Fase {
   function rodarNaTrombada(dt: number): void {
     carro.passo(dt, { x: 0, y: -0.4, freioDeMao: true, turbo: false });
     transito.passo(dt, carro, true);
-    if (tempo < 1.5) return;
+    // Quem não quer ver o carro rodar volta na hora.
+    const pular = !acabou && entrada.apertou('acao');
+    if (tempo < 1.5 && !pular) return;
     if (acabou) ctx.falhar();
     else voltar();
   }
 
   function voarParaOFim(dt: number): void {
-    carro.passo(dt, { x: 0, y: 0, freioDeMao: false, turbo: false });
-    transito.passo(dt, carro, true);
-    if (tempo < 1.9) return;
+    // Câmera lenta: o carro fica suspenso sobre a cidade enquanto o motorista levanta.
+    const devagar = dt * CAMERA_LENTA;
+    carro.passo(devagar, { x: 0, y: 0, freioDeMao: false, turbo: false });
+    transito.passo(devagar, carro, true);
+    if (tempo < 2.1) return;
     placar.devolverTempo(30);
     ctx.concluir();
   }
@@ -431,53 +454,37 @@ export default function fase(ctx: Contexto): Fase {
     sons.neve.ajustar(submerso || noAr ? 0 : (derrapando ? 0.3 : 0) + (raspando > 0 ? 0.35 : 0) + v01 * 0.04, raspando > 0 ? 1.5 : 0.75);
   }
 
+  /** Do alto da torre até o rosto de quem dirige, sem corte: despenca sobre o capô e entra pelo para-brisa. */
   function filmarAbertura(dt: number): void {
-    const t = tempo;
-    const p = visto;
+    if (tempo > MERGULHO.sai) return tela.mirar(camera, visto, carro, vistaDeCorrida(carro), 9, dt);
     const [s, c] = [Math.sin(carro.rumo), Math.cos(carro.rumo)];
     const lugar = (aFrente: number, esquerda: number, alto: number, alvo: Vector3) =>
-      alvo.set(p.x + s * aFrente + c * esquerda, p.y + alto, p.z + c * aFrente - s * esquerda);
-    if (t < 2.3) {
-      // Do alto do cabo até perto do capô, como quem desce da fase da ponte.
-      const k = degrau(0, 2.3, t);
-      lugar(1 + k * 5, 7 * (1 - k), 58 * (1 - k) ** 1.6 + 3.2, v);
-      lugar(-3 * (1 - k), 0, 0.8, w);
-      camera.mirar({ posicao: v, olhar: w, campo: 50, taxa: Infinity }, dt);
-    } else if (t < 3.9) {
-      // RAY de frente, por cima do capô.
-      const k = (t - 2.3) / 1.6;
-      lugar(2.9 - k * 1.35, 0.05 + k * 0.2, 1.36 + k * 0.06, v);
-      personagem.posicaoDoOsso('cabeca', w);
-      w.y -= 0.1 - k * 0.04;
-      camera.mirar({ posicao: v, olhar: w, campo: 46 - k * 4, taxa: Infinity }, dt);
-    } else tela.mirar(camera, p, carro, vistaDeCorrida(carro), 9, dt);
+      alvo.set(visto.x + s * aFrente + c * esquerda, visto.y + alto, visto.z + c * aFrente - s * esquerda);
+    const cai = limitar(tempo / MERGULHO.chega, 0, 1);
+    const alto = 128 * (1 - degrau(-0.35, 1, cai)) ** 1.25 / (1 - degrau(-0.35, 1, 0)) ** 1.25;
+    const entra = degrau(MERGULHO.chega - 0.75, MERGULHO.sai - 0.25, tempo);
+    lugar(misturar(5.4, 0.76, entra), misturar(6 * (1 - cai), 0.24, entra), alto + misturar(2.5, 1.24, entra), v);
+    lugar(misturar(-2 * (1 - cai), 0, entra), 0, 0.7, w);
+    personagem.posicaoDoOsso('cabeca', rosto);
+    rosto.y -= 0.12;
+    w.lerp(rosto, degrau(0.1, 0.7, entra));
+    camera.mirar({ posicao: v, olhar: w, campo: misturar(50, 44, entra), rolagem: 0.16 * (1 - cai) ** 2, taxa: Infinity }, dt);
   }
 
   function filmar(dt: number): void {
-    const { lugar, noAr, tempoNoAr, submerso } = carro;
-    const { s } = lugar;
     if (momento === 'abertura') return filmarAbertura(dt);
     if (momento === 'voo') {
-      // A câmera fica no mirante e o carro vai embora, com a cidade no fundo.
-      w.copy(visto).setY(visto.y + 0.6);
-      pista.ponto(MIRANTE - 2.5, 3.4, v);
-      v.y += 1.7;
-      camera.mirar({ posicao: v, olhar: w, campo: 48, taxa: 3.4, taxaOlhar: 14 }, dt);
-      return;
+      // A câmera vai junto por cima do vale, com a cidade na frente.
+      const vista = { volta: 0.2, distancia: 4.7, altura: 1.6, mira: 1.55, adiante: 0, desvio: 0.3, campo: 54 };
+      return tela.mirar(camera, visto, carro, vista, 2.4, dt);
     }
-    const vista = vistaDeCorrida(carro);
-    let taxa = 4;
-    if (momento === 'trombada') Object.assign(vista, { distancia: 7.5, altura: 3, campo: 56 });
-    else if (submerso) Object.assign(vista, { volta: 0.55, distancia: 6.6, altura: 1.55, mira: 1.1, desvio: 0.4, campo: 58 });
-    else if (noAr && s > RIO - 6 && s < RIO + 70) Object.assign(vista, { volta: 0.62, distancia: 6.2, altura: 1.5, mira: 0.8 });
-    else if (noAr && s >= SAIDA - 4 && s < COLINA) {
-      // De baixo, contra o céu, com a rosquinha na frente.
-      Object.assign(vista, { distancia: 7.6, altura: 0.7, mira: 1.7, desvio: 0.2, campo: 62 });
-      taxa = 7;
-    } else if (noAr && tempoNoAr > 0.12) Object.assign(vista, { distancia: vista.distancia + 0.5, altura: 1.05, mira: 0.9 });
-    else if (s > PARQUE + 20 && s < RIO) vista.volta = 0.3;
-    else if (s > COLINA + 40) vista.volta = 0.2 * Math.sin((s - COLINA) / 70);
-    tela.mirar(camera, visto, carro, vista, taxa, dt);
+    const { vista, taxa, corte, piso } = planos.escolher(carro, dt);
+    if (momento === 'trombada') return tela.mirar(camera, visto, carro, { ...vistaDeCorrida(carro), distancia: 7.5, altura: 3, campo: 56 }, 4, dt);
+    if (corte) {
+      tela.cortar(carro, corte);
+      camera.cortar();
+    }
+    tela.mirar(camera, visto, carro, vista, taxa, dt, piso);
   }
 
   /** Põe o motorista no banco, com o corpo acompanhando a curva. */
@@ -587,12 +594,14 @@ export default function fase(ctx: Contexto): Fase {
       visto.copy(conversivel.position);
       sentar(dt);
       // Fora do carro: se piscasse com ele, mudaria o número de luzes e todos os materiais recompilariam.
-      conversivel.corpo.localToWorld(rebatedor.position.set(0.1, 1.75, 1.2));
+      // No fim a câmera está atrás: a luz passa para as costas de quem levantou.
+      conversivel.corpo.localToWorld(momento === 'voo' ? rebatedor.position.set(0.9, 2, -1.5) : rebatedor.position.set(0.1, 1.75, 1.2));
       faiscas.atualizar(dt);
       poeira.atualizar(dt);
       espuma.atualizar(dt);
       filmar(dt);
-      rebatedor.intensity = momento === 'abertura' && tempo > 2.3 && tempo < 3.9 ? 3.4 : 0.8;
+      // Na abertura só acende no rosto depois que o capô saiu do quadro: antes ela estoura na pintura.
+      rebatedor.intensity = momento === 'abertura' && tempo < MERGULHO.sai ? misturar(0.3, 3.4, degrau(3.2, 3.8, tempo)) : momento === 'voo' ? 2.6 : 0.8;
       const atraso = (1 - alfa) / 60;
       frota.desenhar(alfa, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);

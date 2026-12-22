@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { InstancedMesh, Matrix4, Object3D, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FURO, sortearEstrelas } from '../src/fases/carro/alvos';
 import { Perseguidora, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { terreno } from '../src/fases/carro/cenario/colina';
-import { CANCELAS, COLINA, CRUZAMENTO, CRUZAMENTOS, MIRANTE, naAgua, NIVEL_DO_RIO, Percurso, PILARES, RIO, SAIDA, SALTO } from '../src/fases/carro/percurso';
+import { CANCELAS, COLINA, CRUZAMENTO, CRUZAMENTOS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, PILARES, RIO, SAIDA, SALTO, SEM_SAIDA } from '../src/fases/carro/percurso';
 import { Frota } from '../src/fases/carro/frota';
 import { Piloto } from '../src/fases/carro/piloto';
 import { abertura, TIPOS, Transito, TRAVESSA, type Tipo } from '../src/fases/carro/transito';
@@ -70,7 +70,9 @@ describe('carro: a fase inteira', () => {
   });
 
   it.each([-1, 1])('segurar a curva para o lado %i com o pé embaixo não prende na parede', async x => {
-    const { trilha } = await correr('carro', 3, () => ({ x, y: 1 }));
+    // Raspando a fase inteira a vida acabaria antes: aqui só importa se o carro anda.
+    const placar = new Placar();
+    const { trilha } = await correr('carro', 3, () => ((placar.vida = 1), { x, y: 1 }), { placar });
     naPista(trilha);
     expect(lugares(trilha).at(-1)!.s).toBeGreaterThan(MIRANTE - 200);
   });
@@ -189,7 +191,7 @@ describe('carro: trânsito e cenário', () => {
       const { veiculos } = new Transito(pista, semente);
       expect(new Set(veiculos.map(v => v.tipo)).size).toBeGreaterThanOrEqual(8);
       expect(new Set(veiculos.map(v => Math.floor(v.cor * 14))).size).toBeGreaterThanOrEqual(10);
-      expect(veiculos.filter(v => v.s < 60 && Math.abs(v.u - 5.65) < 2)).toEqual([]);
+      expect(veiculos.filter(v => v.s > -10 && v.s < 60 && Math.abs(v.u - 5.65) < 2)).toEqual([]);
     }
   });
 
@@ -448,6 +450,161 @@ describe('carro: trânsito no lugar dele', () => {
 });
 
 describe('carro: regras da fase', () => {
+  /** Mão firme até `faixa`: vira para lá e desfaz a curva conforme o carro chega. */
+  const pelaFaixa = (faixa: number, especial: boolean) => {
+    let antes = NaN;
+    return (u: number): Partial<Comandos> => {
+      const paraOLado = Number.isNaN(antes) ? 0 : (u - antes) * 60;
+      antes = u;
+      return { x: Math.max(-0.5, Math.min(0.5, (faixa - u) * 0.12 - paraOLado * 0.08)), y: 1, especial };
+    };
+  };
+
+  it.each([[false, 0.6, true], [true, 0.6, true], [true, 2.4, true], [false, 5, false], [true, 5, false]])('no rio, com turbo %s e pela faixa %f, bater na pedra: %s, e nunca por cima dela', async (especial, faixa, bate) => {
+    const placar = new Placar();
+    const lugar = seguir();
+    const mao = pelaFaixa(faixa, especial);
+    let [antesDela, naPedra] = [1, 1];
+    await correr('carro', 1, (_, partida) => {
+      const { s, u } = lugar(partida);
+      if (s < SEM_SAIDA) {
+        placar.vida = 1;
+        return partida.fase.piloto();
+      }
+      // Fora da água o piloto termina a corrida; dentro dela, cada trecho começa com a vida cheia.
+      if (s < RIO + 40) placar.vida = 1;
+      else if (s < PEDRAS_DO_LEITO[0].s - 6) antesDela = Math.min(antesDela, placar.vida);
+      else if (s < PEDRAS_DO_LEITO[0].s + 6) naPedra = Math.min(naPedra, placar.vida);
+      return s < RIO + 132 ? mao(u) : partida.fase.piloto();
+    }, { placar });
+    expect(antesDela).toBe(1);
+    if (bate) expect(naPedra).toBeLessThan(0.99);
+    else expect(naPedra).toBe(1);
+  });
+
+  it('quem passa voando por cima de uma pedra do rio não bate nela', async () => {
+    // Nenhum voo alcança as pedras onde elas estão: aqui a primeira vem para baixo de quem entra com turbo.
+    const pedra = PEDRAS_DO_LEITO[0] as { s: number; u: number };
+    const { s: ondeFica, u: lado } = pedra;
+    Object.assign(pedra, { s: RIO + 74, u: 2.4 });
+    const placar = new Placar();
+    const lugar = seguir();
+    const mao = pelaFaixa(2.4, true);
+    let [menor, perto] = [1, Infinity];
+    try {
+      await correr('carro', 1, (_, partida) => {
+        const { s, u } = lugar(partida);
+        if (s < RIO + 40 || s > RIO + 84) placar.vida = 1;
+        else {
+          menor = Math.min(menor, placar.vida);
+          if (Math.abs(s - pedra.s) < 2) perto = Math.min(perto, Math.abs(u - pedra.u));
+        }
+        return s > SEM_SAIDA && s < RIO + 100 ? mao(u) : partida.fase.piloto();
+      }, { placar });
+    } finally {
+      Object.assign(pedra, { s: ondeFica, u: lado });
+    }
+    expect(perto).toBeLessThan(1.5);
+    expect(menor).toBe(1);
+  });
+
+  it.each([60, 90, 112, 120, 130])('voltar para a pista em RIO+%i não põe ninguém de frente para uma pedra', async onde => {
+    const lugar = seguir();
+    let [apertou, passou] = [false, false];
+    /** Menor distância para o lado entre o carro e uma pedra, ao passar por ela. */
+    let folga = Infinity;
+    await correr('carro', 1, (_, partida) => {
+      const { s, u } = lugar(partida);
+      if (!apertou) {
+        apertou = s > RIO + onde;
+        return apertou ? { acao: true } : partida.fase.piloto();
+      }
+      passou ||= s > PEDRAS_DO_LEITO[1].s + 6;
+      // O banco fica 38 cm à esquerda do meio do carro.
+      for (const p of PEDRAS_DO_LEITO) if (Math.abs(s - p.s) < 3) folga = Math.min(folga, Math.abs(u + 0.38 - p.u) - p.raio - CARRO.meiaLargura);
+      // Sem mexer no volante: ele volta protegido, mas já com o caminho livre.
+      return passou ? partida.fase.piloto() : { y: 1 };
+    });
+    expect(passou).toBe(true);
+    expect(folga).toBeGreaterThan(0.5);
+  });
+
+  it('o piloto passa o rio inteiro sem encostar nas pedras', async () => {
+    for (const semente of [1, 2, 3, 7]) {
+      const placar = new Placar();
+      const lugar = seguir();
+      let menor = 1;
+      await correr('carro', semente, (_, partida) => {
+        const { s } = lugar(partida);
+        if (s < RIO + 40) placar.vida = 1;
+        else if (s < SAIDA - 45) menor = Math.min(menor, placar.vida);
+        return partida.fase.piloto();
+      }, { placar });
+      expect(menor, `semente ${semente}`).toBe(1);
+    }
+  });
+
+  it('a fase corta de câmera no viaduto, na roda, na água e no fundo', async () => {
+    const cortar = vi.spyOn(CameraJogo.prototype, 'cortar');
+    const lugar = seguir();
+    const onde: number[] = [];
+    await correr('carro', 7, (_, partida) => {
+      const { s } = lugar(partida);
+      while (onde.length < cortar.mock.calls.length) onde.push(s);
+      return partida.fase.piloto();
+    });
+    cortar.mockRestore();
+    const entre = (de: number, ate: number) => onde.filter(s => s > de && s < ate).length;
+    expect(entre(SALTO, SALTO + 24), 'viaduto').toBe(1);
+    expect(entre(SEM_SAIDA + 8, SEM_SAIDA + 36), 'roda').toBe(1);
+    expect(entre(RIO - 6, RIO + 100), 'água e fundo').toBe(2);
+  });
+
+  it('voltar para a pista no meio do plano da roda devolve a câmera de corrida', async () => {
+    const mirar = vi.spyOn(CameraJogo.prototype, 'mirar');
+    const lugar = seguir();
+    let [apertou, alta] = [0, 0];
+    await correr('carro', 7, (passo, partida) => {
+      const { s } = lugar(partida);
+      partida.fase.desenhar(1, 1 / 60);
+      const altura = () => (mirar.mock.contexts.at(-1) as CameraJogo).three.position.y - partida.personagem.raiz.position.y;
+      if (!apertou && s > SEM_SAIDA + 34 && s < RIO - 20) {
+        expect(altura(), 'antes, rente ao chão').toBeLessThan(1);
+        apertou = passo;
+        return { acao: true };
+      }
+      if (apertou && passo === apertou + 30) alta = altura();
+      return partida.fase.piloto();
+    });
+    mirar.mockRestore();
+    expect(apertou).toBeGreaterThan(0);
+    expect(alta).toBeGreaterThan(1.4);
+  });
+
+  it('na trombada de frente, a tecla de voltar corta a rodada', async () => {
+    /** Passos entre a pancada que para o carro e a volta para a pista. */
+    const esperar = async (apertar: boolean) => {
+      const placar = new Placar();
+      const lugar = seguir();
+      let [parou, voltou, antes] = [0, 0, 0];
+      await correr('carro', 4, (passo, partida) => {
+        placar.vida = 1;
+        partida.fase.desenhar(1, 0);
+        const { s, u } = lugar(partida);
+        const anda = s - antes;
+        antes = s;
+        if (!parou && u < -1 && passo > 60 && anda < 0.3) parou = passo;
+        else if (parou && !voltou && anda < -4) voltou = passo;
+        if (voltou) return partida.fase.piloto();
+        return parou ? { acao: apertar && passo === parou + 40 } : { x: u > -5.65 ? -1 : 0, y: 1, especial: true };
+      }, { placar });
+      return voltou - parou;
+    };
+    const [com, sem] = [await esperar(true), await esperar(false)];
+    expect(com).toBeGreaterThan(0);
+    expect(com).toBeLessThan(sem - 20);
+  });
+
   it('a cancela quebra quando o bico encosta nela', async () => {
     const lugar = seguir();
     const bicos: number[] = [];

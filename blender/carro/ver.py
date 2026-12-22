@@ -28,9 +28,9 @@ def copia(ob, x, y, z, giro=0.0, nome=None):
 if nome == "conversivel":
     import conversivel as cv
     corpo, roda, volante = obs
-    for z in (cv.EIXO, -cv.EIXO):
-        copia(roda, cv.BITOLA / 2, cv.RAIO, z)
-        copia(roda, -cv.BITOLA / 2, cv.RAIO, z, 3.14159265)
+    for z, bitola in zip((cv.EIXO, -cv.EIXO), cv.BITOLA):
+        copia(roda, bitola / 2, cv.RAIO, z)
+        copia(roda, -bitola / 2, cv.RAIO, z, 3.14159265)
     roda.hide_render = True
     volante.location = m.para_blender([[.38, .912, .09]])[0]
     volante.rotation_euler[0] = .49
