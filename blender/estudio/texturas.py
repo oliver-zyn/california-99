@@ -26,22 +26,30 @@ def pontos(u, v, quantos, semente, menor, maior, proporcao=1.0):
 
 
 def nebulosa():
-    """Pano pintado de 36 m por 9 m: nuvens vermelhas, roxas e ferrugem com estrelas."""
+    """Pano pintado de 36 m por 9 m: poeira ferrugem cheia de estrelas, com nuvens vermelhas e roxas."""
     u, v = malha_uv(2048, 512)
-    p = lambda e, s: ruido2(u, v * .25 + s * .13, e, s)  # noqa: E731
-    dobra = (p(14, 3) - .5) * .5
-    base = ruido2(u + dobra * .10, v * .25 + dobra * .08, 12, 5) * .6 + p(30, 6) * .28 + p(70, 7) * .12
-    fio = 1 - np.abs(ruido2(u + dobra * .14, v * .25, 20, 8) - .5) * 2
-    img = np.ones((*u.shape, 3)) * cor("#0b0610")
-    img += rampa(base, .40, .70)[..., None] * cor("#5a2210") * 1.0
-    img += (rampa(p(9, 11), .52, .72) * rampa(fio, .70, .98))[..., None] * cor("#c8281e") * 1.25
-    img += (rampa(p(9, 11), .60, .74) * rampa(fio, .88, 1.0))[..., None] * cor("#ff9a90") * .9
-    img += (rampa(p(8, 21), .54, .72) * rampa(p(26, 22), .35, .75))[..., None] * cor("#4a1fa0") * 1.3
-    img += (rampa(p(8, 21), .62, .74) * rampa(p(40, 23), .55, .80))[..., None] * cor("#a88aff") * .7
-    img += (rampa(p(10, 31), .56, .74) * rampa(p(34, 32), .4, .8))[..., None] * cor("#8a5a18") * .8
-    img *= (.55 + .65 * p(24, 41))[..., None]
-    e = pontos(u, v, 1500, 1, .5, 1.1) * .8 + pontos(u, v, 170, 2, 1.1, 2.4)
-    return np.clip(img + e[..., None] * cor("#fff0dc"), 0, 1)
+    # O pano é quatro vezes mais largo que alto: o ruído acompanha, para a nuvem não sair esticada.
+    p = lambda e, s: ruido(np.stack([np.cos(u * 2 * np.pi) * e, np.sin(u * 2 * np.pi) * e, v * e * 1.57], -1), 1, s)  # noqa: E731
+    fbm = p(4, 1) * .5 + p(9, 2) * .28 + p(20, 3) * .15 + p(44, 4) * .07
+    poeira = rampa(fbm, .36, .68)
+    img = np.ones((*u.shape, 3)) * cor("#07040a") + poeira[..., None] * cor("#4a2412") * .95
+    img += (rampa(p(6, 7), .5, .75) * poeira)[..., None] * cor("#3a3a10") * .6
+    fios = p(30, 11) * .5 + p(60, 12) * .5
+    # Centro (u, v), largura, altura e giro de cada nuvem, com espaço de céu escuro entre elas.
+    manchas = [
+        (.05, .66, .30, .42, .5, "#d8241c", "#ffd0c8"), (.115, .40, .20, .30, -.6, "#8a1a20", "#ff9a80"), (.20, .72, .13, .34, .1, "#5a2ac8", "#e8dcff"), (.245, .58, .10, .26, .2, "#6a30d0", "#ffffff"),
+        (.36, .50, .34, .34, -.4, "#a8241a", "#ffb898"), (.44, .74, .16, .30, .3, "#d83020", "#ffe4d0"), (.56, .62, .15, .40, -.15, "#4a22b0", "#d0c4ff"), (.63, .36, .26, .22, .7, "#5a1c60", "#e0a0ff"),
+        (.72, .68, .32, .36, -.5, "#c8202a", "#ffc8c0"), (.80, .46, .16, .30, .2, "#8a2418", "#ffb080"), (.90, .70, .13, .32, 0, "#5a2ac0", "#f0e4ff"), (.955, .44, .20, .26, .5, "#7a1c18", "#ff9070"),
+    ]
+    for cx, cy, lx, ly, g, fora, miolo in manchas:
+        du, dv = (u - cx + .5) % 1 - .5, v - cy
+        x, y = (du * 4 * np.cos(g) + dv * np.sin(g)) / lx, (dv * np.cos(g) - du * 4 * np.sin(g)) / ly
+        d = np.hypot(x, y) + (fbm - .5) * 4.2
+        corpo = rampa(d, 1.05, .1) ** 1.5 * (.5 + .8 * rampa(fios, .34, .66))
+        img += corpo[..., None] * cor(fora) * .85 + (rampa(d, .35, -.3) ** 2 * (.35 + .65 * rampa(fios, .42, .62)))[..., None] * cor(miolo) * .75
+    e = pontos(u, v, 5200, 1, .45, .9) * .75 * (.35 + .65 * poeira) + pontos(u, v, 420, 2, .9, 1.8)
+    quente = misturar(np.ones((*u.shape, 3)) * cor("#e8e4ff"), cor("#ffb870"), poeira * .8)
+    return np.clip(img + e[..., None] * quente, 0, 1)
 
 
 def casco():
@@ -82,9 +90,9 @@ def damasco():
         return (flor & ~vazio) | folha, miolo
     m1, n1 = motivo(u * 2, v * 2)
     m2, n2 = motivo(u * 2 + .5, v * 2 + .5)
-    img = np.ones((n, n, 3)) * cor("#b9a63c") * (.92 + .14 * ruido2(u, v, 80, 2))[..., None]
-    img = misturar(img, cor("#8f7f26"), (m1 | m2) * .75)
-    img = misturar(img, cor("#d6c768"), (n1 | n2) * .8)
+    img = np.ones((n, n, 3)) * cor("#cbb94a") * (.92 + .14 * ruido2(u, v, 80, 2))[..., None]
+    img = misturar(img, cor("#a08f2c"), (m1 | m2) * .7)
+    img = misturar(img, cor("#e4d67c"), (n1 | n2) * .8)
     return img * (.86 + .20 * ruido2(u, v, 6, 3))[..., None]
 
 
@@ -96,7 +104,7 @@ def piso_da_cozinha():
     a, b = u * 4 % 1, v * 4 % 1
     h = np.sin(i * 12.7 + j * 78.2) * 43758.5
     h = h - np.floor(h)
-    img = np.where(((i + j) % 2 == 0)[..., None], cor("#cfc3a4"), cor("#8a4226")) * (.86 + .18 * h)[..., None]
+    img = np.where(((i + j) % 2 == 0)[..., None], cor("#b8a884"), cor("#74402a")) * (.86 + .18 * h)[..., None]
     img *= (.86 + .22 * ruido2(u, v, 26, 4))[..., None]
     borda = np.minimum(np.minimum(a, 1 - a), np.minimum(b, 1 - b))
     img *= (.80 + .20 * rampa(borda, .02, .08))[..., None]

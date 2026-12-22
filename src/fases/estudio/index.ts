@@ -23,6 +23,8 @@ const LONGITUDE = -118.34;
 const LATITUDE = 34.08;
 const COMECO = 6;
 const ABERTURA = 3;
+/** Onde ele para no fim: entre o quadro e o esboço, sem tapar nenhum dos dois. */
+const PARADA = { x: CAVALETE.x - 1.25, z: CAVALETE.z - 2.6 } as const;
 const FRENTE = new Vector3(0, 0, 1);
 const CIMA = new Vector3(0, 1, 0);
 const ORDEM_VAZIA = { x: 0, y: 0, pular: false, segurandoPulo: false, empurrar: false, disparar: false };
@@ -40,6 +42,9 @@ export default function estudio(ctx: Contexto): Fase {
   const tela = new AtrasDoOmbro();
   const poeira = new Discos(200, '#d8d0c8');
   const faiscas = new Discos(220, '#ffd23a', true);
+  const fogo = new Discos(160, '#ff7a1e', true);
+  fogo.gravidade = 0.6;
+  fogo.arrasto = 2.6;
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   let ceu: Ceu;
   let mapa: Mapa;
@@ -54,6 +59,7 @@ export default function estudio(ctx: Contexto): Fase {
   let s = 0;
   let porta = 0;
   let combo = 0;
+  let proximoTiro = 0;
   const antes = { posicao: new Vector3(), rumo: 0, inclinado: 0 };
   const visto = new Vector3();
   const v = new Vector3();
@@ -143,6 +149,25 @@ export default function estudio(ctx: Contexto): Fase {
     for (let i = 0; i < quantos; i++) {
       w.set(sorteio.entre(-forca, forca), sorteio.entre(-1, forca * 1.6), sorteio.entre(-forca, forca));
       faiscas.emitir({ posicao: onde, velocidade: w, vida: 0.6, tamanho: 0.12 });
+    }
+  }
+
+  /** Batalha de maquete por cima do cenário do espaço: um raio e uma explosão adiante de quem corre. */
+  function batalhar(): void {
+    if (sala !== 'espaco' || relogio < proximoTiro) return;
+    proximoTiro = relogio + sorteio.entre(2.2, 4);
+    const { x0, x1, z0, z1 } = SALAS.espaco;
+    const a = tela.rumo + sorteio.entre(-0.45, 0.45);
+    v.set(limitar(visto.x + Math.sin(a) * 17, x0 + 2, x1 - 2), sorteio.entre(3.6, 6), limitar(visto.z + Math.cos(a) * 17, z0 + 2, z1 - 2));
+    const lado = sorteio.chance(0.5) ? 1 : -1;
+    w.set(v.x + Math.cos(a) * 16 * lado, v.y + sorteio.entre(0.6, 1.6), v.z - Math.sin(a) * 16 * lado);
+    cenario.atirar(w, v, relogio);
+    som.tocar('zunido', { volume: 0.22, tom: 1.7 });
+    faiscar(v, 34, 4.5);
+    const onde = v.clone();
+    for (let i = 0; i < 46; i++) {
+      w.set(sorteio.entre(-1, 1), sorteio.entre(-1, 1), sorteio.entre(-1, 1)).multiplyScalar(i < 18 ? 1.4 : 4.4);
+      fogo.emitir({ posicao: onde, velocidade: w, espalhar: 0.6, vida: sorteio.entre(0.4, 1), tamanho: i < 18 ? sorteio.entre(1, 1.9) : sorteio.entre(0.3, 0.9), alfa: 0.4 });
     }
   }
 
@@ -306,8 +331,8 @@ export default function estudio(ctx: Contexto): Fase {
     if (momento === 'final') {
       // Por trás do ombro, com o quadro inteiro na frente dele.
       const t = limitar(tempo / 3, 0, 1);
-      v.set(CAVALETE.x + 2.5 - t * 0.9, 1.35 + t * 0.15, visto.z - 3.4 + t * 0.5);
-      w.set(CAVALETE.x - 0.6, 1.35, CAVALETE.z - 0.6);
+      v.set(CAVALETE.x - 0.2 - t * 0.3, 1.3 + t * 0.2, CAVALETE.z - 7.2 + t * 0.9);
+      w.set(CAVALETE.x + 0.15, 1.75, CAVALETE.z - 0.6);
       camera.mirar({ posicao: v, olhar: w, campo: 54, taxa: tempo < 0.05 ? Infinity : 5 }, dt);
       return;
     }
@@ -354,7 +379,7 @@ export default function estudio(ctx: Contexto): Fase {
       await pausa(0.85);
       equipe.povoar(cena, gentes, mapa.gente, semente);
       ceu = criarCeu({ topo: '#2f4fae', horizonte: '#a9bdf0', sombraDaNuvem: '#8b9ad8', cobertura: 0.55, repeticao: 2 });
-      cena.add(cenario.raiz, ceu, luzes.raiz, poeira, faiscas);
+      cena.add(cenario.raiz, ceu, luzes.raiz, poeira, faiscas, fogo);
       cena.fog = new Fog('#8f9ccc', 120, 900);
       for (const lugar of mapa.estrelas) {
         const e = criarEstrela();
@@ -399,8 +424,8 @@ export default function estudio(ctx: Contexto): Fase {
         if (tempo > 1.5) voltar();
       } else {
         // Anda até parar na frente do quadro.
-        const falta = Math.hypot(CAVALETE.x + 0.2 - jogador.posicao.x, CAVALETE.z - 2.1 - jogador.posicao.z);
-        const rumo = Math.atan2(CAVALETE.x + 0.2 - jogador.posicao.x, CAVALETE.z - 2.1 - jogador.posicao.z);
+        const falta = Math.hypot(PARADA.x - jogador.posicao.x, PARADA.z - jogador.posicao.z);
+        const rumo = Math.atan2(PARADA.x - jogador.posicao.x, PARADA.z - jogador.posicao.z);
         jogador.passo(dt, { ...ORDEM_VAZIA, y: falta > 0.35 && tempo < 2 ? 0.45 : 0 }, falta > 0.35 ? rumo : 0);
         if (falta <= 0.35 || tempo >= 2) jogador.rumo *= Math.exp(-6 * dt);
         if (tempo > 3.6) ctx.concluir();
@@ -433,6 +458,8 @@ export default function estudio(ctx: Contexto): Fase {
       cenario.desenhar(mecanismos, alfa, relogio);
       poeira.atualizar(dt);
       faiscas.atualizar(dt);
+      fogo.atualizar(dt);
+      batalhar();
       ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
       ceu.visible = sala === 'patio' || visto.x > SALAS.espaco.x1 - 14;
       filmar(dt);

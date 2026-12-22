@@ -1,7 +1,7 @@
 import {
   AddOperation, AdditiveBlending, Color, type Material, MeshBasicMaterial, MeshPhongMaterial, MixOperation, type Texture,
 } from 'three';
-import { degrau, misturar } from '../../motor/contas';
+import { degrau, misturar, TAU } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { pintarReflexo, vestirKit } from '../calcada/materiais';
 
@@ -13,11 +13,12 @@ const pintarHalo = () => pintarTextura(64, 64, (u, v) => {
 });
 
 /** Noite azul-violeta atrás dos arcos do ateliê, com mato escuro embaixo. */
-const pintarNoite = () => pintarTextura(256, 128, (u, v) => {
-  const mato = 0.2 + 0.05 * Math.sin(u * 37) + 0.035 * Math.sin(u * 101 + 2) + 0.06 * Math.sin(u * 12.566);
-  if (v < mato) return [0.03, 0.035, 0.09];
-  const k = degrau(0.15, 0.85, v);
-  return [misturar(0.27, 0.1, k), misturar(0.25, 0.09, k), misturar(0.62, 0.34, k)];
+const pintarNoite = () => pintarTextura(512, 256, (u, v) => {
+  const a = u * TAU;
+  const mato = 0.17 + 0.035 * Math.sin(a * 2 + 1) + 0.02 * Math.sin(a * 5) + 0.012 * Math.abs(Math.sin(a * 23)) + 0.007 * Math.sin(a * 61);
+  const k = degrau(0.15, 0.95, v);
+  const m = degrau(mato - 0.004, mato + 0.004, v);
+  return [misturar(0.05, misturar(0.33, 0.13, k), m), misturar(0.05, misturar(0.31, 0.12, k), m), misturar(0.13, misturar(0.72, 0.4, k), m)];
 });
 
 /** Junta os materiais dos dois kits. As peças de forma simples do estúdio usam os da rua. */
@@ -36,7 +37,7 @@ export function vestirEstudio(daRua: ReadonlyMap<string, Material>, doEstudio: R
   };
   const vertexColors = true;
   // Pano pintado: a luz do palco só reforça o que já brilha.
-  novo('nebulosa', new MeshPhongMaterial({ map: mapa('nebulosa'), vertexColors, emissive: '#9a9298', emissiveMap: mapa('nebulosa'), specular: '#000000' }));
+  novo('nebulosa', new MeshPhongMaterial({ map: mapa('nebulosa'), vertexColors, emissive: '#b8b0b4', emissiveMap: mapa('nebulosa'), specular: '#000000' }));
   novo('placa_luz', new MeshBasicMaterial({ map: mapa('placa_luz'), vertexColors }));
   novo('placa', new MeshPhongMaterial({ map: mapa('placa'), vertexColors, specular: '#242424', shininess: 24 }));
   novo('casco', new MeshPhongMaterial({ map: mapa('casco'), vertexColors, specular: '#7a8290', shininess: 40, envMap: reflexo, reflectivity: 0.12, combine: MixOperation }));

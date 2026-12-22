@@ -2,7 +2,7 @@ import { BoxGeometry, BufferAttribute, Color, Group, type Material, Mesh, PlaneG
 import { existeModelo } from '../../motor/modelos';
 import { SEM_TELA } from '../calcada/gente';
 import { abrirKit, Montagem, type Pecas } from '../calcada/kit';
-import { BARRIL, CANCELA, type IdSala, type Lugar, type Mapa, PORTAS, type Sala, SALAS, trechos } from './mapa';
+import { ARCADA, BARRIL, CANCELA, type IdSala, type Lugar, type Mapa, PORTAS, type Sala, SALAS, trechos } from './mapa';
 import { vestirEstudio } from './materiais';
 import { ALTO_DO_LASER, GRADE_ABERTA, type Mecanismos } from './mecanismos';
 
@@ -27,6 +27,9 @@ export class Estudio {
   readonly #vaivens: Group[] = [];
   readonly #barris: Group[] = [];
   readonly #raios: { nucleo: Mesh; halo: Mesh }[] = [];
+  /** Tiro de mentira da batalha pendurada no teto. */
+  #tiro: Group | null = null;
+  #apagaTiro = 0;
 
   async carregar(mapa: Mapa, mecanismos: Mecanismos): Promise<void> {
     this.raiz.add(...Object.values(this.#salas));
@@ -63,6 +66,7 @@ export class Estudio {
       g.position.set(x, BARRIL.raio, b.z);
       g.rotation.z = -x / BARRIL.raio;
     }
+    if (this.#tiro && tempo > this.#apagaTiro) this.#tiro.visible = false;
     for (const [i, { nucleo, halo }] of this.#raios.entries()) {
       const l = m.lasers[i]!;
       // Pisca fraco antes de acender: dá tempo de parar.
@@ -71,6 +75,16 @@ export class Estudio {
       halo.visible = l.ligado || aviso;
       halo.scale.y = l.ligado ? 1 + 0.16 * Math.sin(tempo * 40 + i) : 0.3;
     }
+  }
+
+  /** Risca um raio no ar entre dois pontos, por um instante. */
+  atirar(de: Vector3, ate: Vector3, agora: number): void {
+    if (!this.#tiro) return;
+    this.#tiro.position.lerpVectors(de, ate, 0.5);
+    this.#tiro.scale.z = de.distanceTo(ate);
+    this.#tiro.lookAt(ate);
+    this.#tiro.visible = true;
+    this.#apagaTiro = agora + 0.32;
   }
 
   /** As peças de molde e os materiais que nenhuma malha usa não estão na cena: a fase não os alcança. */
@@ -129,6 +143,18 @@ export class Estudio {
       this.#salas.espaco.add(nucleo, halo);
       this.#raios.push({ nucleo, halo });
     }
+    this.#tiro = new Group();
+    this.#tiro.visible = false;
+    this.#tiro.add(new Mesh(new BoxGeometry(0.07, 0.07, 1), this.#materiais.get('raio')));
+    for (const deitado of [false, true]) {
+      const plano = new PlaneGeometry(1, 0.9);
+      pintar(plano, '#ff2a1c');
+      esticarHalo(plano);
+      const halo = new Mesh(plano, this.#materiais.get('halo'));
+      halo.rotation.set(deitado ? QUARTO : 0, deitado ? 0 : QUARTO, deitado ? QUARTO : 0);
+      this.#tiro.add(halo);
+    }
+    this.#salas.espaco.add(this.#tiro);
   }
 
   /** Clarão pintado numa parede: `normal` diz para onde ela olha. */
@@ -187,7 +213,7 @@ export class Estudio {
   #patio(m: Montagem): void {
     const s = SALAS.patio;
     this.#piso(m, 'concreto', s.x0 - 1, s.x1 + 1, -60, s.z1, '#d6d0c8', 1 / 6);
-    for (const x of [-0.1, 0.1]) m.caixa('liso', [x, 0.003, 60], [0.085, 0.006, 230], '#cdb12c');
+    for (const x of [-0.1, 0.1]) m.caixa('liso', [x, 0.003, 60], [0.085, 0.006, 230], '#cdb548');
     for (const x of [-6.05, 6.05]) m.caixa('liso', [x, 0.003, 104], [0.11, 0.006, 160], '#dcdad4');
     // À direita da tela ficam os galpões escuros, à esquerda os claros.
     for (let i = 0; i < 8; i++) {
@@ -253,7 +279,7 @@ export class Estudio {
   #cozinha(m: Montagem): void {
     const s = SALAS.cozinha;
     this.#paredes(m, s, 'damasco', '#ffffff', 1 / 1.6, '#a85c22');
-    this.#piso(m, 'piso_da_cozinha', s.x0, s.x1, s.z0, s.z1, '#ffffff', 1 / 1.6);
+    this.#piso(m, 'piso_da_cozinha', s.x0, s.x1, s.z0, s.z1, '#ece4dc', 1 / 1.25);
     this.#teto(m, s, [200, 212, 224, 238], 7.6);
     this.#batente(m, 'cozinha');
   }
@@ -266,6 +292,9 @@ export class Estudio {
     m.por('carretel', -50.6, 0, 197.4);
     for (const [x, z] of [[-52.6, 199], [-49, 215], [-50.4, 239.4]] as const) m.por('cabos', x, 0, z);
     m.por('claquete', -49.6, 0.9, 201, -2.4);
+    for (const [x, z] of [[-57.5, 204.5], [-62.5, 217], [-66, 208]] as const) m.por('panelas', x, 5.6, z);
+    m.por('cabos', -63, 0, 238.6, 0.6);
+    m.por('carretel', -61.2, 0, 240);
   }
 
   // ---------------------------------------------------------------- castelo
@@ -309,13 +338,21 @@ export class Estudio {
     const s = SALAS.atelie;
     for (let x = s.x0 + 4; x < s.x1; x += 6) {
       m.por('arco_do_atelie', x, 0, s.z1 - 0.9);
+      m.por('parapeito', x, 0, s.z1 - 0.7);
       this.#halo('atelie', x + 3, 7.9, s.z1 - 1.36, 3.4, '#a02a10', MEIA_VOLTA);
     }
-    for (let z = s.z0 + 3; z < s.z1 - 1; z += 6) m.por('arco_do_atelie', s.x1 - 0.9, 0, z, QUARTO);
+    for (let z = s.z0 + 3; z < s.z1 - 1; z += 6) {
+      m.por('arco_do_atelie', s.x1 - 0.9, 0, z, QUARTO);
+      m.por('parapeito', s.x1 - 0.7, 0, z, QUARTO);
+    }
+    for (const x of ARCADA.slice(1)) m.por('arco_do_atelie', x - 3, 0, 262);
+    // Pontas da arcada até as paredes.
+    for (const [x, l] of [[9.8, 3.2], [42.6, 2.4]] as const) m.caixa('tijolo', [x, 4.5, 262], [l, 9, 0.7], '#6a3c30', 0.5, 0.5);
+   
     for (const x of [18, 24, 30]) m.por('trilhos', x, 0, 256.5);
     m.por('cabos', 21.4, 0, 270);
-    m.por('cabos', 28.4, 0, 266, 0.7);
-    m.por('carretel', 31.8, 0, 266.4);
+    m.por('cabos', 27.6, 0, 266, 0.4);
+    m.por('carretel', 17.4, 0, 266.4);
     m.por('verso', 14, 0, 243.2, 0, 0.95);
     m.por('caixote', 40.8, 0, 247.4, 0.4);
     m.por('claquete', 40.8, 0.9, 247.4, -2.4);

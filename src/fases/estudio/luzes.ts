@@ -26,7 +26,7 @@ export interface Clima {
 
 export const CLIMAS: Record<IdSala, Clima> = {
   patio: {
-    ambiente: '#8c96b8', forcaAmbiente: 0.5, chave: '#fff0d4', forcaChave: 0.9, direcao: [-0.5, 0.8, -0.42], preenchimento: '#a8b4d8', forcaPreenchimento: 0.22,
+    ambiente: '#949cbc', forcaAmbiente: 0.55, chave: '#fff0d6', forcaChave: 1.05, direcao: [-0.66, 0.72, -0.4], preenchimento: '#a8b4d8', forcaPreenchimento: 0.22,
     pontos: [
       { em: [-6.2, 5, 90], cor: '#ff2a14', forca: 30, alcance: 16, vida: 'pisca' },
       { em: [-6.2, 5, 166], cor: '#ff2a14', forca: 34, alcance: 16, vida: 'pisca' },
@@ -41,11 +41,11 @@ export const CLIMAS: Record<IdSala, Clima> = {
     ],
   },
   cozinha: {
-    ambiente: '#a89c80', forcaAmbiente: 0.55, chave: '#fff2cc', forcaChave: 0.78, direcao: [0.55, 0.75, -0.4], preenchimento: '#ffd8a0', forcaPreenchimento: 0.25,
+    ambiente: '#b8ac94', forcaAmbiente: 0.66, chave: '#fff2d0', forcaChave: 0.8, direcao: [0.55, 0.75, -0.4], preenchimento: '#ffd8a0', forcaPreenchimento: 0.25,
     pontos: [{ em: [-59, 5, 211], cor: '#ffe0a8', forca: 26, alcance: 22 }],
   },
   castelo: {
-    ambiente: '#5a628a', forcaAmbiente: 0.42, chave: '#c8d4ff', forcaChave: 0.5, direcao: [-0.55, 0.75, -0.3], preenchimento: '#5a68a8', forcaPreenchimento: 0.25,
+    ambiente: '#7c84a8', forcaAmbiente: 0.6, chave: '#d4dcff', forcaChave: 0.72, direcao: [-0.55, 0.75, -0.3], preenchimento: '#5a68a8', forcaPreenchimento: 0.25,
     pontos: [
       { em: [-26, 3.1, 229.2], cor: '#ff8a2a', forca: 44, alcance: 15, vida: 'fogo' },
       { em: [4, 3.1, 239], cor: '#ff8a2a', forca: 44, alcance: 15, vida: 'fogo' },
@@ -53,7 +53,7 @@ export const CLIMAS: Record<IdSala, Clima> = {
     ],
   },
   atelie: {
-    ambiente: '#4c5488', forcaAmbiente: 0.42, chave: '#ffe8bc', forcaChave: 0.7, direcao: [0.35, 0.8, -0.6], preenchimento: '#5a68c0', forcaPreenchimento: 0.3,
+    ambiente: '#5c6498', forcaAmbiente: 0.5, chave: '#ffe8bc', forcaChave: 0.75, direcao: [0.35, 0.8, -0.6], preenchimento: '#5a68c0', forcaPreenchimento: 0.3,
     pontos: [
       { em: [24, 4.2, 274], cor: '#ffdc9a', forca: 44, alcance: 14 },
       { em: [12, 4, 280], cor: '#ff7a2a', forca: 26, alcance: 14, vida: 'fogo' },

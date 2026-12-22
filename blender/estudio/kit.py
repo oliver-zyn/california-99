@@ -806,7 +806,18 @@ def atelie():
         o.caixa(((r + .22) * np.cos(t), base + (r + .22) * np.sin(t), 0), (.24, .19, .48), "#a87860" if k % 2 else "#8a5444", "tijolo", giro(z=np.degrees(t)), escala=.5)
     o.caixa((0, (base + larg + 9.2) / 2, 0), (larg, (9.2 - base - larg) / 2, .4), "#6a3c30", "tijolo", sem="yYxX", escala=.5)
     o.caixa((0, 7.55, 0), (larg, .10, .52), "#8a8490", "pedra")
-    o.caixa((0, .30, .5), (larg, .30, .12), "#6a6672", "pedra", sem="xXy", escala=.34)
+
+    o = obra("parapeito", False)  # fecha o vão embaixo, nos arcos encostados na parede
+    o.caixa((0, .36, 0), (3.0, .36, .14), "#6a6672", "pedra", sem="xXy", escala=.34), o.caixa((0, .77, 0), (3.0, .05, .22), "#8a8490", "pedra", sem="xXy", escala=.34)
+
+    o = obra("panelas", False)  # varal de panelas pendurado, 3 m em X; a origem é o teto
+    for x in (-1.3, 1.3):
+        o.cano([(x, 0, 0), (x, -2.6, 0)], .012, "#2a2a30", "metal", n=4)
+    o.cano([(-1.5, -2.6, 0), (1.5, -2.6, 0)], .025, "#c8a040", "metal", n=6)
+    for k, x in enumerate(np.linspace(-1.35, 1.35, 9)):
+        r, c = .10 + .035 * (k * 7 % 4), [CROMO, "#b8622a", "#2a2b32"][k % 3]
+        o.cano([(x, -2.58, 0), (x, -2.98, 0)], .010, "#1a1a1e", n=4)
+        o.torno([(.001, -.04), (r * .9, -.04), (r, .06), (r * .93, .05), (r * .85, -.02), (.001, -.025)], (x, -2.98 - r, 0), c, "metal", n=14, g=DEITADO)
 
 
 # ---------------------------------------------------------------- tudo
