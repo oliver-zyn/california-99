@@ -2,7 +2,7 @@
 
 Jogo 3D de navegador com o visual dos jogos do fim dos anos 90: snowboard, corrida, carro e outras fases pela Califórnia.
 
-Dá para jogar oito das onze fases, uma depois da outra: a calçada, a neve, o mar, a floresta, o estúdio, a ponte, a libélula e as flores. As outras estão a caminho.
+Dá para jogar dez das onze fases, uma depois da outra: a calçada, a neve, o mar, a floresta, o estúdio, a ponte, a libélula, as flores, o terremoto e o centro da Terra. A do carro está a caminho.
 
 Na escolha de personagem, a primeira opção é o elenco do clipe: cada fase traz o seu. Quem escolhe RAY, BUCK, DUTCH ou MILO joga com ele em todas. Os pontos e o tempo passam de uma fase para a outra, e entre elas volta metade da vida e o relógio nunca começa com menos de três minutos. Quem perde pode tentar de novo a mesma fase, com os pontos que tinha ao entrar nela.
 
