@@ -15,6 +15,9 @@ export interface Vista {
   campo: number;
 }
 
+/** Quanto a câmera sobe, no máximo, para ver por cima do que tampa o jogador. */
+const SUBIDA_MAXIMA = 2.4;
+
 /** Câmera que persegue a prancha por trás, em ângulos: não atrasa por mais rápido que ela vá. */
 export class Perseguidora {
   readonly #vista: Vista = { volta: 0, distancia: 5, altura: 1.8, mira: 1, desvio: 0.7, campo: 62 };
@@ -69,7 +72,9 @@ export class Perseguidora {
         const [x, z] = [misturar(alvo.x, p.x, t), misturar(alvo.z, p.z, t)];
         falta = Math.max(falta, (chao(x, z) + folga * 0.45 - (alvo.y + 0.25) * (1 - t)) / t - p.y);
       }
-      this.#livre = Math.max(aproximar(this.#livre, Math.max(0, falta), falta > this.#livre ? 26 : 3, dt), 0);
+      // Encostado numa pedra grande não adianta: passar por cima dela seria ir para o alto do morro.
+      falta = limitar(falta, 0, SUBIDA_MAXIMA);
+      this.#livre = Math.max(aproximar(this.#livre, falta, falta > this.#livre ? 26 : 3, dt), 0);
       p.y += this.#livre;
       p.y = Math.max(p.y, chao(p.x, p.z) + folga * 0.75);
     }
@@ -130,7 +135,12 @@ export const PLANOS: readonly Plano[] = [
   { de: PENHASCO - 42, ate: PENHASCO + 1, noAr: false, vista: { volta: -0.75, distancia: 2.7, altura: 0.5, mira: 0.95, desvio: 0.5, campo: 60 }, folga: 0.3 },
 ];
 
-/** O plano que vale agora, ou nenhum: aí é a câmera de costas. */
-export function planoEm(z: number, noAr: boolean, tempoNoAr: number, chegando: number): Plano | null {
-  return PLANOS.find(p => z >= p.de && z < p.ate && (p.noAr ? noAr && tempoNoAr > 0.08 && chegando > 0.42 : true)) ?? null;
+/**
+ * O plano que vale agora, ou nenhum: aí é a câmera de costas. No ar, um plano só entra se ainda houver
+ * voo para ele; senão fica o `atual` até a hora de devolver a vista da pista.
+ */
+export function planoEm(z: number, noAr: boolean, tempoNoAr: number, chegando: number, atual: Plano | null = null): Plano | null {
+  const voa = noAr && chegando > 0.42;
+  const novo = PLANOS.find(p => z >= p.de && z < p.ate && (!p.noAr || (voa && tempoNoAr > 0.08 && (p === atual || chegando > 1.1))));
+  return novo ?? (voa && atual?.noAr ? atual : null);
 }

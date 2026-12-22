@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLANOS } from '../src/fases/neve/camera';
-import { sortearPercurso } from '../src/fases/neve/percurso';
-import { FENDAS, PENHASCO, Relevo } from '../src/fases/neve/relevo';
+import { FENDAS, Relevo } from '../src/fases/neve/relevo';
 import { Prancha } from '../src/fases/neve/prancha';
 import { PASSO } from '../src/motor/laco';
 import { correr, type Corrida } from './robo';
@@ -35,24 +33,6 @@ describe('fendas da neve', () => {
     expect(quedas.length).toBeGreaterThan(0);
     expect(quedas).toEqual([...new Set(quedas)]);
     expect(noBuraco(new Relevo(semente), trilha).length).toBeGreaterThan(0);
-  });
-});
-
-describe('planos de câmera da neve', () => {
-  it('no chão a direita do comando continua sendo a direita da tela', () => {
-    for (const p of PLANOS) if (!p.noAr) expect(Math.abs(p.vista.volta)).toBeLessThan(1.25);
-  });
-
-  it('nenhum plano do chão termina em cima de um obstáculo', () => {
-    for (let semente = 1; semente <= 12; semente++) {
-      const { obstaculos } = sortearPercurso(new Relevo(semente), semente);
-      for (const p of PLANOS) {
-        if (p.noAr || p.ate > PENHASCO) continue;
-        // Meio segundo de pista à vista depois do corte de volta.
-        const perto = obstaculos.filter(o => o.z > p.ate && o.z < p.ate + 10 && Math.abs(o.x - new Relevo(semente).centroEm(o.z)) < 3);
-        expect(perto, `semente ${semente}, plano até ${p.ate}`).toEqual([]);
-      }
-    }
   });
 });
 

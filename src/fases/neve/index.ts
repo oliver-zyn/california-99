@@ -71,6 +71,7 @@ export default function neve(ctx: Contexto): Fase {
   /** Pedras por faixa de 8 m da descida. */
   const pedras = new Map<number, Obstaculo[]>();
   let plano: Plano | null = null;
+  let rumoDaCamera = 0;
 
   const tela = new Perseguidora();
   const malha = new Malha((x, z) => alturaVista(x, z));
@@ -629,14 +630,17 @@ export default function neve(ctx: Contexto): Fase {
       return tela.mirar(camera, visto, 0, vista, { taxa: 3.2 }, dt);
     }
     const chegando = noAr ? prancha.tempoAteOChao() : 0;
-    const novo = momento === 'descida' && protegido < 0.4 ? planoEm(visto.z, noAr, tempoNoAr, chegando) : null;
+    // No tombo a câmera fica onde estava: a batida vira a prancha, não a vista.
+    const caiu = momento === 'tombo';
+    if (!caiu) rumoDaCamera = prancha.rumo;
+    const novo = caiu ? plano : protegido < 0.4 ? planoEm(visto.z, noAr, tempoNoAr, chegando, plano) : null;
     const base = vistaDaDescida(rapidez, noAr, tempoNoAr, inclinado);
     // A vista passeia devagar de um lado para o outro: a prancha e a pose aparecem de lado.
     base.volta = 0.12 + 0.26 * Math.sin(visto.z / 80 + 0.8);
     const vista = novo?.vista ?? base;
     if (novo !== plano) {
       plano = novo;
-      tela.cortar(prancha.rumo, vista);
+      tela.cortar(rumoDaCamera, vista);
       camera.cortar();
     }
     const treme = limitar((rapidez - 20) / 14, 0, 1) * 0.035;
@@ -644,7 +648,7 @@ export default function neve(ctx: Contexto): Fase {
     tela.mirar(
       camera,
       visto,
-      prancha.rumo,
+      rumoDaCamera,
       vista,
       { rolagem: plano ? 0 : -inclinado * 0.11, chao: chaoDaCamera, velocidadeY: prancha.velocidade.y, folga: plano?.folga },
       dt,
