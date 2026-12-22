@@ -119,7 +119,7 @@ export class Rua {
     m('pintura').reflectivity = 0.15;
     m('metal').reflectivity = 0.2;
     m('cartaz').color.set('#c8c6c8');
-    for (const [nome, k] of [['reboco', 1.45], ['tijolo', 2.3], ['predio', 2.6], ['janela', 2.6]] as const) m(nome).color.setScalar(k);
+    for (const [nome, k] of [['reboco', 1.7], ['tijolo', 3.2], ['predio', 3.7], ['janela', 3.4]] as const) m(nome).color.setScalar(k);
     m('cartaz').specular.set('#101010');
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');

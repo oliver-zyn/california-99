@@ -389,7 +389,7 @@ export default function calcada(ctx: Contexto): Fase {
       ceu = criarCeu({ topo: '#4a4e98', horizonte: '#546ca4', sombraDaNuvem: '#6c6ea6', sol: SOL, corDoSol: '#ffa868', cobertura: 0.36, repeticao: 2 });
       ceu.material.uniforms['forcaDoSol']!.value = 0.17;
       cena.add(ceu, sol, sol.target, luzAmbiente('#a08cc8', 0.33), rua.preenchimento, rebatedor, poeira, faiscas);
-      cena.add(new Clarao(SOL, '#ffdccc', '#1e1014'), new Contraste(0.028, 0.74, new Color(0.6, 0.605, 0.65)), reflexos);
+      cena.add(new Clarao(SOL, '#ffdccc', '#1e1014'), new Contraste(0.026, 0.82, new Color(0.595, 0.6, 0.645)), reflexos);
       // Névoa curta: o preto fica só perto da câmera, e o fim da rua sobe para o meio-tom.
       cena.fog = new Fog('#827ca6', 4, 165);
       for (const [i, lugar] of mapa.estrelas.entries()) {
