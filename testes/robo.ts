@@ -38,11 +38,18 @@ export interface Corrida {
   trilha: { x: number; y: number; z: number }[];
 }
 
+export interface Partida {
+  fase: Fase;
+  cena: Scene;
+  fisica: Fisica;
+  personagem: Personagem;
+}
+
 /** Joga a fase inteira sem navegador: com o piloto dela ou com os comandos de `mandar`. */
 export async function correr(
   id: string,
   semente: number,
-  mandar?: (passo: number) => Partial<Comandos>,
+  mandar?: (passo: number, partida: Partida) => Partial<Comandos>,
 ): Promise<Corrida> {
   await prepararFisica();
   const fisica = new Fisica();
@@ -64,7 +71,7 @@ export async function correr(
   const trilha: Corrida['trilha'] = [];
   let passos = 0;
   for (; passos < 60 * 240 && fim === 'tempo'; passos++) {
-    entrada.ler(mandar ? mandar(passos) : fase.piloto());
+    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, personagem }) : fase.piloto());
     fisica.passo();
     fase.passo(PASSO);
     if (placar.passo(PASSO)) fim = 'falhar';

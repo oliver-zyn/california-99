@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { TAU, aproximar, giroCurto, limitar, Mola } from '../../motor/contas';
-import type { Relevo } from './relevo';
+import { PENHASCO, type Relevo } from './relevo';
 
 /** Um pouco mais pesado que o real: a descida fica firme e o salto não boia. */
 export const GRAVIDADE = 13;
@@ -81,7 +81,7 @@ export class Prancha {
 
   por(x: number, z: number, rumo: number, velocidade: number): void {
     this.posicao.set(x, this.relevo.altura(x, z), z);
-    this.relevo.normal(x, z, this.normal);
+    this.#inclinar(x, z, this.normal);
     this.rumo = rumo;
     this.velocidade.set(Math.sin(rumo), 0, Math.cos(rumo)).multiplyScalar(velocidade);
     this.#assentar();
@@ -94,6 +94,11 @@ export class Prancha {
 
   get rapidez(): number {
     return this.velocidade.length();
+  }
+
+  /** Para que lado o chão aponta. Na beira do penhasco vale a neve de trás, não a parede. */
+  #inclinar(x: number, z: number, alvo: Vector3): void {
+    this.relevo.normal(x, z < PENHASCO + 2 ? Math.min(z, PENHASCO - 0.75) : z, alvo);
   }
 
   /** Tira da velocidade a parte que entra ou sai do chão. */
@@ -129,7 +134,7 @@ export class Prancha {
     vira += giroCurto(this.rumo, pista - Math.sign(u) * 0.6) * fora * 4;
     this.rumo += vira * dt;
 
-    relevo.normal(posicao.x, posicao.z, this.normal);
+    this.#inclinar(posicao.x, posicao.z, this.normal);
     const n = this.normal;
     this.#frente.set(Math.sin(this.rumo), 0, Math.cos(this.rumo));
     this.#frente.addScaledVector(n, -this.#frente.dot(n)).normalize();
@@ -165,7 +170,7 @@ export class Prancha {
     const subia = velocidade.y;
     posicao.addScaledVector(velocidade, dt);
     const chao = relevo.altura(posicao.x, posicao.z);
-    relevo.normal(posicao.x, posicao.z, this.#n);
+    this.#inclinar(posicao.x, posicao.z, this.#n);
     const plano = -(this.#n.x * velocidade.x + this.#n.z * velocidade.z) / this.#n.y;
     const vao = posicao.y - chao;
     if (vao > 0.3 || (vao > 0.015 && (subia - plano) / dt > PERNAS)) {
@@ -259,7 +264,7 @@ export class Prancha {
 
   #pousar(): void {
     const { velocidade, normal, posicao } = this;
-    this.relevo.normal(posicao.x, posicao.z, normal);
+    this.#inclinar(posicao.x, posicao.z, normal);
     const impacto = Math.max(0, -velocidade.dot(normal));
     const meias = Math.round(this.giro / Math.PI);
     const torto = Math.abs(this.giro - meias * Math.PI) > 0.95;

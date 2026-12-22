@@ -162,6 +162,7 @@ export const ALTURA_DA_ESCOTILHA = 0.34;
 /** Comboio de tanques na estrada. A origem fica no chão, na traseira; anda para +Z. */
 export function criarCarreta(): Group {
   const carreta = new Group();
+  carreta.name = 'carreta';
   const chapa = pintarTextura(256, 256, (u, v) => {
     const g = 0.5 + 0.1 * fractal(u * 48, v * 6, 3, 6, 6) + 0.05 * fractal(u * 6, v * 24, 3, 7, 6) - ((v * 4) % 1 < 0.02 ? 0.16 : 0);
     return [g, g, g * 0.98];
