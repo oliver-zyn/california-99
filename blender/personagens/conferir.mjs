@@ -628,3 +628,58 @@ test('peso total até 4 MB', () => {
   const total = [...Object.values(elenco), animacoes].reduce((s, g) => s + g.bytes, 0)
   assert.ok(total <= 4 * 1024 * 1024, `${(total / 1048576).toFixed(2)} MB`)
 })
+
+/** Distância de um ponto a um tronco de cone deitado em Y, centrado na origem; negativa por dentro. */
+function ateCabo([x, y, z], [topo, base, comprimento]) {
+  const raio = base + (topo - base) * Math.min(Math.max(y / comprimento + 0.5, 0), 1)
+  const [lado, ponta] = [Math.hypot(x, z) - raio, Math.abs(y) - comprimento / 2]
+  return ponta > 0 ? Math.hypot(Math.max(lado, 0), ponta) : Math.max(lado, ponta)
+}
+
+test('o microfone fica dentro da mão sem entrar nela', () => {
+  const cubo = readFileSync(new URL('../../src/motor/painel/cubo.ts', import.meta.url), 'utf8')
+  const ler = (re) => {
+    const achado = re.exec(cubo)
+    assert.ok(achado, `não achei ${re} em cubo.ts`)
+    return achado.slice(1).flatMap((x) => x.split(',').map(Number))
+  }
+  const [mx, my, mz, gx, gy, gz] = ler(/microfone\(\), mao\.add\(new Vector3\(([^)]+)\)\), \[([^\]]+)\]/)
+  assert.equal(gy, 0, 'a conta abaixo só sabe girar em X e Z')
+  const medidas = ler(/const cabo = new Mesh\(new CylinderGeometry\(([\d., ]+), \d+\)/)
+  const [raio, altura] = [...ler(/SphereGeometry\(([\d.]+),/), ...ler(/bola\.position\.y = ([\d.]+)/)]
+  const pele = pecas.ray.find((p) => p.nome === 'pele')
+  const repouso = elenco.ray.mundo()
+  // O painel prende o microfone no repouso, quando os eixos da mão são os do mundo.
+  const lugar = [mx, my, mz]
+  const centro = [3, 7, 11].map((k, i) => repouso('encaixe_mao_D')[k] - repouso('mao_D')[k] + lugar[i])
+  const [cx, sx, cz, sz] = [Math.cos(gx), Math.sin(gx), Math.cos(gz), Math.sin(gz)]
+  // Do referencial da mão para o do microfone: desfaz o giro em X e depois em Z, como o three os compõe.
+  const volta = [[cz, cx * sz, sx * sz], [-sz, cx * cz, sx * cz], [0, -sx, cx]]
+  // Altura, no cabo, do ponto em que a palma o segura.
+  const pega = volta[1].reduce((s, v, i) => s - v * lugar[i], 0)
+  const grupos = [['mao_D'], ['falange_D', 'ponta_D'], ['polegar_D']].map((g) => recorte(pele, parte(pele, g)))
+  for (let i = 0; i <= quadros(clipes.cantar); i += 3) {
+    const m = animacoes.mundo(clipes.cantar, i / FPS)
+    const emVolta = []
+    const [palma, dedos, polegar] = grupos.map((g) => Math.min(...visaoDe(g, m, 'mao_D', centro, volta).map((p) => {
+      const cabo = ateCabo(p, medidas)
+      if (Math.abs(p[1] - pega) < 0.045 && cabo < 0.02) emVolta.push(Math.atan2(p[2], p[0]))
+      return Math.min(cabo, Math.hypot(p[0], p[1] - altura, p[2]) - raio)
+    })))
+    const vao = `quadro ${i}: palma ${palma.toFixed(4)}, dedos ${dedos.toFixed(4)}, polegar ${polegar.toFixed(4)}`
+    assert.ok(Math.min(palma, dedos, polegar) > -0.002, `entra na mão no ${vao}`)
+    assert.ok(palma < 0.008 && dedos < 0.006 && polegar < 0.006, `solto no ${vao}`)
+    // Entre um vértice e outro o cabo poderia furar a pele: nenhum ponto do eixo fica dentro dela.
+    const o = m('mao_D')
+    const eixo = []
+    for (let y = -medidas[2] / 2; y <= medidas[2] / 2; y += 0.004) {
+      const local = [0, 1, 2].map((k) => centro[k] + volta[1][k] * y)
+      eixo.push(...[0, 1, 2].map((k) => o[k * 4] * local[0] + o[k * 4 + 1] * local[1] + o[k * 4 + 2] * local[2] + o[k * 4 + 3]))
+    }
+    assert.equal(fundo(eixo, posar(pele, m), pele.indices), 0, `o cabo atravessa a pele no quadro ${i}`)
+    // Encostar por fora dos dedos não é segurar: há pele em toda a volta do cabo.
+    emVolta.sort((a, b) => a - b)
+    const buraco = Math.max(0, ...emVolta.map((a, k) => (emVolta[(k + 1) % emVolta.length] - a + 2 * Math.PI) % (2 * Math.PI)))
+    assert.ok(emVolta.length > 1 && buraco < (2 * Math.PI) / 3, `a mão não dá a volta no cabo no quadro ${i}`)
+  }
+})
