@@ -13,6 +13,8 @@ const DISTANCIA_DA_MORDIDA = 1.15;
 const ESQUIVA = 0.38;
 /** Com o focinho a esta distância, o tubarão não corrige mais o rumo: é a hora de escapar. */
 const TRAVA = 6;
+/** Metros do eixo do tubarão até o quadril de quem passa rente a ele. */
+const CORPO = 1.15;
 const VELOCIDADE_DO_ATAQUE = 11.5;
 export const ANUNCIO = 1.15;
 /** Daqui em diante, o próximo ataque é o último. */
@@ -181,6 +183,9 @@ export class Cacador {
     this.posicao.addScaledVector(this.velocidade, dt);
     this.fundo.empurrar(this.posicao, 1.2);
     this.posicao.y = Math.min(this.posicao.y, -1.8);
+    // Na investida, só quem arrancou é jogado para o lado; os outros são mordidos.
+    const rente = this.estado === 'investida' ? jogador.desdeArrancada < 0.9 : this.estado === 'passou' || this.estado === 'ronda';
+    if (rente) this.#afastarJogador(dt, jogador);
 
     const abre =
       this.estado === 'anuncio' ? degrau(0.1, 0.8, this.tempo)
@@ -198,6 +203,19 @@ export class Cacador {
       alvo.copy(posicao).addScaledVector(velocidade, falta);
       falta = Math.min(1.4, Math.max(0, alvo.distanceTo(this.posicao) - FOCINHO) / VELOCIDADE_DO_ATAQUE);
     }
+  }
+
+  /** O corpo que passa rente empurra o jogador para o lado, em vez de atravessá-lo. */
+  #afastarJogador(dt: number, jogador: Nadador): void {
+    const p = jogador.posicao;
+    this.frente(rota);
+    ponta.copy(p).sub(this.posicao);
+    ponta.addScaledVector(rota, -limitar(ponta.dot(rota), -FOCINHO, FOCINHO + 0.6));
+    const d = ponta.length();
+    if (d >= CORPO) return;
+    if (d < 0.01) ponta.set(rota.z, 0, -rota.x);
+    p.addScaledVector(ponta.normalize(), Math.min(CORPO - d, 14 * dt));
+    this.fundo.empurrar(p, 0.55);
   }
 
   #virar(dt: number, agilidade: number): void {

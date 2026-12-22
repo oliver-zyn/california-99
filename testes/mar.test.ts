@@ -142,8 +142,10 @@ describe('nado', () => {
 type Reacao = (c: Cacador, n: Nadador) => Partial<ComandosDoNado>;
 
 /** Nada pela baía por 35 s em várias sementes e conta os ataques e as mordidas. */
-function atacar(reagir: Reacao): { ataques: number; mordidas: number; menorAviso: number } {
-  const conta = { ataques: 0, mordidas: 0, menorAviso: Infinity };
+function atacar(reagir: Reacao): { ataques: number; mordidas: number; menorAviso: number; dentro: number } {
+  const conta = { ataques: 0, mordidas: 0, menorAviso: Infinity, dentro: 0 };
+  const eixo = new Vector3();
+  const ate = new Vector3();
   for (let semente = 1; semente <= 20; semente++) {
     const fundo = new Fundo(semente);
     const n = new Nadador(fundo);
@@ -164,6 +166,9 @@ function atacar(reagir: Reacao): { ataques: number; mordidas: number; menorAviso
       const y = limitar((fundo.altura(fundo.caminho(z), z) + 7 - n.posicao.y) * 0.3, -1, 1);
       n.passo(1 / 60, { x, y, arrancar: false, forte: false, ...reagir(c, n) });
       c.passo(1 / 60, n);
+      ate.copy(n.posicao).sub(c.posicao);
+      ate.addScaledVector(c.frente(eixo), -limitar(ate.dot(eixo), -2, 2));
+      if (ate.length() < 0.7) conta.dentro++;
     }
   }
   return conta;
@@ -179,10 +184,12 @@ describe('tubarão', () => {
   });
 
   it.each([-1, 1])('erra quem arranca para o lado %i na hora certa', lado => {
-    const { ataques, mordidas } = atacar((c, n) =>
+    const { ataques, mordidas, dentro } = atacar((c, n) =>
       c.estado === 'investida' ? { x: lado, arrancar: c.focinho.distanceTo(n.posicao) < 4.8 } : {});
     expect(ataques).toBeGreaterThan(30);
     expect(mordidas / ataques).toBeLessThan(0.2);
+    // O corpo dele passa ao lado, nunca por dentro do jogador.
+    expect(dentro).toBeLessThan(6);
   });
 });
 
