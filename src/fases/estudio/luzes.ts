@@ -68,7 +68,9 @@ const QUANTOS = 3;
 export class Luzes {
   readonly raiz = new Group();
   readonly #ambiente = new AmbientLight();
-  readonly #chave = new Sol({ direcao: new Vector3(0, 1, 0), sombra: 34 });
+  /** Uma por sala, só a da vez acesa: a direção de um `Sol` não muda depois de criado. */
+  readonly #chaves = Object.fromEntries((Object.keys(CLIMAS) as IdSala[]).map(id => [id, new Sol({ direcao: new Vector3(...CLIMAS[id].direcao), sombra: 34 })])) as Record<IdSala, Sol>;
+  #chave = this.#chaves.patio;
   readonly #preenchimento = new DirectionalLight();
   readonly #pontos = Array.from({ length: QUANTOS }, () => new PointLight('#ffffff', 0, 10, 1.6));
   readonly #alvo = { ambiente: new Color(), chave: new Color(), preenchimento: new Color() };
@@ -76,7 +78,8 @@ export class Luzes {
   #pressa = Infinity;
 
   constructor() {
-    this.raiz.add(this.#ambiente, this.#chave, this.#chave.target, this.#preenchimento, ...this.#pontos);
+    this.raiz.add(this.#ambiente, this.#preenchimento, ...this.#pontos);
+    for (const c of Object.values(this.#chaves)) this.raiz.add(c, c.target);
     this.trocar('patio', true);
   }
 
@@ -87,11 +90,14 @@ export class Luzes {
     this.#alvo.ambiente.set(ambiente);
     this.#alvo.chave.set(chave);
     this.#alvo.preenchimento.set(preenchimento);
-    this.#chave.direcao.set(...direcao).normalize();
+    const antes = this.#chave;
+    this.#chave = this.#chaves[sala];
+    this.#chave.color.copy(antes.color);
+    this.#chave.intensity = antes.intensity;
+    for (const c of Object.values(this.#chaves)) c.visible = c === this.#chave;
     this.#preenchimento.position.set(-direcao[0], 0.5, -direcao[2]);
     this.#pontos.forEach((p, i) => {
       const novo = this.#clima.pontos[i];
-      p.visible = true;
       if (!novo) return void (p.intensity = 0);
       p.position.set(...novo.em);
       p.color.set(novo.cor);

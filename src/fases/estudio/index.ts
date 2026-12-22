@@ -350,7 +350,7 @@ export default function estudio(ctx: Contexto): Fase {
       piloto = new Piloto(mundo, trilho, equipe, mecanismos);
       await gentes.carregar(['seguranca', 'tecnico', 'cozinheiro', 'cavaleiro', 'astronauta']);
       await pausa(0.4);
-      await cenario.carregar(mapa);
+      await cenario.carregar(mapa, mecanismos);
       await pausa(0.85);
       equipe.povoar(cena, gentes, mapa.gente, semente);
       ceu = criarCeu({ topo: '#2f4fae', horizonte: '#a9bdf0', sombraDaNuvem: '#8b9ad8', cobertura: 0.55, repeticao: 2 });
@@ -430,7 +430,7 @@ export default function estudio(ctx: Contexto): Fase {
       raiz.visible = !(momento === 'corrida' && jogador.protegido > 1.4 && Math.floor(jogador.protegido * 12) % 3 === 2);
       personagem.atualizar(dt);
       equipe.desenhar(alfa, dt);
-      cenario.desenhar(mecanismos, alfa, relogio, dt);
+      cenario.desenhar(mecanismos, alfa, relogio);
       poeira.atualizar(dt);
       faiscas.atualizar(dt);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0012;

@@ -65,7 +65,7 @@ interface Posta {
 }
 
 /** Só estes materiais recebem a cor sorteada. */
-const TINGIDOS = new Set(['pintura', 'tijolo', 'reboco', 'predio']);
+const TINGIDOS = new Set(['pintura', 'tijolo', 'reboco', 'predio', 'chapa']);
 
 /**
  * Junta muitas peças paradas em poucas malhas, uma por material e por trecho de Z. O que fica longe
@@ -90,8 +90,15 @@ export class Montagem {
     return this;
   }
 
-  /** Caixa reta com a textura medida em metros. `tamanho` é a caixa inteira; `repete`, vezes por metro. */
-  caixa(material: string, centro: readonly [number, number, number], tamanho: readonly [number, number, number], cor: ColorRepresentation, repete = 0.33): this {
+  /**
+   * Caixa reta com a textura medida em metros. `tamanho` é a caixa inteira; `repete`, vezes por metro na
+   * horizontal e na vertical; `pe`, quanto da cor sobra embaixo, para a parede escurecer perto do chão.
+   */
+  caixa(
+    material: string, centro: readonly [number, number, number], tamanho: readonly [number, number, number], cor: ColorRepresentation,
+    repete: number | readonly [number, number] = 0.33, pe = 1,
+  ): this {
+    const [ru, rv] = typeof repete === 'number' ? [repete, repete] : repete;
     const [hx, hy, hz] = tamanho.map(t => t / 2) as [number, number, number];
     const c = new Color(cor);
     const parte: Parte = {
@@ -110,9 +117,10 @@ export class Montagem {
         const p = n.clone().addScaledVector(u, a).addScaledVector(v, b).multiply(meia);
         parte.posicao.set([p.x + centro[0], p.y + centro[1], p.z + centro[2]], i * 3);
         parte.normal.set([n.x, n.y, n.z], i * 3);
-        parte.cor.set([c.r, c.g, c.b], i * 3);
+        const luz = p.y < 0 ? pe : 1;
+        parte.cor.set([c.r * luz, c.g * luz, c.b * luz], i * 3);
         const q = p.add(new Vector3(...centro));
-        parte.uv.set([(Math.abs(n.x) > 0.5 ? q.z : q.x) * repete, (Math.abs(n.y) > 0.5 ? q.z : q.y) * repete], i * 2);
+        parte.uv.set([(Math.abs(n.x) > 0.5 ? q.z : q.x) * ru, (Math.abs(n.y) > 0.5 ? q.z : q.y) * rv], i * 2);
       }
       parte.indice.set([0, 1, 2, 0, 2, 3].map(i => i + f * 4), f * 6);
     }

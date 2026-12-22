@@ -166,6 +166,9 @@ export const BARRIL = { de: 32, ate: -22, rapidez: 5.2, periodo: 13, raio: 0.46 
 const COLUNAS = [-40, -33, -19, -12, -5, 12, 19, 30];
 const COSTAS = Math.PI;
 
+/** Giro de quem está em (x, z) e olha para o alvo. */
+const mirando = (x: number, z: number, alvoX: number, alvoZ: number) => Math.atan2(alvoX - x, alvoZ - z);
+
 export function sortearMapa(semente: number): Mapa {
   const s = new Sorteio(semente * 17 + 11);
   const m: Mapa = { lugares: [], solidos: [], gente: [], lasers: [], grades: [], vaivens: [], barris: [], estrelas: [] };
@@ -185,18 +188,18 @@ export function sortearMapa(semente: number): Mapa {
   por('patio', 'guarita', 5.75, CANCELA + 0.6, [1.2, 1.4, 3.2]);
   m.solidos.push({ x: 0, z: CANCELA, hx: 5, hz: 0.09, topo: 1.02, base: 0.6 });
   por('patio', 'moto', 4.9, 40.5, [0.45, 1.05, 1.1], 0.2);
-  por('patio', 'camera_tripe', -5.6, 41, [0.45, 0.45, 1.7], -0.6);
+  por('patio', 'camera_tripe', -5.6, 41, [0.45, 0.45, 1.7], mirando(-5.6, 41, 0, 50));
   por('patio', 'caixote', 4.75, 51.4, [0.45, 0.45, 0.9]);
   por('patio', 'container', 4.75, 55.4, [1.25, 3.05, 2.25]);
   por('patio', 'van', -5.3, 58, [0.98, 2.45, 1.95], 0, { tinta: '#5c6470' });
   por('patio', 'carro_1', 5.1, 68, [0.92, 2.25, 1.3], 0.12, { tinta: '#9a1fa8' });
-  por('patio', 'holofote', -5.8, 66, [0.5, 0.5, 2.4], -0.8);
+  por('patio', 'holofote', -5.8, 66, [0.5, 0.5, 2.4], mirando(-5.8, 66, 0, 72));
   por('patio', 'caixa_grande', -5.2, 80, [0.95, 0.95, 1.8]);
   por('patio', 'caixote', -3.7, 79.6, [0.45, 0.45, 0.9], 0.3);
-  por('patio', 'camera_tripe', 5.4, 84, [0.45, 0.45, 1.7], 2.6);
+  por('patio', 'camera_tripe', 5.4, 84, [0.45, 0.45, 1.7], mirando(5.4, 84, 0, 76));
   por('patio', 'carro_0', 5.0, 95, [0.94, 2.4, 1.36], 0, { tinta: '#d8d4c8' });
-  por('patio', 'cadeira', -5.6, 91, [0.35, 0.35, 0.95], 1.2);
-  por('patio', 'cadeira', -5.7, 92.6, [0.35, 0.35, 0.95], 1.9);
+  por('patio', 'cadeira', -5.6, 91, [0.35, 0.35, 0.95], mirando(-5.6, 91, 0, 88));
+  por('patio', 'cadeira', -5.7, 92.6, [0.35, 0.35, 0.95], mirando(-5.7, 92.6, 0, 94));
   // Barreira de obra: três peças fecham o pátio, menos uma ponta que muda de lado.
   const aberta = s.escolher([-1, 1]);
   for (const x of [-3.6, 0, 3.6]) por('patio', 'barreira', x + aberta * -1.2, 112, [1.75, 0.3, 1.0]);
@@ -206,7 +209,7 @@ export function sortearMapa(semente: number): Mapa {
   por('patio', 'araras', -5.6, 128.2, [0.34, 0.8, 1.6]);
   por('patio', 'container', 5.0, 148, [1.25, 3.05, 2.25], COSTAS);
   por('patio', 'carro_2', 4.6, 162, [0.92, 2.3, 1.2], 0.5, { tinta: '#c8202a' });
-  por('patio', 'holofote', -5.7, 156, [0.5, 0.5, 2.4], -0.4);
+  por('patio', 'holofote', -5.7, 156, [0.5, 0.5, 2.4], mirando(-5.7, 156, 0, 148));
   por('patio', 'caixa_grande', 1.5, 180, [0.95, 0.95, 1.8], 0.2);
   por('patio', 'caixa_grande', 3.8, 181, [0.95, 0.95, 1.8], -0.1);
   m.vaivens.push({ peca: 'painel', sala: 'patio', de: [-4.4, 101], ate: [4.4, 101], hx: 1.7, hz: 0.12, topo: 2.6, base: 0, periodo: 9, fase: s.valor() * 9 });
@@ -226,11 +229,11 @@ export function sortearMapa(semente: number): Mapa {
   // ------------------------------------------------ espaço
   por('espaco', 'caixa_grande', -9.6, 163.5, [0.95, 0.95, 1.8]);
   por('espaco', 'caixa_grande', -9.7, 161.4, [0.95, 0.95, 1.8], 0.15);
-  por('espaco', 'cadeira', -13, 162.4, [0.35, 0.35, 0.95], -0.5);
-  por('espaco', 'cadeira', -14.4, 161.6, [0.35, 0.35, 0.95], -0.2);
-  por('espaco', 'camera_tripe', -16.4, 164.4, [0.45, 0.45, 1.7], -1.2);
-  por('espaco', 'holofote', -11, 178, [0.5, 0.5, 2.4], -1.9);
-  por('espaco', 'holofote', -59, 163, [0.5, 0.5, 2.4], 1.2);
+  por('espaco', 'cadeira', -13, 162.4, [0.35, 0.35, 0.95], mirando(-13, 162.4, -24, 166));
+  por('espaco', 'cadeira', -14.4, 161.6, [0.35, 0.35, 0.95], mirando(-14.4, 161.6, -24, 166));
+  por('espaco', 'camera_tripe', -16.4, 164.4, [0.45, 0.45, 1.7], mirando(-16.4, 164.4, -26, 170));
+  por('espaco', 'holofote', -11, 178, [0.5, 0.5, 2.4], mirando(-11, 178, -26, 172));
+  por('espaco', 'holofote', -59, 163, [0.5, 0.5, 2.4], mirando(-59, 163, -46, 172));
   por('espaco', 'refletor', -31, 153, [0.5, 0.5, 2.2], 0);
   por('espaco', 'refletor', -50.5, 188.5, [0.5, 0.5, 2.2], 2.5);
   por('espaco', 'rocha', -27, 171.5, [1.7, 1.4, 1.15], 0.4);
@@ -264,8 +267,8 @@ export function sortearMapa(semente: number): Mapa {
   por('cozinha', 'mesa', -57.5, 204.5, [4.2, 0.65, 0.88]);
   por('cozinha', 'mesa', -62.5, 217, [4.2, 0.65, 0.88]);
   por('cozinha', 'cadeira_cozinha', -52.4, 205, [0.3, 0.3, 0.9], 0.6);
-  por('cozinha', 'holofote', -48, 196, [0.5, 0.5, 2.4], -2.4);
-  por('cozinha', 'camera_tripe', -49.5, 220.6, [0.45, 0.45, 1.7], -1.9);
+  por('cozinha', 'holofote', -48, 196, [0.5, 0.5, 2.4], mirando(-48, 196, -58, 204));
+  por('cozinha', 'camera_tripe', -49.5, 220.6, [0.45, 0.45, 1.7], mirando(-49.5, 220.6, -60, 217));
   por('cozinha', 'caixa_grande', -48.2, 243.8, [0.95, 0.95, 1.8]);
   por('cozinha', 'caixote', -50.1, 244.4, [0.45, 0.45, 0.9], 0.2);
   por('cozinha', 'armario', -55, 245.2, [1.1, 0.5, 2.2], COSTAS);
@@ -293,8 +296,8 @@ export function sortearMapa(semente: number): Mapa {
   por('castelo', 'bau', 12, 229.4, [0.8, 0.5, 0.8]);
   por('castelo', 'armadura', -33, 229.4, [0.4, 0.4, 2], 0.2);
   por('castelo', 'armadura', 19, 238.8, [0.4, 0.4, 2], COSTAS);
-  por('castelo', 'holofote', 32, 228.4, [0.5, 0.5, 2.4], -1.2);
-  por('castelo', 'camera_tripe', -43.6, 239.6, [0.45, 0.45, 1.7], 1.9);
+  por('castelo', 'holofote', 32, 228.4, [0.5, 0.5, 2.4], mirando(32, 228.4, 24, 238));
+  por('castelo', 'camera_tripe', -43.6, 239.6, [0.45, 0.45, 1.7], mirando(-43.6, 239.6, -30, 234));
   m.barris.push({ z: 232.4, fase: s.valor() * 4 }, { z: 235.8, fase: 6 + s.valor() * 4 });
   m.gente.push(
     { papel: 'pega', modelo: 'cavaleiro', sala: 'castelo', x: -16, z: 234 + s.entre(-1.5, 1.5), rumo: -1.57 },
@@ -312,10 +315,10 @@ export function sortearMapa(semente: number): Mapa {
   por('atelie', 'busto', 19, 278.4, [0.4, 0.4, 1.7], 0.5);
   por('atelie', 'busto', 11, 262, [0.4, 0.4, 1.7], 1.5);
   por('atelie', 'mesa_longa', 12.4, 270, [0.55, 2.6, 0.85], Math.PI / 2);
-  por('atelie', 'holofote', 16, 255, [0.5, 0.5, 2.4], 0.6);
+  por('atelie', 'holofote', 16, 255, [0.5, 0.5, 2.4], mirando(16, 255, 24, 280));
   por('atelie', 'refletor', 33, 252, [0.5, 0.5, 2.2], -0.6);
-  por('atelie', 'camera_tripe', 29.6, 268.5, [0.45, 0.45, 1.7], -0.35);
-  por('atelie', 'cadeira', 31.4, 270, [0.35, 0.35, 0.95], -0.4);
+  por('atelie', 'camera_tripe', 29.6, 268.5, [0.45, 0.45, 1.7], mirando(29.6, 268.5, 24, 280));
+  por('atelie', 'cadeira', 31.4, 270, [0.35, 0.35, 0.95], mirando(31.4, 270, 24, 280));
   por('atelie', 'caixa_grande', 42.6, 246, [0.95, 0.95, 1.8]);
   m.vaivens.push({ peca: 'camera_trilho', sala: 'atelie', de: [15.5, 256.5], ate: [34, 256.5], hx: 1.0, hz: 0.6, topo: 1.9, base: 0, periodo: 10, fase: s.valor() * 10 });
   m.gente.push(
@@ -331,34 +334,44 @@ export function sortearMapa(semente: number): Mapa {
 }
 
 /** Espessura das paredes entre os cenários. */
-export const PAREDE = 0.6;
+const PAREDE = 0.6;
 
-/** As quatro paredes de cada sala, com os vãos das portas abertos. Uma parede entre duas salas sai uma vez só. */
-export function paredes(): Solido[] {
-  const saida: Solido[] = [];
-  const trecho = (eixo: 'x' | 'z', em: number, a: number, b: number) => {
+export interface Trecho {
+  /** A parede corta em X ou em Z, em `em`, e vai de `de` a `ate` no outro eixo. */
+  eixo: 'x' | 'z';
+  em: number;
+  /** Para que lado fica a sala. */
+  dentro: 1 | -1;
+  de: number;
+  ate: number;
+  /** Por cima de uma porta: só existe acima do vão. */
+  verga: boolean;
+}
+
+/** As quatro paredes de uma sala, partidas nas portas. */
+export function trechos(sala: Sala): Trecho[] {
+  const saida: Trecho[] = [];
+  const lado = (eixo: 'x' | 'z', em: number, dentro: 1 | -1, a: number, b: number) => {
     let de = a;
-    const vaos = PORTAS.filter(p => p.eixo === eixo && Math.abs(p[eixo] - em) < 0.1).map(p => (eixo === 'x' ? p.z : p.x) - p.vao / 2);
-    const larguras = PORTAS.filter(p => p.eixo === eixo && Math.abs(p[eixo] - em) < 0.1).map(p => p.vao);
-    for (const [i, v] of [...vaos.entries()].sort((p, q) => p[1] - q[1])) {
-      if (v < a || v > b) continue;
-      saida.push(pedaco(eixo, em, de, v));
-      de = v + larguras[i]!;
+    const vaos = PORTAS.filter(p => p.eixo === eixo && Math.abs(p[eixo] - em) < 0.1).map(p => ({ meio: eixo === 'x' ? p.z : p.x, vao: p.vao }));
+    for (const { meio, vao } of vaos.filter(v => v.meio > a && v.meio < b).sort((p, q) => p.meio - q.meio)) {
+      saida.push({ eixo, em, dentro, de, ate: meio - vao / 2, verga: false }, { eixo, em, dentro, de: meio - vao / 2, ate: meio + vao / 2, verga: true });
+      de = meio + vao / 2;
     }
-    saida.push(pedaco(eixo, em, de, b));
+    saida.push({ eixo, em, dentro, de, ate: b, verga: false });
   };
-  for (const s of Object.values(SALAS)) {
-    trecho('x', s.x0, s.z0, s.z1);
-    trecho('x', s.x1, s.z0, s.z1);
-    trecho('z', s.z0, s.x0, s.x1);
-    trecho('z', s.z1, s.x0, s.x1);
-  }
+  lado('x', sala.x0, 1, sala.z0, sala.z1);
+  lado('x', sala.x1, -1, sala.z0, sala.z1);
+  lado('z', sala.z0, 1, sala.x0, sala.x1);
+  lado('z', sala.z1, -1, sala.x0, sala.x1);
   return saida;
 }
 
-function pedaco(eixo: 'x' | 'z', em: number, a: number, b: number): Solido {
-  const [meio, metade] = [(a + b) / 2, (b - a) / 2];
-  return eixo === 'x' ? { x: em, z: meio, hx: PAREDE / 2, hz: metade, topo: 12 } : { x: meio, z: em, hx: metade, hz: PAREDE / 2, topo: 12 };
+function paredes(): Solido[] {
+  return Object.values(SALAS).flatMap(trechos).filter(t => !t.verga).map(({ eixo, em, de, ate }) => {
+    const [meio, metade] = [(de + ate) / 2, (ate - de) / 2];
+    return eixo === 'x' ? { x: em, z: meio, hx: PAREDE / 2, hz: metade, topo: 12 } : { x: meio, z: em, hx: metade, hz: PAREDE / 2, topo: 12 };
+  });
 }
 
 export function salaEm(x: number, z: number, antes: IdSala): IdSala {
