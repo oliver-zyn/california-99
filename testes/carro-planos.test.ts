@@ -358,6 +358,26 @@ describe('carro: materiais', () => {
     expect(dentro / fora).toBeLessThan(0.02);
   });
 
+  it('a beirada de baixo da lataria não dobra para cima, onde pegaria o brilho do céu', () => {
+    const { json, ler } = abrir('public/modelos/carro/conversivel.glb');
+    const corpo = json.nodes.find(n => n.name === 'corpo')!;
+    let [certa, dobrada] = [0, 0];
+    for (const p of json.meshes[corpo.mesh!]!.primitives) {
+      if (json.materials[p.material]!.name !== 'pintura') continue;
+      const pontos = ler(p.attributes['POSITION']!).map(q => new Vector3(...q));
+      const indices = ler(p.indices).flat();
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => pontos[indices[i + k]!]!) as [Vector3, Vector3, Vector3];
+        if (Math.max(a.y, b.y, c.y) > 0.42) continue;
+        const n = b.clone().sub(a).cross(c.clone().sub(a));
+        if (n.y > n.length() * 0.3) dobrada += n.length();
+        else certa += n.length();
+      }
+    }
+    expect(certa).toBeGreaterThan(0);
+    expect(dobrada / certa).toBeLessThan(0.002);
+  });
+
   it('o vidro do trânsito é quase preto e reflete', () => {
     const { json, ler } = abrir('public/modelos/carro/transito.glb');
     for (const no of json.nodes.filter(n => n.name.endsWith('_detalhe') && n.name !== 'roda_detalhe')) {

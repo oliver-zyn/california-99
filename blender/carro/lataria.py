@@ -20,11 +20,13 @@ class Forma:
         pontos = [
             [0, t], [0.36 * l, t - 0.003], [(0.66 + 0.06 * q) * l, t - 0.4 * (t - o) * 0.35 - 0.004], [(0.85 + 0.05 * q) * l, o + (t - o) * 0.3 + 0.008],
             [(0.955 + 0.02 * q) * l, o - 0.018], [0.995 * l, c + 0.035], [l, c - 0.02], [0.985 * l, (c + f) / 2],
-            [0.972 * l, f + 0.09], [0.94 * l, f + 0.015], [0.86 * l, f], [0, f],
+            [0.972 * l, f + 0.09], [0.94 * l, f + 0.015], [0.86 * l, f],
+            # Sem estes dois, o vão comprido do fundo puxa a curva e dobra a beirada para cima.
+            [0.7 * l, f], [0.46 * l, f], [0, f],
         ]
         return m.suave(pontos, divide)
 
-    def casca(self, estacoes=72, divide=(2, 2, 3, 4, 4, 3, 3, 3, 3, 2, 2), ponta=4):
+    def casca(self, estacoes=72, divide=(2, 2, 3, 4, 4, 3, 3, 3, 3, 2, 1, 1, 1), ponta=4):
         """Anel fechado em cada estação; nas pontas o anel encolhe e arredonda a quina."""
         q = self.chanfro
         zs = [(z, 0.0) for z in np.linspace(self.de + q, self.ate - q, estacoes)]
