@@ -1,0 +1,242 @@
+import {
+  BufferGeometry,
+  DirectionalLight,
+  Float32BufferAttribute,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Path,
+  PerspectiveCamera,
+  Scene,
+  Shape,
+  ShapeGeometry,
+  Vector3,
+  type WebGLRenderer,
+} from 'three';
+import { degrau, entradaSaida, limitar, misturar, saidaCubica } from '../contas';
+import { pintarTextura } from '../efeitos/texturas';
+import { luzAmbiente } from '../luz';
+import type { Elenco } from '../modelos';
+import { escrever, escreverNumero } from '../painel/fonte';
+import type { Personagem } from '../personagem';
+import { fractal } from '../sorteio';
+import { type IdPersonagem, PERSONAGENS } from '../tipos';
+import { criarCeuDosMenus } from './ceuDosMenus';
+
+const ORDEM: IdPersonagem[] = ['ray', 'buck', 'dutch', 'milo'];
+const L = 3.05;
+const A = 2.39;
+/** Distância do eixo até a face da frente. */
+const R = 2.2;
+const GIRO = 0.5;
+
+type Canto = [number, number, number];
+
+function quadrilatero([a, b, c, d]: [Canto, Canto, Canto, Canto]): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
+  g.setAttribute('uv', new Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+function moldura(l: number, a: number, raio: number, traco: number): ShapeGeometry {
+  const contorno = <T extends Path>(p: T, x: number, y: number, r: number): T => {
+    p.moveTo(-x + r, -y);
+    p.lineTo(x - r, -y);
+    p.quadraticCurveTo(x, -y, x, -y + r);
+    p.lineTo(x, y - r);
+    p.quadraticCurveTo(x, y, x - r, y);
+    p.lineTo(-x + r, y);
+    p.quadraticCurveTo(-x, y, -x, y - r);
+    p.lineTo(-x, -y + r);
+    p.quadraticCurveTo(-x, -y, -x + r, -y);
+    return p;
+  };
+  const forma = contorno(new Shape(), l / 2, a / 2, raio);
+  forma.holes.push(contorno(new Path(), l / 2 - traco, a / 2 - traco, raio - traco));
+  return new ShapeGeometry(forma, 8);
+}
+
+/** Vermelho fundo com dobras claras de cetim. `claro` diz onde elas aparecem. */
+function cetim(claro: (u: number, v: number) => number): MeshBasicMaterial {
+  const mapa = pintarTextura(256, 256, (u, v) => {
+    const dobra = 0.5 + 0.9 * fractal(u * 4.5 + v * 0.9, v * 0.7 + 3, 3, 21);
+    const k = limitar(claro(u, v) * dobra * 1.5, 0, 1);
+    return [misturar(0.78, 0.96, k), misturar(0.005, 0.47, k), misturar(0.005, 0.38, k)];
+  });
+  return new MeshBasicMaterial({ map: mapa });
+}
+
+/** Escolha de personagem: prisma vermelho de quatro faces que gira de um para o outro. */
+export class Selecao {
+  indice = 0;
+  readonly #cena = new Scene();
+  readonly #camera = new PerspectiveCamera(30, 1, 0.1, 100);
+  readonly #prisma = new Group();
+  readonly #gente: Personagem[];
+  readonly #ceu = criarCeuDosMenus();
+  #angulo = 0;
+  #de = 0;
+  #giro = 1;
+  #tempo = 0;
+  #contagem = 0;
+  #aceso = { lado: 0, tempo: 0 };
+  #escolhido = false;
+
+  constructor(elenco: Elenco) {
+    const sol = new DirectionalLight('#fff6ea', 2.5);
+    sol.position.set(-2.5, 3, 6);
+    this.#cena.add(this.#ceu, sol, luzAmbiente('#c8a5a5', 0.36));
+    const painel = cetim((u, v) => degrau(0.35, 1.1, u * 0.85 + (1 - v) * 0.55 - 0.1) * 0.85 + 0.05);
+    const abas = { '-1': cetim(() => 0.95), '1': cetim((u, v) => degrau(0.6, 1.4, u + 1 - v) * 0.4) };
+    const linha = new MeshBasicMaterial({ color: '#ffb36a' });
+    this.#gente = ORDEM.map((id, i) => {
+      const face = new Group();
+      face.rotation.y = (i * Math.PI) / 2;
+      const frente = new Mesh(quadrilatero([[-L / 2, -A / 2, R], [L / 2, -A / 2, R], [L / 2, A / 2, R], [-L / 2, A / 2, R]]), painel);
+      face.add(frente);
+      // Abas inclinadas: a ponta de fora vem para a frente, como páginas abertas atrás do painel.
+      for (const s of [-1, 1] as const) {
+        const dentro = (s * L) / 2 - s * 0.05;
+        const fora = s * (L / 2 + 0.94);
+        const pontos: [Canto, Canto, Canto, Canto] = [
+          [dentro, -A * 0.36, R - 1.05], [fora, -A * 0.36, R - 0.12], [fora, A * 0.36, R - 0.12], [dentro, A * 0.36, R - 1.05],
+        ];
+        face.add(new Mesh(quadrilatero(s > 0 ? pontos : [pontos[1], pontos[0], pontos[3], pontos[2]]), abas[s]));
+      }
+      const borda = new Mesh(moldura(2.74, 2.17, 0.17, 0.011), linha);
+      borda.position.z = R + 0.004;
+      face.add(borda);
+      const p = elenco.criar(id);
+      p.raiz.position.set(0, -0.9, R + 0.36);
+      p.raiz.scale.setScalar(0.92);
+      p.tocar(PERSONAGENS[id].toca, { transicao: 0 });
+      face.add(p.raiz);
+      this.#prisma.add(face);
+      return p;
+    });
+    this.#cena.add(this.#prisma);
+  }
+
+  get atual(): IdPersonagem {
+    return ORDEM[this.indice]!;
+  }
+
+  iniciar(quem?: IdPersonagem): void {
+    if (quem) this.indice = ORDEM.indexOf(quem);
+    this.#angulo = this.#de = -(this.indice * Math.PI) / 2;
+    this.#giro = 1;
+    this.#tempo = 0;
+    this.#contagem = 0;
+    this.#escolhido = false;
+  }
+
+  /** Vira o prisma: -1 é o de trás, 1 é o próximo. */
+  virar(lado: -1 | 1): void {
+    if (this.#escolhido) return;
+    this.#de = this.#prisma.rotation.y;
+    this.#angulo -= (lado * Math.PI) / 2;
+    this.indice = (this.indice + lado + ORDEM.length) % ORDEM.length;
+    this.#giro = 0;
+    this.#contagem = 0;
+    this.#aceso = { lado, tempo: 0.28 };
+  }
+
+  confirmar(): void {
+    this.#escolhido = true;
+    this.#gente[this.indice]!.tocar('vitoria', { transicao: 0.12 });
+    this.#tempo = 10;
+  }
+
+  soltar(): void {
+    this.#gente[this.indice]!.tocar(PERSONAGENS[this.atual].toca, { transicao: 0 });
+  }
+
+  desenhar(renderer: WebGLRenderer, g: CanvasRenderingContext2D, aspecto: number, dt: number): void {
+    this.#tempo += dt;
+    this.#giro = Math.min(1, this.#giro + dt / GIRO);
+    this.#contagem = Math.min(1, this.#contagem + dt / (this.#giro < 0.7 ? Infinity : 0.75));
+    this.#aceso.tempo -= dt;
+    this.#prisma.rotation.y = this.#de + (this.#angulo - this.#de) * entradaSaida(this.#giro);
+    const recuo = Math.sin(this.#giro * Math.PI) * 0.9;
+    const entra = 1 - saidaCubica(limitar(this.#tempo / 0.6, 0, 1));
+    this.#prisma.position.set(0, 0, -R - recuo - entra * 9);
+    this.#prisma.rotation.x = entra * 1.1;
+    this.#gente.forEach((p, i) => {
+      const visivel = i === this.indice || this.#giro < 1;
+      p.raiz.visible = visivel;
+      if (visivel) p.atualizar(dt);
+    });
+    this.#ceu.material.uniforms['deslocar']!.value = 0.4 + this.#tempo * 0.012;
+    const camera = this.#camera;
+    camera.aspect = aspecto;
+    camera.position.set(0, 0.09, 7.5);
+    camera.lookAt(new Vector3(0, 0.09, 0));
+    camera.updateProjectionMatrix();
+    renderer.render(this.#cena, camera);
+    this.#escrever(g);
+  }
+
+  #escrever(g: CanvasRenderingContext2D): void {
+    const { width: l, height: a } = g.canvas;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, l, a);
+    const u = a / 1080;
+    g.setTransform(u, 0, 0, u, l / 2 - 720 * u, 0);
+    escrever(g, 'PLAYER SELECT', 724, 108, {
+      altura: 72,
+      cor: '#eaf0ff',
+      tipo: 'vazada',
+      alinhar: 'centro',
+      peso: 1.45,
+      relevo: 'rgba(20,24,110,.55)',
+    });
+    const ficha = PERSONAGENS[this.atual];
+    if (this.#giro > 0.55) {
+      escrever(g, ficha.nome, 720, 922, { altura: 70, cor: '#ffffff', alinhar: 'centro', peso: 1.6, relevo: 'rgba(20,24,110,.6)' });
+    }
+    for (const [lado, x] of [[-1, 125], [1, 1310]] as const) {
+      const aceso = this.#aceso.lado === lado && this.#aceso.tempo > 0;
+      g.fillStyle = aceso ? '#d8f52e' : 'rgba(206,210,246,.9)';
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 14;
+      g.beginPath();
+      g.moveTo(x - lado * 6, 955);
+      g.lineTo(x - lado * 92, 912);
+      g.lineTo(x - lado * 92, 998);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    if (this.#giro < 0.7) return;
+    const t = saidaCubica(this.#contagem);
+    const [talento, forca, folego, agilidade, carisma, ritmo] = ficha.atributos;
+    const claro = '#ffe3dc';
+    const linhas = [
+      [ficha.talento, talento, 'AGILITY', agilidade],
+      ['STRENGTH', forca, 'CHARISMA', carisma],
+      ['STAMINA', folego, 'RHYTHM', ritmo],
+    ] as const;
+    const numero = (v: number) => (v * t).toFixed(1).padStart(4, '0');
+    const barra = (x: number, y: number, v: number, daDireita: boolean) => {
+      g.strokeStyle = 'rgba(255,214,190,.95)';
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.roundRect(x, y, 214, 14, 4);
+      g.stroke();
+      const cheio = 210 * ((v * t) / 20);
+      g.fillStyle = '#ffc24a';
+      g.fillRect(daDireita ? x + 212 - cheio : x + 2, y + 2.5, cheio, 9);
+    };
+    linhas.forEach(([nomeE, valorE, nomeD, valorD], i) => {
+      const y = 455 + i * 84;
+      escrever(g, nomeE, 352, y, { altura: 29, cor: claro, alinhar: 'direita', peso: 1.15 });
+      barra(136, y + 41, valorE, true);
+      escreverNumero(g, numero(valorE), 530, y - 4, { altura: 39, cor: claro, peso: 1.45 });
+      escreverNumero(g, numero(valorD), 1088, y - 4, { altura: 39, cor: claro, peso: 1.45 });
+      escrever(g, nomeD, 1117, y, { altura: 29, cor: claro, peso: 1.15 });
+      barra(1118, y + 41, valorD, false);
+    });
+  }
+}

@@ -2,6 +2,13 @@
 
 Todo material de terceiros usado no projeto, com autor, link e licença.
 
+## Bibliotecas
+
+| O quê | Licença | Onde |
+| --- | --- | --- |
+| [Three.js](https://threejs.org) | MIT | desenho 3D |
+| [Rapier](https://rapier.rs) | Apache-2.0 | física |
+
 ## Personagens
 
 | Material | Autor | Onde é usado | Licença |
@@ -11,3 +18,11 @@ Todo material de terceiros usado no projeto, com autor, link e licença.
 | [Universal Animation Library 2 (Standard)](https://quaternius.itch.io/universal-animation-library-2) | Quaternius | base de `caido` e `levantar` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Roupas, cabelos, chapéu, calçados, tatuagens, texturas e as outras 20 animações foram feitos para este projeto.
+
+## Feito para este jogo
+
+Terreno, pedras, árvores, texturas, letras, painel e efeitos sonoros são gerados pelo código deste repositório.
+
+## Música
+
+O jogo não traz música. Ele toca o arquivo que o jogador escolher ou o player oficial do YouTube.

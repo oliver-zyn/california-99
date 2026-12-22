@@ -1,0 +1,736 @@
+import { Color, Fog, type Group, Quaternion, Vector3 } from 'three';
+import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
+import { Lente } from '../../motor/efeitos/lente';
+import { Discos, Flocos } from '../../motor/efeitos/particulas';
+import { criarEstrela } from '../../motor/estrela';
+import { luzAmbiente, Sol } from '../../motor/luz';
+import { Malha } from '../../motor/painel/instrumentos';
+import type { Contexto, Fase } from '../../motor/tipos';
+import { Perseguidora, type Vista, vistaDaDescida } from './camera';
+import { desfazer, materialDaMontanha, SOL, SOL_DO_VALE } from './materiais';
+import { criarArcos, criarBalizas, criarCordilheira, criarPedras, criarPinheiros, criarTerreno } from './montanha';
+import { corredorEm, criarColisores, type Percurso, sortearPercurso } from './percurso';
+import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from './prancha';
+import { CRISTA, PENHASCO, Relevo, TUNEL } from './relevo';
+import {
+  ALTURA_DA_ESCOTILHA,
+  criarCarreta,
+  criarPrancha,
+  criarVale,
+  ESCOTILHAS,
+  pontoDoTeto,
+  RAIO_DA_ESCOTILHA,
+  Rastro,
+  TANQUE,
+} from './vale';
+
+type Momento = 'abertura' | 'descida' | 'tombo' | 'queda' | 'teto';
+
+const LONGITUDE = -119;
+const LATITUDE = 37.6;
+const VELOCIDADE_DA_CARRETA = 22;
+/** Onde a queda termina: longe o bastante do penhasco, com estrada até o túnel. */
+const POUSO = PENHASCO + 118;
+const ABERTURA = 3.6;
+const BATIDA_FORTE = 6.5;
+const RAIO_DO_CORPO = 0.42;
+
+const CIMA = new Vector3(0, 1, 0);
+const FRENTE = new Vector3(0, 0, 1);
+const ESQUERDA = new Vector3(1, 0, 0);
+
+/** Cores de cada trecho: do azul-noite do topo ao azul vivo da crista e ao breu do vale. */
+const TRECHOS: [z: number, topo: string, horizonte: string, nevoa: string, cobertura: number][] = [
+  [0, '#141d5c', '#4a55a8', '#28315f', 0.62],
+  [230, '#0f1950', '#2b3c86', '#1d2752', 0.45],
+  [760, '#0e1b56', '#2f4796', '#202c5c', 0.4],
+  [980, '#1f3f9e', '#6f92dc', '#3a5296', 0.52],
+  [1120, '#234aae', '#7fa2e6', '#44619f', 0.55],
+  [1400, '#1c3a92', '#4d70bd', '#30488c', 0.45],
+  [1500, '#101f56', '#26397a', '#18224c', 0.3],
+  [1540, '#03040c', '#0a1130', '#05070f', 0.2],
+];
+
+/** Descida de prancha do topo ao túnel: pista, penhasco, teto da carreta. */
+export default function neve(ctx: Contexto): Fase {
+  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const relevo = new Relevo(semente);
+  const prancha = new Prancha(relevo);
+  const topo = relevo.altura(0, 0);
+  const vale = relevo.altura(0, PENHASCO + 60);
+  let percurso: Percurso;
+
+  const tela = new Perseguidora();
+  const malha = new Malha((x, z) => alturaVista(x, z));
+  const sol = new Sol({ direcao: SOL, sombra: 80, forca: 0.92, cor: '#fff4e2' });
+  const solDoVale = new Sol({ direcao: SOL_DO_VALE, sombra: 80, forca: 0.92, cor: '#fff4e2' });
+  const ambiente = luzAmbiente('#5a6494', 0.3);
+  const nevoa = new Fog('#28315f', 60, 1100);
+  const flocos = new Flocos();
+  const borrifo = new Discos(900, '#ffffff');
+  const lente = new Lente(SOL);
+  const estrelas: ReturnType<typeof criarEstrela>[] = [];
+  let ceu: Ceu;
+  let cordilheira: ReturnType<typeof criarCordilheira>;
+  let carreta: Group;
+  let rastro: Rastro;
+  let sons: Record<'vento' | 'neve' | 'motor', ReturnType<typeof som.continuo>>;
+
+  let momento: Momento = 'abertura';
+  let tempo = 0;
+  let protegido = 0;
+  let parado = 0;
+  let acabou = false;
+  let solAqui = 1;
+  let rumoVisto = 0;
+  let inclinado = 0;
+  let animacaoDeTombo = 0;
+  let cabecas = false;
+  const normalVista = new Vector3(0, 1, 0);
+  const antes = { posicao: new Vector3(), giro: new Quaternion() };
+  const agora = { posicao: new Vector3(), giro: new Quaternion() };
+  /** Último lugar de onde dá para recomeçar. */
+  const seguro = { z: 5, u: 0 };
+  /** Andar no teto do tanque. */
+  const teto = { s: 0, vs: 0, a: 0, va: 0, h: 0, vh: 0, giro: 0, vgiro: 0, carga: 0, escotilha: 0, tropeco: 0 };
+  let carretaZ = 0;
+  let entrouNoTunel = 0;
+
+  const q = new Quaternion();
+  const v = new Vector3();
+  const w = new Vector3();
+  const cor = new Color();
+  const cor2 = new Color();
+  const visto = new Vector3();
+
+  const chaoDoTanque = vale + TANQUE.eixo + TANQUE.raio;
+  /** O que a malha do painel mostra: o teto do tanque também é relevo. */
+  function alturaVista(x: number, z: number): number {
+    const chao = relevo.altura(x, z);
+    if (momento !== 'teto' && momento !== 'queda') return chao;
+    const noTanque = Math.abs(x) < TANQUE.raio && z > carretaZ && z < carretaZ + TANQUE.comprimento;
+    return noTanque ? vale + TANQUE.eixo + Math.sqrt(TANQUE.raio ** 2 - x * x) : Math.min(chao, vale + 30);
+  }
+
+  prancha.aoPular = carga => {
+    som.tocar('pulo', { volume: 0.5 + carga * 0.5 });
+    borrifar(16 + carga * 20, 2.6);
+  };
+  prancha.aoPousar = pousou;
+
+  function borrifar(quantos: number, forca: number): void {
+    for (let i = 0; i < quantos; i++) {
+      v.copy(prancha.posicao).addScaledVector(FRENTE, sorteio.entre(-0.6, 0.6));
+      v.x += sorteio.entre(-0.3, 0.3);
+      w.copy(prancha.velocidade).multiplyScalar(0.45);
+      w.y += forca * 0.7;
+      borrifo.emitir({ posicao: v, velocidade: w, espalhar: forca, vida: 0.7, tamanho: sorteio.entre(0.05, 0.16) });
+    }
+  }
+
+  function pousou(p: Pouso): void {
+    const forte = limitar(p.impacto / 13, 0, 1);
+    if (p.impacto > 2.2) {
+      som.tocar('pouso', { volume: 0.25 + forte * 0.75, tom: 1.15 - forte * 0.3 });
+      camera.tremer(0.1 + forte * 0.4);
+      entrada.vibrar(0.2 + forte * 0.6, 0.12);
+      borrifar(Math.round(10 + forte * 60), 1.5 + forte * 3.5);
+    }
+    if (p.tombo) {
+      cair(false);
+      return;
+    }
+    if (p.torto) camera.tremer(0.25);
+    const pontos = pontosDoPouso(p);
+    if (!pontos) return;
+    placar.somar(pontos);
+    painel.bonus(`${nomeDoTruque(p)} +${pontos}`);
+    som.tocar('bonus');
+  }
+
+  /** Tombo: rola na neve e recomeça um pouco antes. */
+  function cair(batida: boolean): void {
+    momento = 'tombo';
+    tempo = 0;
+    animacaoDeTombo = 0;
+    som.tocar('batida', { volume: batida ? 1 : 0.7 });
+    camera.tremer(batida ? 0.75 : 0.5);
+    entrada.vibrar(1, 0.3);
+    ctx.congelar(batida ? 0.09 : 0.05);
+    borrifar(80, 5);
+    if (!placar.ferir(batida ? 0.2 : 0.12)) acabou = true;
+  }
+
+  function recomecar(): void {
+    const { z, u } = seguro;
+    const x = relevo.centroEm(z) + u;
+    prancha.por(x, z, rumoDaPista(z), 9);
+    momento = 'descida';
+    tempo = 0;
+    protegido = 2.2;
+    parado = 0;
+    rumoVisto = prancha.rumo;
+    relevo.normal(x, z, normalVista);
+    posar(1);
+    guardar();
+    guardar();
+    tela.cortar(prancha.rumo);
+    camera.cortar();
+  }
+
+  function rumoDaPista(z: number): number {
+    return Math.atan2(relevo.centroEm(z + 8) - relevo.centroEm(z - 4), 12);
+  }
+
+  function guardar(): void {
+    antes.posicao.copy(agora.posicao);
+    antes.giro.copy(agora.giro);
+  }
+
+  const comandos = () => ({
+    x: entrada.mover.x,
+    y: entrada.mover.y,
+    pular: entrada.segurando('pular'),
+    pegada: entrada.segurando('acao'),
+    encolher: entrada.segurando('especial'),
+  });
+
+  /** Vira o corpo para onde a prancha manda. */
+  function posar(dt: number): void {
+    const { noAr, quina, freando } = prancha;
+    if (noAr) normalVista.lerp(CIMA, 1 - Math.exp(-1.6 * dt)).normalize();
+    else normalVista.lerp(prancha.normal, 1 - Math.exp(-16 * dt)).normalize();
+    // Freando, a prancha atravessa a descida.
+    const alvo = prancha.rumo + prancha.giro + (prancha.trocada ? Math.PI : 0) + freando * 1.15;
+    rumoVisto += noAr ? giroCurto(rumoVisto, alvo) : giroCurto(rumoVisto, alvo) * (1 - Math.exp(-18 * dt));
+    inclinado = aproximar(inclinado, noAr ? 0 : quina * limitar(prancha.rapidez / 20, 0.3, 1), 13, dt);
+
+    agora.posicao.copy(prancha.posicao);
+    q.setFromUnitVectors(CIMA, normalVista);
+    agora.giro.copy(q);
+    q.setFromAxisAngle(FRENTE, 0).setFromAxisAngle(CIMA, prancha.rumo);
+    // Tombar para dentro da curva acontece no sentido da viagem, antes de virar o corpo.
+    agora.giro.multiply(q);
+    q.setFromAxisAngle(FRENTE, inclinado * 0.42);
+    agora.giro.multiply(q);
+    q.setFromAxisAngle(ESQUERDA, prancha.mortal + freando * -0.1);
+    agora.giro.multiply(q);
+    q.setFromAxisAngle(CIMA, rumoVisto - prancha.rumo);
+    agora.giro.multiply(q);
+    if (prancha.mortal) {
+      // O mortal gira em volta da cintura, não dos pés.
+      v.set(0, 0.85, 0).applyQuaternion(agora.giro);
+      agora.posicao.y += 0.85;
+      agora.posicao.sub(v);
+    }
+  }
+
+  function animar(): void {
+    if (momento === 'tombo') return personagem.misturar({ prancha_ar: 0.55, prancha_agachar: 0.45 }, 0.08);
+    if (momento === 'teto') {
+      if (teto.h > 0.05) return personagem.misturar({ prancha_ar: 1 }, 0.12);
+      const baixo = limitar(teto.carga + teto.tropeco, 0, 1);
+      return personagem.misturar({ prancha_base: 1 - baixo * 0.9 + 0.01, prancha_agachar: baixo + 0.01 }, 0.1);
+    }
+    if (prancha.pegando) return personagem.misturar({ prancha_pegada: 1 }, 0.14);
+    if (prancha.noAr && prancha.tempoNoAr > 0.1) return personagem.misturar({ prancha_ar: 1 }, 0.16);
+    const curva = inclinado * (prancha.trocada ? -1 : 1);
+    const encolhe = entrada.segurando('especial') || entrada.mover.y > 0.3 ? 0.75 : 0;
+    const agacha = limitar(Math.max(prancha.carga, encolhe, -prancha.pernas.valor * 2.4), 0, 1);
+    const vira = Math.min(1, Math.abs(curva) * 1.15) * (1 - agacha * 0.6);
+    personagem.misturar(
+      {
+        prancha_base: Math.max(0.02, 1 - vira - agacha),
+        prancha_esquerda: curva < 0 ? vira : 0,
+        prancha_direita: curva > 0 ? vira : 0,
+        prancha_agachar: agacha,
+      },
+      0.07,
+    );
+  }
+
+  function baterEmPedra(): void {
+    const { mundo, RAPIER } = ctx.fisica;
+    const p = prancha.posicao;
+    const centro = { x: p.x, y: p.y + 0.6, z: p.z };
+    const reto = { x: 0, y: 0, z: 0, w: 1 };
+    const bola = new RAPIER.Ball(RAIO_DO_CORPO);
+    let pior = 0;
+    mundo.intersectionsWithShape(centro, reto, bola, colisor => {
+      const contato = colisor.contactShape(bola, centro, reto, 0);
+      if (!contato) return true;
+      v.set(contato.normal1.x, contato.normal1.y, contato.normal1.z);
+      const deCima = v.y > 0.75;
+      if (!deCima) v.setY(0);
+      if (v.lengthSq() < 0.01) return true;
+      pior = Math.max(pior, prancha.bater(v.normalize(), -contato.distance) * (deCima ? 0.25 : 1));
+      return true;
+    });
+    if (pior < 1.5) return;
+    if (pior > BATIDA_FORTE && protegido <= 0) {
+      cair(true);
+      return;
+    }
+    som.tocar('batida', { volume: 0.4, tom: 1.3 });
+    camera.tremer(0.3);
+    entrada.vibrar(0.5, 0.1);
+    if (protegido <= 0) {
+      placar.ferir(0.04);
+      protegido = 0.4;
+      if (placar.vida <= 0) acabou = true;
+    }
+  }
+
+  function pegarEstrelas(): void {
+    for (const e of estrelas) {
+      if (!e.visible) continue;
+      v.copy(prancha.posicao).setY(prancha.posicao.y + 0.9);
+      if (v.distanceToSquared(e.position) > 2.3 ** 2) continue;
+      e.visible = false;
+      placar.estrela();
+      som.tocar('estrela');
+      painel.bonus('STAR +250');
+    }
+  }
+
+  function passoDaDescida(dt: number): void {
+    protegido -= dt;
+    prancha.passo(dt, comandos());
+    if (momento !== 'descida') return;
+    const { posicao: p, noAr } = prancha;
+    pegarEstrelas();
+    if (p.z > PENHASCO + 0.5) return despencar();
+    baterEmPedra();
+    if (momento !== 'descida') return;
+
+    // Neve que a quina levanta, para fora da curva.
+    if (!noAr) {
+      const { rapidez, quina, freando } = prancha;
+      const raspa = Math.abs(quina) * limitar(rapidez / 16, 0, 1.3) + freando * limitar(rapidez / 9, 0, 1.4);
+      const quantos = raspa * 6.5 + (rapidez > 12 ? 0.6 : 0);
+      for (let i = 0; i < Math.floor(quantos + sorteio.valor()); i++) {
+        const [s, c] = [Math.sin(rumoVisto), Math.cos(rumoVisto)];
+        const aoLongo = sorteio.entre(-0.8, 0.25);
+        v.set(p.x + s * aoLongo, p.y + 0.05, p.z + c * aoLongo);
+        const fora = Math.sign(quina || 0.01) * sorteio.entre(1.2, 4.2) * Math.min(1, raspa);
+        w.copy(prancha.velocidade).multiplyScalar(freando > 0.4 ? 0.75 : 0.42);
+        w.x += Math.cos(prancha.rumo) * fora;
+        w.z -= Math.sin(prancha.rumo) * fora;
+        w.y += sorteio.entre(0.8, 3.2) * Math.min(1.2, raspa + 0.15);
+        borrifo.emitir({ posicao: v, velocidade: w, espalhar: 0.9, vida: 0.75, tamanho: sorteio.entre(0.04, 0.15), alfa: 0.85 });
+      }
+      rastro.marcar(p, prancha.rumo, 0.1 + freando * 0.22, limitar(0.1 + raspa * 0.2, 0, 0.3), (x, z) => relevo.altura(x, z));
+      if (protegido < 0 && Math.abs(relevo.uEm(p.x, p.z)) < relevo.larguraEm(p.z)) {
+        // Volta sempre ao corredor livre, uns metros antes de onde estiver.
+        seguro.z = Math.max(5, p.z - 16);
+        seguro.u = seguro.z > 75 ? corredorEm(seguro.z, semente, relevo.larguraEm(seguro.z)) : 0;
+      }
+    }
+    // Preso atrás de uma pedra: volta sozinho.
+    parado = prancha.rapidez < 1.6 && !noAr ? parado + dt : 0;
+    if (parado > 2) recomecar();
+  }
+
+  function tempoAteAltura(alvo: number): number {
+    const falta = prancha.posicao.y - alvo;
+    const vy = prancha.velocidade.y;
+    return (vy + Math.sqrt(Math.max(0, vy * vy + 2 * GRAVIDADE * falta))) / GRAVIDADE;
+  }
+
+  function despencar(): void {
+    momento = 'queda';
+    tempo = 0;
+    carreta.visible = true;
+    // O túnel e o vale têm outra luz: a troca acontece enquanto a câmera olha para o céu.
+    encontrarCarreta();
+    som.tocar('zunido', { volume: 0.8, tom: 0.7 });
+  }
+
+  /** Acerta a carreta para chegar junto com o jogador, mesmo que ele pule já fora da beira. */
+  function encontrarCarreta(): void {
+    carretaZ = POUSO - 7 - VELOCIDADE_DA_CARRETA * tempoAteAltura(chaoDoTanque);
+  }
+
+  function passoDaQueda(dt: number): void {
+    if (tempo > 0.75 && sol.visible) {
+      sol.visible = false;
+      solDoVale.visible = true;
+      lente.visible = false;
+    }
+    const resta = tempoAteAltura(chaoDoTanque);
+    // Quem cai sempre acerta o tanque: a queda é prêmio, não castigo.
+    prancha.velocidade.z = (POUSO - prancha.posicao.z) / Math.max(resta, dt);
+    prancha.velocidade.x = aproximar(prancha.velocidade.x, -prancha.posicao.x / Math.max(resta * 0.6, 0.1), 3, dt);
+    prancha.passo(dt, comandos());
+    encontrarCarreta();
+    if (prancha.posicao.y > chaoDoTanque) return;
+
+    // Os truques do voo contam como em qualquer pouso, mas sem tombo.
+    const meias = Math.round(prancha.giro / Math.PI);
+    const mortais = Math.abs(Math.round(prancha.mortal / TAU));
+    pousou({ impacto: 9, tempoNoAr: tempo, giro: Math.abs(meias) * 180, mortais, pegada: 0, torto: false, tombo: false });
+    if (meias % 2) prancha.trocada = !prancha.trocada;
+    prancha.giro = prancha.mortal = 0;
+    prancha.noAr = prancha.pegando = false;
+    momento = 'teto';
+    tempo = 0;
+    Object.assign(teto, { s: prancha.posicao.z - carretaZ, vs: 7, a: 0, va: 0, h: 0, vh: 0, tropeco: 0.9, carga: 0 });
+    teto.escotilha = ESCOTILHAS.findIndex(e => e > teto.s + 1);
+    som.tocar('lataria');
+    camera.tremer(0.7);
+    camera.empurrar(6);
+    entrada.vibrar(1, 0.25);
+    ctx.congelar(0.07);
+  }
+
+  function passoDoTeto(dt: number): void {
+    carretaZ += VELOCIDADE_DA_CARRETA * dt;
+    teto.tropeco = Math.max(0, teto.tropeco - dt * 2.2);
+    teto.vs = aproximar(teto.vs, 5.6, 1.4, dt);
+    teto.s = Math.min(teto.s + teto.vs * dt, TANQUE.comprimento - 4);
+
+    // Equilíbrio no cilindro: ele puxa para fora de leve e o jogador corrige.
+    teto.va += (-entrada.mover.x * 3.4 + teto.a * 1.5 + Math.sin(tempo * 1.7) * 0.25 - teto.va * 4.5) * dt;
+    teto.a += teto.va * dt;
+    if (Math.abs(teto.a) > 0.42) {
+      teto.a = Math.sign(teto.a) * 0.42;
+      teto.va = -teto.va * 0.4;
+    }
+
+    if (teto.h > 0 || teto.vh > 0) {
+      teto.vh -= GRAVIDADE * dt;
+      teto.h += teto.vh * dt;
+      teto.vgiro = aproximar(teto.vgiro, -entrada.mover.x * 7, 8, dt);
+      teto.giro += teto.vgiro * dt;
+      if (teto.h <= 0) {
+        teto.h = teto.vh = teto.vgiro = 0;
+        teto.tropeco = 0.6;
+        const meias = Math.round(teto.giro / Math.PI);
+        if (meias) pousou({ impacto: 3, tempoNoAr: 0.8, giro: Math.abs(meias) * 180, mortais: 0, pegada: 0, torto: false, tombo: false });
+        if (meias % 2) prancha.trocada = !prancha.trocada;
+        teto.giro = 0;
+        som.tocar('lataria', { volume: 0.4, tom: 1.2 });
+        camera.tremer(0.2);
+      }
+    } else if (entrada.segurando('pular')) {
+      teto.carga = Math.min(1, teto.carga + dt / 0.35);
+    } else if (teto.carga > 0) {
+      teto.vh = 4.4 + 2.2 * teto.carga;
+      teto.carga = 0;
+      som.tocar('pulo');
+    }
+
+    const proxima = ESCOTILHAS[teto.escotilha];
+    if (proxima !== undefined && teto.s > proxima - RAIO_DA_ESCOTILHA) {
+      const desvio = Math.abs(Math.sin(teto.a) * TANQUE.raio);
+      if (teto.h < ALTURA_DA_ESCOTILHA && desvio < RAIO_DA_ESCOTILHA) {
+        teto.vs = 1.5;
+        teto.vh = 3.2;
+        teto.h = ALTURA_DA_ESCOTILHA;
+        teto.tropeco = 1;
+        som.tocar('lataria', { volume: 0.9, tom: 0.9 });
+        camera.tremer(0.5);
+        entrada.vibrar(0.8, 0.2);
+        ctx.congelar(0.05);
+        if (!placar.ferir(0.08)) acabou = true;
+      } else {
+        placar.somar(100);
+      }
+      teto.escotilha++;
+    }
+
+    pontoDoTeto(carretaZ, vale, teto.s, teto.a, prancha.posicao);
+    prancha.posicao.y += teto.h;
+    agora.posicao.copy(prancha.posicao);
+    q.setFromAxisAngle(FRENTE, -teto.a * 0.8 + teto.va * 0.12);
+    agora.giro.copy(q);
+    q.setFromAxisAngle(CIMA, 0.62 + teto.giro + (prancha.trocada ? Math.PI : 0));
+    agora.giro.multiply(q);
+
+    if (prancha.posicao.z > TUNEL + 1) {
+      if (!cabecas) {
+        cabecas = true;
+        painel.cabecas(personagem.id);
+        som.tocar('zunido', { volume: 0.7, tom: 0.5 });
+      }
+      entrouNoTunel += dt;
+      if (entrouNoTunel > 3) {
+        placar.devolverTempo(20);
+        ctx.concluir();
+      }
+    }
+  }
+
+  function passoDoTombo(dt: number): void {
+    animacaoDeTombo += dt;
+    // O corpo escorrega e para; quem o segura é o próprio terreno.
+    const p = prancha.posicao;
+    const vel = prancha.velocidade;
+    vel.y -= GRAVIDADE * dt;
+    p.addScaledVector(vel, dt);
+    const chao = relevo.altura(p.x, p.z);
+    if (p.y < chao || p.z > PENHASCO - 4) {
+      p.y = Math.max(p.y, chao);
+      relevo.normal(p.x, p.z, v);
+      vel.addScaledVector(v, -vel.dot(v)).multiplyScalar(Math.exp(-3.2 * dt));
+      if (vel.lengthSq() > 9 && sorteio.chance(0.6)) borrifar(3, 2.4);
+    }
+    p.z = Math.min(p.z, PENHASCO - 3);
+    prancha.giro = prancha.mortal = 0;
+    agora.posicao.copy(p);
+    const gira = 9 * (1 - Math.exp(-animacaoDeTombo * 1.5));
+    q.setFromAxisAngle(CIMA, prancha.rumo);
+    agora.giro.copy(q);
+    q.setFromAxisAngle(ESQUERDA, gira);
+    agora.giro.multiply(q);
+    v.set(0, 0.55, 0).applyQuaternion(agora.giro);
+    agora.posicao.sub(v).setY(agora.posicao.y + 0.5);
+    if (tempo > 1.25) {
+      if (acabou) ctx.falhar();
+      else recomecar();
+    }
+  }
+
+  function linhas(): void {
+    const p = prancha.posicao;
+    // A abertura mostra as coordenadas; depois, altitude e tempo, como no clipe.
+    if (momento === 'abertura' || (momento === 'descida' && p.z < 60)) {
+      painel.linhas([
+        [(460 + p.z * 0.9).toFixed(1), 'X-COORD'],
+        [(375.3 + p.x * 0.9).toFixed(1), 'Y-COORD'],
+        [(114.5 - (p.y - topo) * 0.5).toFixed(1), 'Z-COORD'],
+      ]);
+      return;
+    }
+    const altitude = momento === 'teto' ? 94 : Math.max(94, ((p.y - vale) / (topo - vale)) * 10400 + 94);
+    painel.linhas([
+      [String(Math.round(altitude)).padStart(5, '0'), 'ALTITUDE'],
+      ['16980', 'MAX'],
+      ['17°', 'TEMP'],
+      [`-${Math.round(2 + prancha.rapidez * 0.35)}°`, 'WIND CHL'],
+    ]);
+  }
+
+  function pintarAmbiente(dt: number): void {
+    const z = visto.z;
+    let i = 0;
+    while (i + 2 < TRECHOS.length && TRECHOS[i + 1]![0] < z) i++;
+    const [z0, topo0, horizonte0, nevoa0, cobertura0] = TRECHOS[i]!;
+    const [z1, topo1, horizonte1, nevoa1, cobertura1] = TRECHOS[i + 1]!;
+    const t = limitar((z - z0) / (z1 - z0), 0, 1);
+    const u = ceu.material.uniforms;
+    (u['topo']!.value as Color).copy(cor.set(topo0)).lerp(cor2.set(topo1), t);
+    (u['horizonte']!.value as Color).copy(cor.set(horizonte0)).lerp(cor2.set(horizonte1), t);
+    u['cobertura']!.value = misturar(cobertura0, cobertura1, t);
+    nevoa.color.copy(cor.set(nevoa0)).lerp(cor2.set(nevoa1), t);
+    const breu = degrau(PENHASCO + 4, PENHASCO + 40, z);
+    u['forcaDoSol']!.value = 1 - breu;
+    cordilheira.material.uniforms['claro']!.value = misturar(0.6 + 0.4 * degrau(700, 1000, z), 0.1, breu);
+    ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
+
+    // A luz do jogador é a do lugar onde ele está; o cenário desfaz isso no material.
+    const noTunel = degrau(TUNEL - 6, TUNEL + 6, z);
+    const claro = momento === 'teto' || momento === 'queda' ? 1 : relevo.luzDoSol(visto.x, visto.y + 1, z, SOL);
+    solAqui = aproximar(solAqui, claro, 9, dt);
+    const forca = Math.max(0.06, solAqui);
+    sol.intensity = 0.92 * Math.PI * forca;
+    solDoVale.intensity = 0.92 * Math.PI * misturar(1, 0.3, noTunel);
+    solDoVale.color.set('#fff4e2').lerp(cor.set('#ff9a3c'), noTunel);
+    desfazer.value = sol.visible ? 1 / forca : 1;
+  }
+
+  function filmarAbertura(dt: number): void {
+    const t = tempo;
+    const p = visto;
+    const alvo = w;
+    if (t < 1.25) {
+      // Por cima do ombro, com o morro na frente.
+      v.set(p.x + 0.75 - t * 0.12, p.y + 1.55, p.z - 1.25 + t * 0.1);
+      alvo.set(p.x - 0.35, p.y + 1.42, p.z + 3);
+      camera.mirar({ posicao: v, olhar: alvo, campo: 52, taxa: Infinity }, dt);
+    } else if (t < 2.5) {
+      // Rosto de frente, com a neve atrás.
+      const k = t - 1.25;
+      personagem.posicaoDoOsso('cabeca', alvo);
+      v.set(alvo.x - 0.95 + k * 0.12, alvo.y + 0.1, alvo.z + 1.5 - k * 0.2);
+      alvo.set(alvo.x - 0.3, alvo.y - 0.2, alvo.z);
+      camera.mirar({ posicao: v, olhar: alvo, campo: 46, taxa: Infinity }, dt);
+    } else {
+      tela.mirar(camera, p, rumoVisto, vistaDaDescida(4, false, 0), { chao: relevo.altura.bind(relevo) }, dt);
+    }
+  }
+
+  function filmar(dt: number): void {
+    const { rapidez, noAr, tempoNoAr } = prancha;
+    const chao = (x: number, z: number) => relevo.altura(x, z);
+    if (momento === 'abertura') return filmarAbertura(dt);
+    if (momento === 'teto') {
+      const noTunel = degrau(TUNEL - 30, TUNEL + 5, visto.z);
+      const vista: Vista = { volta: 0.2, distancia: 3.9, altura: 1.5 - noTunel * 0.2, mira: 0.72, desvio: 0.95, campo: 62 };
+      return tela.mirar(camera, visto, 0, vista, { taxa: 4 }, dt);
+    }
+    if (momento === 'queda') {
+      // Primeiro o céu por baixo da prancha; depois, de cima, a estrada chegando.
+      const resta = tempoAteAltura(chaoDoTanque);
+      const vista: Vista =
+        tempo < 1
+          ? { volta: 1.1, distancia: 4.6, altura: -1.6, mira: 0.9, desvio: 0.9, campo: 62 }
+          : resta > 0.9
+            ? { volta: 0.75, distancia: 4.4, altura: 3.6, mira: 0.2, desvio: 0.5, campo: 74 }
+            : { volta: 0.2, distancia: 4.4, altura: 2.4, mira: 0.5, desvio: 0.9, campo: 68 };
+      return tela.mirar(camera, visto, 0, vista, { taxa: 3.2 }, dt);
+    }
+    const vista = vistaDaDescida(rapidez, noAr, tempoNoAr);
+    // A vista passeia devagar de um lado para o outro: a prancha e a pose aparecem de lado.
+    vista.volta = 0.1 + 0.34 * Math.sin(visto.z / 120 + 0.8);
+    // O salto da crista é filmado de lado e de baixo, contra o céu.
+    if (noAr && visto.z > CRISTA && visto.z < CRISTA + 110 && tempoNoAr > 0.15 && prancha.tempoAteOChao() > 0.75) {
+      Object.assign(vista, { volta: 0.95, distancia: 5.4, altura: -0.9, mira: 1, desvio: 0.8, campo: 60 });
+    }
+    const treme = limitar((rapidez - 20) / 14, 0, 1) * 0.035;
+    if (!noAr && treme) camera.tremer(treme * dt * 12);
+    tela.mirar(camera, visto, prancha.rumo, vista, { rolagem: -inclinado * 0.085, chao, velocidadeY: prancha.velocidade.y }, dt);
+  }
+
+  return {
+    async carregar(progresso) {
+      const pausa = async (parte: number) => {
+        progresso(parte);
+        await new Promise<void>(r => setTimeout(r, 0));
+      };
+      percurso = sortearPercurso(relevo, semente);
+      await pausa(0.15);
+      const material = materialDaMontanha();
+      cena.add(criarTerreno(relevo, material));
+      await pausa(0.5);
+      cena.add(criarPedras(relevo, percurso, material));
+      await pausa(0.7);
+      cena.add(criarPinheiros(relevo, percurso), criarBalizas(relevo, semente), criarArcos(relevo, material));
+      await pausa(0.8);
+      criarColisores(ctx.fisica.mundo, ctx.fisica.RAPIER, relevo, percurso);
+      ceu = criarCeu({ topo: '#141d5c', horizonte: '#4a55a8', sombraDaNuvem: '#6f7fc4', sol: SOL, repeticao: 2 });
+      cordilheira = criarCordilheira();
+      carreta = criarCarreta();
+      carreta.visible = false;
+      rastro = new Rastro();
+      cena.add(ceu, cordilheira, criarVale(relevo, material), carreta, rastro);
+      cena.add(sol, sol.target, solDoVale, solDoVale.target, ambiente, flocos, borrifo, lente);
+      solDoVale.visible = false;
+      cena.fog = nevoa;
+      for (const lugar of percurso.estrelas) {
+        const e = criarEstrela();
+        e.position.set(lugar.x, lugar.y, lugar.z);
+        estrelas.push(e);
+        cena.add(e);
+      }
+      const tabua = criarPrancha();
+      (personagem.osso('encaixe_pes') ?? personagem.raiz).add(tabua);
+      cena.add(personagem.raiz);
+      sons = { vento: som.continuo('vento'), neve: som.continuo('neve'), motor: som.continuo('motor') };
+      progresso(1);
+    },
+
+    iniciar() {
+      prancha.por(relevo.centroEm(0), 0, rumoDaPista(0), 0);
+      rumoVisto = prancha.rumo;
+      posar(1);
+      guardar();
+      guardar();
+      visto.copy(agora.posicao);
+      solAqui = relevo.luzDoSol(visto.x, visto.y + 1, visto.z, SOL);
+      tela.cortar(prancha.rumo);
+      momento = ctx.quieto ? 'descida' : 'abertura';
+      painel.localizar(LONGITUDE, LATITUDE, malha);
+      personagem.misturar({ prancha_base: 1 }, 0);
+    },
+
+    passo(dt) {
+      guardar();
+      tempo += dt;
+      if (momento === 'abertura') {
+        const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
+        if (tempo > ABERTURA || pular) {
+          momento = 'descida';
+          tempo = 0;
+          prancha.por(prancha.posicao.x, prancha.posicao.z, prancha.rumo, 4);
+          painel.aviso('GO!');
+          tela.cortar(prancha.rumo);
+          som.tocar('zunido', { volume: 0.5 });
+        }
+      } else if (momento === 'descida') passoDaDescida(dt);
+      else if (momento === 'queda') passoDaQueda(dt);
+      else if (momento === 'teto') passoDoTeto(dt);
+      else passoDoTombo(dt);
+
+      if (momento === 'abertura' || momento === 'descida' || momento === 'queda') posar(dt);
+      if (acabou && momento !== 'tombo') ctx.falhar();
+      animar();
+      linhas();
+      for (const e of estrelas) e.rotation.y += dt * 2.6;
+
+      const { rapidez, noAr, quina, freando } = prancha;
+      const v01 = limitar(rapidez / 32, 0, 1);
+      const noTeto = momento === 'teto';
+      sons.vento.ajustar(noTeto ? 0.3 : v01 ** 1.6 * 0.55 + (noAr ? 0.12 : 0), 0.75 + v01 * 0.8);
+      sons.neve.ajustar(noAr || noTeto || momento === 'tombo' ? 0 : v01 * 0.14 + (Math.abs(quina) * 0.32 + freando * 0.5) * Math.min(1, rapidez / 12), 0.8 + v01 * 0.45);
+      sons.motor.ajustar(noTeto ? 0.4 : momento === 'queda' ? degrau(2, 4.2, tempo) * 0.3 : 0, 1);
+
+      const grau = ((prancha.rumo + prancha.giro + teto.giro) * 180) / Math.PI;
+      malha.angulo = (((180 - grau) % 360) + 360) % 360;
+      malha.velocidade = noTeto ? 0 : rapidez * 3.2;
+      malha.nivel = limitar((agora.posicao.y - vale) / (topo - vale), 0.02, 0.98);
+    },
+
+    desenhar(alfa, dt) {
+      const { raiz } = personagem;
+      raiz.position.lerpVectors(antes.posicao, agora.posicao, alfa);
+      raiz.quaternion.slerpQuaternions(antes.giro, agora.giro, alfa);
+      // Acabou de voltar de um tombo: pisca enquanto está protegido.
+      raiz.visible = !(momento === 'descida' && protegido > 0.4 && Math.floor(protegido * 12) % 3 === 2);
+      visto.copy(raiz.position);
+      if (momento === 'descida' && prancha.mortal) visto.lerpVectors(antes.posicao, prancha.posicao, 1);
+      carreta.position.set(0, vale, carretaZ - VELOCIDADE_DA_CARRETA * (1 - alfa) * (1 / 60));
+      personagem.atualizar(dt);
+      flocos.atualizar(dt);
+      borrifo.atualizar(dt);
+      pintarAmbiente(dt);
+      filmar(dt);
+
+      const c = camera.three.position;
+      cordilheira.position.set(c.x, c.y - 60, c.z);
+      const { rumo } = prancha;
+      v.set(visto.x + Math.sin(rumo) * 22, visto.y, visto.z + Math.cos(rumo) * 22);
+      (sol.visible ? sol : solDoVale).seguir(v);
+      Object.assign(malha.olho, { x: visto.x, y: visto.y + 1, z: visto.z, rumo: momento === 'teto' ? 0 : rumo });
+      if (sol.visible) lente.atualizar(camera.three, relevo.luzDoSol(c.x, c.y, c.z, SOL), dt);
+      else lente.visible = false;
+    },
+
+    encerrar() {
+      for (const s of Object.values(sons ?? {})) s.parar();
+      desfazer.value = 1;
+    },
+
+    piloto() {
+      const p = prancha.posicao;
+      if (momento === 'teto') {
+        const proxima = ESCOTILHAS[teto.escotilha] ?? Infinity;
+        const falta = proxima - RAIO_DA_ESCOTILHA - teto.s;
+        return { x: limitar(teto.a * 5, -1, 1), pular: falta > 1 && falta < 3.4 };
+      }
+      if (momento !== 'descida') return {};
+      const frente = p.z + 7 + prancha.rapidez * 0.55;
+      const u = frente > 60 && frente < PENHASCO - 60 ? corredorEm(frente, semente, relevo.larguraEm(frente)) : 0;
+      const rumo = Math.atan2(relevo.centroEm(frente) + u - p.x, frente - p.z);
+      if (prancha.noAr) {
+        const gira = prancha.tempoAteOChao() > 0.8;
+        return { x: gira ? 1 : 0, acao: gira && prancha.tempoNoAr > 0.3 };
+      }
+      const erro = giroCurto(prancha.rumo, rumo);
+      // Pula de vez em quando, para o robô também passar pelos pousos.
+      const pular = Math.floor(p.z / 40) % 4 === 1 && p.z % 40 < 14;
+      return { x: limitar(-erro * 3.2, -1, 1), y: prancha.rapidez > 27 ? -0.4 : 0, pular };
+    },
+  };
+}

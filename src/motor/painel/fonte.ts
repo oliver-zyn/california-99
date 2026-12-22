@@ -1,0 +1,239 @@
+/**
+ * Letra do painel, desenhada por traços: caixa de 4 × 6 unidades, cantos arredondados, inclinada.
+ * Cada letra é uma lista de traços; um traço que termina onde começou é fechado.
+ */
+type Traco = number[];
+type Letra = [largura: number, ...tracos: Traco[]];
+
+const O: Traco = [0, 0, 4, 0, 4, 6, 0, 6, 0, 0];
+
+const LETRAS: Record<string, Letra> = {
+  '0': [4, O],
+  '1': [1.6, [0, 0, 1.6, 0, 1.6, 6]],
+  '2': [4, [0, 0, 4, 0, 4, 2.8, 0, 3.6, 0, 6, 4, 6]],
+  '3': [4, [0, 0, 4, 0, 4, 6, 0, 6], [1.2, 3, 4, 3]],
+  '4': [4, [0.4, 0, 0, 3.6, 4, 3.6], [3.4, 0, 3.4, 6]],
+  '5': [4, [4, 0, 0, 0, 0, 2.7, 4, 2.7, 4, 6, 0, 6]],
+  '6': [4, [4, 0, 0, 0, 0, 6, 4, 6, 4, 2.9, 0, 2.9]],
+  '7': [4, [0, 1.5, 0, 0, 4, 0, 3.2, 6]],
+  '8': [4, O, [0, 2.9, 4, 2.9]],
+  '9': [4, [4, 3.1, 0, 3.1, 0, 0, 4, 0, 4, 6, 0, 6]],
+  A: [4, [0, 6, 0, 2.4, 2, 0, 4, 0, 4, 6], [0, 3.9, 4, 3.9]],
+  B: [4, [0, -0.6, 0, 6.6], [0, 0, 3.6, 0, 3.6, 2.9, 0, 2.9], [3, 2.9, 4, 2.9, 4, 6, 0, 6]],
+  C: [3.8, [3.8, 0, 0, 0, 0, 6, 3.8, 6]],
+  D: [4, [0, -0.6, 0, 6.6], [0, 0, 2.6, 0, 4, 1.5, 4, 4.5, 2.6, 6, 0, 6]],
+  E: [3.5, [3.5, 0, 0, 0, 0, 6, 3.5, 6], [0, 2.9, 3, 2.9]],
+  F: [3.5, [3.5, 0, 0, 0, 0, 6], [0, 2.9, 3, 2.9]],
+  G: [4, [4, 0, 0, 0, 0, 6, 4, 6, 4, 3.2, 2.2, 3.2]],
+  H: [4, [0, 0, 0, 6], [4, 0, 4, 6], [0, 3, 4, 3]],
+  I: [0.4, [0.2, 2.1, 0.2, 6], [0.2, -0.4, 0.2, 0.8]],
+  J: [3.4, [3.4, 0, 3.4, 6, 0, 6, 0, 4.2]],
+  K: [4, [0, 0, 0, 6], [3.8, 0, 0.9, 3, 4, 6]],
+  L: [3.3, [0, 0, 0, 6, 3.3, 6]],
+  M: [5.2, [0, 6, 0, 0, 2.6, 3.4, 5.2, 0, 5.2, 6]],
+  N: [4, [0, 6, 0, 0, 4, 6, 4, 0]],
+  O: [4, O],
+  P: [4, [0, 6, 0, 0, 4, 0, 4, 3.4, 0, 3.4]],
+  Q: [4, O, [2.4, 4.2, 4.4, 6.6]],
+  R: [4, [0, 6, 0, 0, 4, 0, 4, 3.2, 0, 3.2], [1.8, 3.2, 4, 6]],
+  S: [4, [4, 0, 0, 0, 0, 2.7, 4, 3.3, 4, 6, 0, 6]],
+  T: [3.8, [0, 0, 3.8, 0], [1.9, 0, 1.9, 6]],
+  U: [4, [0, 0, 0, 6, 4, 6, 4, 0]],
+  V: [4, [0, 0, 1.6, 6, 4, 0]],
+  W: [5.4, [0, 0, 0.8, 6, 2.7, 2.2, 4.6, 6, 5.4, 0]],
+  X: [4, [0, 0, 4, 6], [4, 0, 0, 6]],
+  Y: [4, [0, 0, 2, 3.3, 4, 0], [2, 3, 2, 6.6]],
+  Z: [4, [0, 0, 4, 0, 0, 6, 4, 6], [1, 3, 3.2, 3]],
+  '.': [1.2, [0, 5.4, 1.2, 5.4]],
+  ',': [0.4, [0.4, 5.6, 0, 6.8]],
+  ':': [1.2, [0, 1.7, 1.2, 1.7], [0, 4.7, 1.2, 4.7]],
+  '-': [2.4, [0, 3, 2.4, 3]],
+  '+': [2.8, [0, 3, 2.8, 3], [1.4, 1.6, 1.4, 4.4]],
+  '/': [2.8, [2.8, 0, 0, 6]],
+  '!': [1, [0.5, -0.4, 0.5, 3.8], [0, 5.5, 1, 5.5]],
+  '?': [3.8, [0, 1.2, 0, 0, 3.8, 0, 3.8, 2.8, 1.9, 3, 1.9, 4.2], [1.3, 5.6, 2.5, 5.6]],
+  '°': [1.4, [0, 0, 1.4, 0, 1.4, 1.4, 0, 1.4, 0, 0]],
+  $: [4, [4, 0.6, 0, 0.6, 0, 2.8, 4, 3.2, 4, 5.4, 0, 5.4], [2, -0.4, 2, 6.4]],
+  '%': [4, [4, 0, 0, 6], [0, 0.6, 1.1, 0.6], [2.9, 5.4, 4, 5.4]],
+  "'": [0, [0, 0, 0, 1.2]],
+  '(': [1.4, [1.4, -0.3, 0, 1.4, 0, 4.6, 1.4, 6.3]],
+  ')': [1.4, [0, -0.3, 1.4, 1.4, 1.4, 4.6, 0, 6.3]],
+  '×': [2.6, [0, 1.8, 2.6, 4.6], [2.6, 1.8, 0, 4.6]],
+  ' ': [1.6],
+};
+
+const ACENTOS: Record<string, Traco> = {
+  '\u0301': [1.8, -1.2, 2.9, -2],
+  '\u0300': [1.4, -1.3, 2.4, -1.9],
+  '\u0302': [1, -1.2, 2, -2, 3, -1.2],
+  '\u0303': [0.8, -1.3, 1.7, -1.8, 2.3, -1.3, 3.2, -1.8],
+  '\u0327': [2, 6.6, 2.2, 7.2, 1.4, 7.6],
+};
+
+const INCLINACAO = 0.17;
+const ESPACO = 2;
+
+export interface Estilo {
+  /** Altura da letra maiúscula em pixels. */
+  altura: number;
+  cor?: string;
+  /** `cheia`; `vazada`, com um corte claro no meio do traço; `contorno`, só a borda. */
+  tipo?: 'cheia' | 'vazada' | 'contorno';
+  /** Espessura do traço em unidades da letra (a altura tem 6). */
+  peso?: number;
+  /** Cor do halo em volta. */
+  brilho?: string;
+  /** Sombra dura para baixo e para a direita, como relevo. */
+  relevo?: string;
+  alinhar?: 'esquerda' | 'centro' | 'direita';
+}
+
+const letrasDe = (texto: string) =>
+  [...texto.toUpperCase().normalize('NFD')].reduce<{ letra: Letra; acentos: Traco[] }[]>((lista, c) => {
+    const acento = ACENTOS[c];
+    if (acento) lista.at(-1)?.acentos.push(acento);
+    else lista.push({ letra: LETRAS[c] ?? LETRAS['-']!, acentos: [] });
+    return lista;
+  }, []);
+
+/** Largura do texto em pixels, sem halo. */
+export function larguraDoTexto(texto: string, altura: number): number {
+  let x = 0;
+  for (const { letra } of letrasDe(texto)) x += letra[0] + ESPACO;
+  return ((x - ESPACO) * altura) / 6;
+}
+
+function riscar(g: CanvasRenderingContext2D, traco: Traco, x0: number, e: number): void {
+  const n = traco.length / 2;
+  const px = (i: number) => (x0 + traco[i * 2]! + (6 - traco[i * 2 + 1]!) * INCLINACAO) * e;
+  const py = (i: number) => traco[i * 2 + 1]! * e;
+  // Quina reta é bem redonda; quina de diagonal, quase viva.
+  const dobrar = (a: number, b: number, c: number) => {
+    const ux = px(a) - px(b);
+    const uy = py(a) - py(b);
+    const vx = px(c) - px(b);
+    const vy = py(c) - py(b);
+    const reta = 1 - Math.min(1, Math.abs((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))) * 1.7);
+    g.arcTo(px(b), py(b), px(c), py(c), (0.12 + 0.95 * reta) * e);
+  };
+  const fechado = n > 2 && traco[0] === traco[n * 2 - 2] && traco[1] === traco[n * 2 - 1];
+  if (fechado) {
+    g.moveTo((px(0) + px(1)) / 2, (py(0) + py(1)) / 2);
+    for (let i = 1; i < n; i++) {
+      dobrar(i - 1, i, i === n - 1 ? 1 : i + 1);
+    }
+    g.closePath();
+    return;
+  }
+  g.moveTo(px(0), py(0));
+  for (let i = 1; i < n - 1; i++) dobrar(i - 1, i, i + 1);
+  g.lineTo(px(n - 1), py(n - 1));
+}
+
+const MARGEM = 0.5;
+const guardados = new Map<string, HTMLCanvasElement>();
+const LIMITE_GUARDADOS = 500;
+
+function pintar(texto: string, estilo: Required<Omit<Estilo, 'alinhar'>>): HTMLCanvasElement {
+  const { altura, cor, tipo, peso, brilho, relevo } = estilo;
+  const e = altura / 6;
+  const borda = Math.ceil(altura * MARGEM);
+  const tela = document.createElement('canvas');
+  tela.width = Math.ceil(larguraDoTexto(texto, altura) + altura * INCLINACAO + borda * 2);
+  tela.height = Math.ceil(altura + borda * 2);
+  const g = tela.getContext('2d')!;
+  g.translate(borda, borda);
+  g.lineJoin = 'round';
+  g.lineCap = 'butt';
+  g.beginPath();
+  let x = 0;
+  for (const { letra, acentos } of letrasDe(texto)) {
+    const [largura, ...tracos] = letra;
+    for (const traco of [...tracos, ...acentos]) riscar(g, traco, x, e);
+    x += largura + ESPACO;
+  }
+  g.strokeStyle = cor;
+  g.lineWidth = peso * e;
+  g.stroke();
+  if (tipo !== 'cheia') {
+    g.globalCompositeOperation = 'destination-out';
+    g.globalAlpha = tipo === 'contorno' ? 0.86 : 0.55;
+    g.lineWidth = Math.max(0.8, (tipo === 'contorno' ? peso - 0.62 : peso * 0.34) * e);
+    g.stroke();
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+  }
+  if (!brilho && !relevo) return tela;
+
+  const final = document.createElement('canvas');
+  final.width = tela.width;
+  final.height = tela.height;
+  const f = final.getContext('2d')!;
+  if (relevo) {
+    f.shadowColor = relevo;
+    f.shadowOffsetX = altura * 0.05;
+    f.shadowOffsetY = altura * 0.05;
+    f.shadowBlur = altura * 0.03;
+    f.drawImage(tela, 0, 0);
+    f.shadowOffsetX = f.shadowOffsetY = 0;
+  }
+  if (brilho) {
+    f.shadowColor = brilho;
+    f.shadowBlur = altura * 0.32;
+    f.drawImage(tela, 0, 0);
+    f.shadowBlur = altura * 0.12;
+  }
+  f.drawImage(tela, 0, 0);
+  return final;
+}
+
+/**
+ * Desenha com o topo da letra em `y`. Textos repetidos saem de imagens guardadas, feitas no
+ * tamanho real da tela mesmo quando o contexto está escalado.
+ */
+export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, y: number, estilo: Estilo): void {
+  if (!texto) return;
+  const { a, b } = g.getTransform();
+  const escala = Math.hypot(a, b) || 1;
+  const pixels = Math.max(4, Math.round(estilo.altura * escala));
+  const completo = {
+    altura: pixels,
+    cor: estilo.cor ?? '#ffffff',
+    tipo: estilo.tipo ?? ('cheia' as const),
+    peso: estilo.peso ?? 1.25,
+    brilho: estilo.brilho ?? '',
+    relevo: estilo.relevo ?? '',
+  };
+  const chave = `${texto}|${Object.values(completo).join('|')}`;
+  let imagem = guardados.get(chave);
+  if (!imagem) {
+    imagem = pintar(texto, completo);
+    if (guardados.size >= LIMITE_GUARDADOS) guardados.delete(guardados.keys().next().value!);
+  } else {
+    guardados.delete(chave);
+  }
+  guardados.set(chave, imagem);
+  const largura = (larguraDoTexto(texto, pixels) + pixels * INCLINACAO) / escala;
+  const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
+  const borda = Math.ceil(pixels * MARGEM) / escala;
+  g.drawImage(imagem, x - recuo - borda, y - borda, imagem.width / escala, imagem.height / escala);
+}
+
+/** Escreve algarismo por algarismo em casas fixas, para o número não tremer ao mudar. */
+export function escreverNumero(
+  g: CanvasRenderingContext2D,
+  texto: string,
+  direita: number,
+  y: number,
+  estilo: Omit<Estilo, 'alinhar'>,
+): void {
+  const casa = (6 * estilo.altura) / 6;
+  let x = direita;
+  for (const c of [...texto].reverse()) {
+    const estreito = c === '.' || c === ':' || c === '°' || c === ' ';
+    const passo = estreito ? casa * 0.5 : casa;
+    // O 1 é fino: no meio da casa, não abre um buraco antes dele.
+    escrever(g, c, c === '1' ? x - casa * 0.2 : x, y, { ...estilo, alinhar: 'direita' });
+    x -= passo;
+  }
+}

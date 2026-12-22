@@ -1,0 +1,208 @@
+:root {
+  color-scheme: dark;
+  background: #000;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  font-family: system-ui, sans-serif;
+}
+
+#jogo {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  background: #2c2c8c;
+  user-select: none;
+}
+
+#jogo > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.botoes button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: calc(14 * var(--u));
+  background: none;
+  cursor: pointer;
+}
+
+.botoes button:focus-visible {
+  outline: calc(4 * var(--u)) solid #d8f52e;
+}
+
+.voz {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.youtube {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 256px;
+  height: 200px;
+  z-index: 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+}
+
+[data-tela='selecao'] .youtube {
+  top: 12px;
+  bottom: auto;
+}
+
+.youtube iframe {
+  display: block;
+  border: 0;
+}
+
+.pausa {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 45%, rgb(70 66 190 / 82%), rgb(24 24 96 / 90%));
+}
+
+/* Em tela estreita o player do YouTube fica ao lado dos botões, nunca por cima. */
+@container (max-width: 1000px) {
+  #jogo:has(.youtube) .pausa {
+    padding-right: 268px;
+  }
+}
+
+.pausa[hidden],
+.pausa [hidden] {
+  display: none;
+}
+
+.pausa .titulo {
+  margin-bottom: calc(14 * var(--u));
+}
+
+.pausa button,
+.pausa label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(24 * var(--u));
+  min-width: calc(620 * var(--u));
+  min-height: 32px;
+  padding: 0 calc(26 * var(--u));
+  border: 2px solid rgb(228 228 255 / 45%);
+  border-radius: calc(12 * var(--u));
+  background: rgb(40 40 140 / 45%);
+}
+
+.pausa button {
+  cursor: pointer;
+}
+
+.pausa label {
+  justify-content: space-between;
+}
+
+.pausa button:hover,
+.pausa button:focus,
+.pausa label:focus-within {
+  outline: none;
+  border-color: #e6f58a;
+  background: rgb(150 170 80 / 42%);
+  box-shadow: 0 0 calc(22 * var(--u)) rgb(210 240 90 / 60%);
+}
+
+.pausa [role='switch'] {
+  justify-content: space-between;
+}
+
+.pausa [role='switch']::after {
+  content: '';
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  border: 2px solid #f1f1ff;
+  border-radius: 5px;
+}
+
+.pausa [role='switch'][aria-checked='true']::after {
+  background: #d8f52e;
+}
+
+.pausa input[type='range'] {
+  appearance: none;
+  width: calc(270 * var(--u));
+  height: calc(20 * var(--u));
+  margin: 0;
+  border: 2px solid #ffd6be;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #ffc24a var(--cheio, 50%), transparent 0);
+  cursor: pointer;
+}
+
+.pausa input[type='range']:focus {
+  outline: none;
+}
+
+.pausa input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: calc(34 * var(--u));
+  border-radius: 3px;
+  background: #fff;
+}
+
+.pausa input[type='range']::-moz-range-thumb {
+  width: 10px;
+  height: calc(34 * var(--u));
+  border: 0;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.pausa .nome,
+.pausa .aviso {
+  max-width: 80%;
+  margin: 0;
+  overflow: hidden;
+  color: #f1f1ff;
+  font-size: max(13px, calc(22 * var(--u)));
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.falha {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: 24px;
+  color: #fff;
+  text-align: center;
+}

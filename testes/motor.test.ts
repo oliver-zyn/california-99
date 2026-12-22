@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from 'vitest';
+import { giroCurto, Mola } from '../src/motor/contas';
+import { semZonaMorta } from '../src/motor/entrada';
+import { carregarCodigo, FASES, faseDepoisDe, primeiraFase } from '../src/motor/fases';
+import { Laco, PASSO } from '../src/motor/laco';
+import { Placar, relogio } from '../src/motor/placar';
+import { fractal, ruido, Sorteio } from '../src/motor/sorteio';
+import { PERSONAGENS } from '../src/motor/tipos';
+
+describe('laço', () => {
+  const contar = (quadros: number[]) => {
+    const passo = vi.fn();
+    const alfas: number[] = [];
+    const laco = new Laco(passo, alfa => alfas.push(alfa));
+    for (const dt of quadros) laco.quadro(dt);
+    return { passos: passo.mock.calls.length, alfas, laco };
+  };
+
+  it('dá os mesmos passos a 30, 60 e 144 quadros por segundo', () => {
+    for (const taxa of [30, 60, 144]) expect(contar(Array(taxa * 2).fill(1 / taxa)).passos).toBeCloseTo(120, -0.5);
+  });
+
+  it('não entra em espiral depois de uma travada', () => {
+    expect(contar([3]).passos).toBeLessThanOrEqual(5);
+  });
+
+  it('não conta para o desenho o tempo em que a aba ficou escondida', () => {
+    const desenhar = vi.fn();
+    new Laco(() => undefined, desenhar).quadro(600);
+    expect(desenhar.mock.calls[0]![1]).toBeLessThanOrEqual(0.25);
+  });
+
+  it('entrega alfa entre 0 e 1', () => {
+    for (const a of contar(Array(200).fill(1 / 144)).alfas) {
+      expect(a).toBeGreaterThanOrEqual(0);
+      expect(a).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('congela na batida e depois segue', () => {
+    const passo = vi.fn();
+    const laco = new Laco(passo, () => undefined);
+    laco.congelar(PASSO * 3);
+    for (let i = 0; i < 3; i++) laco.quadro(PASSO);
+    expect(passo).not.toHaveBeenCalled();
+    laco.quadro(PASSO);
+    expect(passo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sorteio', () => {
+  it('repete com a mesma semente e muda com outra', () => {
+    const tirar = (semente: number) => Array.from({ length: 5 }, ((s: Sorteio) => () => s.valor())(new Sorteio(semente)));
+    expect(tirar(7)).toEqual(tirar(7));
+    expect(tirar(7)).not.toEqual(tirar(8));
+  });
+
+  it('ruído com período não tem emenda', () => {
+    expect(ruido(0.3, 1.2, 4, 8)).toBeCloseTo(ruido(8.3, 9.2, 4, 8), 10);
+    expect(fractal(0.3, 1.2, 4, 4, 8)).toBeCloseTo(fractal(8.3, 1.2, 4, 4, 8), 10);
+  });
+});
+
+describe('entrada', () => {
+  it('ignora o centro do analógico e chega a 1 na borda', () => {
+    expect(semZonaMorta(0.1, -0.1)).toEqual([0, 0]);
+    expect(Math.hypot(...semZonaMorta(1, 0))).toBeCloseTo(1);
+    expect(Math.hypot(...semZonaMorta(1, 1))).toBeLessThanOrEqual(1.0001);
+  });
+});
+
+describe('contas', () => {
+  it('gira pelo lado mais curto', () => {
+    expect(giroCurto(3, -3)).toBeCloseTo(2 * Math.PI - 6);
+    expect(giroCurto(0, 7)).toBeCloseTo(7 - 2 * Math.PI);
+  });
+
+  it('a mola assenta no alvo', () => {
+    const mola = new Mola(190, 17);
+    for (let i = 0; i < 120; i++) mola.passo(1, PASSO);
+    expect(mola.valor).toBeCloseTo(1, 2);
+  });
+});
+
+describe('placar', () => {
+  it('soma estrela, tira vida e avisa quando ela acaba', () => {
+    const p = new Placar();
+    p.estrela();
+    expect(p).toMatchObject({ pontos: 250, estrelas: 1 });
+    expect(p.ferir(0.6)).toBe(true);
+    expect(p.ferir(0.4)).toBe(false);
+    p.curar(2);
+    expect(p.vida).toBe(1);
+  });
+
+  it('conta o tempo até zero', () => {
+    const p = new Placar();
+    expect(p.passo(299)).toBe(false);
+    expect(p.passo(2)).toBe(true);
+    expect(relogio(270)).toBe('4:30');
+    expect(relogio(8.2)).toBe('0:09');
+  });
+});
+
+describe('fases', () => {
+  it('têm ficha certa, na ordem do jogo', () => {
+    const ordens = FASES.map(f => f.ordem);
+    expect(ordens).toEqual([...ordens].sort((a, b) => a - b));
+    expect(new Set(FASES.map(f => f.id)).size).toBe(FASES.length);
+    for (const f of FASES) expect(PERSONAGENS).toHaveProperty(f.personagem);
+  });
+
+  it('exportam uma função e o exemplo fica fora do jogo', async () => {
+    for (const f of FASES) expect(typeof (await carregarCodigo(f.id))).toBe('function');
+    let fase = primeiraFase();
+    const caminho = [fase.id];
+    for (let proxima = faseDepoisDe(fase); proxima; proxima = faseDepoisDe(fase)) caminho.push((fase = proxima).id);
+    expect(caminho).toContain('neve');
+    expect(caminho).not.toContain('exemplo');
+  });
+});

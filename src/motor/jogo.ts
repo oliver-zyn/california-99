@@ -1,0 +1,552 @@
+import { Scene } from 'three';
+import { gravarAjustes, lerAjustes } from './ajustes';
+import { CameraJogo } from './camera';
+import { TAU, limitar } from './contas';
+import { descartar } from './descarte';
+import { EntradaJogo } from './entrada';
+import { acharFase, carregarCodigo, faseDepoisDe, primeiraFase } from './fases';
+import { Fisica, prepararFisica } from './fisica';
+import { Laco, PASSO } from './laco';
+import { carregarMiniaturas, desenharCarregando, desenharProxima, NAO, SIM } from './menus/mapa';
+import { Pausa } from './menus/pausa';
+import { Selecao } from './menus/selecao';
+import { Subida } from './menus/subida';
+import { Titulo } from './menus/titulo';
+import { Elenco } from './modelos';
+import { Musica } from './musica';
+import { Cubo } from './painel/cubo';
+import { escrever } from './painel/fonte';
+import { Mapa } from './painel/instrumentos';
+import { PainelJogo } from './painel/painel';
+import type { Personagem } from './personagem';
+import { Placar } from './placar';
+import { SomJogo } from './som';
+import { Sorteio } from './sorteio';
+import type { Tela } from './tela';
+import type { Contexto, Fase, FichaFase, IdPersonagem } from './tipos';
+
+export type NomeDaTela = 'carregando' | 'subida' | 'titulo' | 'selecao' | 'fase' | 'fim' | 'proxima';
+
+export interface Parametros {
+  /** Abre direto nesta fase, sem menus. */
+  fase?: string;
+  semente?: number;
+  /** Joga com este personagem quando a fase abre direto. */
+  personagem?: IdPersonagem;
+  /** Sem música, efeitos nem abertura. */
+  quieto: boolean;
+}
+
+const espera = () => new Promise<void>(resolver => setTimeout(resolver, 0));
+
+export class Jogo {
+  readonly placar = new Placar();
+  readonly entrada = new EntradaJogo(window);
+  readonly laco: Laco;
+  telaAtual: NomeDaTela = 'carregando';
+  pausado = false;
+  /** Fase em andamento. */
+  fase: Fase | null = null;
+  ficha: FichaFase | null = null;
+  personagem: Personagem | null = null;
+  camera: CameraJogo | null = null;
+
+  readonly #tela: Tela;
+  readonly #ajustes = lerAjustes();
+  readonly #som: SomJogo;
+  readonly #musica: Musica;
+  readonly #painel: PainelJogo;
+  readonly #pausa: Pausa;
+  readonly #elenco = new Elenco();
+  readonly #voz: HTMLElement;
+  #subida: Subida | null = null;
+  #titulo!: Titulo;
+  #selecao!: Selecao;
+  #cubo!: Cubo;
+  #cena: Scene | null = null;
+  #fisica: Fisica | null = null;
+  #parte = 0;
+  #parteMostrada = 0;
+  #tempoDaTela = 0;
+  #sim = true;
+  #repetir = 0;
+  #pedido: 'concluir' | 'falhar' | null = null;
+  #escolhido: IdPersonagem = 'ray';
+  #indo = false;
+  /** A fase andou no último passo: só então há movimento para suavizar entre dois passos. */
+  #andou = false;
+  /** Tampa preta ou branca da troca de tela: 0 a 1. */
+  #tampa = { valor: 0, alvo: 0, cor: '#000000' };
+
+  constructor(
+    tela: Tela,
+    private readonly parametros: Parametros,
+  ) {
+    this.#tela = tela;
+    this.#som = new SomJogo(parametros.quieto);
+    this.#musica = new Musica(tela.raiz, parametros.quieto);
+    this.#painel = new PainelJogo(tela.painel, this.placar);
+    this.#voz = document.createElement('p');
+    this.#voz.className = 'voz';
+    this.#voz.setAttribute('role', 'status');
+    tela.raiz.append(this.#voz);
+    this.#pausa = new Pausa(tela.raiz, {
+      ajustes: this.#ajustes,
+      musica: this.#musica,
+      aoAjustar: () => this.#aplicarAjustes(),
+      aoTestarEfeito: () => this.#som.amostra(),
+      aoContinuar: () => this.pausar(false),
+      aoSair: () => this.#sairDaFase(),
+      aoSoar: som => this.#som.tocar(som),
+    });
+    this.#musica.aoMudar = () => this.#pausa.atualizar();
+    this.#aplicarAjustes();
+    this.laco = new Laco(
+      dt => this.#passo(dt),
+      (alfa, dt) => this.#desenhar(alfa, dt),
+    );
+    const liberar = () => this.#som.ligar();
+    addEventListener('pointerdown', liberar);
+    addEventListener('keydown', liberar);
+    const largar = () => {
+      if (this.telaAtual === 'fase' && !this.#indo && !this.pausado && !this.entrada.piloto) this.pausar(true);
+    };
+    addEventListener('blur', largar);
+    document.addEventListener('visibilitychange', () => document.hidden && largar());
+  }
+
+  /** Carrega o que os menus usam e segue para a subida ou direto para a fase pedida. */
+  async comecar(): Promise<void> {
+    const { renderer } = this.#tela;
+    const etapas: (() => unknown)[] = [
+      () => carregarMiniaturas(),
+      () => this.#musica.lembrar(),
+      () => this.#elenco.carregar(),
+      () => Mapa.preparar(),
+      () => (this.#cubo = new Cubo(this.#elenco)),
+      () => (this.#painel.retratos = this.#cubo.retratar(renderer)),
+    ];
+    const direto = this.parametros.fase ? acharFase(this.parametros.fase) : undefined;
+    if (!direto) {
+      etapas.push(
+        () => (this.#subida = new Subida()),
+        () => (this.#titulo = new Titulo()),
+        () => (this.#selecao = new Selecao(this.#elenco)),
+      );
+    }
+    for (const [i, etapa] of etapas.entries()) {
+      await etapa();
+      this.#parte = (i + 1) / etapas.length;
+      await espera();
+    }
+    if (direto) {
+      this.#escolhido = this.parametros.personagem ?? direto.personagem;
+      await this.#abrirFase(direto);
+      return;
+    }
+    // A barra é rápida, mas não a ponto de ninguém ver a árvore.
+    while (this.#tempoDaTela < 2.2 || this.#parteMostrada < 0.995) await new Promise(r => setTimeout(r, 30));
+    this.#irPara('subida');
+  }
+
+  quadro(dt: number): void {
+    this.laco.quadro(dt);
+  }
+
+  pausar(sim: boolean): void {
+    if (this.telaAtual !== 'fase' || sim === this.pausado) return;
+    this.pausado = sim;
+    this.#som.silenciar(sim);
+    if (sim) this.#pausa.abrir();
+    else this.#pausa.fechar();
+    this.entrada.soltarTudo();
+    this.entrada.engolir();
+  }
+
+  #aplicarAjustes(): void {
+    const { musica, efeitos, quatroPorTres, tremor } = this.#ajustes;
+    this.#musica.volume = musica;
+    this.#som.volume = efeitos;
+    this.#tela.quatroPorTres = quatroPorTres;
+    if (this.camera) this.camera.intensidade = tremor ? 1 : 0;
+    gravarAjustes(this.#ajustes);
+  }
+
+  #irPara(tela: NomeDaTela): void {
+    this.telaAtual = tela;
+    this.#andou = false;
+    this.#tela.raiz.dataset['tela'] = tela;
+    this.#tempoDaTela = 0;
+    this.#repetir = 0;
+    this.#painel.visivel = tela === 'fase' || tela === 'fim';
+    this.entrada.engolir();
+    const { g } = this.#tela;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+
+    const confirmar = () => this.#confirmar();
+    const virar = (lado: -1 | 1) => () => this.#virar(lado);
+    if (tela === 'subida') {
+      this.#subida ??= new Subida();
+      this.#subida.iniciar();
+      this.#tela.porBotoes([{ rotulo: 'Pular abertura', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
+      this.#dizer('Abertura');
+    } else if (tela === 'titulo') {
+      this.#titulo.iniciar();
+      // Adianta o que só a fase usa enquanto o jogador escolhe. Se falhar, a fase tenta de novo.
+      prepararFisica().catch(() => undefined);
+      this.#tela.porBotoes([{ rotulo: 'Jogar', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
+      this.#dizer('California 99. Aperte Enter para jogar.');
+    } else if (tela === 'selecao') {
+      this.#selecao.iniciar();
+      this.#tela.porBotoes([
+        { rotulo: 'Personagem anterior', x: 90, y: 880, l: 180, a: 150, aoClicar: virar(-1) },
+        { rotulo: 'Próximo personagem', x: 1170, y: 880, l: 180, a: 150, aoClicar: virar(1) },
+        { rotulo: 'Jogar com este personagem', x: 317, y: 243, l: 820, a: 760, aoClicar: confirmar },
+      ]);
+      this.#dizerPersonagem();
+    } else if (tela === 'proxima') {
+      this.#sim = true;
+      const escolher = (sim: boolean) => () => {
+        this.#sim = sim;
+        this.#confirmar();
+      };
+      this.#tela.porBotoes([
+        { rotulo: 'Sim', x: SIM.x, y: SIM.y, l: SIM.lado, a: SIM.lado, aoClicar: escolher(true) },
+        { rotulo: 'Não', x: NAO.x, y: NAO.y, l: NAO.lado, a: NAO.lado, aoClicar: escolher(false) },
+      ]);
+      this.#dizer('Jogar de novo? Sim ou não.');
+    } else {
+      this.#tela.porBotoes([]);
+      if (tela === 'fim') this.#dizer(`Fim de jogo. ${this.placar.pontos} pontos.`);
+    }
+  }
+
+  #dizer(texto: string): void {
+    this.#voz.textContent = texto;
+  }
+
+  #dizerPersonagem(): void {
+    this.#dizer(`Escolha o personagem: ${this.#selecao.atual}`);
+  }
+
+  /** Fecha a tampa, troca de tela no escuro e abre de novo. */
+  async #trocar(fazer: () => unknown, cor = '#000000'): Promise<void> {
+    if (this.#indo) return;
+    this.#indo = true;
+    this.#tampa.cor = cor;
+    this.#tampa.alvo = 1;
+    while (this.#tampa.valor < 1) await new Promise(r => setTimeout(r, 8));
+    try {
+      await fazer();
+    } catch (erro) {
+      // Sem internet no meio do jogo, por exemplo: volta ao começo em vez de travar no escuro.
+      console.error(erro);
+      this.#fecharFase();
+      this.#titulo ??= new Titulo();
+      this.#selecao ??= new Selecao(this.#elenco);
+      this.#irPara('titulo');
+      this.#dizer('A fase não carregou. Confira a internet e tente de novo.');
+    } finally {
+      this.#tampa.alvo = 0;
+      this.#indo = false;
+    }
+  }
+
+  #virar(lado: -1 | 1): void {
+    if (this.telaAtual !== 'selecao' || this.#indo) return;
+    this.#selecao.virar(lado);
+    this.#som.tocar('zunido', { volume: 0.7 });
+    this.#dizerPersonagem();
+  }
+
+  #confirmar(): void {
+    if (this.#indo) return;
+    switch (this.telaAtual) {
+      case 'subida':
+        void this.#trocar(() => this.#irPara('titulo'), '#2b34a2');
+        break;
+      case 'titulo':
+        this.#som.tocar('confirmar');
+        this.#musica.tocar();
+        void this.#trocar(() => this.#irPara('selecao'), '#d40d06');
+        break;
+      case 'selecao': {
+        this.#som.tocar('confirmar');
+        this.#selecao.confirmar();
+        this.#escolhido = this.#selecao.atual;
+        this.placar.zerar();
+        void this.#trocar(async () => {
+          this.#selecao.soltar();
+          await this.#abrirFase(primeiraFase());
+        });
+        break;
+      }
+      case 'fim':
+        if (this.#tempoDaTela > 1) this.#depoisDoFim();
+        break;
+      case 'proxima':
+        this.#som.tocar(this.#sim ? 'confirmar' : 'voltar');
+        void this.#trocar(() => this.#irPara(this.#sim ? 'selecao' : 'subida'), '#ffffff');
+        break;
+    }
+  }
+
+  async #abrirFase(ficha: FichaFase): Promise<void> {
+    this.#fecharFase();
+    this.#subida?.liberar();
+    this.#subida = null;
+    this.ficha = ficha;
+    this.#parte = this.#parteMostrada = 0;
+    this.#irPara('carregando');
+    this.#tampa.alvo = 0;
+    await prepararFisica();
+    const semente = this.parametros.semente ?? Math.floor(Math.random() * 1e6);
+    const cena = (this.#cena = new Scene());
+    const fisica = (this.#fisica = new Fisica());
+    const camera = (this.camera = new CameraJogo());
+    camera.intensidade = this.#ajustes.tremor ? 1 : 0;
+    this.personagem = this.#elenco.criar(this.#escolhido);
+    this.#painel.zerar();
+    this.#pedido = null;
+    const contexto: Contexto = {
+      cena,
+      camera,
+      fisica,
+      entrada: this.entrada,
+      painel: this.#painel,
+      som: this.#som,
+      personagem: this.personagem,
+      placar: this.placar,
+      semente,
+      sorteio: new Sorteio(semente),
+      quieto: this.parametros.quieto,
+      congelar: s => this.laco.congelar(s),
+      concluir: () => (this.#pedido ??= 'concluir'),
+      falhar: () => (this.#pedido ??= 'falhar'),
+    };
+    const criar = await carregarCodigo(ficha.id);
+    const fase = (this.fase = criar(contexto));
+    await fase.carregar(parte => (this.#parte = parte * 0.9));
+    fase.iniciar();
+    camera.three.aspect = this.#tela.aspecto;
+    camera.three.updateProjectionMatrix();
+    fase.desenhar(1, 0);
+    await this.#tela.renderer.compileAsync(cena, camera.three);
+    this.#parte = 1;
+    while (!this.parametros.quieto && this.#parteMostrada < 0.99) await new Promise(r => setTimeout(r, 16));
+    this.laco.zerar();
+    this.#irPara('fase');
+    if (!this.parametros.quieto) this.#cubo.abrir();
+    this.#dizer(`Fase ${ficha.id}`);
+  }
+
+  #fecharFase(): void {
+    const { fase } = this;
+    this.fase = null;
+    fase?.encerrar();
+    this.#som.pararContinuos();
+    this.personagem?.soltar();
+    if (this.personagem) descartar(this.personagem.raiz);
+    this.personagem = null;
+    if (this.#cena) descartar(this.#cena);
+    this.#cena = null;
+    this.#fisica?.liberar();
+    this.#fisica = null;
+    this.camera = null;
+  }
+
+  #sairDaFase(): void {
+    this.pausar(false);
+    void this.#trocar(async () => {
+      this.#fecharFase();
+      if (!this.#titulo) return location.assign(location.pathname);
+      this.#irPara('titulo');
+    });
+  }
+
+  #acabou(): void {
+    const proxima = this.#pedido === 'concluir' && this.ficha ? faseDepoisDe(this.ficha) : undefined;
+    if (proxima && !this.parametros.fase) {
+      void this.#trocar(() => this.#abrirFase(proxima));
+      return;
+    }
+    this.#som.pararContinuos();
+    this.#som.tocar('fim');
+    this.#irPara('fim');
+  }
+
+  #depoisDoFim(): void {
+    void this.#trocar(() => {
+      this.#fecharFase();
+      // Quem abriu a fase pelo endereço não carregou os menus.
+      this.#titulo ??= new Titulo();
+      this.#selecao ??= new Selecao(this.#elenco);
+      this.#irPara('proxima');
+    });
+  }
+
+  #passo(dt: number): void {
+    this.entrada.amostrar();
+    const { entrada } = this;
+    this.#tempoDaTela += dt;
+    this.#andou = false;
+    if (this.telaAtual === 'fase') {
+      if (this.pausado) return this.#passoDaPausa(dt);
+      if (entrada.apertou('pausar') && !this.#indo) return this.pausar(true);
+      if (this.#cubo.abrindo || this.#indo || !this.fase) return;
+      this.#andou = true;
+      this.#fisica?.passo();
+      this.fase.passo(dt);
+      if (this.placar.passo(dt)) this.#pedido ??= 'falhar';
+      if (this.#pedido) this.#acabou();
+      return;
+    }
+    const x = this.#toque(entrada.mover.x, dt);
+    if (this.telaAtual === 'selecao') {
+      if (x) this.#virar(x > 0 ? 1 : -1);
+      if (entrada.apertou('pausar')) {
+        this.#som.tocar('voltar');
+        void this.#trocar(() => this.#irPara('titulo'), '#2b34a2');
+      }
+    }
+    if (this.telaAtual === 'proxima' && x) {
+      this.#sim = x < 0;
+      this.#som.tocar('mover');
+    }
+    if (this.telaAtual === 'subida' && !this.#indo && this.#subida?.acabou) return this.#irPara('titulo');
+    if (this.telaAtual === 'fim' && this.#tempoDaTela > 6) return this.#depoisDoFim();
+    if (entrada.apertou('pular') || entrada.apertou('acao')) this.#confirmar();
+  }
+
+  #passoDaPausa(dt: number): void {
+    const { entrada } = this;
+    if (entrada.apertou('pausar')) return this.pausar(false);
+    const { x, y } = entrada.mover;
+    const forte = Math.abs(y) >= Math.abs(x) ? y : x;
+    const toque = this.#toque(forte, dt);
+    const vertical = Math.abs(y) >= Math.abs(x);
+    this.#pausa.navegar(vertical ? 0 : toque, vertical ? toque : 0, entrada.apertou('pular'));
+  }
+
+  /** Transforma a direção segurada em toques: um na hora e outros depois de um tempo. */
+  #toque(valor: number, dt: number): -1 | 0 | 1 {
+    if (Math.abs(valor) < 0.5) {
+      this.#repetir = 0;
+      return 0;
+    }
+    const primeiro = this.#repetir === 0;
+    this.#repetir += dt;
+    if (!primeiro && this.#repetir < 0.42) return 0;
+    if (!primeiro) this.#repetir = 0.28;
+    return valor > 0 ? 1 : -1;
+  }
+
+  #desenhar(alfa: number, dt: number): void {
+    const { renderer, aspecto, g } = this.#tela;
+    renderer.info.reset();
+    const parte = Math.min(this.#parte, this.#parteMostrada + dt * 0.75);
+    this.#parteMostrada = parte;
+    switch (this.telaAtual) {
+      case 'carregando':
+        desenharCarregando(g, parte, this.ficha?.id);
+        break;
+      case 'subida':
+        this.#subida!.desenhar(renderer, aspecto, dt);
+        this.#limparMenu();
+        break;
+      case 'titulo':
+        this.#titulo.desenhar(renderer, aspecto, dt);
+        this.#limparMenu();
+        this.#chamada();
+        break;
+      case 'selecao':
+        this.#selecao.desenhar(renderer, g, aspecto, dt);
+        break;
+      case 'proxima':
+        desenharProxima(g, this.#sim);
+        break;
+      case 'fase':
+      case 'fim':
+        this.#desenharFase(alfa, dt);
+        break;
+    }
+    this.#painel.recuoDasCabecas = this.#musica.noYouTube ? 200 / this.#tela.unidade : 0;
+    this.#painel.desenhar(this.pausado ? 0 : dt);
+    this.#desenharTampa(dt);
+  }
+
+  #desenharFase(alfa: number, dt: number): void {
+    const { renderer, aspecto } = this.#tela;
+    const { fase, camera } = this;
+    if (!fase || !camera || !this.#cena) return;
+    camera.three.aspect = aspecto;
+    camera.three.updateProjectionMatrix();
+    fase.desenhar(this.#andou && !this.pausado ? alfa : 1, this.pausado ? 0 : dt);
+    renderer.render(this.#cena, camera.three);
+    this.#cubo.desenhar(renderer, aspecto, this.pausado ? 0 : dt);
+    this.#limparMenu();
+    if (this.telaAtual === 'fim') this.#letreiroDoFim();
+  }
+
+  #limparMenu(): void {
+    const { g } = this.#tela;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  }
+
+  #noQuadro(): CanvasRenderingContext2D {
+    const { g } = this.#tela;
+    const { width: l, height: a } = g.canvas;
+    const u = a / 1080;
+    g.setTransform(u, 0, 0, u, l / 2 - 720 * u, 0);
+    return g;
+  }
+
+  #chamada(): void {
+    const g = this.#noQuadro();
+    g.globalAlpha = limitar((this.#tempoDaTela - 1) * 2, 0, 1) * (0.62 + 0.38 * Math.sin(this.#tempoDaTela * TAU * 0.8));
+    escrever(g, 'PRESS START', 724, 975, {
+      altura: 46,
+      cor: '#f4f6ff',
+      tipo: 'vazada',
+      alinhar: 'centro',
+      peso: 1.45,
+      relevo: 'rgba(20,24,110,.6)',
+    });
+    g.globalAlpha = 1;
+  }
+
+  #letreiroDoFim(): void {
+    const g = this.#noQuadro();
+    const quente = Math.sin(this.#tempoDaTela * 7) > 0;
+    g.globalAlpha = limitar(this.#tempoDaTela * 3, 0, 1);
+    escrever(g, 'GAME OVER', 720, 770, {
+      altura: 78,
+      cor: quente ? '#fbffe0' : '#e6fbff',
+      alinhar: 'centro',
+      peso: 1.4,
+      brilho: quente ? 'rgba(214,240,60,.95)' : 'rgba(70,200,240,.95)',
+      relevo: 'rgba(0,0,0,.75)',
+    });
+    g.globalAlpha = 1;
+  }
+
+  #desenharTampa(dt: number): void {
+    const t = this.#tampa;
+    t.valor = limitar(t.valor + Math.sign(t.alvo - t.valor) * dt * 5.5, 0, 1);
+    if (t.alvo === 0 && t.valor < 0.09) t.valor = 0;
+    if (t.valor === 0) return;
+    const { g } = this.#tela;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = t.valor;
+    g.fillStyle = t.cor;
+    g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    g.globalAlpha = 1;
+  }
+
+  /** Avança a lógica sem esperar o relógio. Só para testes. */
+  avancar(passos: number): void {
+    for (let i = 0; i < passos; i++) this.#passo(PASSO);
+  }
+}
