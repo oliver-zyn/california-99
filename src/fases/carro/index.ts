@@ -17,7 +17,7 @@ import {
 } from './percurso';
 import { Piloto } from './piloto';
 import { ensinarSons } from './sons';
-import { Transito, type Veiculo } from './transito';
+import { abertura, Transito, type Veiculo } from './transito';
 
 type Momento = 'abertura' | 'corrida' | 'trombada' | 'voo';
 
@@ -62,7 +62,7 @@ export default function fase(ctx: Contexto): Fase {
   let mergulhou = false;
   let saiuDaAgua = false;
   let rajada = 0;
-  const seguro = { s: 8, u: 5.65 };
+  const seguro = { s: 8 };
 
   const antes = { posicao: new Vector3(), giro: new Quaternion() };
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
@@ -171,10 +171,17 @@ export default function fase(ctx: Contexto): Fase {
     ctx.congelar(0.1);
   }
 
+  /** Volta sempre num lugar com embalo para o próximo salto: na rampa do rio, do pé dela. */
+  function marcarVolta(): void {
+    const { s } = carro.lugar;
+    seguro.s = s > SAIDA - 45 && s < SAIDA ? SAIDA - 50 : Math.max(4, s - 9);
+  }
+
   /** De volta à pista, uns metros antes e numa faixa livre. */
   function voltar(): void {
     const { s } = seguro;
-    const faixas = s > COLINA - 30 ? [2.7] : naRua(s) ? [2.4] : [5.65, 2.05, 9.25];
+    // No pedágio as faixas se afastam para caber entre os pilares.
+    const faixas = s > COLINA - 30 ? [2.7] : naRua(s) ? [2.4] : [5.65, 2.05, 9.25].map(f => f * abertura(pista, s));
     let u = naAgua(s) || (s > SALTO - 90 && s < LADEIRAS - 30) ? 0 : faixas[0]!;
     if (u) u = faixas.find(f => transito.livre(s, f)) ?? u;
     transito.abrir(s, u);
@@ -234,9 +241,7 @@ export default function fase(ctx: Contexto): Fase {
     pegarEstrelas();
     atravessarRosquinha();
     if (!carro.noAr && protegido < 0 && Math.abs(giroCurto(pista.rumo(lugar.s), carro.rumo)) < 0.7) {
-      // Volta sempre num lugar com embalo para o próximo salto.
-      seguro.s = Math.max(4, lugar.s - 9);
-      seguro.u = lugar.u;
+      marcarVolta();
     }
     const torto = Math.abs(giroCurto(pista.rumo(lugar.s), carro.rumo));
     const preso = (carro.rapidez < 1.6 && Math.abs(c.y) > 0.3) || (torto > 1.9 && carro.rapidez < 14);
@@ -535,6 +540,8 @@ export default function fase(ctx: Contexto): Fase {
     iniciar() {
       transito.abrir(PONTE + 8, 5.65);
       carro.por(PONTE + 8, 5.65, 40);
+      // O trânsito já aparece no primeiro quadro, e a placa compila tudo antes de a fase abrir.
+      transito.passo(0, carro, true);
       guardar();
       guardar();
       visto.copy(agora.posicao);
@@ -555,6 +562,7 @@ export default function fase(ctx: Contexto): Fase {
           momento = 'corrida';
           tempo = 0;
           protegido = 1.2;
+          marcarVolta();
           painel.aviso('GO!');
           if (pular) tela.cortar(carro, vistaDeCorrida(carro));
         }

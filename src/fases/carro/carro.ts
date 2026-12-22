@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, Mola } from '../../motor/contas';
-import { type Lugar, naAgua, NIVEL_DO_RIO, type Percurso } from './percurso';
+import { COMECO, type Lugar, naAgua, NIVEL_DO_RIO, type Percurso, SAIDA, SALTO } from './percurso';
 
 export interface Volante {
   x: number;
@@ -23,6 +23,7 @@ const VELOCIDADE = 47;
 const COM_TURBO = 62;
 /** Aceleração lateral que o pneu segura, em m/s². */
 const ADERENCIA = 25;
+const DEGRAUS = [SALTO, SAIDA] as const;
 
 const CIMA = new Vector3(0, 1, 0);
 const frente = new Vector3();
@@ -86,7 +87,11 @@ export class Carro {
   /** Ângulo entre para onde o carro aponta e para onde vai. Positivo: a traseira saiu para a direita. */
   get deriva(): number {
     const { x, z } = this.velocidade;
-    return Math.hypot(x, z) < 3 ? 0 : giroCurto(Math.atan2(x, z), this.rumo);
+    const rapidez = Math.hypot(x, z);
+    if (rapidez < 3) return 0;
+    const angulo = giroCurto(Math.atan2(x, z), this.rumo);
+    // De ré o carro também anda reto: o ângulo conta a partir da traseira.
+    return rapidez < 10 && Math.abs(angulo) > Math.PI / 2 ? giroCurto(Math.PI, angulo) : angulo;
   }
 
   por(s: number, u: number, velocidade: number): void {
@@ -128,7 +133,7 @@ export class Carro {
     const rapidez = Math.hypot(v.x, v.z);
     this.volante = aproximar(this.volante, c.x, Math.abs(c.x) > Math.abs(this.volante) ? 9 : 14, dt);
     this.turbo = c.turbo && this.combustivel > 0.05 && !this.submerso;
-    const gas = c.turbo ? 1 : c.y;
+    const gas = this.turbo ? 1 : c.y;
     this.acelerador = aproximar(this.acelerador, Math.max(0, gas), 8, dt);
     this.combustivel = Math.max(0, this.combustivel - dt * (this.turbo ? 1.5 : 0.06 + 0.06 * this.acelerador));
 
@@ -167,7 +172,7 @@ export class Carro {
       let alvo = -this.volante * manobra;
       // Quanto mais atravessado, menos o volante ajuda a rodar: derrapa, mas não roda.
       if (alvo * deriva > 0) alvo *= limitar(1.15 - Math.abs(deriva) / 0.75, 0, 1);
-      alvo += deriva * -1.5 * (1 - solto * 0.6);
+      alvo += deriva * -1.5 * (1 - solto * 0.6) * Math.sign(vF || 1);
       this.guinada = aproximar(this.guinada, alvo, 9 - solto * 3, dt);
       if (Math.abs(c.x) < 0.08 && !c.freioDeMao && vF > 6) {
         // Mãos soltas: o carro se alinha com a pista, sem puxar para nenhum lado dela.
@@ -216,7 +221,9 @@ export class Carro {
     const chaoAntes = semMeioFio();
     p.x += v.x * dt;
     p.z += v.z * dt;
-    Object.assign(lugar, this.pista.achar(p.x, p.z, lugar.s));
+    const { s } = lugar;
+    Object.assign(lugar, this.pista.achar(p.x, p.z, s));
+    this.#barrar(s);
     this.#encostar();
     const chao = this.pista.chao(lugar.s, lugar.u);
 
@@ -254,6 +261,23 @@ export class Carro {
       v.multiplyScalar(0.55);
     }
     this.submerso = molhado;
+  }
+
+  /** De ré, para antes da largada e no pé dos degraus de onde pulou: não há volta para cima. */
+  #barrar(antes: number): void {
+    const { lugar, velocidade: v, posicao: p, pista } = this;
+    const muro = DEGRAUS.find(d => antes >= d && lugar.s < d + CARRO.meioComprimento && p.y < pista.chao(d - 0.5, lugar.u) - 0.8);
+    // Quem ainda está caindo rente ao degrau não é empurrado: só não anda para trás.
+    const limite = muro === undefined ? COMECO : Math.min(antes, muro + CARRO.meioComprimento);
+    if (lugar.s >= limite) return;
+    lugar.s = limite;
+    const { y } = p;
+    pista.ponto(limite, lugar.u, p);
+    p.y = y;
+    const r = pista.rumo(limite);
+    const paraTras = Math.min(0, v.x * Math.sin(r) + v.z * Math.cos(r));
+    v.x -= Math.sin(r) * paraTras;
+    v.z -= Math.cos(r) * paraTras;
   }
 
   /** Muretas e fachadas: o carro raspa, vira junto com a parede e segue. Nunca prende. */
