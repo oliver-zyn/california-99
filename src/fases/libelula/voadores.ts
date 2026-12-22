@@ -74,17 +74,6 @@ const lustroso = (panorama: DataTexture, forca: number, liso = 40) =>
       outgoingLight += refletir(reflect(olhar, nM), 3.0) * (${forca.toFixed(2)} + ${(forca * 2).toFixed(2)} * rasante);
       #include <opaque_fragment>`,
     );
-    // Peças repetidas: o lugar de cada uma também entra na conta do reflexo.
-    q.vertexShader = q.vertexShader.replace(
-      'vMundo = (modelMatrix * vec4(position, 1.0)).xyz;\n        vNormalDoMundo = mat3(modelMatrix) * objectNormal;',
-      `#ifdef USE_INSTANCING
-        vMundo = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
-        vNormalDoMundo = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;
-      #else
-        vMundo = (modelMatrix * vec4(position, 1.0)).xyz;
-        vNormalDoMundo = mat3(modelMatrix) * objectNormal;
-      #endif`,
-    );
   });
 
 const PALETAS: readonly (readonly string[])[] = [

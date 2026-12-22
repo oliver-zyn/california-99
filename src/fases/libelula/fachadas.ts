@@ -173,8 +173,14 @@ export function comReflexo<T extends Refletor>(material: T, panorama: DataTextur
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vNormalDoMundo = mat3(modelMatrix) * objectNormal;`,
+        // Em peça repetida, o lugar de cada uma também entra na conta.
+        #ifdef USE_INSTANCING
+          vMundo = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          vNormalDoMundo = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;
+        #else
+          vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vNormalDoMundo = mat3(modelMatrix) * objectNormal;
+        #endif`,
       );
     p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vMundo;\nvarying vec3 vNormalDoMundo;\n${REFLEXO}`);
     mudar(p);

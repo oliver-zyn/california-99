@@ -1,9 +1,10 @@
-import { type DataTexture, Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { type DataTexture, Euler, Group, InstancedMesh, type Material, Mesh, MeshPhongMaterial, PerspectiveCamera, Quaternion, ShaderLib, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Gestos } from '../src/fases/libelula/elenco';
 import { Libelula } from '../src/fases/libelula/libelula';
 import { rota, sortearPercurso } from '../src/fases/libelula/percurso';
 import { FIM, Trajeto } from '../src/fases/libelula/trajeto';
+import { Esquadrilha, Voadores } from '../src/fases/libelula/voadores';
 import { CORPO, TOMBADO } from '../src/fases/libelula/voo';
 import { Personagem } from '../src/motor/personagem';
 
@@ -65,5 +66,42 @@ describe('bicho e montaria', () => {
     let ultimo = primeiro;
     for (let i = 0; i < 90; i++) ultimo = quadro();
     expect(ultimo.angleTo(primeiro)).toBeLessThan(0.05);
+  });
+});
+
+describe('reflexo', () => {
+  const preparar = (material: Material) => {
+    const programa = { uniforms: {}, vertexShader: ShaderLib.phong.vertexShader, fragmentShader: ShaderLib.phong.fragmentShader };
+    material.onBeforeCompile(programa as never, null as never);
+    return programa.vertexShader;
+  };
+
+  it('balões, dirigíveis, discos e aviões contam o lugar de cada peça repetida', () => {
+    const panorama = null as unknown as DataTexture;
+    const t = new Trajeto(1);
+    const { voadores } = sortearPercurso(t, 1);
+    const ceu = new Group().add(
+      new Voadores(voadores, (s, u, v, alvo) => t.ponto(s, u, v, alvo), s => t.rumo(s), panorama),
+      new Esquadrilha('jato', 7, panorama),
+      new Esquadrilha('aviaozinho', 4, panorama),
+    );
+    const vistos: string[] = [];
+    ceu.traverse(o => {
+      if (o instanceof InstancedMesh && o.material instanceof MeshPhongMaterial) vistos.push(preparar(o.material));
+    });
+    expect(vistos.length).toBeGreaterThanOrEqual(5);
+    for (const v of vistos) expect(v).toMatch(/vMundo = [^;]*instanceMatrix[^;]*transformed/);
+  });
+
+  it('o abdome dobrado reflete de onde está, não de onde estaria reto', () => {
+    const bicho = new Libelula(null as unknown as DataTexture);
+    const dobrados: string[] = [];
+    bicho.traverse(o => {
+      if (!(o instanceof Mesh) || !(o.material instanceof MeshPhongMaterial)) return;
+      const v = preparar(o.material);
+      if (v.includes('uniform vec2 curva')) dobrados.push(v);
+    });
+    expect(dobrados.length).toBeGreaterThan(0);
+    for (const v of dobrados) expect(v.lastIndexOf('vMundo =')).toBeGreaterThan(v.indexOf('transformed.xy += curva'));
   });
 });
