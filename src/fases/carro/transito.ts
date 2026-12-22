@@ -194,7 +194,8 @@ export class Transito {
     if (vemDeFrente && d < 78) {
       if (!v.buzinou) this.aoBuzinar(v);
       v.buzinou = true;
-      const borda = this.pista.meia(v.s) - TIPOS[v.tipo].largura / 2 - 0.5;
+      // Onde a pista estreita sobra mais folga: o carro demora a acompanhar a mureta.
+      const borda = this.pista.meia(v.s) - TIPOS[v.tipo].largura / 2 - (largura > 1 ? 1.6 : 0.5);
       if (!noPedagio) v.faixa = limitar(v.u - (Math.sign(lado) || 1) * 3.2, -borda, Math.min(borda, 0.2)) / largura;
       alvo *= 0.55;
     } else if (!ida && d < -4) v.faixa = Math.min(v.faixa, -FAIXA_DA_RUA);
