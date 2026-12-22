@@ -30,7 +30,7 @@ export interface Queda {
 export const planoEm = (y: number) => VAOS.findIndex(p => y <= p.de && y > p.corte);
 
 /** Até onde a lente pode ficar do corpo, em metros, para ele continuar no quadro. */
-const PERTO = { x: 1.7, zMenos: -0.9, zMais: 1.45 };
+const PERTO = { x: 1.7, zMenos: -1, zMais: 1.05 };
 /** Metros por segundo que a lente anda, no máximo, para sair da frente de uma pedra. */
 const PRESSA = 7;
 /** O quanto a lente está fora do lugar de sempre. Chega e volta com atraso, para a imagem não dar um puxão. */

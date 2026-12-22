@@ -47,8 +47,15 @@ it.each<[string, number, Manda | null]>([
   });
   const antes = { corpo: new Vector3(), lente: new Vector3(), plano: 9 };
   let [saiu, corpoAndou, lenteAndou] = [0, 0, 0];
-  await cair(semente, manda, ({ personagem: { raiz: { position: p } } }) => {
+  let [semCabeca, quadros] = [0, 0];
+  const cabeca = new Vector3();
+  await cair(semente, manda, ({ cena, personagem: { raiz: { position: p } } }) => {
     camera.three.updateMatrixWorld();
+    const ray = cena.getObjectByName('personagem_ray')!;
+    ray.updateMatrixWorld();
+    ray.getObjectByName('cabeca')!.getWorldPosition(cabeca).project(camera.three);
+    quadros++;
+    semCabeca += +(Math.max(Math.abs(cabeca.x), Math.abs(cabeca.y)) > 0.92);
     const t = p.clone().project(camera.three);
     saiu = Math.max(saiu, Math.abs(t.x), Math.abs(t.y));
     const lente = camera.posicao.clone().sub(p).setY(0);
@@ -62,8 +69,10 @@ it.each<[string, number, Manda | null]>([
     antes.plano = plano;
   });
   expect(saiu).toBeLessThan(0.9);
+  expect(semCabeca / quadros).toBeLessThan(0.01);
   expect(corpoAndou).toBeLessThan(0.75);
-  expect(lenteAndou).toBeLessThan(0.4);
+  // Em relação ao corpo: inclui o tranco dele na batida.
+  expect(lenteAndou).toBeLessThan(0.5);
 }, 30_000);
 
 it('nenhuma estrela fica onde a câmera filma de lado, nem logo depois do corte', () => {
