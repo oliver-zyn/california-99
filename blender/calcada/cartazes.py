@@ -246,8 +246,8 @@ def folha_da_rua():
 
     f.lugar("cavalete1", 160, 224)
     f.retangulo(0, 0, 160, 224, "#f2dc1a")
-    f.texto("Free", 80, 44, 112, 38, "#1aa0b8", .05, inclina=.3), f.retangulo(0, 78, 160, 58, "#f2dc1a", .1)
-    f.texto("STAR CHART", 80, 107, 144, 34, "#6a25c8", .05), f.texto("Reading", 80, 172, 132, 36, "#1aa0b8", .05, inclina=.3)
+    f.texto("Free", 80, 42, 120, 44, "#0f4fd0", .07, inclina=.3), f.retangulo(0, 78, 160, 58, "#f2dc1a", .1)
+    f.texto("STAR CHART", 80, 107, 148, 42, "#5a12b8", .07), f.texto("Reading", 80, 176, 138, 44, "#0f4fd0", .07, inclina=.3)
     f.lugar("cavalete2", 160, 224)
     f.retangulo(0, 0, 160, 224, "#fbf6ea")
     f.texto("2 FOR 1", 80, 44, 130, 34, "#d8242c", .04), f.texto("T SHIRTS", 80, 100, 130, 26, "#16161a", .02), f.texto("TODAY ONLY", 80, 140, 130, 18, "#16161a", .02)
