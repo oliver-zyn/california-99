@@ -24,7 +24,9 @@ const quadros = (p: Page, n = 3) =>
       }),
     n,
   );
+/** A tecla que chega junto com a troca de tela não vale: primeiro a tela aparece. */
 const apertar = async (p: Page, tecla: string) => {
+  await quadros(p);
   await p.keyboard.down(tecla);
   await quadros(p);
   await p.keyboard.up(tecla);
@@ -104,6 +106,7 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
         const { controle } = window as unknown as { controle: { buttons: { pressed: boolean; value: number }[] } };
         Object.assign(controle.buttons[n as number]!, { pressed: sim, value: Number(sim) });
       }, [n, sim] as const);
+    await quadros(p);
     await por(true);
     await quadros(p);
     await por(false);
