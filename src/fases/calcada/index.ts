@@ -376,7 +376,7 @@ export default function calcada(ctx: Contexto): Fase {
       ceu = criarCeu({ topo: '#4a4e98', horizonte: '#8a8eb4', sombraDaNuvem: '#6c6ea6', sol: SOL, corDoSol: '#ffa868', cobertura: 0.36, repeticao: 2 });
       ceu.material.uniforms['forcaDoSol']!.value = 0.3;
       cena.add(ceu, sol, sol.target, luzAmbiente('#b8a4b0', 0.2), rua.preenchimento, rebatedor, poeira, faiscas);
-      cena.add(new Clarao(SOL, '#ffe8c8', '#58240c'), new Contraste(0.6), reflexos);
+      cena.add(new Clarao(SOL, '#ffe8c8', '#58240c'), new Contraste(0.7), reflexos);
       cena.fog = new Fog('#7a72a8', 90, 1000);
       for (const [i, lugar] of mapa.estrelas.entries()) {
         const e = criarEstrela();

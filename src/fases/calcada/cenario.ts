@@ -55,7 +55,7 @@ interface CarroNaAvenida {
 export class Rua {
   readonly raiz = new Group();
   /** Luz sem sombra, vinda de trás da câmera: as costas do jogador se leem contra o sol. */
-  readonly preenchimento = new DirectionalLight('#c8bcd4', 0.52 * Math.PI);
+  readonly preenchimento = new DirectionalLight('#c8bcd4', 0.58 * Math.PI);
 
   #pecas: Pecas = new Map();
   #materiais = new Map<string, Material>();
