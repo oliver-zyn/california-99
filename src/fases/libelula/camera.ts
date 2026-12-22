@@ -16,9 +16,11 @@ export interface Vista {
   campo: number;
   /** Quanto o horizonte acompanha a inclinação do voo. */
   gira: number;
+  /** Câmera torta de propósito, em radianos. */
+  torta: number;
 }
 
-export const DE_COSTAS: Vista = { volta: 0, distancia: 5.7, altura: 1.4, mira: 0.8, desvio: 0.3, campo: 54, gira: 0.4 };
+export const DE_COSTAS: Vista = { volta: 0, distancia: 5.7, altura: 1.4, mira: 0.8, desvio: 0.3, campo: 54, gira: 0.4, torta: 0 };
 
 export class CameraDeVoo {
   readonly vista: Vista = { ...DE_COSTAS };
@@ -47,7 +49,7 @@ export class CameraDeVoo {
     dt: number,
   ): void {
     const v = this.vista;
-    for (const k of ['distancia', 'altura', 'mira', 'desvio', 'campo', 'gira'] as const) v[k] = aproximar(v[k], vista[k], taxa, dt);
+    for (const k of ['distancia', 'altura', 'mira', 'desvio', 'campo', 'gira', 'torta'] as const) v[k] = aproximar(v[k], vista[k], taxa, dt);
     // Dá a volta pelo lado pedido, sem escolher o caminho mais curto.
     v.volta = aproximar(v.volta, vista.volta, taxa * 0.8, dt);
     if (Math.abs(v.volta) > TAU) v.volta %= TAU;
@@ -75,6 +77,6 @@ export class CameraDeVoo {
     const d = Math.hypot(dx, dz) || 1;
     this.#olhar.x += (dz / d) * v.desvio;
     this.#olhar.z -= (dx / d) * v.desvio;
-    camera.mirar({ posicao: p, olhar: this.#olhar, campo: misturar(v.campo + 6, v.campo, limitar(this.#aperto, 0, 1)), rolagem: this.#rolagem, taxa: Infinity }, dt);
+    camera.mirar({ posicao: p, olhar: this.#olhar, campo: misturar(v.campo + 6, v.campo, limitar(this.#aperto, 0, 1)), rolagem: this.#rolagem + v.torta, taxa: Infinity }, dt);
   }
 }

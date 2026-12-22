@@ -401,7 +401,7 @@ export default function libelula(ctx: Contexto): Fase {
     if (k > 0.8) return { corta: false, taxa: 4.4 };
     const lado = c.vista === 'lado' && k < 0.36;
     if (lado) Object.assign(vista, { volta: 1.3, distancia: 4.2, altura: 0.75, mira: 0.4, desvio: -0.3, campo: 54, gira: 0.6 });
-    else Object.assign(vista, { volta: 2.93, distancia: 4.3, altura: 1.25, mira: 0.4, desvio: -0.15, campo: 54, gira: 0.85 });
+    else Object.assign(vista, { volta: 2.93, distancia: 4.3, altura: 1.25, mira: 0.4, desvio: -0.15, campo: 54, gira: 0.85, torta: c.vista === 'frente' ? 0.3 : 0.12 });
     return { corta: false, taxa: 3.6 };
   }
 
