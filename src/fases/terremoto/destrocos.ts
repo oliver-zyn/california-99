@@ -17,7 +17,7 @@ import { CALCADA, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
 /** Altura em que a passarela liga os dois prédios. */
 const ALTO_DA_PASSARELA = 12.5;
-const PASSARELA = { comprida: PAREDE * 2 - VAO, alta: 4.3, funda: 3.7 };
+const PASSARELA = { comprida: PAREDE * 2 - VAO, alta: 6, funda: 3.7 };
 /** Pedaço de prédio que cai atrás do jogador. */
 const QUEDA = { largo: 17, alto: 15, fundo: 9, y: 26 };
 
@@ -247,7 +247,7 @@ export class Destrocos extends Group {
     const caixa = (longa: number): Mesh[] => {
       const o = new Obra();
       const [c, f] = [longa / 2, funda / 2];
-      o.bloco('vidro', { d0: -f, d1: f, u0: -c, u1: c }, 0.4, alta - 0.3, new Color(1.35, 1.5, 1.6), [0.7, 0.55], 1.1, false);
+      o.bloco('ciano', { d0: -f, d1: f, u0: -c, u1: c }, 0.4, alta - 0.3, new Color(1.2, 1.24, 1.26), [0.7, 1.9], 0.7, false);
       for (const y of [0, alta - 0.35]) o.bloco('lisa', { d0: -f - 0.14, d1: f + 0.14, u0: -c, u1: c }, y, y + 0.42, new Color('#8b95b2'), [0.7, 0], undefined, true);
       for (let k = 0; k <= 5; k++) {
         const u = misturar(-c + 0.15, c - 0.15, k / 5);

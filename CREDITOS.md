@@ -51,6 +51,15 @@ Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
 | [Mona Lisa](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg), foto do C2RMF retocada, reduzida e com as cores ajustadas | Leonardo da Vinci | quadro do ateliê, no fim do estúdio | domínio público |
 | [Inter](https://rsms.me/inter/), a fonte que vem no Blender | The Inter Project Authors | letreiros e placas, desenhados em imagem | [OFL 1.1](https://openfontlicense.org/) |
 
+## Terremoto e centro da Terra
+
+Texturas do [Poly Haven](https://polyhaven.com), com tamanho e cor modificados. Os pedestres são os da calçada.
+
+| Material | Autor | Onde é usado | Licença |
+| --- | --- | --- | --- |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Dario Barresi e Jenelle van Heerden | paredes das rachas e da fenda | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Rock 06](https://polyhaven.com/a/rock_06) | Rob Tuytel | poço e caverna | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
 ## Feito para este jogo
 
 Tudo o que não tem autor citado acima (cenários, veículos, bichos, objetos, texturas, letras, painel e efeitos sonoros) é gerado pelos scripts e pelo código deste repositório.

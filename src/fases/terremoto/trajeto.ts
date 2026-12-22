@@ -114,12 +114,16 @@ export const naEsquina = (s: number, folga = 0) =>
   TRECHOS.some((t, i) => t.rua.vira !== 0 && s > t.ate - folga && s < TRECHOS[i + 1]!.de + folga);
 
 const triangulo = (x: number) => Math.abs(x - Math.floor(x) - 0.5) * 4 - 1;
-/** Serrilhado da racha: metros que a beira avança em `u`. As duas beiras têm o mesmo, por isso se encaixam. */
+/**
+ * Serrilhado da racha: metros que a beira avança em `u`. As duas beiras têm o mesmo, por isso se
+ * encaixam. Fase negativa é a fenda do fim, com dentes três vezes maiores.
+ */
 export const dente = (u: number, fase: number) =>
-  0.42 * triangulo(u * 0.17 + fase) + 0.24 * triangulo(u * 0.47 + fase * 2.3) + 0.1 * triangulo(u * 1.31 + fase * 4.1);
+  (fase < 0 ? 1.35 : 0.42) * triangulo(u * 0.17 + fase) + (fase < 0 ? 0.55 : 0.24) * triangulo(u * 0.47 + fase * 2.3) + 0.1 * triangulo(u * 1.31 + fase * 4.1);
+export const FASE_DA_FENDA = -0.3;
 /** O mesmo serrilhado, na placa de vídeo. */
 export const DENTE = /* glsl */ `
   float triangulo(float x) { return abs(fract(x) - 0.5) * 4.0 - 1.0; }
   float dente(float u, float fase) {
-    return 0.42 * triangulo(u * 0.17 + fase) + 0.24 * triangulo(u * 0.47 + fase * 2.3) + 0.1 * triangulo(u * 1.31 + fase * 4.1);
+    return (fase < 0.0 ? 1.35 : 0.42) * triangulo(u * 0.17 + fase) + (fase < 0.0 ? 0.55 : 0.24) * triangulo(u * 0.47 + fase * 2.3) + 0.1 * triangulo(u * 1.31 + fase * 4.1);
   }`;

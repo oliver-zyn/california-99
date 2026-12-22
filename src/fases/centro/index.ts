@@ -15,7 +15,7 @@ import { criarFachadas } from '../terremoto/fachadas';
 import { criarLava } from '../terremoto/lava';
 import { carregarTextura, CEU, comum, NEBLINA, pintarGrao, semTela, SOL } from '../terremoto/materiais';
 import { criarMobiliario } from '../terremoto/mobiliario';
-import { FENDA, TRECHOS } from '../terremoto/trajeto';
+import { FASE_DA_FENDA, FENDA, TRECHOS } from '../terremoto/trajeto';
 import { Caverna } from './caverna';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from './creditos';
 import { CuboNoMundo } from './cubo';
@@ -34,7 +34,8 @@ const PARA_O_LADO = 12;
 const QUADRIL = 0.97;
 /** Onde, no mundo, a rua da abertura fica: bem acima do poço. */
 const RUA = ALTO + 60;
-const BEIRA = -8.6;
+const MEIA_FENDA = 8.6;
+const BEIRA = -9.2;
 /** Segundos da abertura: corrida, salto e a passagem pela beira. */
 const ABERTURA = { salto: 2.3, corte: 3.35, fim: 4.4 };
 const POUSO = 2.5;
@@ -122,7 +123,7 @@ export default function centro(ctx: Contexto): Fase {
   const lugarDe = (id: IdPersonagem, alvo: Vector3) => {
     const [a, d] = LUGARES[id];
     // Depois do estouro a roda aperta: é uma conversa.
-    const perto = momento === 'fim' ? d * 0.8 : d;
+    const perto = momento === 'fim' ? d * 0.75 : d;
     return alvo.set(Math.sin(a) * perto, 0, Math.cos(a) * perto);
   };
 
@@ -453,9 +454,10 @@ export default function centro(ctx: Contexto): Fase {
     alcancar(braco, antebraco, mao, alvo, polo);
   }
 
-  function desenharOsQuatro(dt: number): void {
+  function desenharOsQuatro(dt: number, alfa: number): void {
     const naRoda = momento === 'roda' || momento === 'fim';
-    const t = momento === 'fim' ? 99 : agora.tempo;
+    // Ao trocar de momento o tempo recomeça: aí não há de onde misturar.
+    const t = momento === 'fim' ? 99 : misturar(Math.min(antes.tempo, agora.tempo), agora.tempo, alfa);
     for (const id of TODOS) {
       const p = quatro[id];
       if (id === 'ray') {
@@ -501,8 +503,8 @@ export default function centro(ctx: Contexto): Fase {
       await pausa(0.2);
       // A rua em que DUTCH caiu, com a mesma fenda aberta no meio.
       const doLocal = FENDA - TRECHOS[3]!.de;
-      const fenda: Racha = { s: doLocal, meia: -BEIRA, fase: 0.3, fundo: 34 };
-      const chao = new Chao(3, { grao, pedra, relevo, lava: () => criarLava(grao, comum.tempo, 0.06) }, [fenda]);
+      const fenda: Racha = { s: doLocal, meia: MEIA_FENDA, fase: FASE_DA_FENDA, fundo: 34 };
+      const chao = new Chao(3, { grao, pedra, relevo, lava: () => criarLava(grao, comum.tempo, 0.035, 1, 0.12) }, [fenda]);
       rua.add(chao, criarPredios(3, criarFachadas(), semente, null), criarMobiliario(3, semente, []));
       rua.position.set(0, RUA, -doLocal);
       ceu = criarCeu({ topo: CEU.topo, horizonte: CEU.horizonte, nuvem: '#eef2ff', sombraDaNuvem: '#a9b6ea', cobertura: 0.35, sol: SOL, repeticao: 2 });
@@ -596,7 +598,7 @@ export default function centro(ctx: Contexto): Fase {
       if (momento !== 'rua' && momento !== 'roda' && momento !== 'fim') visto.add(v.set(0, QUADRIL, 0).applyQuaternion(ray.raiz.quaternion));
       ctx.personagem.raiz.position.copy(visto);
       endireitar();
-      desenharOsQuatro(dt);
+      desenharOsQuatro(dt, alfa);
 
       const k = momento === 'rua' ? 0 : momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? limitar(1 - visto.y / ALTO, 0, 1) : 1;
       if (debaixo.visible) {

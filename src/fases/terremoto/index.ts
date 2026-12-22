@@ -18,11 +18,12 @@ import { criarFachadas } from './fachadas';
 import { criarLava } from './lava';
 import { carregarTextura, CEU, comum, NEBLINA, pintarGrao, SOL } from './materiais';
 import { criarMobiliario } from './mobiliario';
+import { Pedestres } from './pedestres';
 import { pilotar } from './piloto';
 import { Cacos, Poeira } from './poeira';
 import { ROSCA, SEM_COMANDO, sortearPercurso } from './roteiro';
 import { ensinarSons } from './sons';
-import { FENDA, MARGEM, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
+import { FASE_DA_FENDA, FENDA, MARGEM, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
 type Momento = 'corrida' | 'buraco' | 'fenda' | 'desmaio';
 
@@ -31,7 +32,7 @@ const LATITUDE = 34.05;
 /** Metros antes e depois da esquina em que um corredor passa a vez para o outro. */
 const TROCA = { de: -9, ate: 5 };
 /** Trecho, na rua de RAY, em que a câmera corre na frente dele. */
-const DE_FRENTE = { de: -5, ate: 11 };
+const DE_FRENTE = { de: -3, ate: 19 };
 /** Metros antes da fenda em que a câmera sobe e DUTCH vai sozinho. */
 const SOZINHO = 27;
 const MEIA_FENDA = 8.5;
@@ -48,7 +49,7 @@ export default function terremoto(ctx: Contexto): Fase {
   const tela = new Perseguidora();
   const estrelas = percurso.estrelas.map(e => ({ ...e, pega: false, malha: criarEstrela() }));
   const sol = new Sol({ direcao: SOL, sombra: 56, forca: 0.72, cor: '#fff4e2' });
-  const ambiente = luzAmbiente('#a3aede', 0.62);
+  const ambiente = luzAmbiente('#aab2d6', 0.64);
   const lanterna = new PointLight('#fff0e0', 7, 9, 1.2);
   const brasa = new PointLight('#ff7a1e', 0, 17, 1.1);
   const ruas: Group[] = [];
@@ -59,6 +60,7 @@ export default function terremoto(ctx: Contexto): Fase {
   let poeira: Poeira;
   let cacos: Cacos;
   let entulho: Entulho;
+  let pedestres: Pedestres;
   let fenda: Racha;
   let sons: Record<'terra' | 'vento', ReturnType<typeof som.continuo>>;
 
@@ -79,7 +81,7 @@ export default function terremoto(ctx: Contexto): Fase {
   const antes = { s: 0, u: 0, y: 0, t: 0 };
   const agora = { s: 0, u: 0, y: 0, t: 0 };
   /** Quem já passou a vez e ainda está na tela. */
-  const saindo = { id: null as IdPersonagem | null, s: 0, u: 0, t: 0, antes: { s: 0, u: 0 } };
+  const saindo = { id: null as IdPersonagem | null, s: 0, u: 0, y: 0, t: 0, antes: { s: 0, u: 0, y: 0 } };
   const visto = new Vector3();
   const foco = new Vector3();
   const v = new Vector3();
@@ -108,8 +110,8 @@ export default function terremoto(ctx: Contexto): Fase {
     const t = TRECHOS[rua + 1];
     if (!t || quem.s < t.de + TROCA.de) return;
     saindo.id = TRECHOS[rua]!.rua.quem;
-    saindo.s = saindo.antes.s = quem.s;
-    saindo.u = saindo.antes.u = quem.u;
+    Object.assign(saindo, { s: quem.s, u: quem.u, y: quem.y });
+    Object.assign(saindo.antes, { s: antes.s, u: antes.u, y: antes.y });
     saindo.t = 0;
     rua++;
     prejuizo += 0.3;
@@ -392,7 +394,7 @@ export default function terremoto(ctx: Contexto): Fase {
     const d = quem.s - t.de;
     const corre = degrau(TROTE + 0.6, 9.4, quem.v);
     const base: Vista = { volta: 0.1, distancia: 3.9 + corre * 0.4, altura: 1.62, mira: 1.24, desvio: 0.45, campo: 60 + corre * 7 };
-    if (t.rua.quem === 'ray' && d > DE_FRENTE.de && d < DE_FRENTE.ate) return { ...base, volta: 2.75, distancia: 3.7, altura: 1.5, mira: 1.2, desvio: -0.3, campo: 62 };
+    if (t.rua.quem === 'ray' && d > DE_FRENTE.de && d < DE_FRENTE.ate) return { ...base, volta: abalos.achar('onibus').p.lado * -3.38, distancia: 3.7, altura: 1.35, mira: 1.35, desvio: 0.35, campo: 62 };
     // No salto pela rosquinha a câmera também passa pelo furo.
     if (abalos.porDentro) return { ...base, volta: 0, altura: 1.5, mira: 1.1, desvio: 0, distancia: 3.4, campo: 66 };
     if (t.rua.quem === 'buck') Object.assign(base, { altura: 1.15, mira: 1.42, campo: 64 + corre * 6, distancia: 3.7 });
@@ -411,9 +413,11 @@ export default function terremoto(ctx: Contexto): Fase {
       const k = degrau(0, 1.4, tempo);
       const t = TRECHOS[3]!;
       const [dx, dz] = [Math.sin(t.rumo), Math.cos(t.rumo)];
-      v.set(visto.x - dx * misturar(6.6, 2.6, k), misturar(6.4, 7.5, k) + Math.min(0, visto.y + 3) * 0.5, visto.z - dz * misturar(6.6, 2.6, k));
-      w.set(visto.x + dx * 0.6, visto.y, visto.z + dz * 0.6);
-      return camera.mirar({ posicao: v, olhar: w, campo: 60, taxa: 5, taxaOlhar: 12 }, dt);
+      // Ela entra atrás dele e gira, até a lava virar um risco em pé.
+      const atras = misturar(6.6, 1.1, k);
+      v.set(visto.x - dx * atras, misturar(6.4, Math.max(-8, visto.y) + 8.5, k), visto.z - dz * atras);
+      w.set(visto.x + dx * 0.5, visto.y - 2 * k, visto.z + dz * 0.5);
+      return camera.mirar({ posicao: v, olhar: w, campo: 60, rolagem: -1.15 * degrau(0.6, 2.1, tempo), taxa: 6, taxaOlhar: 12 }, dt);
     }
     const alvo = momento === 'buraco' ? w.copy(visto).setY(Math.max(visto.y, -0.6)) : visto;
     const alta = rua === 3 && quem.s > FENDA - 60;
@@ -432,7 +436,7 @@ export default function terremoto(ctx: Contexto): Fase {
       const fachadas = criarFachadas();
       await pausa(0.5);
       const vidro = percurso.perigos.find(p => p.tipo === 'vidro')!;
-      fenda = { s: FENDA - TRECHOS[3]!.de, meia: 0, fase: 0.3, fundo: 34 };
+      fenda = { s: FENDA - TRECHOS[3]!.de, meia: 0, fase: FASE_DA_FENDA, fundo: 34 };
       TRECHOS.forEach((t, i) => {
         const g = new Group();
         g.position.set(t.x, 0, t.z);
@@ -441,7 +445,7 @@ export default function terremoto(ctx: Contexto): Fase {
           .filter(p => p.tipo === 'racha' && ruaEm(p.s) === i)
           .map(p => ({ s: p.s - t.de, meia: 0, fase: p.s * 0.37, fundo: FUNDO_DA_RACHA }));
         if (i === 3) rachas.push(fenda);
-        const chao = new Chao(i, { grao, pedra, relevo, lava: () => criarLava(grao, comum.tempo, 0.06) }, rachas);
+        const chao = new Chao(i, { grao, pedra, relevo, lava: fundo => criarLava(grao, comum.tempo, fundo > 20 ? 0.035 : 0.06, 1, fundo > 20 ? 0.12 : 1) }, rachas);
         const ondulado: Ondulado | null =
           i === 1 && vidro.tipo === 'vidro' ? { lado: vidro.lado, de: vidro.s - t.de, ate: vidro.ate - t.de }
           : i === 3 ? { lado: -abalos.achar('predio').p.lado as -1 | 1, de: 4, ate: 40 } : null;
@@ -460,6 +464,8 @@ export default function terremoto(ctx: Contexto): Fase {
       cena.add(destrocos, poeira, cacos, entulho);
       quatro = await chamarOsQuatro();
       for (const p of Object.values(quatro)) cena.add(p.raiz);
+      pedestres = new Pedestres(semente, percurso.perigos);
+      await pedestres.carregar(cena);
       await pausa(0.9);
       const ceu = criarCeu({ topo: CEU.topo, horizonte: CEU.horizonte, nuvem: '#eef2ff', sombraDaNuvem: '#a9b6ea', cobertura: 0.35, sol: SOL, repeticao: 2 });
       cena.add(ceu, sol, sol.target, ambiente, lanterna, brasa);
@@ -491,9 +497,21 @@ export default function terremoto(ctx: Contexto): Fase {
 
     passo(dt) {
       Object.assign(antes, agora);
-      Object.assign(saindo.antes, { s: saindo.s, u: saindo.u });
+      Object.assign(saindo.antes, { s: saindo.s, u: saindo.u, y: saindo.y });
       tempo += dt;
       desdeOComeco += dt;
+      if (saindo.id) {
+        // Passou a vez: segue mais devagar para a calçada e some da tela.
+        saindo.t += dt;
+        const lado = TRECHOS[rua - 1]!.rua.vira;
+        saindo.s += misturar(6.2, 3, degrau(0, 2, saindo.t)) * dt;
+        saindo.u = aproximar(saindo.u, lado * (MARGEM - 1.4), 1.1, dt);
+        saindo.y = aproximar(saindo.y, piso(saindo.s, saindo.u), 12, dt);
+        if (saindo.t > 3.4 || quem.s > TRECHOS[rua]!.de + 24) {
+          quatro[saindo.id].raiz.visible = false;
+          saindo.id = null;
+        }
+      }
       if (momento === 'corrida') passoDaCorrida(dt);
       else if (momento === 'buraco') {
         quem.passo(dt, { x: 0, y: 0, pular: false, segurandoPulo: false, rolar: false, disparar: false }, { caixas: [], buracos: abalos.buracos });
@@ -523,17 +541,6 @@ export default function terremoto(ctx: Contexto): Fase {
           quem.y = aproximar(quem.y, piso(quem.s, quem.u), 8, dt);
         }
         if (tempo > 1.4) ctx.falhar();
-      }
-      if (saindo.id) {
-        // Passou a vez: segue mais devagar para a calçada e some da tela.
-        saindo.t += dt;
-        const lado = TRECHOS[rua - 1]!.rua.vira;
-        saindo.s += misturar(6.2, 3, degrau(0, 2, saindo.t)) * dt;
-        saindo.u = aproximar(saindo.u, lado * (MARGEM - 1.4), 1.1, dt);
-        if (saindo.t > 3.4 || quem.s > TRECHOS[rua]!.de + 24) {
-          quatro[saindo.id].raiz.visible = false;
-          saindo.id = null;
-        }
       }
       gravar();
       noMundo(quem.s, quem.u, lugar);
@@ -574,12 +581,14 @@ export default function terremoto(ctx: Contexto): Fase {
       if (saindo.id) {
         const outro = quatro[saindo.id];
         noMundo(misturar(saindo.antes.s, saindo.s, alfa), misturar(saindo.antes.u, saindo.u, alfa), lugar);
-        outro.raiz.position.set(lugar.x, piso(saindo.s, saindo.u), lugar.z);
+        outro.raiz.position.set(lugar.x, misturar(saindo.antes.y, saindo.y, alfa), lugar.z);
         outro.raiz.rotation.y = lugar.rumo;
         passada(outro, misturar(6.2, 3, degrau(0, 2, saindo.t)));
         outro.atualizar(dt);
       }
 
+      const abertos = [...abalos.buracos.map(o => ({ s: o.s, meia: o.meia })), { s: FENDA, meia: fenda.meia }];
+      pedestres.desenhar(dt, { s, u }, abertos);
       ruas.forEach((g, i) => (g.visible = Math.abs(i - rua) <= 1));
       destrocos.desenhar(alfa, dt, rua);
       for (const e of estrelas) {
@@ -591,9 +600,10 @@ export default function terremoto(ctx: Contexto): Fase {
       entulho.desenhar(alfa);
       visto.copy(foco);
       filmar(dt);
+      lanterna.intensity = aproximar(lanterna.intensity, abalos.porDentro ? 0.4 : 7, 9, dt);
       lanterna.position.copy(camera.three.position).lerp(visto, 0.35).y += 0.9;
       // Clarão da lava por baixo quando há uma racha aberta perto.
-      const b = [...abalos.buracos.map(o => ({ s: o.s, meia: o.meia })), { s: FENDA, meia: fenda.meia }].sort((m, n) => Math.abs(m.s - s) - Math.abs(n.s - s))[0]!;
+      const b = abertos.sort((m, n) => Math.abs(m.s - s) - Math.abs(n.s - s))[0]!;
       brasa.intensity = (b.s === FENDA ? 9 : 24) * degrau(0, 1.5, b.meia) * degrau(24, 6, Math.abs(b.s - s));
       brasa.position.copy(ponto(b.s, 0, -2.4));
       noMundo(s + 13, 0, lugar);

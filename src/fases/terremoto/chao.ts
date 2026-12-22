@@ -103,7 +103,7 @@ function comRachas(uniformes: Uniformes, pintar: string): MeshLambertMaterial {
 }
 
 const NO_ASFALTO = /* glsl */ `
-  diffuseColor.rgb = vec3(0.36, 0.37, 0.41) * (0.86 + fino.r * 0.24) * (0.8 + largo.g * 0.34);
+  diffuseColor.rgb = vec3(0.39, 0.39, 0.41) * (0.86 + fino.r * 0.24) * (0.8 + largo.g * 0.34);
   diffuseColor.rgb *= 1.0 - fino.b * 0.35 - texture2D(grao, aqui * 0.06).b * 0.3;
   float x = vVia.x + (fino.g - 0.5) * 0.12;
   // Marcas de roda e óleo no meio da faixa.
@@ -180,7 +180,7 @@ function calcada(f: Folhas, q: Quadra): void {
 
 /** Paredes de terra em camadas e a lava no fundo. A largura abre na placa de vídeo. */
 function paredes(uniforme: { value: Vector4 }, alcance: number, pedra: Texture, relevo: Texture): Mesh {
-  const [colunas, linhas] = [Math.round(alcance * 5.5), 9];
+  const [colunas, linhas] = [Math.round(alcance * 5.5), 10];
   const p: number[] = [];
   const n: number[] = [];
   const uv: number[] = [];
@@ -194,9 +194,11 @@ function paredes(uniforme: { value: Vector4 }, alcance: number, pedra: Texture, 
         const u = misturar(-alcance, alcance, i / colunas);
         p.push(-u, 0, 0);
         n.push(0, 0, -lado);
-        uv.push(u, j / linhas);
+        // A primeira fila é uma aba embaixo do piso: tapa o vão nas pontas dos dentes.
+        const t = Math.max(0, j - 1) / (linhas - 1);
+        uv.push(u, t);
         // Saliência de cada camada: degraus que não alcançam o meio.
-        beira.push(lado, j / linhas, j < 2 ? 0 : s.entre(-0.5, 0.35) * (0.5 + 0.5 * Math.sin(j * 2.1 + u * 0.35)));
+        beira.push(lado, t, j === 0 ? 9 : j < 3 ? 0 : s.entre(-0.5, 0.35) * (0.5 + 0.5 * Math.sin(j * 2.1 + u * 0.35)));
       }
     }
     for (let j = 0; j < linhas; j++) {
@@ -218,34 +220,38 @@ function paredes(uniforme: { value: Vector4 }, alcance: number, pedra: Texture, 
     c.uniforms['racha'] = uniforme;
     c.uniforms['relevo'] = { value: relevo };
     c.vertexShader = c.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec3 beira;\nuniform vec4 racha;\nvarying vec3 vRocha;\nvarying float vLado;\n${DENTE}`)
+      .replace('#include <common>', `#include <common>\nattribute vec3 beira;\nuniform vec4 racha;\nvarying vec3 vRocha;\nvarying float vLado;\nvarying float vDobra;\n${DENTE}`)
       .replace(
         '#include <begin_vertex>',
         `vec3 transformed = position;
         float desce = beira.y * racha.w;
         float aperta = smoothstep(0.0, 1.0, beira.y);
-        transformed.y = -desce - 0.01;
-        transformed.z = racha.x + dente(-position.x, racha.z) + beira.x * max(0.0, racha.y * (1.0 - aperta * 0.45) + beira.z * min(1.0, racha.y * 0.4) + 0.05);
+        transformed.y = -desce - (beira.z > 5.0 ? 0.02 : 0.03);
+        transformed.z = racha.x + dente(-position.x, racha.z) + beira.x * max(0.0, racha.y * (1.0 - aperta * 0.45) + (beira.z > 5.0 ? 0.45 : beira.z * min(1.0, racha.y * 0.4) + 0.05));
         vRocha = vec3(-position.x, desce, beira.y);
-        vLado = beira.x;`,
+        vLado = beira.x;
+        // Inclinação da dobra: um lado de cada dente pega luz e o outro fica na sombra.
+        vDobra = (dente(-position.x + 0.25, racha.z) - dente(-position.x - 0.25, racha.z)) * 2.0 * beira.x;`,
       )
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2(-position.x * 0.11 + beira.x * 0.3, beira.y * racha.w * 0.12);');
     c.fragmentShader = c.fragmentShader
       .replace('#include <normal_fragment_begin>', NORMAL_DADA)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D relevo;\nvarying vec3 vRocha;\nvarying float vLado;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D relevo;\nvarying vec3 vRocha;\nvarying float vLado;\nvarying float vDobra;\nuniform vec4 racha;')
       .replace(
         '#include <color_fragment>',
         `vec3 alto = texture2D(relevo, vMapUv).xyz * 2.0 - 1.0;
         float luzDeCima = 0.55 + 0.75 * alto.y + 0.35 * alto.x;
-        diffuseColor.rgb *= vec3(1.55, 1.2, 0.8) * luzDeCima;
+        float grande = step(20.0, racha.w);
+        diffuseColor.rgb *= mix(vec3(1.55, 1.2, 0.8), vec3(1.7, 1.45, 0.95), grande) * luzDeCima;
+        diffuseColor.rgb *= clamp(1.0 + vDobra * mix(0.5, 0.75, grande), 0.28, 1.75);
         // Por cima: a camada preta do asfalto e a base de concreto.
         float tremido = (alto.x + alto.y) * 0.03;
         if (vRocha.y < 0.62 + tremido) diffuseColor.rgb = vec3(0.4, 0.39, 0.4) * (0.7 + 0.4 * alto.y + 0.2);
         if (vRocha.y < 0.22 + tremido) diffuseColor.rgb = vec3(0.16, 0.165, 0.19);
         float funda = smoothstep(0.1, 0.85, vRocha.z);
-        diffuseColor.rgb *= 1.0 - 0.45 * funda;`,
+        diffuseColor.rgb *= 1.0 - mix(0.45, 0.86, grande) * funda;`,
       )
-      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.0, 0.34, 0.05) * pow(vRocha.z, 4.0) * 0.55;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.0, 0.34, 0.05) * pow(vRocha.z, racha.w > 20.0 ? 9.0 : 4.0) * 0.55;\n#include <opaque_fragment>');
   };
   const malha = new Mesh(g, m);
   malha.frustumCulled = false;
@@ -258,7 +264,7 @@ export class Chao extends Group {
   readonly #uniformes: Uniformes;
   readonly #abertas: { malha: Mesh; lava: Mesh; uniforme: { value: Vector4 } }[] = [];
 
-  constructor(rua: number, texturas: { grao: Texture; pedra: Texture; relevo: Texture; lava: () => Mesh['material'] }, rachas: readonly Racha[]) {
+  constructor(rua: number, texturas: { grao: Texture; pedra: Texture; relevo: Texture; lava: (fundo: number) => Mesh['material'] }, rachas: readonly Racha[]) {
     super();
     this.#uniformes = {
       grao: { value: texturas.grao },
@@ -284,7 +290,12 @@ export class Chao extends Group {
     }
     const asfalto = new Mesh(f.geometria(), comRachas(this.#uniformes, NO_ASFALTO));
     const c = new Folhas();
-    for (const q of quadras) if (!q.fecho) calcada(c, q);
+    for (const q of quadras) {
+      if (!q.fecho) calcada(c, q);
+      // Embaixo dos prédios: entre duas torres redondas não se vê o céu por baixo.
+      const [p0, p1, p2, p3] = ([[q.d0, q.u0], [q.d1, q.u0], [q.d1, q.u1], [q.d0, q.u1]] as const).map(([d, u]) => c.ponto(d, CALCADA - 0.01, u, [0, 1, 0], [d, 2])) as [number, number, number, number];
+      c.i.push(p0, p1, p2, p0, p2, p3);
+    }
     const passeio = new Mesh(c.geometria(), comRachas(this.#uniformes, NA_CALCADA));
     asfalto.receiveShadow = passeio.receiveShadow = true;
     this.add(asfalto, passeio);
@@ -295,7 +306,7 @@ export class Chao extends Group {
       // A fenda passa por baixo dos prédios: de cima não se vê o fim dela.
       const alcance = r.fundo > 20 ? 80 : PAREDE + 5;
       const malha = paredes(uniforme, alcance, texturas.pedra, texturas.relevo);
-      const lava = new Mesh(new PlanoDeitado(alcance * 2, 1), texturas.lava());
+      const lava = new Mesh(new PlanoDeitado(alcance * 2, 1), texturas.lava(r.fundo));
       this.#abertas.push({ malha, lava, uniforme });
       this.add(malha, lava);
     }

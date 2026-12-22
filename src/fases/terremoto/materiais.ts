@@ -14,8 +14,8 @@ import { fractal, ruido } from '../../motor/sorteio';
 
 /** Do chão para o sol: por trás e à direita de quem corre na primeira rua. */
 export const SOL = new Vector3(-0.5, 0.74, -0.45).normalize();
-export const CEU = { topo: '#3f62c8', horizonte: '#b9c8f6' };
-export const NEBLINA = '#a3b2ea';
+export const CEU = { topo: '#3f62c8', horizonte: '#d3dcf6' };
+export const NEBLINA = '#b3bde0';
 
 /** No robô não há navegador nem imagem: uma textura de um ponto serve. */
 export const semTela = typeof document === 'undefined';

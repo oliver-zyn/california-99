@@ -1,6 +1,7 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, ExtrudeGeometry, Mesh, Path, Shape, SphereGeometry, TorusGeometry } from 'three';
+import { BoxGeometry, type BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Mesh, Path, RepeatWrapping, Shape, SphereGeometry, type Texture, TorusGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU } from '../../motor/contas';
+import { pintarTextura } from '../../motor/efeitos/texturas';
 import { Sorteio } from '../../motor/sorteio';
 import { material, semTela } from './materiais';
 import { pintada } from './montagem';
@@ -174,75 +175,54 @@ export function criarMobiliario(rua: number, semente: number, perigos: readonly 
   return unirMalha(partes);
 }
 
+/** Cobertura, massa e letras da rosquinha, desenroladas: a volta do anel em x e a do tubo em y. */
+function pintarRosca(): Texture {
+  if (semTela) return pintarTextura(1, 1, () => [0.7, 0.55, 0.1]);
+  const [l, a] = [2048, 512];
+  const tela = Object.assign(document.createElement('canvas'), { width: l, height: a });
+  const g = tela.getContext('2d')!;
+  g.fillStyle = '#b08f16';
+  g.fillRect(0, 0, l, a);
+  // A massa aparece por fora, embaixo da cobertura escorrida. O lado de fora do anel é a emenda em y.
+  g.fillStyle = '#7d5320';
+  for (const [y, dir] of [[0, 1], [a, -1]] as const) {
+    g.beginPath();
+    g.moveTo(0, y);
+    for (let x = 0; x <= l; x += 8) {
+      const t = (x / l) * TAU;
+      g.lineTo(x, y + dir * (26 + 10 * Math.sin(t * 9) + 7 * Math.sin(t * 23 + 1)));
+    }
+    g.lineTo(l, y);
+    g.fill();
+  }
+  g.fillStyle = '#f3efe2';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 200px "Arial Black", Arial, sans-serif';
+  for (const [texto, u] of [['SUNNY', 0.25], ['DONUTS', 0.75]] as const) {
+    // As duas faces, cada uma de pé para quem olha de frente para ela.
+    for (const [y, giro] of [[0.75, Math.PI], [0.25, 0]] as const) {
+      g.save();
+      g.translate(u * l, y * a);
+      g.rotate(giro);
+      g.scale(1, 0.78);
+      g.fillText(texto, 0, 0, l * 0.42);
+      g.restore();
+    }
+  }
+  const t = new CanvasTexture(tela);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 /** A rosquinha gigante do letreiro: cobertura amarela, massa por baixo e as letras em volta do furo. */
 export function criarRosca(): Mesh {
   const { raio, tubo } = ROSCA;
-  const partes = [pintada(new TorusGeometry(raio, tubo, 28, 72), '#cf9b18')];
-  const g = partes[0]!;
-  const [p, c] = [g.attributes['position']!, g.attributes['color']!];
-  for (let i = 0; i < p.count; i++) {
-    // A massa clara aparece na borda de fora, com a cobertura escorrida.
-    const r = Math.hypot(p.getX(i), p.getY(i));
-    const a = Math.atan2(p.getY(i), p.getX(i));
-    const borda = raio + tubo * (0.72 + 0.09 * Math.sin(a * 9) + 0.05 * Math.sin(a * 23 + 1));
-    if (r > borda) c.setXYZ(i, 0.62, 0.38, 0.14);
-    else c.setXYZ(i, 0.84, 0.64, 0.08);
-  }
-  partes.push(...letrasEmVolta('SUNNY', Math.PI / 2, 1), ...letrasEmVolta('DONUTS', -Math.PI / 2, 1));
+  const malha = new Mesh(new TorusGeometry(raio, tubo, 32, 80), material({ map: pintarRosca(), shininess: 22, specular: '#3a3420' }));
   // Suporte quebrado do telhado.
-  partes.push(pintada(new BoxGeometry(0.5, 0.9, 0.5).rotateZ(0.2).translate(0.25, -raio - tubo - 0.15, 0), '#5a2f22'));
-  const malha = new Mesh(mergeGeometries(partes), material({ vertexColors: true, reflete: 0.12, shininess: 80, specular: '#8a7a50' }));
-  malha.castShadow = malha.receiveShadow = true;
+  const suporte = new Mesh(new BoxGeometry(0.5, 0.9, 0.5).rotateZ(0.2).translate(0.25, -raio - tubo - 0.15, 0), material({ color: '#5a2f22' }));
+  malha.add(suporte);
+  malha.castShadow = malha.receiveShadow = suporte.castShadow = true;
   return malha;
 }
-
-type Traco = readonly (readonly [number, number])[];
-/** Letras de traço grosso, numa grade de 1 × 1,4. */
-const LETRAS: Record<string, readonly Traco[]> = {
-  S: [[[0.95, 1.15], [0.75, 1.38], [0.25, 1.38], [0.05, 1.12], [0.2, 0.8], [0.8, 0.62], [0.95, 0.3], [0.75, 0.02], [0.25, 0.02], [0.05, 0.25]]],
-  U: [[[0.05, 1.4], [0.05, 0.3], [0.25, 0.02], [0.75, 0.02], [0.95, 0.3], [0.95, 1.4]]],
-  N: [[[0.05, 0], [0.05, 1.4], [0.95, 0], [0.95, 1.4]]],
-  Y: [[[0, 1.4], [0.5, 0.7], [1, 1.4]], [[0.5, 0.7], [0.5, 0]]],
-  D: [[[0.05, 0], [0.05, 1.38], [0.6, 1.38], [0.95, 1.05], [0.95, 0.35], [0.6, 0.02], [0.05, 0.02]]],
-  O: [[[0.25, 0.02], [0.05, 0.3], [0.05, 1.1], [0.25, 1.38], [0.75, 1.38], [0.95, 1.1], [0.95, 0.3], [0.75, 0.02], [0.25, 0.02]]],
-  T: [[[0, 1.38], [1, 1.38]], [[0.5, 1.38], [0.5, 0]]],
-};
-
-function letrasEmVolta(palavra: string, centro: number, sentido: 1 | -1): BufferGeometry[] {
-  if (semTela) return [];
-  const { raio, tubo } = ROSCA;
-  const passo = 0.44;
-  const partes: BufferGeometry[] = [];
-  [...palavra].forEach((letra, n) => {
-    const a = centro - (n - (palavra.length - 1) / 2) * passo * sentido;
-    for (const face of [1, -1]) {
-      for (const traco of LETRAS[letra]!) {
-        for (let i = 1; i < traco.length; i++) {
-          const [p, q] = [traco[i - 1]!, traco[i]!];
-          const pedacos = 3;
-          for (let k = 0; k < pedacos; k++) {
-            const no = (t: number): [number, number, number] => {
-              const lx = (p[0] + (q[0] - p[0]) * t - 0.5) * 0.86;
-              const ly = (p[1] + (q[1] - p[1]) * t - 0.7) * 0.86;
-              // Acompanha a curva do tubo.
-              const r = raio + ly;
-              const g = a - (lx / raio) * sentido;
-              const fora = Math.sqrt(Math.max(0.05, tubo ** 2 - ly ** 2));
-              return [Math.cos(g) * r, Math.sin(g) * r, fora + 0.01];
-            };
-            const [u, v] = [no(k / pedacos), no((k + 1) / pedacos)];
-            const [dx, dy, dz] = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];
-            const d = Math.hypot(dx, dy, dz);
-            const g = new BoxGeometry(d + 0.13, 0.19, 0.1);
-            g.rotateY(-Math.asin(dz / d)).rotateZ(Math.atan2(dy, dx));
-            g.translate((u[0] + v[0]) / 2, (u[1] + v[1]) / 2, (u[2] + v[2]) / 2);
-            if (face < 0) g.rotateY(Math.PI);
-            partes.push(pintada(g, '#f4f0dc'));
-          }
-        }
-      }
-    }
-  });
-  return partes;
-}
-

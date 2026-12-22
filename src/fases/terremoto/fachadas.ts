@@ -8,7 +8,7 @@ type Cor = readonly [number, number, number];
 /** Cor e, no alfa, quanto o ponto reflete o céu. */
 type Ponto = [number, number, number, number];
 
-export type Fachada = 'vidro' | 'claro' | 'grade' | 'faixas' | 'tijolo' | 'colorido' | 'creme' | 'preto' | 'violeta' | 'loja' | 'lisa';
+export type Fachada = 'vidro' | 'claro' | 'grade' | 'faixas' | 'tijolo' | 'colorido' | 'creme' | 'preto' | 'violeta' | 'ciano' | 'loja' | 'lisa';
 
 /** Metros que cada textura cobre, na horizontal e na vertical. */
 export const MEDIDA: Record<Fachada, [number, number]> = {
@@ -21,6 +21,7 @@ export const MEDIDA: Record<Fachada, [number, number]> = {
   creme: [12, 14],
   preto: [14, 14],
   violeta: [10, 14],
+  ciano: [9, 9],
   loja: [12, 4.6],
   lisa: [8, 8],
 };
@@ -138,6 +139,8 @@ const PINTURAS: Record<Fachada, (u: number, v: number) => Ponto> = {
   preto: janelas(10, 4, { vidro: [[0.02, 0.025, 0.05], [0.1, 0.13, 0.26]], moldura: [0.2, 0.22, 0.32], claro: 0.7, esquadria: 0.09, peitoril: 0.16, sombra: 0.3, grosso: 5 }),
   // Vidro violeta com montantes finos.
   violeta: janelas(5, 8, { vidro: [[0.24, 0.25, 0.42], [0.46, 0.49, 0.74]], moldura: [0.64, 0.67, 0.85], claro: 0.6, esquadria: 0.04, peitoril: 0.05, sombra: 0.15 }),
+  // Vidro verde-água claro da passarela, com a grade branca.
+  ciano: janelas(6, 6, { vidro: [[0.36, 0.5, 0.6], [0.66, 0.8, 0.88]], moldura: [0.9, 0.94, 1], claro: 0.8, esquadria: 0.045, peitoril: 0.05, sombra: 0.1, reflete: 0.7, grosso: 2 }),
   // Térreo: vitrines entre colunas, rodapé e uma marquise.
   loja: (u, v) => {
     const x = u * 3;
@@ -148,7 +151,7 @@ const PINTURAS: Record<Fachada, (u: number, v: number) => Ponto> = {
     const s = 0.86 + ruido(u * 60, v * 24, 27, 12) * 0.07;
     const pedra: Cor = [0.4 * s, 0.42 * s, 0.52 * s];
     const letreiro = faixa(fx, 0.12, 0.88) * faixa(v, 0.78, 0.94);
-    const tintas: Cor[] = [[0.16, 0.24, 0.5], [0.44, 0.14, 0.16], [0.14, 0.34, 0.34]];
+    const tintas: Cor[] = [[0.2, 0.23, 0.33], [0.36, 0.2, 0.2], [0.22, 0.31, 0.33]];
     const dentro = misto([0.02, 0.025, 0.05], [0.17, 0.2, 0.32], limitar(0.35 + fractal(u * 6, v * 3, 3, 28, 6) + (0.4 - v) * 0.5, 0, 1));
     let c = misto(pedra, dentro, vitrine);
     c = misto(c, [0.58, 0.62, 0.74], montante * vitrine);

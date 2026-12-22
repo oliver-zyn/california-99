@@ -52,7 +52,7 @@ export function sortearDescida(semente: number): Descida {
   const ordem: Tipo[] = ['pedra', 'carro', 'pedra', 'arco', 'cristal', 'pedra', 'arco', 'carro', 'cristal', 'jato', 'arco', 'pedra', 'cristal', 'jato', 'arco', 'pedra'];
   let y = ALTO - 95;
   for (let i = 0; y > BOCA + 45; i++) {
-    // Cada vez mais perto um do outro, nunca a menos de um segundo no mergulho.
+    // Cada vez mais perto um do outro, nunca a menos de um segundo na queda normal.
     const fundo = 1 - y / ALTO;
     const tipo = i < 2 ? ordem[i]! : r.escolher(ordem.slice(fundo < 0.3 ? 0 : fundo < 0.55 ? 2 : 6));
     if (tipo === 'pedra') perigos.push({ tipo, y, ...noPoco(4.6), raio: r.entre(1.5, 2.5) });

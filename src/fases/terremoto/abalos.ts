@@ -1,14 +1,14 @@
-import { limitar, misturar, saidaCubica } from '../../motor/contas';
+import { degrau, limitar, misturar, saidaCubica } from '../../motor/contas';
 import type { Buraco, Corredor, Terreno } from './corredor';
 import { type Caixa, caixasDe, caixasDoCarro, ONIBUS, type Perigo, POSTE, ROSCA } from './roteiro';
 import { PAREDE } from './trajeto';
 
 /** Segundos antes do fim em que o bloco se solta lá do alto. */
 export const QUEDA_DO_BLOCO = 0.95;
-/** Metros por segundo do ônibus desgovernado. */
-const DO_ONIBUS = 19.5;
 /** Quando ele tomba, em segundos depois de aparecer. */
-export const TOMBO_DO_ONIBUS = 4.2;
+export const TOMBO_DO_ONIBUS = 5.7;
+/** Até aqui ele vem no encalço de RAY, na frente da câmera; depois acelera e passa. */
+const PASSA = 3.9;
 
 export interface Abalo {
   readonly p: Perigo;
@@ -41,9 +41,18 @@ export function onibus(a: Abalo): { s: number; u: number; giro: number; tomba: n
   const { p, t } = a;
   const freia = saidaCubica(limitar((t - TOMBO_DO_ONIBUS) / (p.dura - TOMBO_DO_ONIBUS), 0, 1));
   const ateOTombo = p.s - 13;
-  const s = t < TOMBO_DO_ONIBUS ? ateOTombo - (TOMBO_DO_ONIBUS - t) * DO_ONIBUS : misturar(ateOTombo, p.s, freia);
+  const [encalco, emparelha] = [p.s - 63 - 13, p.s - 63 + 14];
+  const v = (emparelha - encalco) / (PASSA - 1.8);
+  const resta = TOMBO_DO_ONIBUS - PASSA;
+  const q = limitar(t - PASSA, 0, resta);
+  // Aceleração constante que leva de um ponto ao outro sem tranco.
+  const s = t < PASSA ? emparelha - (PASSA - t) * v
+    : t < TOMBO_DO_ONIBUS ? emparelha + v * q + ((ateOTombo - emparelha - v * resta) / resta ** 2) * q ** 2
+    : misturar(ateOTombo, p.s, freia);
   const tomba = limitar((t - TOMBO_DO_ONIBUS + 0.25) / 0.85, 0, 1) ** 2;
-  return { s, u: p.u, giro: p.lado * 0.42 * limitar((t - TOMBO_DO_ONIBUS + 0.5) / 1.6, 0, 1), tomba };
+  // Vem bem atrás dele e sai para o lado na hora de passar.
+  const u = misturar(p.lado * 1.1, p.u, degrau(2.5, 3.4, t));
+  return { s, u, giro: p.lado * 0.42 * limitar((t - TOMBO_DO_ONIBUS + 0.5) / 1.6, 0, 1), tomba };
 }
 
 /** Metros para o lado em que a rosquinha está, com o jogador a `d` metros dela. */

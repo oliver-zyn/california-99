@@ -62,7 +62,7 @@ export const DISPARADA = 9.6;
 /** Segundos que sobram para reagir depois de o perigo se assentar, mesmo na disparada. */
 export const REACAO = 1.3;
 /** Metros da rua de RAY em que ele corre sozinho, filmado de frente, com o ônibus atrás. */
-export const SEM_COMANDO = 20;
+export const SEM_COMANDO = 26;
 const aviso = (dura: number, folga = REACAO) => DISPARADA * (dura + folga);
 
 /** Rosquinha: raio do meio do tubo, raio do tubo e altura do centro do furo. */
@@ -120,7 +120,7 @@ export function sortearPercurso(semente: number): Percurso {
 
   // RAY: o ônibus vem por trás e tomba.
   l = lado();
-  perigos.push({ tipo: 'onibus', s: ray(50), u: l * 4.6, lado: l, gatilho: 62, dura: 5.6 });
+  perigos.push({ tipo: 'onibus', s: ray(63), u: l * 4.6, lado: l, gatilho: 75, dura: 6.8 });
   cruza(ray(84));
   viga(ray(103, 1));
   l = lado();
