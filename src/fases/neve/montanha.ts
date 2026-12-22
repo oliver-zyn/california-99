@@ -16,16 +16,16 @@ import {
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { materialDaCordilheira, materialDoPinheiro, materialLiso, SOL, SOL_DO_VALE } from './materiais';
+import { materialDaCordilheira, materialDoPinheiro, materialLiso, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
 import { deformarPedra, FORMAS_DE_PEDRA, type Obstaculo, type Percurso, pontosDoArco } from './percurso';
-import { ARCO, ARCOS, COLUNAS, CRISTA, LINHAS, PENHASCO, type Relevo, TUNEL } from './relevo';
+import { ARCO, ARCOS, COLUNAS, CRISTA, FUNDO, LINHAS, MEIA_LARGURA, PENHASCO, type Relevo, TROCA_DO_SOL, TUNEL } from './relevo';
 
 const v = new Vector3();
 const eixoY = new Vector3(0, 1, 0);
 
 /** Sombra que a montanha faz no ponto, com o sol do trecho em que ele está. */
 export const solEm = (relevo: Relevo, x: number, y: number, z: number) =>
-  relevo.luzDoSol(x, y, z, z > PENHASCO + 1 ? SOL_DO_VALE : SOL);
+  relevo.luzDoSol(x, y, z, z > PENHASCO + 1 ? SOL_DO_VALE : z > TROCA_DO_SOL ? SOL : SOL_DE_LADO);
 
 function comAtributos(geometria: BufferGeometry, rocha: Float32Array, sol: Float32Array): BufferGeometry {
   geometria.setAttribute('rocha', new BufferAttribute(rocha, 1));
@@ -66,20 +66,15 @@ export function criarTerreno(relevo: Relevo, material: MeshLambertMaterial): Gro
       const ingreme = 1 - b.y;
       const mancha = fractal(x / 30, z / 30 + y / 24, 4, 71);
       rocha[k] = limitar(
-        (ingreme * 1.25 + mancha * 0.75 - 0.14) * degrau(2, 15, fora) + degrau(0.62, 0.8, ingreme) * degrau(PENHASCO - 9, PENHASCO, z),
+        (ingreme * 1.35 + mancha * 0.75 - 0.16) * degrau(2, 15, fora) +
+          degrau(0.4, 0.62, ingreme) * (z > PENHASCO - 9 || relevo.fendaEm(z) ? 1 : 0),
         0,
         1,
       );
     }
   }
-  // A borda mergulha para virar crista; de longe ela tem de parecer o resto do morro.
-  for (let j = 0; j < LINHAS; j++) {
-    for (const [borda, dentro] of [[0, 2], [1, 2], [COLUNAS - 1, COLUNAS - 3], [COLUNAS - 2, COLUNAS - 3]] as const) {
-      const [k, d] = [j * COLUNAS + borda, j * COLUNAS + dentro];
-      rocha[k] = rocha[d]!;
-      normais.copyWithin(k * 3, d * 3, d * 3 + 3);
-    }
-  }
+  // As beiradas entram por baixo dos morros em volta, que continuam dali.
+  for (let j = 0; j < LINHAS; j++) for (const i of [0, COLUNAS - 1]) posicoes[(j * COLUNAS + i) * 3 + 1]! -= 6;
   // A sombra muda devagar: calcula um ponto sim, um não e completa os do meio.
   for (let passada = 0; passada < 3; passada++) {
     for (let j = 0; j < LINHAS; j++) {
@@ -98,7 +93,21 @@ export function criarTerreno(relevo: Relevo, material: MeshLambertMaterial): Gro
     }
   }
 
-  const furoDoTunel = (i: number, z: number) => z > TUNEL - 2 && z < TUNEL + 16 && Math.abs(relevo.uDe(i) + 0.5) < 10;
+  // A malha não acompanha a beira da sombra: sem amaciar, ela sai em dentes.
+  for (let passada = 0; passada < 2; passada++) {
+    const antes = sol.slice();
+    for (let j = 1; j + 1 < LINHAS; j++) {
+      for (let i = 1; i + 1 < COLUNAS; i++) {
+        const k = j * COLUNAS + i;
+        sol[k] =
+          antes[k]! / 4 +
+          (antes[k - 1]! + antes[k + 1]! + antes[k - COLUNAS]! + antes[k + COLUNAS]!) / 8 +
+          (antes[k - COLUNAS - 1]! + antes[k - COLUNAS + 1]! + antes[k + COLUNAS - 1]! + antes[k + COLUNAS + 1]!) / 16;
+      }
+    }
+  }
+
+  const furoDoTunel = (i: number, z: number) => z > TUNEL - 2 && z < TUNEL + 42 && Math.abs(relevo.uDe(i) + 0.5) < 10;
   for (let j0 = 0; j0 + 1 < LINHAS; j0 += LINHAS_POR_BLOCO) {
     const linhas = Math.min(LINHAS_POR_BLOCO, LINHAS - 1 - j0) + 1;
     const indices: number[] = [];
@@ -123,6 +132,78 @@ export function criarTerreno(relevo: Relevo, material: MeshLambertMaterial): Gro
   return grupo;
 }
 
+/** Passos da malha larga em volta da pista: poucos triângulos, porque ela só aparece de longe. */
+const PASSO_LARGO = 11;
+const COLUNAS_LARGAS = 17;
+const ATRAS = 420;
+
+/** Morros de um lado e do outro da pista e atrás da largada, até onde a vista alcança. */
+export function criarMorros(relevo: Relevo, material: MeshLambertMaterial): Group {
+  const grupo = new Group();
+  const faixa = (us: readonly number[], de: number, ate: number) => {
+    const linhas = Math.round((ate - de) / PASSO_LARGO);
+    const posicoes: number[] = [];
+    const indices: number[] = [];
+    for (let j = 0; j <= linhas; j++) {
+      const z = de + (j / linhas) * (ate - de);
+      us.forEach((u, i) => {
+        const x = relevo.centroLivre(z) + u;
+        // Onde encosta na malha fina, passa por baixo dela.
+        const debaixo = Math.abs(u) < MEIA_LARGURA && z > relevo.zDe(0) && z < FUNDO ? 4 : 0;
+        posicoes.push(x, relevo.alturaLivre(x, z) - debaixo, z);
+        if (j === linhas || i + 1 === us.length) return;
+        const k = j * us.length + i;
+        indices.push(k, k + us.length, k + 1, k + 1, k + us.length, k + us.length + 1);
+      });
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(posicoes), 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const quantos = posicoes.length / 3;
+    const rocha = new Float32Array(quantos);
+    const sol = new Float32Array(quantos);
+    for (let i = 0; i < quantos; i++) {
+      const [x, y, z] = [posicoes[i * 3]!, posicoes[i * 3 + 1]!, posicoes[i * 3 + 2]!];
+      const ingreme = 1 - g.attributes['normal']!.getY(i);
+      rocha[i] = limitar(ingreme * 1.35 + fractal(x / 30, z / 30 + y / 24, 4, 71) * 0.75 - 0.2, 0, 1);
+      sol[i] = solEm(relevo, x, y, z);
+    }
+    grupo.add(new Mesh(comAtributos(g, rocha, sol), material));
+  };
+  /** O penhasco segue para os lados: sem ele, visto da queda, o morro cortado é uma folha solta no ar. */
+  const penhasco = (us: readonly number[]) => {
+    const g = new BufferGeometry();
+    const posicoes: number[] = [];
+    const indices: number[] = [];
+    us.forEach((u, i) => {
+      for (const z of [PENHASCO - 0.1, PENHASCO + 0.1]) {
+        const x = relevo.centroLivre(z) + u;
+        // O pé desce um pouco além da neve do vale.
+        posicoes.push(x, relevo.alturaLivre(x, z) - (z > PENHASCO ? 6 : 0), z);
+      }
+      const k = i * 2;
+      if (i + 1 < us.length) indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+    });
+    g.setAttribute('position', new BufferAttribute(new Float32Array(posicoes), 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const cheio = () => new Float32Array(us.length * 2).fill(1);
+    grupo.add(new Mesh(comAtributos(g, cheio(), cheio()), material));
+  };
+  const fora = Array.from({ length: COLUNAS_LARGAS }, (_, i) => MEIA_LARGURA - 7 + 620 * (i / (COLUNAS_LARGAS - 1)) ** 1.7);
+  // Cortada no penhasco: senão um triângulo só desceria os 135 m, em rampa.
+  for (const lado of [fora, fora.map(u => -u).reverse()]) {
+    penhasco(lado);
+    for (const [de, ate] of [[-60, 350], [350, 760], [760, PENHASCO - 0.1], [PENHASCO + 0.1, FUNDO + 300]] as const) faixa(lado, de, ate);
+  }
+  const atras = Array.from({ length: 27 }, (_, i) => (i - 13) * 26 * (1 + Math.abs(i - 13) * 0.08));
+  faixa(atras, -ATRAS, -59);
+  // A malha da pista acaba logo depois do túnel; sem isto a serra apareceria pelo buraco.
+  faixa(Array.from({ length: 11 }, (_, i) => (i - 5) * 22), FUNDO - 12, FUNDO + 300);
+  return grupo;
+}
+
 const COMPRIMENTO_DO_BLOCO = 90;
 
 function porBlocos(lista: readonly Obstaculo[]): Obstaculo[][] {
@@ -137,21 +218,23 @@ function porBlocos(lista: readonly Obstaculo[]): Obstaculo[][] {
 
 /** Pedras com capa de neve, juntas em uma malha por trecho. */
 export function criarPedras(relevo: Relevo, percurso: Percurso, material: MeshLambertMaterial): Group {
-  const formas = Array.from({ length: FORMAS_DE_PEDRA }, (_, forma) => {
-    const bola = new IcosahedronGeometry(1, 4);
+  const formas = Array.from({ length: FORMAS_DE_PEDRA * 2 }, (_, forma) => {
+    const bola = new IcosahedronGeometry(1, forma < FORMAS_DE_PEDRA ? 4 : 2);
     bola.deleteAttribute('uv');
     bola.deleteAttribute('normal');
     const g = mergeVertices(bola);
     const p = g.attributes['position']!;
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...deformarPedra(p.getX(i), p.getY(i), p.getZ(i), forma));
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...deformarPedra(p.getX(i), p.getY(i), p.getZ(i), forma % FORMAS_DE_PEDRA));
     return g;
   });
   const grupo = new Group();
   const m = new Matrix4();
   const q = new Quaternion();
+  // As de longe têm menos triângulos.
+  const longe = new Set(percurso.enfeites);
   for (const bloco of porBlocos([...percurso.obstaculos, ...percurso.enfeites].filter(o => o.tipo === 'pedra'))) {
     const partes = bloco.map(o => {
-      const g = formas[o.forma]!.clone();
+      const g = formas[o.forma + (longe.has(o) ? FORMAS_DE_PEDRA : 0)]!.clone();
       m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(eixoY, o.giro), new Vector3(...o.escala));
       g.applyMatrix4(m);
       g.computeVertexNormals();
@@ -161,7 +244,7 @@ export function criarPedras(relevo: Relevo, percurso: Percurso, material: MeshLa
       const sol = new Float32Array(p.count).fill(solEm(relevo, o.x, o.y + o.altura, o.z));
       for (let i = 0; i < p.count; i++) {
         const capa = n.getY(i) + 0.22 * ruido(p.getX(i) * 1.1, p.getZ(i) * 1.1 + p.getY(i), 5);
-        rocha[i] = 1 - degrau(0.5, 0.85, capa) * 0.96;
+        rocha[i] = 1 - degrau(0.55, 0.88, capa) * 0.96;
       }
       return comAtributos(g, rocha, sol);
     });
@@ -332,32 +415,37 @@ export function criarArcos(relevo: Relevo, material: MeshLambertMaterial): Group
   return grupo;
 }
 
-/** Cordilheira azul no fundo. Anda junto com a câmera: nunca chega mais perto. */
+/** Morros e serra do fundo. Andam junto com a câmera: nunca chegam mais perto. */
 export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
-  const voltas = 480;
-  const faixas = 64;
+  const voltas = 420;
+  const faixas = 72;
   const posicoes: number[] = [];
   const indices: number[] = [];
   const altura = (a: number, r: number) => {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    const torce = fractal(x / 700, z / 700, 2, 304) * 0.5;
-    const serra = Math.max(0, 1 - Math.abs(fractal(x / 1150 + torce, z / 1150 - torce, 4, 301) * 2.1));
-    const maior = 0.7 + 0.55 * ruido(Math.cos(a) * 2.6 + 5, Math.sin(a) * 2.6, 302);
-    const sobe = degrau(1500, 2900, r);
-    // Perto, morros baixos: de qualquer altura da pista, o vale tem chão.
-    const morro = fractal(x / 420, z / 420, 4, 305) * 210;
-    return -600 + morro * (1 - 0.5 * sobe) + sobe * (serra ** 1.25 * 1120 * maior + 120 + fractal(x / 260, z / 260, 4, 303) * 260);
+    // Morros redondos: ondas largas, sem crista.
+    const morro =
+      -330 + degrau(500, 1700, r) * 215 + 95 * ruido(x / 330, z / 330, 311) + 34 * ruido(x / 140, z / 140, 312);
+    if (r < 1700) return morro;
+    // Serra: poucos picos largos, com vãos entre eles.
+    const torce = fractal(x / 900, z / 900, 2, 304) * 0.5;
+    const serra = Math.max(0, 1 - Math.abs(fractal(x / 1300 + torce, z / 1300 - torce, 3, 301) * 1.9));
+    const maior = 0.55 + 0.6 * degrau(-0.35, 0.6, ruido(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2, 302));
+    const pico = -170 + serra ** 1.35 * 830 * maior + fractal(x / 300, z / 300, 3, 303) * 120;
+    return misturar(morro, pico, degrau(1700, 2700, r));
   };
   for (let i = 0; i <= voltas; i++) {
     const a = ((i % voltas) / voltas) * TAU;
     for (let j = 0; j <= faixas; j++) {
-      const r = 450 + (j / faixas) ** 1.25 * 3300;
+      const r = 430 + (j / faixas) ** 1.2 * 3500;
       posicoes.push(Math.cos(a) * r, altura(a, r), Math.sin(a) * r);
-      if (i < voltas && j < faixas) {
-        const k = i * (faixas + 1) + j;
-        indices.push(k, k + 1, k + faixas + 1, k + 1, k + faixas + 2, k + faixas + 1);
-      }
+    }
+    if (i === voltas) continue;
+    // Do longe para o perto: é a ordem em que um cobre o outro.
+    for (let j = faixas - 1; j >= 0; j--) {
+      const k = i * (faixas + 1) + j;
+      indices.push(k, k + 1, k + faixas + 1, k + 1, k + faixas + 2, k + faixas + 1);
     }
   }
   const g = new BufferGeometry();

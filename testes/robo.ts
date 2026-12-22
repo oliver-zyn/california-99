@@ -111,8 +111,10 @@ export async function correr(
 export function semTravar(trilha: Corrida['trilha']): void {
   for (const p of trilha) expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
   for (let i = 60; i < trilha.length; i++) {
-    const [a, b] = [trilha[i - 60]!, trilha[i]!];
-    expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(1);
+    const b = trilha[i]!;
+    // Quem caiu e voltou pode cruzar o mesmo ponto: preso é quem não saiu dali em nenhum momento.
+    const saiu = trilha.slice(i - 60, i).some(a => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 1);
+    expect(saiu, `parado em z ${b.z.toFixed(0)}`).toBe(true);
   }
 }
 
@@ -143,6 +145,8 @@ export function dentroDoMapa(semente: number, trilha: Corrida['trilha']): void {
   const relevo = new Relevo(semente);
   // No mortal os pés giram até quase 1 m para trás da cintura: na beirada, não conta.
   for (const p of trilha.filter(p => p.z < PENHASCO - 3)) {
+    // Dentro da fenda o corpo rola pela parede, quase a prumo, até a fase o pôr do outro lado.
+    if (relevo.fendaEm(p.z + 3) || relevo.fendaEm(p.z - 10)) continue;
     expect(Math.abs(relevo.uEm(p.x, p.z))).toBeLessThan(relevo.larguraEm(p.z) + 32);
     expect(p.y).toBeGreaterThan(relevo.altura(p.x, p.z) - 1.2);
   }
