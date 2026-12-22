@@ -266,7 +266,7 @@ export class Rua {
     return visivel;
   }
 
-  desenhar(olho: Vector3, tempo: number, _dt: number): void {
+  desenhar(olho: Vector3, tempo: number): void {
     const volta = 250;
     for (const c of this.#avenida) {
       const z = ((((c.fase + c.rapidez * tempo - olho.z + 40) % volta) + volta) % volta) - 40;

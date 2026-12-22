@@ -348,7 +348,6 @@ export class Estudio {
     for (const x of ARCADA.slice(1)) m.por('arco_do_atelie', x - 3, 0, 262);
     // Pontas da arcada até as paredes.
     for (const [x, l] of [[9.8, 3.2], [42.6, 2.4]] as const) m.caixa('tijolo', [x, 4.5, 262], [l, 9, 0.7], '#6a3c30', 0.5, 0.5);
-   
     for (const x of [18, 24, 30]) m.por('trilhos', x, 0, 256.5);
     m.por('cabos', 21.4, 0, 270);
     m.por('cabos', 27.6, 0, 266, 0.4);

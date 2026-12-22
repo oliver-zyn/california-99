@@ -187,7 +187,7 @@ def cortar(v, faces, uv, w, d):
                     w.append(w[a] * (1 - t) + w[b] * t)
                 poli.append(meio[chave])
                 puv.append(tuple(np.asarray(ua) * (1 - t) + np.asarray(ub) * t))
-        # O redutor da 038 só recebe polígonos do mesmo tamanho: tudo sai em triângulos e quadrados soltos.
+        # O redutor de malha só recebe polígonos do mesmo tamanho: tudo sai em triângulos e quadrados soltos.
         for i in range(1, len(poli) - 1):
             nf.append([poli[0], poli[i], poli[i + 1]])
             nuv += [puv[0], puv[i], puv[i + 1]]

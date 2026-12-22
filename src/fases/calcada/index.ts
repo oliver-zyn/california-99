@@ -417,7 +417,7 @@ export default function calcada(ctx: Contexto): Fase {
       faiscas.atualizar(dt);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
       filmar(dt);
-      rua.desenhar(camera.three.position, relogio, dt);
+      rua.desenhar(camera.three.position, relogio);
       v.set(visto.x + 1, 0, visto.z + 14);
       sol.seguir(v);
       esconderDaFrente(gente.ativas);
