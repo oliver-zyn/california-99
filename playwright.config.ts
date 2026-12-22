@@ -14,7 +14,12 @@ export default defineConfig({
     channel: 'chrome',
     viewport: { width: 640, height: 480 },
     launchOptions: {
-      args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
+      // No CI não há placa de vídeo. `CI=1 npm run test:e2e` repete aqui as mesmas condições.
+      args: [
+        ...(process.env['CI'] ? ['--use-angle=swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist']),
+        '--enable-unsafe-swiftshader',
+        '--autoplay-policy=no-user-gesture-required',
+      ],
     },
   },
   webServer: [
