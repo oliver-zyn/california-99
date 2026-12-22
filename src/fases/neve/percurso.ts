@@ -1,7 +1,7 @@
 import type { RAPIER } from '../../motor/fisica';
-import { degrau } from '../../motor/contas';
-import { ruido, Sorteio } from '../../motor/sorteio';
-import { ARCOS, CRISTA, PENHASCO, type Relevo } from './relevo';
+import { TAU, degrau } from '../../motor/contas';
+import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { ARCO, ARCOS, CRISTA, PENHASCO, type Relevo } from './relevo';
 
 export interface Obstaculo {
   x: number;
@@ -115,6 +115,30 @@ export function deformarPedra(x: number, y: number, z: number, forma: number): [
   return [x * f, y * f, z * f];
 }
 
+/** Anéis de pontos do arco `n`, de um pé ao outro, iguais na malha e no corpo de colisão. */
+export function pontosDoArco(relevo: Relevo, n: number): number[] {
+  const zc = ARCOS[n]!;
+  const centro = relevo.centroEm(zc);
+  const base = relevo.altura(centro, zc) - 1;
+  const pontos: number[] = [];
+  for (let i = 0; i <= ARCO.voltas; i++) {
+    const a = -0.35 + (i / ARCO.voltas) * (Math.PI + 0.7);
+    const grosso = 5.2 + 3.4 * Math.cos(a) ** 2;
+    for (let j = 0; j <= ARCO.lados; j++) {
+      const b = (j / ARCO.lados) * TAU;
+      const fundo = Math.sin(b);
+      const raio = grosso * (1 + 0.5 * fractal(a * 2.2 + n * 5, Math.cos(b) * 1.4 + fundo * 1.9, 4, 90 + n));
+      const r = Math.cos(b) * raio;
+      pontos.push(
+        centro + Math.cos(a) * (ARCO.meiaLargura + r),
+        base + Math.sin(a) * (ARCO.altura + r),
+        zc + fundo * raio * 1.7 + 3 * ruido(a * 1.7, n * 3.1, 92),
+      );
+    }
+  }
+  return pontos;
+}
+
 const DIRECOES = (() => {
   const pontos: [number, number, number][] = [];
   const n = 60;
@@ -127,7 +151,7 @@ const DIRECOES = (() => {
   return pontos;
 })();
 
-export function criarColisores(mundo: RAPIER.World, R: typeof RAPIER, percurso: Percurso): void {
+export function criarColisores(mundo: RAPIER.World, R: typeof RAPIER, relevo: Relevo, percurso: Percurso): void {
   for (const o of percurso.obstaculos) {
     const meio = o.giro / 2;
     let forma: RAPIER.ColliderDesc | null;
@@ -147,5 +171,15 @@ export function criarColisores(mundo: RAPIER.World, R: typeof RAPIER, percurso: 
     mundo.createCollider(
       forma.setTranslation(o.x, y, o.z).setRotation({ x: 0, y: Math.sin(meio), z: 0, w: Math.cos(meio) }),
     );
+  }
+  // Cada fatia do arco é quase reta: a casca convexa dela acompanha a rocha.
+  const fatia = 2;
+  const anel = (ARCO.lados + 1) * 3;
+  for (const n of ARCOS.keys()) {
+    const pontos = new Float32Array(pontosDoArco(relevo, n));
+    for (let i = 0; i < ARCO.voltas; i += fatia) {
+      const forma = R.ColliderDesc.convexHull(pontos.slice(i * anel, (i + fatia + 1) * anel));
+      if (forma) mundo.createCollider(forma);
+    }
   }
 }

@@ -17,7 +17,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { materialDaCordilheira, materialDoPinheiro, materialLiso, SOL, SOL_DO_VALE } from './materiais';
-import { deformarPedra, FORMAS_DE_PEDRA, type Obstaculo, type Percurso } from './percurso';
+import { deformarPedra, FORMAS_DE_PEDRA, type Obstaculo, type Percurso, pontosDoArco } from './percurso';
 import { ARCO, ARCOS, COLUNAS, CRISTA, LINHAS, PENHASCO, type Relevo, TUNEL } from './relevo';
 
 const v = new Vector3();
@@ -298,32 +298,16 @@ export function criarBalizas(relevo: Relevo, semente: number): InstancedMesh {
 /** Arcos de rocha por cima da pista. */
 export function criarArcos(relevo: Relevo, material: MeshLambertMaterial): Group {
   const grupo = new Group();
-  const voltas = 44;
-  const lados = 22;
+  const { voltas, lados } = ARCO;
   for (const [n, zc] of ARCOS.entries()) {
-    const posicoes: number[] = [];
+    const posicoes = pontosDoArco(relevo, n);
     const indices: number[] = [];
     const centro = relevo.centroEm(zc);
     const base = relevo.altura(centro, zc) - 1;
     for (let i = 0; i <= voltas; i++) {
-      const a = -0.35 + (i / voltas) * (Math.PI + 0.7);
-      const cx = Math.cos(a) * ARCO.meiaLargura;
-      const cy = Math.sin(a) * ARCO.altura;
-      const grosso = 5.2 + 3.4 * Math.abs(Math.cos(a)) ** 2;
-      for (let j = 0; j <= lados; j++) {
-        const b = (j / lados) * TAU;
-        const fundo = Math.sin(b);
-        const raio = grosso * (1 + 0.5 * fractal(a * 2.2 + n * 5, Math.cos(b) * 1.4 + fundo * 1.9, 4, 90 + n));
-        const r = Math.cos(b) * raio;
-        posicoes.push(
-          centro + cx + Math.cos(a) * r,
-          base + cy + Math.sin(a) * r,
-          zc + fundo * raio * 1.7 + 3 * ruido(a * 1.7, n * 3.1, 92),
-        );
-        if (i < voltas && j < lados) {
-          const k = i * (lados + 1) + j;
-          indices.push(k, k + lados + 1, k + 1, k + 1, k + lados + 1, k + lados + 2);
-        }
+      for (let j = 0; i < voltas && j < lados; j++) {
+        const k = i * (lados + 1) + j;
+        indices.push(k, k + lados + 1, k + 1, k + 1, k + lados + 1, k + lados + 2);
       }
     }
     const g = new BufferGeometry();

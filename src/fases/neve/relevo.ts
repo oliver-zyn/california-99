@@ -51,7 +51,7 @@ export interface Rampa {
 /** Trechos em que a pista muda de cara. */
 export const ARCOS = [335, 1262];
 /** Do meio da pista até o meio da pedra do arco. */
-export const ARCO = { meiaLargura: 22, altura: 17 };
+export const ARCO = { meiaLargura: 22, altura: 17, voltas: 44, lados: 22 };
 export const CRISTA = 1085;
 const DEGRAUS: [z: number, altura: number][] = [[690, 4.5], [838, 6]];
 

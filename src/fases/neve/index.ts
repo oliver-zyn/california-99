@@ -343,13 +343,16 @@ export default function neve(ctx: Contexto): Fase {
     tempo = 0;
     carreta.visible = true;
     // O túnel e o vale têm outra luz: a troca acontece enquanto a câmera olha para o céu.
-    teto.s = 7;
-    carretaZ = POUSO - teto.s - VELOCIDADE_DA_CARRETA * tempoAteAltura(chaoDoTanque);
+    encontrarCarreta();
     som.tocar('zunido', { volume: 0.8, tom: 0.7 });
   }
 
+  /** Acerta a carreta para chegar junto com o jogador, mesmo que ele pule já fora da beira. */
+  function encontrarCarreta(): void {
+    carretaZ = POUSO - 7 - VELOCIDADE_DA_CARRETA * tempoAteAltura(chaoDoTanque);
+  }
+
   function passoDaQueda(dt: number): void {
-    carretaZ += VELOCIDADE_DA_CARRETA * dt;
     if (tempo > 0.75 && sol.visible) {
       sol.visible = false;
       solDoVale.visible = true;
@@ -360,6 +363,7 @@ export default function neve(ctx: Contexto): Fase {
     prancha.velocidade.z = (POUSO - prancha.posicao.z) / Math.max(resta, dt);
     prancha.velocidade.x = aproximar(prancha.velocidade.x, -prancha.posicao.x / Math.max(resta * 0.6, 0.1), 3, dt);
     prancha.passo(dt, comandos());
+    encontrarCarreta();
     if (prancha.posicao.y > chaoDoTanque) return;
 
     // Os truques do voo contam como em qualquer pouso, mas sem tombo.
@@ -604,7 +608,7 @@ export default function neve(ctx: Contexto): Fase {
       await pausa(0.7);
       cena.add(criarPinheiros(relevo, percurso), criarBalizas(relevo, semente), criarArcos(relevo, material));
       await pausa(0.8);
-      criarColisores(ctx.fisica.mundo, ctx.fisica.RAPIER, percurso);
+      criarColisores(ctx.fisica.mundo, ctx.fisica.RAPIER, relevo, percurso);
       ceu = criarCeu({ topo: '#141d5c', horizonte: '#4a55a8', sombraDaNuvem: '#6f7fc4', sol: SOL, repeticao: 2 });
       cordilheira = criarCordilheira();
       carreta = criarCarreta();
