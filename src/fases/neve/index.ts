@@ -605,7 +605,7 @@ export default function neve(ctx: Contexto): Fase {
   }
 
   function filmar(dt: number): void {
-    if (momento === 'descida' || momento === 'tombo') acender(visto.z > TROCA_DO_SOL + 12 ? solDaCrista : solDeLado);
+    if (momento === 'descida') acender(visto.z >= TROCA_DO_SOL + 12 ? solDaCrista : solDeLado);
     const { rapidez, noAr, tempoNoAr } = prancha;
     if (momento === 'abertura') return filmarAbertura(dt);
     if (momento === 'teto') {
@@ -627,7 +627,8 @@ export default function neve(ctx: Contexto): Fase {
         tela.cortar(0, vista);
         camera.cortar();
       }
-      return tela.mirar(camera, visto, 0, vista, { taxa: 3.2 }, dt);
+      // Na beira a lente ainda está em cima da neve, não dentro dela.
+      return tela.mirar(camera, visto, 0, vista, { taxa: 3.2, chao: ato ? undefined : chaoDaCamera, folga: 0.3 }, dt);
     }
     const chegando = noAr ? prancha.tempoAteOChao() : 0;
     // No tombo a câmera fica onde estava: a batida vira a prancha, não a vista.

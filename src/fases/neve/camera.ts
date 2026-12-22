@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import type { CameraJogo } from '../../motor/camera';
-import { ARCOS, CRISTA, FENDAS, PENHASCO } from './relevo';
+import { ARCOS, CRISTA, FENDAS, PENHASCO, TROCA_DO_SOL } from './relevo';
 
 export interface Vista {
   /** Ângulo da câmera em volta do jogador, a partir das costas. */
@@ -126,6 +126,8 @@ export const PLANOS: readonly Plano[] = [
   { de: FENDAS[0]!.z - 3, ate: FENDAS[0]!.z + 60, noAr: true, vista: { volta: 0.55, distancia: 2.7, altura: 2.5, mira: 0.55, desvio: 0.45, campo: 64 } },
   // Entre as pedras: do alto, com o caminho livre inteiro à vista.
   { de: 424, ate: 504, noAr: false, vista: { volta: 0.42, distancia: 4.4, altura: 3.2, mira: 0.75, desvio: 0.9, campo: 58 } },
+  // Chegada ao segundo arco: baixa, com a boca de luz no fundo. É neste corte que o sol troca de lado.
+  { de: TROCA_DO_SOL + 12, ate: ARCOS[1]! + 14, noAr: false, vista: { volta: -0.55, distancia: 2.9, altura: 0.6, mira: 1, desvio: 0.6, campo: 62 }, folga: 0.3 },
   // Subida da crista: rente à neve, contra o céu.
   { de: ARCOS[1]! + 14, ate: CRISTA + 1, noAr: false, vista: { volta: 0.6, distancia: 2.7, altura: 0.3, mira: 1.05, desvio: 0.6, campo: 60 }, folga: 0.25 },
   // Salto da crista: de lado e de baixo, contra o sol; depois quase de frente, com a serra atrás.

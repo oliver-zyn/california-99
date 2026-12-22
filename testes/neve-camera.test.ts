@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type Plano, planoEm, PLANOS } from '../src/fases/neve/camera';
 import { sortearPercurso } from '../src/fases/neve/percurso';
-import { CRISTA, PENHASCO, Relevo } from '../src/fases/neve/relevo';
+import { CRISTA, PENHASCO, Relevo, TROCA_DO_SOL } from '../src/fases/neve/relevo';
 import { CameraJogo } from '../src/motor/camera';
 import { PASSO } from '../src/motor/laco';
 import { correr } from './robo';
@@ -23,6 +23,10 @@ describe('planos de câmera da neve', () => {
         expect(perto, `semente ${semente}, plano até ${p.ate}`).toEqual([]);
       }
     }
+  });
+
+  it('o sol troca de lado junto com um corte', () => {
+    expect(PLANOS.map(p => p.de)).toContain(TROCA_DO_SOL + 12);
   });
 
   it('no ar, um plano só entra com voo pela frente e fica até perto do pouso', () => {
@@ -52,7 +56,7 @@ describe('planos de câmera da neve', () => {
       antes.copy(agora);
       cortes = cortar.mock.calls.length;
       mirar.mockClear();
-      if (z < PENHASCO - 5) {
+      if (z < PENHASCO + 20) {
         neve = Math.min(neve, lente.y - relevo.alturaLivre(lente.x, lente.z));
         for (const o of pedras) {
           if (Math.abs(o.z - lente.z) > 8) continue;
