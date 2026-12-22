@@ -5,7 +5,8 @@ import { Diretor } from '../src/fases/mar/camera';
 import { CorpoDeTubarao } from '../src/fases/mar/bicho';
 import { criarFundo, materialDoFundo } from '../src/fases/mar/cenario';
 import { BAIA, Fundo } from '../src/fases/mar/fundo';
-import { criarAlgas } from '../src/fases/mar/plantas';
+import { criarAlgas, criarFiapos } from '../src/fases/mar/plantas';
+import { FRAGMENTO_DE_RESPINGO, Onda } from '../src/fases/mar/onda';
 import { ALCANCE, APROXIMACAO, COMODO, DURACAO, Surfista } from '../src/fases/mar/surfe';
 import { abrirCaminho, Moradores } from '../src/fases/mar/vida';
 import { limitar } from '../src/motor/contas';
@@ -43,11 +44,12 @@ describe('cenário do mar', () => {
     };
     const vivo = programa(molharVivo(new MeshPhongMaterial()), 'phong').f;
     const chao = programa(materialDoFundo(), 'lambert').f;
-    for (const m of criarAlgas(new Fundo(7)).children) {
+    for (const m of [...criarAlgas(new Fundo(7)).children, criarFiapos(new Fundo(7))]) {
       const alga = programa((m as Mesh).material as MeshLambertMaterial, 'lambert');
-      expect(alga.v).toContain('vInteira = ');
-      expect(alga.v).toContain('daLinha(');
-      expect(alga.f).toContain('gl_FragColor.a = vInteira;');
+      expect(alga.v).toContain('float perto = daLinha(');
+      // A largura não pode depender do giro da planta: com o sinal trocado ela fica na frente da lente.
+      expect(alga.v).toMatch(/vInteira = smoothstep\([\d.]+, [\d.]+, perto - length\(instanceMatrix\[0\]\.xyz\)/);
+      expect(alga.f).toMatch(/gl_FragColor\.a \*?= vInteira;/);
     }
     expect(chao).toContain('texture2D(lasca');
     expect(chao).toContain('exp(-0.95 * redeDeLuz');
@@ -61,6 +63,15 @@ describe('cenário do mar', () => {
     expect(vivo).toContain('vec3 contorno');
     expect(chao).toContain('float vazio');
     expect(chao).toContain('vec3 ruga');
+  });
+});
+
+describe('espuma do surfe', () => {
+  it('o respingo é redondo e a beira da espuma é um véu, não um recorte', () => {
+    expect(FRAGMENTO_DE_RESPINGO).toContain('dot(q, q)');
+    expect(FRAGMENTO_DE_RESPINGO).not.toMatch(/atan|sin\(|cos\(/);
+    const [, de, ate] = /float espuma = smoothstep\(([\d.]+), ([\d.]+)/.exec(new Onda().material.fragmentShader)!;
+    expect(Number(ate) - Number(de)).toBeGreaterThan(0.5);
   });
 });
 

@@ -61,7 +61,8 @@ const SOME_INTEIRA = /* glsl */ `
     vec3 d = p - cameraPosition;
     return length(d - ate * clamp(dot(d, ate) / max(dot(ate, ate), 0.01), 0.0, 1.0));
   }`;
-const MOSTRA = 'vInteira = smoothstep(1.2, 2.5, perto - instanceMatrix[0][0] * 0.35);\n if (vInteira <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
+// O comprimento da coluna é a largura da planta: o primeiro número dela muda de sinal com o giro.
+const MOSTRA = 'vInteira = smoothstep(1.2, 2.5, perto - length(instanceMatrix[0].xyz) * 0.35);\n if (vInteira <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
 
 /** Balanço de planta presa no chão: a ponta vai mais longe e atrasa em relação à base. */
 const BALANCO = /* glsl */ `
