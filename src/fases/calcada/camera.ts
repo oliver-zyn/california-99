@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
-import { aproximar, giroCurto } from '../../motor/contas';
+import { aproximar, giroCurto, limitar } from '../../motor/contas';
 import type { Mundo } from './mundo';
 
 export interface Plano {
@@ -26,7 +26,10 @@ export class AtrasDoOmbro {
   readonly #olhar = new Vector3();
   readonly #peito = new Vector3();
   rumo = 0;
+  /** Até onde a câmera pode ir em X, quando a rua é estreita. */
+  limites: readonly [number, number] | null = null;
   #livre = 1;
+  #quina = 0;
   #y = 0;
 
   cortar(rumo: number, alvo: Vector3, plano?: Plano): void {
@@ -34,6 +37,7 @@ export class AtrasDoOmbro {
     this.#pe.copy(alvo);
     this.#y = alvo.y;
     this.#livre = 1;
+    this.#quina = 0;
     if (plano) Object.assign(this.#plano, plano);
   }
 
@@ -50,12 +54,19 @@ export class AtrasDoOmbro {
     const [s, c] = [Math.sin(a), Math.cos(a)];
     // Direita da tela, vista de trás.
     const [dx, dz] = [c * p.desvio, -s * p.desvio];
+    const x = this.#pe.x - dx;
+    const cabe = this.limites ? limitar(x, ...this.limites) - x : 0;
     this.#peito.set(alvo.x, this.#y + 1.35, alvo.z);
-    this.#olho.set(this.#pe.x + s * p.distancia - dx, this.#y + p.altura, this.#pe.z + c * p.distancia - dz);
+    this.#olho.set(x + s * p.distancia + cabe, this.#y + p.altura, this.#pe.z + c * p.distancia - dz);
     const livre = Math.max(0.3, mundo.alcance(this.#peito, this.#olho, 0.2));
     this.#livre = livre < this.#livre ? aproximar(this.#livre, livre, 11, dt) : aproximar(this.#livre, livre, 3, dt);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
-    this.#olhar.set(this.#pe.x - dx, this.#y + p.mira, this.#pe.z - dz);
+    // Desvia na hora em que a quina pede e volta devagar.
+    const quina = mundo.desvio(this.#olho);
+    const cresce = quina * this.#quina >= 0 && Math.abs(quina) > Math.abs(this.#quina);
+    this.#quina = cresce ? quina : aproximar(this.#quina, quina, 3, dt);
+    this.#olho.x += this.#quina;
+    this.#olhar.set(x + cabe, this.#y + p.mira, this.#pe.z - dz);
     camera.mirar({ posicao: this.#olho, olhar: this.#olhar, campo: p.campo, taxa: Infinity }, dt);
   }
 }
