@@ -37,7 +37,7 @@ import { criarAlgas, criarFolhas, criarNaufragio } from './plantas';
 import { BAIA, FENDA, FIM, FLORESTA, Fundo } from './fundo';
 import { buscarModelo, proprio } from './modelos';
 import { Nadador } from './nado';
-import { andadoNaFace, Explosao, mundoDaOnda, naFace, Onda, SOL_DA_ONDA } from './onda';
+import { andadoNaFace, Explosao, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
 import { type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
 import { Moradores } from './vida';
 
@@ -567,6 +567,7 @@ export default function mar(ctx: Contexto): Fase {
       painel.bonus('BIG AIR +1000');
       som.tocar('bonus');
     }
+    painel.aviso('', 0);
     painel.cabecas(personagem.id);
   }
 
@@ -681,21 +682,21 @@ export default function mar(ctx: Contexto): Fase {
     tela.mirar(camera, p, nadador.rumo, nadador.subida * 0.75, nadador.rolagem * 0.35, vista, dt);
   }
 
-  const lenteDaOnda = { giro: 0.66, distancia: 7.4, altura: 1.6, desvio: 1.4, campo: 50 };
+  const lenteDaOnda = { giro: 0.8, distancia: 6.2, altura: 1.6, desvio: 1.4, campo: 50 };
   function filmarOnda(dt: number): void {
     const s = surfista;
     const L = lenteDaOnda;
     if (momento === 'salto') {
       // De baixo, contra o céu, na frente dele.
       const k = degrau(0, 0.5, tempo);
-      v.set(visto.x - 4.4, Math.max(2.2, visto.y - 0.9 - k * 0.8), visto.z + 2.9);
+      v.set(visto.x - 3.1, Math.max(1.6, visto.y - 0.7 - k * 0.6), visto.z + 2.1);
       w.set(visto.x, visto.y + 0.75, visto.z);
       camera.mirar({ posicao: v, olhar: w, campo: 54, taxa: 7, taxaOlhar: 14 }, dt);
       return;
     }
     // Começa e acaba como no clipe, de frente; no meio, abre para se ver o que vem.
     const jogando = degrau(3.2, 5.2, s.tempo) * (1 - degrau(DURACAO - 4.2, DURACAO - 2.4, s.tempo));
-    const alvo = { giro: misturar(0.66, -0.16, jogando), distancia: misturar(7, 8.2, jogando), altura: misturar(1.1, 2.1, jogando), desvio: misturar(1.3, 3.6, jogando), campo: misturar(50, 58, jogando) };
+    const alvo = { giro: misturar(0.86, 0.3, jogando), distancia: misturar(5.6, 6.8, jogando), altura: misturar(1.1, 1.35, jogando), desvio: misturar(0.1, 1.7, jogando), campo: misturar(50, 60, jogando) };
     for (const k of Object.keys(L) as (keyof typeof L)[]) L[k] = dt ? aproximar(L[k], alvo[k], 2, dt) : alvo[k];
     const perna = vistoTubarao.y;
     v.set(vistoTubarao.x - Math.cos(L.giro) * L.distancia, 0, vistoTubarao.z + Math.sin(L.giro) * L.distancia);
@@ -737,7 +738,8 @@ export default function mar(ctx: Contexto): Fase {
       await pausa(0.75);
       onda = new Onda();
       explosao = new Explosao();
-      ceu = criarCeu({ topo: '#2f4fc4', horizonte: '#a9b8f8', sombraDaNuvem: '#8fa2ea', sol: SOL_DA_ONDA, cobertura: 0.58, repeticao: 2 });
+      ceu = criarCeu({ topo: '#2f4fc4', horizonte: '#a9b8f8', sombraDaNuvem: '#8fa2ea', sol: SOL_DA_ONDA, cobertura: 0.5, repeticao: 2 });
+      ceu.material.uniforms['mapa']!.value = nuvensDaOnda();
       emCima.add(ceu, onda, explosao, lente);
       for (const e of surfista.encontros) {
         if (e.tipo === 'estrela') {
@@ -933,7 +935,7 @@ export default function mar(ctx: Contexto): Fase {
       for (const b of barbatana) if (Math.abs(b.f - alvo) < 0.2) alvo = b.f + (b.f > 0.45 ? -0.26 : 0.26);
       const pular = barbatana.some(b => Math.abs(b.f - s.f) < 0.12 && s.distancia(b) - s.d < 1.9 && s.distancia(b) - s.d > 0.4);
       const noFim = s.tempo > DURACAO - JANELA_DO_SALTO + 0.8;
-      return { x: limitar((12 - s.d) * 0.6, -1, 1), y: limitar((alvo - s.f) * 5 + 0.06, -1, 1), pular: pular || noFim };
+      return { x: limitar((10.5 - s.d) * 0.6, -1, 1), y: limitar((alvo - s.f) * 5 + 0.06, -1, 1), pular: pular || noFim };
     }
     return {};
   }

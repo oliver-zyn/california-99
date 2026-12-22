@@ -13,8 +13,8 @@ import {
 } from 'three';
 import { degrau, limitar, misturar } from '../../motor/contas';
 import { compartilhar, pintarTextura } from '../../motor/efeitos/texturas';
-import { fractal, Sorteio } from '../../motor/sorteio';
-import { texturaDeOndas } from './agua';
+import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { pintarGrao, texturaDeOndas } from './agua';
 
 /** De onde vem o sol na onda: da praia, atrás da câmera, com a crista a contraluz de leve. */
 export const SOL_DA_ONDA = new Vector3(-0.52, 0.62, 0.42).normalize();
@@ -114,6 +114,53 @@ export function andadoNaFace(d: number, f: number): number {
   return soma;
 }
 
+/** Até onde a espuma já desceu na altura `f` da face: na crista ela vai bem à frente do pé. */
+export const linhaDaEspuma = (f: number): number => 1.6 + 6.4 * limitar(f, 0, 1.15) ** 1.7;
+
+let riscos: ReturnType<typeof pintarTextura> | null = null;
+/** Riscos compridos da face. Vermelho e verde são o relevo; azul, a altura; X atravessa e Y acompanha a onda. */
+const texturaDeRiscos = () =>
+  (riscos ??= compartilhar(
+    pintarGrao(
+      512,
+      (u, v) => {
+        const t = ruido(u * 3, v * 3, 61, 3) * 0.5;
+        const largo = fractal(u * 7 + t, v * 3 + t, 4, 62, 1);
+        const fino = 1 - Math.abs(ruido(u * 34 + t * 3, v * 5 + t * 2, 63, 1)) * 2.2;
+        return limitar(largo * 0.9 + fino * 0.35 - 0.1, -1, 1);
+      },
+      2.2,
+    ),
+  ));
+
+let nuvens: ReturnType<typeof pintarTextura> | null = null;
+/** Nuvens de verão, gordas e brancas, para o céu do motor. Repetem-se sem emenda também na altura. */
+export const nuvensDaOnda = () => {
+  if (nuvens) return nuvens;
+  const t = 512;
+  const densa = new Float32Array(t * t);
+  for (let j = 0; j < t; j++) {
+    for (let i = 0; i < t; i++) {
+      const [u, v] = [(i / t) * 8, (j / t) * 8];
+      const torce = fractal(u, v, 3, 5, 8) * 0.45;
+      const bolhas = 1 - Math.abs(fractal(u * 2 + torce, v * 2 + torce, 5, 21, 16)) * 2.4;
+      const forma = fractal(u * 0.5 + torce * 0.4, v * 0.5, 3, 47, 4) * 1.9;
+      densa[j * t + i] = limitar(0.34 + forma * 0.75 + bolhas * 0.24, 0, 1);
+    }
+  }
+  const em = (i: number, j: number) => densa[((j + t) % t) * t + (i % t)]!;
+  return (nuvens = compartilhar(
+    pintarTextura(t * 2, t, (u, v) => {
+      const i = Math.round(u * t * 2);
+      const j = Math.round(v * t);
+      let acima = 0;
+      for (let k = 1; k <= 6; k++) acima += em(i + k * 2, j + k * 4);
+      const luz = limitar(1.1 - (acima / 6) * 0.62 + (em(i, j) - em(i + 3, j + 5)) * 1.9, 0, 1);
+      return [em(i, j), luz, 0];
+    }),
+  ));
+};
+
 let bruma: ReturnType<typeof pintarTextura> | null = null;
 /** Tufo de espuma: bola macia comida por ruído. Vermelho é a luz, transparência é a forma. */
 const texturaDeTufo = () =>
@@ -194,7 +241,7 @@ export class Onda extends Mesh<BufferGeometry, ShaderMaterial> {
       g,
       new ShaderMaterial({
         side: DoubleSide,
-        uniforms: { ...uniformes, ondas: { value: texturaDeOndas() } },
+        uniforms: { ...uniformes, ondas: { value: texturaDeOndas() }, riscos: { value: texturaDeRiscos() } },
         vertexShader: /* glsl */ `
           attribute vec4 dados;
           uniform float tempo;
@@ -215,7 +262,7 @@ export class Onda extends Mesh<BufferGeometry, ShaderMaterial> {
             gl_Position = projectionMatrix * viewMatrix * m;
           }`,
         fragmentShader: /* glsl */ `
-          uniform sampler2D ondas;
+          uniform sampler2D ondas, riscos;
           uniform float tempo;
           uniform vec3 sol, ceuAlto, ceuBaixo;
           uniform vec4 esteira;
@@ -232,40 +279,55 @@ export class Onda extends Mesh<BufferGeometry, ShaderMaterial> {
             // Vista de quem anda com a onda, a água toda corre para ela e sobe pela face.
             float sobe = a - tempo * 4.2;
             vec2 q = vec2(sobe, vMundo.z);
-            vec3 r1 = texture2D(ondas, q / vec2(9.0, 34.0)).rgb;
-            vec3 r2 = texture2D(ondas, q / vec2(3.1, 13.0) + vec2(tempo * 0.02, 0.4)).rgb;
-            vec3 r3 = texture2D(ondas, q / vec2(1.7, 3.2) + vec2(0.2, tempo * 0.05)).rgb;
+            // Os riscos sobem a face em diagonal, abrindo para a frente.
+            vec2 qr = vec2(sobe + vMundo.z * 0.16, vMundo.z);
             float perto = 1.0 - smoothstep(20.0, 120.0, longe);
+            vec3 r1 = texture2D(riscos, qr / vec2(13.0, 41.0)).rgb;
+            vec3 r2 = texture2D(riscos, qr / vec2(4.3, 17.0) + vec2(tempo * 0.012, 0.4)).rgb;
+            vec3 r3 = texture2D(ondas, q / vec2(1.6, 4.6) + vec2(0.2, tempo * 0.05)).rgb;
+            vec3 g1 = texture2D(ondas, q / vec2(17.0, 29.0)).rgb;
             vec3 acima = normalize(cross(vec3(0.0, 0.0, 1.0), n));
-            vec2 inclina = (r1.rg - 0.5) * 0.8 + (r2.rg - 0.5) * 0.65 * perto + (r3.rg - 0.5) * 0.4 * perto;
+            vec2 inclina = (g1.rg - 0.5) * 0.9 + (r1.rg - 0.5) * 0.7 + (r2.rg - 0.5) * 0.75 * perto + (r3.rg - 0.5) * 0.45 * perto;
             vec3 nr = normalize(n + acima * inclina.x + vec3(0.0, 0.0, 1.0) * inclina.y * 0.8);
 
             float deFrente = max(dot(-d, nr), 0.0);
-            float fresnel = 0.06 + 0.94 * pow(1.0 - deFrente, 4.0);
+            float fresnel = 0.05 + 0.95 * pow(1.0 - deFrente, 4.0);
             vec3 r = reflect(d, nr);
             vec3 ceu = mix(ceuBaixo, ceuAlto, smoothstep(0.0, 0.7, abs(r.y)));
             float altura = clamp(vMundo.y / 8.0, 0.0, 1.0);
-            // Riscos compridos, como no clipe: a face é feita deles.
-            float risco = smoothstep(0.30, 0.72, r1.b * 0.55 + r2.b * 0.45);
-            vec3 funda = mix(vec3(0.075, 0.20, 0.50), vec3(0.11, 0.33, 0.68), altura);
-            vec3 clara = mix(vec3(0.20, 0.42, 0.78), vec3(0.36, 0.70, 0.94), altura);
+            float risco = smoothstep(0.34, 0.74, r1.b * 0.5 + r2.b * 0.35 + g1.b * 0.2);
+            vec3 funda = mix(vec3(0.10, 0.22, 0.47), vec3(0.15, 0.36, 0.63), altura);
+            vec3 clara = mix(vec3(0.27, 0.46, 0.76), vec3(0.42, 0.71, 0.90), altura);
             vec3 agua = mix(funda, clara, risco);
             // Luz que atravessa a parede fina perto da crista.
-            agua = mix(agua, vec3(0.50, 0.88, 0.96), vDados.z * (0.35 + 0.45 * r2.b));
+            agua = mix(agua, vec3(0.55, 0.88, 0.95), vDados.z * (0.25 + 0.5 * r2.b));
             float luz = 0.62 + 0.5 * max(dot(nr, sol), 0.0);
-            vec3 cor = mix(agua * luz, ceu, min(0.72, fresnel * 0.8));
-            cor += vec3(1.0, 0.98, 0.92) * pow(max(dot(r, sol), 0.0), 90.0) * 0.75 * perto;
+            // Fios miúdos, só perto: dão nitidez à água que passa rente à câmera.
+            float miudo = texture2D(riscos, qr / vec2(1.5, 7.0) + vec2(tempo * 0.02, 0.1)).b - 0.5;
+            agua *= 1.0 + miudo * 0.55 * (1.0 - smoothstep(4.0, 26.0, longe));
+            vec3 cor = mix(agua * luz, ceu, min(0.6, fresnel * 0.7));
+            cor += vec3(0.95, 0.98, 1.0) * pow(max(dot(r, sol), 0.0), 60.0) * 0.45 * perto;
 
-            // Espuma: a que cai do lábio, a que sobra em rendas e a esteira.
-            float renda = r2.b * 0.5 + r3.b * 0.5;
-            float espuma = smoothstep(0.62, 0.30, renda + 0.62 - vDados.y * 1.25);
-            espuma *= step(0.01, vDados.y);
+            // Espuma: a cortina que desce a face, rendas que correm na frente dela e o mar batido atrás.
+            // Ela fica para trás enquanto a onda anda, e rola face abaixo.
+            vec2 qe = vec2(a + tempo * 1.6, vMundo.z - tempo * 3.0);
+            float bolo = texture2D(ondas, qe / 7.0).b * 0.55 + texture2D(ondas, qe / 2.7 + 0.3).b * 0.3 + texture2D(ondas, qe / 0.9).b * 0.15;
+            float espuma = smoothstep(0.42, 0.62, vDados.y * 1.05 + (bolo - 0.5) * 1.5 * smoothstep(0.0, 0.25, vDados.y));
             float atras = esteira.x - vD;
-            float largo = 0.35 + atras * 0.13;
+            float entra = smoothstep(-0.4, 2.2, atras);
+            float largo = 0.30 + max(atras, 0.0) * 0.10;
             float fora = abs(a - esteira.y - atras * esteira.w) / largo;
-            float rastro = esteira.z * step(0.0, atras) * exp(-atras * 0.11) * (smoothstep(1.25, 0.8, fora) * smoothstep(0.35, 1.0, fora) + 0.75 * smoothstep(1.0, 0.0, fora) * exp(-atras * 0.25));
-            espuma = max(espuma, smoothstep(0.30, 0.62, rastro * (0.45 + renda * 0.9)));
-            vec3 branca = mix(vec3(0.56, 0.76, 0.95), vec3(1.0), clamp(0.35 + 0.55 * max(dot(nr, sol), 0.0) + (r3.b - 0.5) * 0.7 + altura * 0.2, 0.0, 1.0));
+            float fiapo = 0.35 * r2.b + 0.65 * bolo;
+            float rastro = esteira.z * entra * exp(-max(atras, 0.0) * 0.16) * (smoothstep(1.5, 0.8, fora) * smoothstep(0.2, 1.0, fora) * 0.7 + 0.8 * smoothstep(1.1, 0.0, fora) * exp(-max(atras, 0.0) * 0.4));
+            // Água mexida rente ao casco do tubarão.
+            vec2 noCasco = vec2((a - esteira.y) / 0.60, (vD - esteira.x - 1.5) / 2.0);
+            float beira = length(noCasco) - 1.0;
+            float casco = esteira.z * smoothstep(-0.35, 0.0, beira) * smoothstep(0.55, 0.0, beira);
+            float bolinha = texture2D(ondas, vec2(a, vMundo.z - tempo * 7.0) / vec2(0.8, 1.5)).b;
+            espuma = max(espuma, 0.7 * smoothstep(0.34, 0.62, rastro * (0.30 + fiapo * 1.15)));
+            espuma = max(espuma, 0.75 * casco * smoothstep(0.50, 0.68, bolinha + casco * 0.08));
+            float volume = texture2D(ondas, qe / 2.7 + 0.3 + sol.xz * 0.02).b - texture2D(ondas, qe / 2.7 + 0.3).b;
+            vec3 branca = mix(vec3(0.40, 0.70, 0.90), vec3(0.93, 0.99, 1.0), clamp(0.10 + 0.5 * max(dot(n, sol), 0.0) + (bolo - 0.5) * 1.3 - volume * 1.6 + altura * 0.25, 0.0, 1.0));
             cor = mix(cor, branca, clamp(espuma, 0.0, 1.0));
 
             float nevoa = 1.0 - exp(-pow(longe / 420.0, 1.6));
@@ -280,19 +342,19 @@ export class Onda extends Mesh<BufferGeometry, ShaderMaterial> {
 
 /** Quanto de espuma nasce em cada ponto da onda, de 0 a 1. */
 function espumaEm(d: number, s: number): number {
-  // Lábio e tudo o que já caiu.
-  const labio = degrau(3.5, -1.5, d) * degrau(8.1, 9, s) * degrau(11.6, 10.2, s);
-  const caida = degrau(-7, -13, d) * degrau(2, 3.2, s) * degrau(12.6, 10.6, s);
-  // Rendas que sobem a face logo à frente da quebra e o mar mexido que fica para trás.
-  const rendas = degrau(11, 0, d) * degrau(3.6, 5.2, s) * degrau(9.4, 7.8, s) * 0.34;
-  const batida = degrau(1, -8, d) * degrau(1.6, 2.6, s) * degrau(6, 4.4, s) * 0.75;
+  // A cortina: tudo o que está atrás da linha que desce da crista ao pé, e a crista que já dobrou.
+  const f = (s - PE) / (CRISTA - PE);
+  const linha = linhaDaEspuma(f);
+  const some = degrau(12.8, 10.8, s) * degrau(2.2, 3.6, s);
+  const cortina = degrau(linha + 0.6, linha - 1.4, d) * some * (1 - degrau(-60, -170, d) * 0.7);
+  const rendas = degrau(linha + 4.5, linha, d) * degrau(3.6, 5, s) * degrau(9.6, 8.6, s) * 0.36;
   const velha = degrau(-20, -60, d) * 0.4 * degrau(1.2, 3, s) * degrau(13.4, 11, s);
-  return limitar(Math.max(labio, caida * (1 - degrau(-60, -160, d) * 0.6), rendas, batida, velha), 0, 1);
+  return limitar(Math.max(cortina, rendas, velha), 0, 1);
 }
 
 /** Tufos de espuma que explodem onde o lábio bate, e a névoa que o vento tira da crista. */
 export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
-  constructor(quantos = 520) {
+  constructor(quantos = 820) {
     const s = new Sorteio(61);
     const plano = new PlaneGeometry(1, 1);
     const g = new InstancedBufferGeometry();
@@ -303,14 +365,16 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     const salto = new Float32Array(quantos * 4);
     const p = new Vector2();
     for (let i = 0; i < quantos; i++) {
-      const crista = i % 5 === 0;
-      const d = crista ? s.entre(-7, 6) : 1 - 34 * s.valor() ** 1.35;
-      // Antes de cair, o tufo sai da ponta do lábio; depois, do monte de espuma.
-      curvaDaOnda(d, crista ? s.entre(9.4, 10.2) : d > -11 ? s.entre(8.8, 9.6) : s.entre(4.5, 9.5), p);
-      const [x, y] = [p.x + s.entre(-0.6, 0.6), p.y + s.entre(-0.3, 0.4)];
+      const crista = i % 7 === 0;
+      const frente = !crista && i % 7 < 5;
+      // A maior parte nasce na beira da cortina, da crista ao pé; o resto, no monte de espuma atrás.
+      const f = crista ? 1 : s.valor() ** 0.8;
+      const d = crista ? linhaDaEspuma(1) + s.entre(-7, 2.4) : linhaDaEspuma(f) - (frente ? s.entre(-0.5, 5) : 4 + 34 * s.valor() ** 1.3);
+      curvaDaOnda(d, crista ? s.entre(8.6, 9.6) : PE + (CRISTA + 0.6 - PE) * f, p);
+      const [x, y] = [p.x + s.entre(-0.7, 0.2), p.y + s.entre(-0.2, 0.5)];
       berco.set([x, y, d, s.valor()], i * 4);
-      if (crista) salto.set([s.entre(1, 3), s.entre(0.8, 2.4), s.entre(0.7, 1.5), 0.45], i * 4);
-      else salto.set([s.entre(-3.6, 0.4), s.entre(1.2, 5.6) * (d > -14 ? 1.15 : 0.7), s.entre(1.5, 3.9), s.entre(0.75, 1)], i * 4);
+      if (crista) salto.set([s.entre(1, 3), s.entre(0.8, 2.6), s.entre(0.9, 1.9), 0.5], i * 4);
+      else salto.set([s.entre(-3.4, -0.4), s.entre(0.6, 3.6), s.entre(1.4, 3.4) * (frente ? 0.8 : 1.15), s.entre(0.7, 1)], i * 4);
     }
     g.setAttribute('berco', new InstancedBufferAttribute(berco, 4));
     g.setAttribute('salto', new InstancedBufferAttribute(salto, 4));
@@ -355,7 +419,7 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
             vec4 t = texture2D(tufo, vUv);
             float a = t.a * vAlfa;
             if (a < 0.01) discard;
-            vec3 cor = mix(vec3(0.60, 0.80, 0.96), vec3(1.0), clamp(t.r * 0.8 + vAlto * 0.45, 0.0, 1.0));
+            vec3 cor = mix(vec3(0.42, 0.72, 0.92), vec3(0.95, 1.0, 1.0), clamp(t.r * 1.5 - 0.65 + vAlto * 0.45, 0.0, 1.0));
             gl_FragColor = vec4(cor, a);
           }`,
       }),

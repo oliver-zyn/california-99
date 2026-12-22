@@ -1,14 +1,13 @@
 import { Vector3 } from 'three';
 import { aproximar, degrau, limitar } from '../../motor/contas';
 import type { Sorteio } from '../../motor/sorteio';
-import { naFace } from './onda';
+import { linhaDaEspuma, naFace } from './onda';
 
 /** Metros por segundo com que a onda quebra ao longo da praia. */
 export const VELOCIDADE_DA_ONDA = 10.5;
 export const DURACAO = 27;
 /** Segundos em que dá para armar o salto final. */
 export const JANELA_DO_SALTO = 2.6;
-const PERTO_DEMAIS = 1.6;
 const LONGE_DEMAIS = 24;
 
 export interface Encontro {
@@ -20,7 +19,7 @@ export interface Encontro {
 }
 
 /** Distância da quebra em que o percurso é medido. */
-export const COMODO = 11;
+export const COMODO = 9.5;
 /** Metros por segundo com que as coisas vêm de encontro ao jogador. */
 export const APROXIMACAO = 6.5;
 
@@ -80,11 +79,11 @@ export class Surfista {
 
   /** 0 longe da quebra, 1 com a espuma nas costas. */
   get perigo(): number {
-    return 1 - degrau(PERTO_DEMAIS + 0.4, PERTO_DEMAIS + 5.5, this.d);
+    return 1 - degrau(0.4, 4.6, this.d - linhaDaEspuma(this.f));
   }
 
   recomecar(): void {
-    this.d = COMODO + 1;
+    this.d = COMODO + 1.5;
     this.f = 0.4;
     this.vd = this.vf = this.h = this.vh = this.tonto = 0;
     // O que já estava em cima do jogador passa.
@@ -147,7 +146,7 @@ export class Surfista {
         this.aoEncontrar(e);
       }
     }
-    return this.d < PERTO_DEMAIS;
+    return this.d < linhaDaEspuma(this.f);
   }
 
   #medir(): void {

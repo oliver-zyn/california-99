@@ -132,7 +132,7 @@ def corpo():
                 uv += [canto_uv(a, b, s) for a, b in q]
     v = np.array(v)
     mand = np.array(mand)
-    p = Peca("pele", v, faces, uv, pesos(v, mand), aspereza=.38)
+    p = Peca("pele", v, faces, uv, pesos(v, mand), aspereza=.62)
     # Normal contínua na linha da boca fechada: soma a dos vértices no mesmo lugar.
     n = normais(v, faces)
     lugar = {}
@@ -316,7 +316,7 @@ def nadadeiras():
     img = misturar(img, cor("#12385c"), rampa(u + (ruido(q, 6, 4) - .5) * .12, .74, .96) * .85)
     # Raios da nadadeira, bem de leve.
     img *= (1 - .10 * rampa(np.abs(np.sin(v * 46 + u * 3)), .5, 1) * rampa(v, .25, .8))[..., None]
-    return comum.juntar("nadadeiras", pecas, img, aspereza=.42, dupla=True)
+    return comum.juntar("nadadeiras", pecas, img, aspereza=.62, dupla=True)
 
 
 def olhos():
