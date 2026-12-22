@@ -1,4 +1,4 @@
-import { AdditiveBlending, ConeGeometry, Group, InstancedMesh, type IUniform, Matrix4, Mesh, NormalBlending, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, SpriteMaterial, Vector3 } from 'three';
+import { AdditiveBlending, ConeGeometry, Group, InstancedMesh, type IUniform, Matrix4, Mesh, NormalBlending, type PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, SpriteMaterial, Vector3, Vector4 } from 'three';
 import { degrau, TAU } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { Sorteio } from '../../motor/sorteio';
@@ -16,7 +16,7 @@ function criarVeu(tempo: IUniform<number>): Mesh<PlaneGeometry, ShaderMaterial> 
       depthTest: false,
       depthWrite: false,
       blending: NormalBlending,
-      uniforms: { tempo, centro: { value: new Vector3() }, brilho: { value: 0 }, colunas: { value: 0 }, clarao: { value: 0 }, aspecto: { value: 1.6 } },
+      uniforms: { tempo, centro: { value: new Vector3() }, corpos: { value: [0, 1, 2, 3].map(() => new Vector4(9, 0, 0, 0.1)) }, brilho: { value: 0 }, colunas: { value: 0 }, clarao: { value: 0 }, aspecto: { value: 1.6 } },
       vertexShader: /* glsl */ `
         varying vec2 vP;
         void main() {
@@ -25,20 +25,35 @@ function criarVeu(tempo: IUniform<number>): Mesh<PlaneGeometry, ShaderMaterial> 
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 centro;
+        uniform vec4 corpos[4];
         uniform float tempo, brilho, colunas, clarao, aspecto;
         varying vec2 vP;
         float acaso(float n) { return fract(sin(n * 91.7) * 4375.5); }
         void main() {
+          // O brilho tem a forma dos corpos, da cintura para cima, arrastada de lado como fita ruim.
+          float faixa = floor(vP.y * 70.0);
+          float puxa = mix(0.5, 1.7, acaso(faixa + floor(tempo * 15.0) * 0.13)) * mix(acaso(floor(vP.y * 13.0) + floor(tempo * 9.0) * 0.7), 1.0, 0.45);
+          float luz = 0.0;
+          float perna = 0.0;
+          for (int i = 0; i < 4; i++) {
+            vec4 c = corpos[i];
+            float x = abs(vP.x - c.x);
+            float alto = smoothstep(c.y - 0.012, c.y + 0.012, vP.y) * smoothstep(c.z + 0.07, c.z - 0.05, vP.y);
+            // Cabeça mais fina que os ombros.
+            float meia = c.w * mix(1.0, 0.45, smoothstep(mix(c.y, c.z, 0.7), mix(c.y, c.z, 0.86), vP.y));
+            float rastro = 1.0 - smoothstep(meia * 0.75, meia * (1.05 + puxa * 1.0 * brilho), x);
+            luz += rastro * alto;
+            perna += (1.0 - smoothstep(c.w * 0.3, c.w * 1.25, x)) * smoothstep(c.y - (c.z - c.y) * 1.5, c.y, vP.y) * step(vP.y, c.y);
+          }
           vec2 p = (vP - centro.xy) * vec2(aspecto, 1.0);
-          // Faixas deitadas de comprimento desigual, como imagem arrastada.
-          float faixa = floor(vP.y * 46.0);
-          float longo = mix(0.45, 1.5, acaso(faixa + floor(tempo * 14.0) * 0.13)) * (0.5 + brilho);
-          float borrao = exp(-pow(p.x / longo, 2.0) * 2.2) * exp(-pow((p.y - 0.06) / (0.2 + 0.24 * brilho), 2.0) * 1.7);
-          float miolo = exp(-dot(p, p) * mix(16.0, 2.6, brilho));
-          float luz = (borrao * 0.75 + miolo) * brilho;
-          vec3 roxo = mix(vec3(0.5, 0.3, 1.0), vec3(1.0, 0.72, 0.95), acaso(faixa * 1.7));
-          vec3 cor = mix(roxo, vec3(1.0), smoothstep(0.25, 0.85, luz));
-          float a = clamp(luz * 1.25, 0.0, 1.0);
+          float miolo = exp(-pow(p.x / (0.16 + 0.3 * brilho * puxa), 2.0)) * exp(-pow(p.y / (0.1 + 0.13 * brilho), 2.0));
+          luz = (luz * 0.72 + miolo * 1.25) * brilho;
+          vec3 roxo = mix(vec3(0.42, 0.3, 1.0), vec3(1.0, 0.66, 0.95), acaso(faixa * 1.7 + floor(tempo * 6.0)));
+          vec3 cor = mix(roxo, vec3(1.0), smoothstep(0.3, 0.8, luz));
+          float a = clamp(luz * 1.3, 0.0, 1.0);
+          float pe = clamp(perna, 0.0, 1.0) * 0.5 * brilho * (1.0 - a);
+          cor = mix(cor, mix(vec3(0.3, 0.12, 0.9), vec3(0.95, 0.3, 0.6), acaso(floor(vP.x * 26.0))), pe / max(pe + a, 1e-4));
+          a = max(a, pe);
           // Colunas de fogo que cruzam a tela.
           float onde = vP.x * 1.4 + sin(tempo * 1.9) * 0.7;
           float coluna = smoothstep(0.2, 0.05, abs(onde - 0.25)) + smoothstep(0.13, 0.03, abs(onde + 0.72 - tempo * 0.07)) * 0.8;
@@ -82,7 +97,7 @@ export class Explosao extends Group {
     this.#lascas = new InstancedMesh(forma, vidro, LASCAS);
     for (let i = 0; i < ESPINHOS; i++) {
       const a = s.entre(0, TAU);
-      this.#dosEspinhos.push({ quem: i % 4, altura: s.entre(0.1, 1.75), dir: new Vector3(Math.sin(a), s.entre(-0.3, 1.1), Math.cos(a)).normalize(), tamanho: s.entre(0.3, 0.85), quando: s.entre(0, 0.6) });
+      this.#dosEspinhos.push({ quem: i % 4, altura: s.entre(0.1, 1.75), dir: new Vector3(Math.sin(a), s.entre(-0.3, 1.1), Math.cos(a)).normalize(), tamanho: s.entre(0.16, 0.5), quando: s.entre(0, 0.6) });
     }
     for (let i = 0; i < LASCAS; i++) {
       const a = s.entre(0, TAU);
@@ -101,6 +116,18 @@ export class Explosao extends Group {
     }
     this.add(this.#halo, this.veu);
     this.desenhar(0, 0, []);
+  }
+
+  /** Diz ao véu onde cada corpo está na tela, da cintura ao alto da cabeça. */
+  enquadrar(camera: PerspectiveCamera, corpos: readonly Vector3[]): void {
+    const u = this.veu.material.uniforms;
+    u['centro']!.value.copy(this.centro).project(camera);
+    u['aspecto']!.value = camera.aspect;
+    corpos.forEach((corpo, i) => {
+      const cintura = this.#p.copy(corpo).setY(1.0).project(camera).y;
+      const cabeca = this.#p.copy(corpo).setY(1.84).project(camera);
+      (u['corpos']!.value as Vector4[])[i]!.set(cabeca.x, cintura, cabeca.y, ((cabeca.y - cintura) * 0.36) / camera.aspect);
+    });
   }
 
   /** `carga` de 0 a 1 enquanto o cubo acende; `depois`, segundos desde a explosão (0 antes dela). */
@@ -125,7 +152,7 @@ export class Explosao extends Group {
       this.#lascas.setMatrixAt(i, this.#m.compose(this.#p, this.#q, this.#e.setScalar(l.tamanho * some)));
     });
     this.#espinhos.instanceMatrix.needsUpdate = this.#lascas.instanceMatrix.needsUpdate = true;
-    this.#halo.scale.setScalar(0.6 + carga * 5.5 * some);
+    this.#halo.scale.setScalar(0.5 + carga * 3.2 * some);
     this.#halo.material.opacity = Math.min(1, carga * 1.2) * some;
     const u = this.veu.material.uniforms;
     u['brilho']!.value = degrau(0.3, 1, carga) * (depois > 0 ? degrau(1.3, 0.1, depois) : 1);

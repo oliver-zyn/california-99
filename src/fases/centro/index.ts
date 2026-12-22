@@ -39,10 +39,10 @@ const BEIRA = -8.6;
 const ABERTURA = { salto: 2.3, corte: 3.35, fim: 4.4 };
 const POUSO = 2.5;
 /** Segundos da roda, a partir do pouso de RAY. */
-const RODA = { milo: 1.1, buck: 1.8, maos: 2.7, carga: 3.1, estouro: 6.3 };
-const CUBO = new Vector3(0, 1.38, 0);
+const RODA = { milo: 1.1, buck: 1.8, maos: 2.7, carga: 3.1, apaga: 4.3, estouro: 6.3 };
+const CUBO = new Vector3(0, 1.3, 0);
 /** Lugar de cada um em volta do cubo: ângulo e distância. */
-const LUGARES: Record<IdPersonagem, [number, number]> = { ray: [-1.15, 1.42], dutch: [2.75, 1.32], buck: [0.42, 1.5], milo: [1.75, 1.42] };
+const LUGARES: Record<IdPersonagem, [number, number]> = { ray: [-0.95, 1.4], dutch: [-2.5, 1.36], buck: [0.5, 1.42], milo: [1.6, 1.4] };
 const TODOS = Object.keys(LUGARES) as IdPersonagem[];
 
 /** A queda pela fenda até o centro da Terra, a roda em volta do cubo e o fim do jogo. */
@@ -80,6 +80,8 @@ export default function centro(ctx: Contexto): Fase {
   /** Segundos desde o estouro. Continua a correr depois de `concluir`, enquanto o motor mostra o fim. */
   let depois = 0;
   let acabou = false;
+  /** De 0 a 1 depois dos créditos. */
+  let saiu = 0;
   let trocou = false;
   let bonusDeTempo = 0;
   const posicao = new Vector3();
@@ -119,7 +121,9 @@ export default function centro(ctx: Contexto): Fase {
 
   const lugarDe = (id: IdPersonagem, alvo: Vector3) => {
     const [a, d] = LUGARES[id];
-    return alvo.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+    // Depois do estouro a roda aperta: é uma conversa.
+    const perto = momento === 'fim' ? d * 0.8 : d;
+    return alvo.set(Math.sin(a) * perto, 0, Math.cos(a) * perto);
   };
 
   function irPara(novo: Momento): void {
@@ -283,6 +287,11 @@ export default function centro(ctx: Contexto): Fase {
     }
     if (passou(0.55)) quatro.ray.misturar({ parado: 1 }, 0.5);
     if (passou(RODA.carga)) som.tocar('carga', { volume: 0.9 });
+    if (passou(RODA.apaga)) {
+      // Como no fim do clipe: o painel some e só ficam o cubo, os pontos e o relógio.
+      painel.instrumento(null);
+      painel.vida(false);
+    }
     if (tempo > RODA.carga) {
       const k = degrau(RODA.carga, RODA.estouro, tempo);
       camera.tremer(dt * (0.8 + k * 1.4));
@@ -305,8 +314,8 @@ export default function centro(ctx: Contexto): Fase {
     const gasto = Math.max(0, placar.tempo - Math.max(1e-3, resta));
     placar.somar(Math.round(gasto * 10));
     placar.tempo = Math.max(0.02, resta) + dt;
-    if (tempo - dt < 1.4 && tempo >= 1.4) painel.instrumento(creditos);
-    creditos.tempo = Math.max(0, tempo - 1.9);
+    if (tempo - dt < 2.4 && tempo >= 2.4) painel.instrumento(creditos);
+    creditos.tempo = Math.max(0, tempo - 2.9);
     if (tempo - dt < 1.3 && tempo >= 1.3) painel.bonus('TIME BONUS');
     const pular = tempo > 1.2 && (entrada.apertou('pular') || entrada.apertou('acao'));
     if (!pular && creditos.tempo < PAGINAS.length * SEGUNDOS_POR_PAGINA) return;
@@ -342,7 +351,7 @@ export default function centro(ctx: Contexto): Fase {
   function medir(): void {
     const k = momento === 'rua' ? 0 : momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? limitar(1 - posicao.y / ALTO, 0, 1) : 1;
     calor.value = degrau(0.12, 0.6, k);
-    if (!acabou && momento !== 'fim') {
+    if (momento !== 'fim' && !(momento === 'roda' && tempo >= RODA.apaga)) {
       corte.avanco = k * 0.62;
       corte.profundidade = k ** 1.5 * 26568;
       const s = 303 + Math.floor(desdeOComeco / 10);
@@ -362,8 +371,8 @@ export default function centro(ctx: Contexto): Fase {
     const naRua = momento === 'rua';
     const naRoda = momento === 'roda' || momento === 'fim';
     const depoisDoEstouro = depois > 0 ? degrau(0, 0.9, depois) : 0;
-    ambiente.intensity = Math.PI * (naRua ? 0.6 : misturar(0.2, 0.1, k));
-    brasas.intensity = naRua ? 0 : Math.PI * misturar(0.16, 0.62, degrau(0.1, 0.9, k)) * misturar(1, 0.7, depoisDoEstouro);
+    ambiente.intensity = Math.PI * (naRua ? 0.6 : misturar(0.2, 0.07, k));
+    brasas.intensity = naRua ? 0 : Math.PI * misturar(0.16, 0.5, degrau(0.1, 0.9, k)) * misturar(1, 0.6, depoisDoEstouro);
     nevoa.color.set(naRua ? NEBLINA : '#000000');
     if (!naRua) nevoa.color.setRGB(misturar(0.05, 0.3, k), misturar(0.03, 0.075, k), misturar(0.024, 0.012, k));
     nevoa.near = naRua ? 55 : naRoda ? 14 : 8;
@@ -377,7 +386,11 @@ export default function centro(ctx: Contexto): Fase {
       sol.intensity = Math.PI * (naRoda ? misturar(0.5, 0.92, depoisDoEstouro) : misturar(0.75, 0.3, k));
       sol.color.set(depois > 0 ? '#ffdcae' : naRoda ? '#cfd2ff' : '#ffc98a');
       sol.target.position.set(0, 0, 0);
-      if (naRoda) sol.position.set(-22, 34, 26);
+      if (depois > 0) {
+        // Luz de cinema: vem de cima e de lado, sempre pela frente de quem filma.
+        const a = Math.atan2(camera.three.position.x, camera.three.position.z) - 0.85;
+        sol.position.set(Math.sin(a) * 34, 24, Math.cos(a) * 34);
+      } else if (naRoda) sol.position.set(-22, 34, 26);
       else {
         // No poço ela vem de cima, da rua que ficou para trás, e acompanha a queda.
         sol.position.set(visto.x + 14, visto.y + 60, visto.z - 9);
@@ -416,13 +429,15 @@ export default function centro(ctx: Contexto): Fase {
       w.set(x * 0.4 + 0.4, 0, z * 0.4);
       return camera.mirar({ posicao: v, olhar: w, campo: 66, rolagem: -0.35 * degrau(0, 1, k), taxa: 9 }, dt);
     }
-    // A câmera dá a volta na roda, rente à grade, e chega mais perto depois do estouro.
-    const total = momento === 'roda' ? tempo : RODA.estouro + depois;
-    const a = -0.42 + total * 0.075 + Math.max(0, total - RODA.estouro) * 0.045;
-    const d = momento === 'roda' ? misturar(5.4, 4.7, degrau(0, RODA.estouro, total)) : 4.9 + 0.5 * degrau(1, 9, depois);
-    v.set(Math.sin(a) * d, misturar(1.05, 1.25, degrau(0, 3, total)), Math.cos(a) * d);
-    w.set(Math.cos(a) * 0.38, momento === 'roda' ? 1.16 : 1.06, -Math.sin(a) * 0.38);
-    camera.mirar({ posicao: v, olhar: w, campo: 46, taxa: momento === 'roda' && tempo < 0.1 ? Infinity : 7 }, dt);
+    // A câmera dá a volta na roda, por fora da grade. O estouro esconde o corte para o outro lado.
+    const naRoda = momento === 'roda';
+    const a = naRoda ? -0.16 + tempo * 0.05 : 1.12 + depois * 0.13;
+    const d = naRoda ? misturar(7, 6.2, degrau(0, RODA.estouro, tempo)) : 6.5;
+    // Durante os créditos os quatro ficam à direita dos nomes; no fim, voltam para o meio.
+    const deLado = naRoda ? 0.3 : 0.75 * degrau(2.2, 3.4, depois) * (1 - saiu);
+    v.set(Math.sin(a) * d - Math.cos(a) * deLado, naRoda ? 1.4 : 1.3, Math.cos(a) * d + Math.sin(a) * deLado);
+    w.set(-Math.cos(a) * deLado, naRoda ? 1.0 : 0.96, Math.sin(a) * deLado);
+    camera.mirar({ posicao: v, olhar: w, campo: 25, taxa: (naRoda && tempo < 0.1) || depois < 0.1 ? Infinity : 7 }, dt);
   }
 
   /** Braços até o cubo, com a palma virada para ele. */
@@ -569,6 +584,7 @@ export default function centro(ctx: Contexto): Fase {
       // Depois do fim o motor só desenha: a câmera segue dando a volta.
       if (acabou) {
         depois += dt;
+        saiu = Math.min(1, saiu + dt / 1.5);
         desdeOComeco += dt;
         placar.tempo = 0;
       }
@@ -600,11 +616,8 @@ export default function centro(ctx: Contexto): Fase {
           for (const trocar of retratos) trocar();
         }
         filmar(dt);
-        const u = explosao.veu.material.uniforms;
-        const c = camera.three;
-        c.updateMatrixWorld();
-        u['centro']!.value.copy(CUBO).project(c);
-        u['aspecto']!.value = c.aspect;
+        camera.three.updateMatrixWorld();
+        explosao.enquadrar(camera.three, corpos);
         explosao.desenhar(carga, depois, corpos);
       } else filmar(dt);
       iluminar(dt, k);

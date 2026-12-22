@@ -110,7 +110,7 @@ export function material({ reflete = 0, balanca = false, clareia = 1, aspero, ..
       vec3 espelho = reflect(deOnde, normalize(vNormalDoMundo));
       vec2 noCeu = vec2(atan(espelho.x, espelho.z) * 0.32, espelho.y * 0.42 + 0.1);
       vec4 nuvem = textureLod(nuvens, noCeu, 2.0);
-      vec3 ceuVisto = mix(vec3(0.2, 0.25, 0.5), mix(vec3(0.4, 0.51, 0.9), vec3(0.92, 0.95, 1.0), smoothstep(0.38, 0.8, nuvem.r) * nuvem.g), smoothstep(-0.12, 0.3, espelho.y));
+      vec3 ceuVisto = mix(vec3(0.28, 0.31, 0.5), mix(vec3(0.5, 0.57, 0.86), vec3(0.93, 0.95, 1.0), smoothstep(0.38, 0.8, nuvem.r) * nuvem.g), smoothstep(-0.12, 0.3, espelho.y));
       float rasante = pow(1.0 - abs(dot(deOnde, normalize(vNormalDoMundo))), 3.0);
       float vidro = ${reflete.toFixed(3)} * diffuseColor.a * (0.45 + 0.55 * rasante);
       outgoingLight = mix(outgoingLight, ceuVisto, vidro);

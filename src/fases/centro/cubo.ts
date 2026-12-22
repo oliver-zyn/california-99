@@ -24,7 +24,7 @@ export class CuboNoMundo extends Mesh<BoxGeometry, ShaderMaterial> {
   /** De 0 a 1: as faces viram luz pura. */
   acende = 0;
 
-  constructor(private readonly banda: readonly [Personagem, Personagem], lado = 0.86) {
+  constructor(private readonly banda: readonly [Personagem, Personagem], lado = 0.54) {
     const uniforms = { mapa: { value: null as unknown }, acende: { value: 0 } };
     super(
       new BoxGeometry(lado, lado, lado),

@@ -7,7 +7,7 @@ export const ALTO = 960;
 export const BOCA = 46;
 /** Meia largura em que o jogador se move dentro do poço. */
 export const RAIO_LIVRE = 6.6;
-export const LAVA = -8;
+export const LAVA = -1.9;
 /** Metros por segundo: caindo, de braços abertos e de cabeça. */
 export const QUEDA = 23;
 export const FREADA = 16;

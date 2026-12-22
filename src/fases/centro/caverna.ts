@@ -24,8 +24,10 @@ import { cristal, cristalino, pedregulho, type Pedraria, rochoso } from './rocha
 import { BOCA, LAVA } from './roteiro';
 
 /** Meio lado da plataforma e meia largura das passarelas. */
-export const PLATAFORMA = { meia: 4.6, quina: 1.9, passarela: 1.05, longe: 44 };
+export const PLATAFORMA = { meia: 2.95, quina: 0.9, passarela: 0.8, longe: 44 };
 const PAREDE = 40;
+/** Ângulo, distância do cubo, altura do topo e largura de cada rocha do primeiro plano. */
+const DA_FRENTE: readonly [number, number, number, number][] = [[1.62, 4.8, 0.62, 0.4], [2.72, 4.9, 0.95, 0.26], [-2.3, 4.8, 0.5, 0.44]];
 
 /** Grade de aço furada em favos. O furo é transparente de verdade: a lava aparece por baixo. */
 function pintarGrade(): Texture {
@@ -73,7 +75,7 @@ function plataforma(): Group {
   const g = new Group();
   const grade = new MeshPhongMaterial({ map: pintarGrade(), alphaTest: 0.5, side: 2, color: '#7d8494', shininess: 60, specular: '#b0785a' });
   const aco = new MeshPhongMaterial({ color: '#23262e', shininess: 70, specular: '#a8643c' });
-  const piso = new Mesh(comUV(deitar(quadrado(meia - 0.1, quina) as Shape, 0.02, 0), 0.62), grade);
+  const piso = new Mesh(comUV(deitar(quadrado(meia - 0.1, quina) as Shape, 0.02, 0), 1.35), grade);
   const moldura = quadrado(meia, quina) as Shape;
   moldura.holes.push(quadrado(meia - 0.26, quina - 0.2, new Path()) as Path);
   const borda = new Mesh(deitar(moldura, 0.24, 0.05), aco);
@@ -86,7 +88,7 @@ function plataforma(): Group {
   trave.lineTo(-meia, 0.09);
   trave.closePath();
   const barra = deitar(trave, 0.18, -0.05);
-  for (const [giro, d] of [[0, -1.6], [0, 1.6], [Math.PI / 2, -1.6], [Math.PI / 2, 1.6]] as const) {
+  for (const [giro, d] of [[0, -1], [0, 1], [Math.PI / 2, -1], [Math.PI / 2, 1]] as const) {
     const m = new Mesh(barra, aco);
     m.rotation.y = giro;
     m.position.set(giro ? d : 0, 0, giro ? 0 : d);
@@ -98,7 +100,7 @@ function plataforma(): Group {
   caminho.lineTo(passarela, longe);
   caminho.lineTo(-passarela, longe);
   caminho.closePath();
-  const tira = comUV(deitar(caminho, 0.02, -0.02), 0.62);
+  const tira = comUV(deitar(caminho, 0.02, -0.02), 1.35);
   const lateral = new Shape();
   for (const l of [-1, 1]) {
     const s = l < 0 ? lateral : new Shape();
@@ -171,7 +173,7 @@ export class Caverna extends Group {
   constructor(pedraria: Pedraria, grao: Texture, tempo: IUniform<number>, semente: number) {
     super();
     const s = new Sorteio(semente + 300);
-    const rocha = rochoso(pedraria);
+    const rocha = rochoso(pedraria, 0.125, { color: '#5b4a42' });
     const folha = new Mesh(gruta(), rocha);
     folha.material.side = 2;
     const lava = new Mesh(new PlaneGeometry(130, 130).rotateX(-Math.PI / 2), criarLava(grao, tempo, 0.028, 1, 0));
@@ -179,13 +181,13 @@ export class Caverna extends Group {
     this.add(folha, lava, plataforma());
 
     // Pedras que saem da lava e colunas de rocha em volta.
-    const solta = rochoso(pedraria, 0.2);
+    const solta = rochoso(pedraria, 0.2, { color: '#4d403a' });
     const formas = [4, 9].map(n => pedregulho(n, 4));
     const pedras = formas.map(g => new InstancedMesh(g, solta, 34));
     pedras.forEach(malha => {
       for (let i = 0; i < 34; i++) {
         const coluna = i % 6 === 0;
-        const [a, d] = [s.entre(0, TAU), coluna ? s.entre(19, 32) : s.entre(8, 36)];
+        const [a, d] = [s.entre(0, TAU), coluna ? s.entre(17, 32) : s.entre(9.5, 36)];
         const [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
         const naPassarela = Math.min(Math.abs(x), Math.abs(z)) < 3.4;
         const t = coluna ? s.entre(2.4, 4) : s.entre(0.5, 1.9);
@@ -196,13 +198,23 @@ export class Caverna extends Group {
       this.add(malha);
     });
 
+    // Rochas altas perto da câmera: passam na frente, escuras, enquanto ela dá a volta.
+    const perto = new InstancedMesh(formas[1]!, new MeshPhongMaterial({ color: '#0b0706', shininess: 4 }), DA_FRENTE.length);
+    DA_FRENTE.forEach(([a, d, topo, largo], i) => {
+      this.#v.set(Math.sin(a) * d, topo - 2.6, Math.cos(a) * d);
+      this.#q.setFromAxisAngle(this.#eixo.set(0, 1, 0), i * 2.1);
+      perto.setMatrixAt(i, this.#m.compose(this.#v, this.#q, this.#e.set(largo, 2.9, largo)));
+    });
+    perto.frustumCulled = false;
+    this.add(perto);
+
     const vidro = cristalino();
     this.#malhas = [2, 5, 11].map(n => new InstancedMesh(cristal(n), vidro, 14));
     this.#malhas.forEach(malha => {
       malha.frustumCulled = false;
       for (let i = 0; i < 14; i++) {
-        const [a, d] = [s.entre(0, TAU), s.entre(6.4, 17)];
-        this.#cristais.push({ malha, i, x: Math.sin(a) * d, y: s.entre(-3.4, 6.5), z: Math.cos(a) * d, tamanho: s.entre(0.28, 0.95), giro: s.entre(-1, 1) });
+        const [a, d] = [s.entre(0, TAU), s.entre(4.6, 15)];
+        this.#cristais.push({ malha, i, x: Math.sin(a) * d, y: s.entre(-0.7, 6), z: Math.cos(a) * d, tamanho: s.entre(0.16, 0.62), giro: s.entre(-1, 1) });
       }
       this.add(malha);
     });

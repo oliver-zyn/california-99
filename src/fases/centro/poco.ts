@@ -12,7 +12,7 @@ import {
   ShaderMaterial,
   type Texture,
 } from 'three';
-import { TAU } from '../../motor/contas';
+import { misturar, TAU } from '../../motor/contas';
 import { fractal } from '../../motor/sorteio';
 import { corDoCarro, Garagem } from '../terremoto/carros';
 import { cristalino, pedregulho, type Pedraria, rochoso, tufoDeCristais, vigaDePedra } from './rocha';
@@ -127,11 +127,11 @@ function jato(grao: Texture, tempo: IUniform<number>, comprido: number): Mesh {
         varying vec2 vUv;
         varying float vBorda;
         void main() {
-          float a = texture2D(grao, vec2(vUv.x * 2.0, vUv.y * comprido * 0.05 + tempo * 0.6)).g;
-          float b = texture2D(grao, vec2(vUv.x * 3.0 + 0.4, vUv.y * comprido * 0.02 + tempo * 0.9)).g;
+          float a = texture2D(grao, vec2(vUv.x * 3.0, vUv.y * comprido * 0.11 + tempo * 0.7)).g;
+          float b = texture2D(grao, vec2(vUv.x * 7.0 + 0.4, vUv.y * comprido * 0.05 + tempo * 1.1)).g;
           float quente = a * 0.6 + b * 0.5;
-          vec3 cor = mix(vec3(0.7, 0.12, 0.01), vec3(1.0, 0.5, 0.06), smoothstep(0.35, 0.65, quente));
-          cor = mix(cor, vec3(1.0, 0.92, 0.55), smoothstep(0.62, 0.85, quente) * vBorda);
+          vec3 cor = mix(vec3(0.7, 0.12, 0.01), vec3(1.0, 0.5, 0.06), smoothstep(0.42, 0.6, quente));
+          cor = mix(cor, vec3(1.0, 0.92, 0.55), smoothstep(0.57, 0.75, quente) * vBorda);
           gl_FragColor = vec4(cor, 1.0);
         }`,
     }),
@@ -154,7 +154,9 @@ export class Poco extends Group {
       this.#pedacos.push(m);
       this.add(m);
     }
-    const solta = rochoso(pedraria, 0.2);
+    // O que está solto é mais claro que a parede: dá para ver de longe.
+    const solta = rochoso(pedraria, 0.2, { specular: '#6b4a30' });
+    solta.color.setRGB(1.5, 1.42, 1.3);
     const pedras = [1, 2, 3].map(n => pedregulho(n * 7));
     const vigas = [1, 2].map(vigaDePedra);
     const cristais: MeshPhongMaterial = cristalino();
@@ -210,9 +212,9 @@ export class Poco extends Group {
       }
     }
     // Longe, o clarão fica a uma distância fixa; perto do fim, a lava de verdade toma o lugar.
-    this.clarao.position.y = Math.max(BOCA - 6, y - 118);
     const perto = 1 - y / ALTO;
-    this.clarao.scale.setScalar(30 + perto * 12);
+    this.clarao.position.y = Math.max(BOCA - 6, y - misturar(118, 82, perto));
+    this.clarao.scale.setScalar(30 + perto * 20);
     this.clarao.visible = y > BOCA + 30;
     this.clarao.material.uniforms['forca']!.value = (0.32 + perto * 1.0) * Math.min(1, Math.max(0, (y - BOCA - 30) / 90));
   }

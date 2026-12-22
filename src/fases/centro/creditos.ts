@@ -13,7 +13,7 @@ const nome = (texto: string): Linha => ({ texto });
 /** Os créditos completos, com licenças e endereços, estão em CREDITOS.md. */
 export const PAGINAS: readonly (readonly Linha[])[] = [
   [titulo('STARRING'), nome('RAY'), nome('MILO'), nome('BUCK'), nome('DUTCH')],
-  [titulo('BODIES'), nome('MAKEHUMAN COMMUNITY'), titulo('MOVES'), nome('QUATERNIUS'), titulo('ROCK, BARK AND LEAVES'), nome('POLY HAVEN')],
+  [titulo('BODIES'), nome('MAKEHUMAN'), titulo('MOVES'), nome('QUATERNIUS'), titulo('SURFACES'), nome('POLY HAVEN')],
   [titulo('BUILT WITH'), nome('THREE.JS'), nome('RAPIER'), titulo('PLAYED BY'), nome('YOU')],
 ];
 export const SEGUNDOS_POR_PAGINA = 2.9;
@@ -31,7 +31,7 @@ export class Creditos implements Instrumento {
     const alfa = degrau(0, 0.35, t) * degrau(SEGUNDOS_POR_PAGINA, SEGUNDOS_POR_PAGINA - 0.35, t);
     g.save();
     g.globalAlpha *= alfa;
-    let y = -330 - (1 - degrau(0, 0.5, t)) * 24;
+    let y = -225 - (1 - degrau(0, 0.5, t)) * 24;
     for (const { texto, rotulo } of pagina) {
       if (rotulo) y += 26;
       escrever(g, texto, 0, y, rotulo

@@ -80,11 +80,11 @@ function tijolos(cor: Cor, rejunte: Cor) {
 
 const PINTURAS: Record<Fachada, (u: number, v: number) => Ponto> = {
   // Cortina de vidro azul com caixilho claro e fino.
-  vidro: janelas(8, 8, { vidro: [[0.1, 0.16, 0.4], [0.36, 0.48, 0.82]], moldura: [0.62, 0.7, 0.92], claro: 0.8, esquadria: 0.035, peitoril: 0.05, sombra: 0.2 }),
+  vidro: janelas(8, 8, { vidro: [[0.22, 0.26, 0.42], [0.5, 0.57, 0.8]], moldura: [0.74, 0.78, 0.94], claro: 0.8, esquadria: 0.035, peitoril: 0.05, sombra: 0.2 }),
   // Torre clara, com grade branca larga.
-  claro: janelas(7, 4, { vidro: [[0.2, 0.26, 0.5], [0.5, 0.58, 0.86]], moldura: [0.86, 0.88, 0.97], claro: 0.7, esquadria: 0.12, peitoril: 0.34, sombra: 0.35, reflete: 0.6 }),
+  claro: janelas(7, 4, { vidro: [[0.3, 0.33, 0.52], [0.58, 0.63, 0.84]], moldura: [0.88, 0.89, 0.97], claro: 0.7, esquadria: 0.12, peitoril: 0.34, sombra: 0.35, reflete: 0.6 }),
   // Concreto escuro com janelas fundas.
-  grade: janelas(5, 4, { vidro: [[0.03, 0.04, 0.09], [0.16, 0.2, 0.36]], moldura: [0.42, 0.45, 0.58], claro: 0.6, esquadria: 0.11, peitoril: 0.3, sombra: 0.6, reflete: 0.7 }),
+  grade: janelas(5, 4, { vidro: [[0.1, 0.11, 0.18], [0.27, 0.31, 0.46]], moldura: [0.56, 0.58, 0.7], claro: 0.6, esquadria: 0.11, peitoril: 0.3, sombra: 0.6, reflete: 0.7 }),
   // Faixas corridas: concreto claro e vidro escuro, para as torres redondas.
   faixas: (u, v) => {
     const fy = resto(v * 4);
@@ -137,7 +137,7 @@ const PINTURAS: Record<Fachada, (u: number, v: number) => Ponto> = {
   // Vidro quase preto entre costelas de metal.
   preto: janelas(10, 4, { vidro: [[0.02, 0.025, 0.05], [0.1, 0.13, 0.26]], moldura: [0.2, 0.22, 0.32], claro: 0.7, esquadria: 0.09, peitoril: 0.16, sombra: 0.3, grosso: 5 }),
   // Vidro violeta com montantes finos.
-  violeta: janelas(5, 8, { vidro: [[0.13, 0.13, 0.36], [0.36, 0.38, 0.74]], moldura: [0.52, 0.55, 0.82], claro: 0.6, esquadria: 0.04, peitoril: 0.05, sombra: 0.15 }),
+  violeta: janelas(5, 8, { vidro: [[0.24, 0.25, 0.42], [0.46, 0.49, 0.74]], moldura: [0.64, 0.67, 0.85], claro: 0.6, esquadria: 0.04, peitoril: 0.05, sombra: 0.15 }),
   // Térreo: vitrines entre colunas, rodapé e uma marquise.
   loja: (u, v) => {
     const x = u * 3;
@@ -167,7 +167,7 @@ export type Fachadas = Record<Fachada, MeshPhongMaterial>;
 export function criarFachadas(): Fachadas {
   const prontas = Object.entries(PINTURAS).map(([nome, pintura]) => {
     const mapa: Texture = pintarTextura(LADO, LADO, pintura);
-    const m = material({ map: mapa, vertexColors: true, reflete: nome === 'lisa' ? 0 : 0.85, balanca: true, clareia: 1.32, shininess: 40, specular: '#30364a' });
+    const m = material({ map: mapa, vertexColors: true, reflete: nome === 'lisa' ? 0 : 0.85, balanca: true, clareia: 1.45, shininess: 40, specular: '#30364a' });
     m.name = nome;
     return [nome, m];
   });

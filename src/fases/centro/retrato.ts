@@ -16,6 +16,7 @@ export function retratar(p: Personagem): () => void {
     if (!depois) {
       const m = antes.clone();
       m.userData = {};
+      if (m.specular) m.specular.multiplyScalar(0.3);
       m.customProgramCacheKey = () => 'retrato';
       m.onBeforeCompile = c => {
         c.fragmentShader = c.fragmentShader.replace(
@@ -25,9 +26,9 @@ export function retratar(p: Personagem): () => void {
           float claro = dot(outgoingLight, vec3(0.3, 0.59, 0.11));
           // Na passagem da luz para a sombra a pele fica avermelhada; no claro, a cor assenta.
           vec3 passagem = diffuseColor.rgb * vec3(0.5, 0.13, 0.05) * smoothstep(0.02, 0.18, claro) * smoothstep(0.55, 0.2, claro);
-          vec3 cor = outgoingLight + passagem * 0.55;
+          vec3 cor = outgoingLight + passagem * 0.3;
           cor = cor * (1.0 + cor * 0.28) / (1.0 + cor * 0.42) * 1.16;
-          cor += vec3(1.0, 0.42, 0.14) * beira * 0.3 * (0.4 + 0.6 * smoothstep(0.3, -0.6, normal.y));
+          cor += vec3(1.0, 0.42, 0.14) * beira * 0.22 * (0.4 + 0.6 * smoothstep(0.3, -0.6, normal.y));
           outgoingLight = cor;
           #include <opaque_fragment>`,
         );
