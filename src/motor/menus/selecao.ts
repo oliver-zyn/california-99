@@ -13,14 +13,15 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
-import { entradaSaida, limitar, saidaCubica } from '../contas';
+import { degrau, entradaSaida, limitar, misturar, saidaCubica } from '../contas';
+import { pintarTextura } from '../efeitos/texturas';
 import { luzAmbiente } from '../luz';
 import type { Elenco } from '../modelos';
 import { escrever, escreverNumero } from '../painel/fonte';
 import type { Personagem } from '../personagem';
+import { fractal } from '../sorteio';
 import { type IdPersonagem, PERSONAGENS } from '../tipos';
 import { criarCeuDosMenus } from './ceuDosMenus';
-import { vermelhoDePlastico } from './titulo';
 
 const ORDEM: IdPersonagem[] = ['ray', 'buck', 'dutch', 'milo'];
 const L = 3.05;
@@ -57,6 +58,16 @@ function moldura(l: number, a: number, raio: number, traco: number): ShapeGeomet
   return new ShapeGeometry(forma, 8);
 }
 
+/** Vermelho fundo com dobras claras de cetim. `claro` diz onde elas aparecem. */
+function cetim(claro: (u: number, v: number) => number): MeshBasicMaterial {
+  const mapa = pintarTextura(256, 256, (u, v) => {
+    const dobra = 0.5 + 0.9 * fractal(u * 4.5 + v * 0.9, v * 0.7 + 3, 3, 21);
+    const k = limitar(claro(u, v) * dobra * 1.5, 0, 1);
+    return [misturar(0.78, 0.96, k), misturar(0.005, 0.47, k), misturar(0.005, 0.38, k)];
+  });
+  return new MeshBasicMaterial({ map: mapa });
+}
+
 /** Escolha de personagem: prisma vermelho de quatro faces que gira de um para o outro. */
 export class Selecao {
   indice = 0;
@@ -77,21 +88,22 @@ export class Selecao {
     const sol = new DirectionalLight('#fff6ea', 2.5);
     sol.position.set(-2.5, 3, 6);
     this.#cena.add(this.#ceu, sol, luzAmbiente('#c8a5a5', 0.36));
-    const plastico = vermelhoDePlastico();
+    const painel = cetim((u, v) => degrau(0.35, 1.1, u * 0.85 + (1 - v) * 0.55 - 0.1) * 0.85 + 0.05);
+    const abas = { '-1': cetim(() => 0.95), '1': cetim((u, v) => degrau(0.6, 1.4, u + 1 - v) * 0.4) };
     const linha = new MeshBasicMaterial({ color: '#ffb36a' });
     this.#gente = ORDEM.map((id, i) => {
       const face = new Group();
       face.rotation.y = (i * Math.PI) / 2;
-      const frente = new Mesh(quadrilatero([[-L / 2, -A / 2, R], [L / 2, -A / 2, R], [L / 2, A / 2, R], [-L / 2, A / 2, R]]), plastico);
+      const frente = new Mesh(quadrilatero([[-L / 2, -A / 2, R], [L / 2, -A / 2, R], [L / 2, A / 2, R], [-L / 2, A / 2, R]]), painel);
       face.add(frente);
       // Abas inclinadas: a ponta de fora vem para a frente, como páginas abertas atrás do painel.
-      for (const s of [-1, 1]) {
+      for (const s of [-1, 1] as const) {
         const dentro = (s * L) / 2 - s * 0.05;
         const fora = s * (L / 2 + 0.94);
         const pontos: [Canto, Canto, Canto, Canto] = [
           [dentro, -A * 0.36, R - 1.05], [fora, -A * 0.36, R - 0.12], [fora, A * 0.36, R - 0.12], [dentro, A * 0.36, R - 1.05],
         ];
-        face.add(new Mesh(quadrilatero(s > 0 ? pontos : [pontos[1], pontos[0], pontos[3], pontos[2]]), plastico));
+        face.add(new Mesh(quadrilatero(s > 0 ? pontos : [pontos[1], pontos[0], pontos[3], pontos[2]]), abas[s]));
       }
       const borda = new Mesh(moldura(2.74, 2.17, 0.17, 0.011), linha);
       borda.position.z = R + 0.004;

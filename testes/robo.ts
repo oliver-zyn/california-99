@@ -1,8 +1,9 @@
 import { Scene } from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
+import { PENHASCO, Relevo } from '../src/fases/neve/relevo';
 import { CameraJogo } from '../src/motor/camera';
 import type { Acao, Comandos, Entrada } from '../src/motor/entrada';
-import { carregarCodigo, FASES } from '../src/motor/fases';
+import { carregarCodigo } from '../src/motor/fases';
 import { Fisica, prepararFisica } from '../src/motor/fisica';
 import { PASSO } from '../src/motor/laco';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
@@ -37,7 +38,13 @@ export interface Corrida {
   trilha: { x: number; y: number; z: number }[];
 }
 
-async function correr(id: string, semente: number): Promise<Corrida> {
+/** Joga a fase inteira sem navegador: com o piloto dela ou com os comandos de `mandar`. */
+export async function correr(
+  id: string,
+  semente: number,
+  mandar?: (passo: number) => Partial<Comandos>,
+): Promise<Corrida> {
+  await prepararFisica();
   const fisica = new Fisica();
   const entrada = new EntradaDoRobo();
   const placar = new Placar();
@@ -57,7 +64,7 @@ async function correr(id: string, semente: number): Promise<Corrida> {
   const trilha: Corrida['trilha'] = [];
   let passos = 0;
   for (; passos < 60 * 240 && fim === 'tempo'; passos++) {
-    entrada.ler(fase.piloto());
+    entrada.ler(mandar ? mandar(passos) : fase.piloto());
     fisica.passo();
     fase.passo(PASSO);
     if (placar.passo(PASSO)) fim = 'falhar';
@@ -71,18 +78,21 @@ async function correr(id: string, semente: number): Promise<Corrida> {
   return { fim, segundos: passos * PASSO, placar, trilha };
 }
 
-beforeAll(prepararFisica);
+/** Nunca mais de 6 s no mesmo lugar, e sempre numa posição que existe. */
+export function semTravar(trilha: Corrida['trilha']): void {
+  for (const p of trilha) expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+  for (let i = 60; i < trilha.length; i++) {
+    const [a, b] = [trilha[i - 60]!, trilha[i]!];
+    expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(1);
+  }
+}
 
-describe.each(FASES.map(f => f.id))('robô na fase %s', id => {
-  it.each([1, 2, 3, 4, 5, 6])('chega ao fim na semente %i sem sair do mapa nem ficar preso', async semente => {
-    const { fim, segundos, placar, trilha } = await correr(id, semente);
-    console.log(id, semente, fim, segundos.toFixed(1), placar.pontos, placar.vida.toFixed(2), placar.estrelas);
-    expect(fim).toBe('concluir');
-    for (const p of trilha) expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
-    // Nunca mais de 6 s no mesmo lugar.
-    for (let i = 60; i < trilha.length; i++) {
-      const [a, b] = [trilha[i - 60]!, trilha[i]!];
-      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(1);
-    }
-  });
-});
+/** Na descida da neve: nunca longe da pista nem por baixo da montanha. */
+export function dentroDoMapa(semente: number, trilha: Corrida['trilha']): void {
+  const relevo = new Relevo(semente);
+  // No mortal os pés giram até quase 1 m para trás da cintura: na beirada, não conta.
+  for (const p of trilha.filter(p => p.z < PENHASCO - 3)) {
+    expect(Math.abs(relevo.uEm(p.x, p.z))).toBeLessThan(relevo.larguraEm(p.z) + 32);
+    expect(p.y).toBeGreaterThan(relevo.altura(p.x, p.z) - 1.2);
+  }
+}

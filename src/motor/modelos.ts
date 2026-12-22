@@ -50,7 +50,7 @@ function daEpoca(material: Material): Material {
       normalScale: m.normalScale.clone(),
       emissive: m.emissive.clone().convertLinearToSRGB(),
       emissiveMap: semEspacoDeCor(m.emissiveMap),
-      specular: new Color().setScalar(0.06 + liso * 0.5 + m.metalness * 0.3),
+      specular: new Color().setScalar(0.04 + liso * 0.3 + m.metalness * 0.3),
       shininess: 6 + liso * liso * 110,
       vertexColors: m.vertexColors,
       transparent: m.transparent,

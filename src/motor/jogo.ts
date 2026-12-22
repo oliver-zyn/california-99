@@ -116,7 +116,6 @@ export class Jogo {
     const { renderer } = this.#tela;
     const etapas: (() => unknown)[] = [
       () => carregarMiniaturas(),
-      () => prepararFisica(),
       () => this.#musica.lembrar(),
       () => this.#elenco.carregar(),
       () => Mapa.preparar(),
@@ -190,6 +189,8 @@ export class Jogo {
       this.#dizer('Abertura');
     } else if (tela === 'titulo') {
       this.#titulo.iniciar();
+      // Adianta o que só a fase usa enquanto o jogador escolhe. Se falhar, a fase tenta de novo.
+      prepararFisica().catch(() => undefined);
       this.#tela.porBotoes([{ rotulo: 'Jogar', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
       this.#dizer('California 99. Aperte Enter para jogar.');
     } else if (tela === 'selecao') {
@@ -234,6 +235,14 @@ export class Jogo {
     while (this.#tampa.valor < 1) await new Promise(r => setTimeout(r, 8));
     try {
       await fazer();
+    } catch (erro) {
+      // Sem internet no meio do jogo, por exemplo: volta ao começo em vez de travar no escuro.
+      console.error(erro);
+      this.#fecharFase();
+      this.#titulo ??= new Titulo();
+      this.#selecao ??= new Selecao(this.#elenco);
+      this.#irPara('titulo');
+      this.#dizer('A fase não carregou. Confira a internet e tente de novo.');
     } finally {
       this.#tampa.alvo = 0;
       this.#indo = false;
@@ -287,6 +296,7 @@ export class Jogo {
     this.#parte = this.#parteMostrada = 0;
     this.#irPara('carregando');
     this.#tampa.alvo = 0;
+    await prepararFisica();
     const semente = this.parametros.semente ?? Math.floor(Math.random() * 1e6);
     const cena = (this.#cena = new Scene());
     const fisica = (this.#fisica = new Fisica());

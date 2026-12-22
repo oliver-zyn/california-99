@@ -123,6 +123,10 @@ export class Prancha {
     const desvio = giroCurto(pista, this.rumo);
     if (desvio * vira > 0) vira *= 1 - limitar((Math.abs(desvio) - 0.75) / 0.6, 0, 1);
     if (Math.abs(desvio) > 1.35) vira -= Math.sign(desvio) * 1.5;
+    // Muito para dentro da encosta, a prancha aponta sozinha de volta para a pista.
+    const u = relevo.uEm(posicao.x, posicao.z);
+    const fora = limitar((Math.abs(u) - relevo.larguraEm(posicao.z) - 7) / 12, 0, 1);
+    vira += giroCurto(this.rumo, pista - Math.sign(u) * 0.6) * fora * 4;
     this.rumo += vira * dt;
 
     relevo.normal(posicao.x, posicao.z, this.normal);
@@ -142,7 +146,7 @@ export class Prancha {
     vf += (Math.sign(vf || 1) * Math.sqrt(Math.max(0, total * total - vs * vs)) - vf) * 0.86;
 
     const encolher = c.encolher || c.y > 0.3;
-    const fofa = Math.abs(relevo.uEm(posicao.x, posicao.z)) > relevo.larguraEm(posicao.z) + 5 ? 1.8 : 1;
+    const fofa = fora > 0 ? 1.8 : 1;
     let perda = ATRITO + ARRASTO * (encolher ? ENCOLHIDO : 1) * fofa * vf * vf + Math.abs(this.quina) * 0.7;
     perda += this.freando * FREIO * limitar((rapidez - 3) / 5, 0, 1);
     vf -= Math.sign(vf) * Math.min(Math.abs(vf), perda * dt);

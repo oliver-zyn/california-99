@@ -53,7 +53,7 @@ export class Titulo {
       if (!letra) return;
       const a = -(i / TEXTO.length) * Math.PI * 2;
       const m = new Mesh(letra.geometria, prata);
-      const raio = 1.62;
+      const raio = 1.7;
       m.position.set(-Math.sin(a) * raio, Math.cos(a) * raio, 0);
       m.rotation.z = a;
       m.scale.set(0.8, 0.72, 1);

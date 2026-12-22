@@ -5,10 +5,10 @@ import { compartilhar, pintarTextura } from '../efeitos/texturas';
 
 export const criarCeuDosMenus = (): Ceu =>
   criarCeu({
-    topo: '#262f9c',
-    horizonte: '#4a55c4',
+    topo: '#1c2488',
+    horizonte: '#343fae',
     nuvem: '#b9bcf4',
-    sombraDaNuvem: '#6f78d4',
+    sombraDaNuvem: '#5a63c4',
     cobertura: 0.68,
     repeticao: 3,
   });
