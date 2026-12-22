@@ -8,17 +8,19 @@ export const SALTO = 1500;
 export const LADEIRAS = 1632;
 export const PARQUE = 2184;
 export const RIO = 2274;
-export const SAIDA = 2512;
+export const SAIDA = 2474;
 export const ROSQUINHA = SAIDA + 44;
-export const COLINA = 2722;
-export const MIRANTE = 3562;
+export const COLINA = 2684;
+export const MIRANTE = 3274;
 /** Um pouco de chão além do fim, para o voo final e para a câmera. */
 export const FIM = MIRANTE + 130;
 
 export const NIVEL_DA_PONTE = 97;
 const RUA_ALTA = 80;
 const RUA_BAIXA = 4;
-export const FUNDO_DO_RIO = -8.5;
+export const FUNDO_DO_RIO = -7;
+/** Quanto a rua sobe na beira do rio. */
+const MARGEM = 1.7;
 
 /** De ré, o carro para aqui: atrás da largada não há mais jogo. */
 export const COMECO = -30;
@@ -36,14 +38,22 @@ export const QUADRA = 92;
 export const CRUZAMENTOS = Array.from({ length: 6 }, (_, i) => LADEIRAS + i * QUADRA);
 /** Quanto o asfalto sobe do começo ao fim do cruzamento, em metros. */
 const LOMBADA = 0.9;
-const QUEDA_POR_QUADRA = (RUA_ALTA - RUA_BAIXA) / 6;
+/** O último cruzamento já é plano: logo depois dele a rua dobra. */
+const QUADRAS_EM_LADEIRA = CRUZAMENTOS.length - 1;
+const QUEDA_POR_QUADRA = (RUA_ALTA - RUA_BAIXA) / QUADRAS_EM_LADEIRA;
+
+/** Esquina de 90 graus no pé das ladeiras, de frente para o paredão. */
+export const ESQUINA = { de: CRUZAMENTOS[5]! + CRUZAMENTO + 3, ate: CRUZAMENTOS[5]! + CRUZAMENTO + 44, raio: 26 };
+
+/** Pedras no leito do rio, no caminho do carro. */
+export const PEDRAS_DO_LEITO = [{ s: RIO + 80, u: 3, raio: 1.6 }, { s: RIO + 107, u: -3.2, raio: 1.8 }] as const;
 
 /** Trechos de curva: metros e raio (positivo vira para a esquerda; 0 é reta). */
 const CURVAS: [metros: number, raio: number][] = [
   [840, 0],
   [150, 340], [40, 0], [190, -300], [50, 0], [150, 320], [80, 0],
-  [1222, 0],
-  [70, 95], [18, 0], [85, -72], [22, 0], [95, 78], [16, 0], [120, -88], [20, 0], [110, 84], [24, 0], [92, -90], [18, 0], [90, 110], [200, 0],
+  [ESQUINA.de - SALTO, 0], [ESQUINA.ate - ESQUINA.de, -ESQUINA.raio], [COLINA - ESQUINA.ate, 0],
+  [70, 95], [18, 0], [85, -72], [22, 0], [110, 84], [24, 0], [92, -90], [18, 0], [90, -105], [300, 0],
 ];
 
 /** Altura do eixo da pista: pontos ligados por curvas suaves. */
@@ -57,12 +67,12 @@ const ANTES = 200;
 /** Subida da estrada da colina, com patamares nas curvas. */
 function alturaDaColina(s: number): number {
   const t = limitar((s - COLINA - 20) / (MIRANTE - 30 - COLINA - 20), 0, 1);
-  return RUA_BAIXA + 74 * (t * 0.86 + 0.14 * degrau(0, 1, t)) + 1.6 * Math.sin(t * 26) * Math.sin(t * Math.PI);
+  return RUA_BAIXA + 62 * (t * 0.86 + 0.14 * degrau(0, 1, t)) + 1.6 * Math.sin(t * 26) * Math.sin(t * Math.PI);
 }
 
 function alturaDaRua(s: number): number {
   if (s < LADEIRAS) return RUA_ALTA;
-  if (s < PARQUE) {
+  if (s < LADEIRAS + QUADRAS_EM_LADEIRA * QUADRA) {
     const n = Math.floor((s - LADEIRAS) / QUADRA);
     const dentro = s - LADEIRAS - n * QUADRA;
     const base = RUA_ALTA - n * QUEDA_POR_QUADRA;
@@ -87,11 +97,12 @@ function alturaEm(s: number): number {
     // Rampa da obra no fim do viaduto.
     return misturar(ya, yb, degrau(a, b, s)) + 2.6 * limitar((s - SALTO + 26) / 26, 0, 1) ** 1.5;
   }
-  if (s < RIO) return alturaDaRua(s) + 0.9 * degrau(RIO - 26, RIO, s);
+  // A margem empina: o carro voa antes de bater na água.
+  if (s < RIO) return alturaDaRua(s) + MARGEM * limitar((s - RIO + 24) / 24, 0, 1) ** 1.5;
   if (s < SAIDA) {
-    const desce = degrau(RIO, RIO + 46, s);
+    const desce = degrau(RIO - 4, RIO + 34, s);
     const sobe = limitar((s - (SAIDA - 52)) / 52, 0, 1);
-    return misturar(RUA_BAIXA + 0.9, FUNDO_DO_RIO, desce) + 0.5 * Math.sin((s - RIO) / 13) * desce * (1 - sobe) + (6.4 - FUNDO_DO_RIO) * sobe ** 1.35;
+    return misturar(RUA_BAIXA + MARGEM, FUNDO_DO_RIO, desce) + 0.5 * Math.sin((s - RIO) / 13) * desce * (1 - sobe) + (6.4 - FUNDO_DO_RIO) * sobe ** 1.35;
   }
   if (s < COLINA) return RUA_BAIXA;
   if (s <= MIRANTE) return alturaDaColina(s);

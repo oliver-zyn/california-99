@@ -17,9 +17,9 @@ export interface Toque {
 }
 
 /** Medidas do conversível, iguais às do modelo (teste compara). */
-export const CARRO = { entreEixos: 2.75, bitola: 1.56, raio: 0.335, meioComprimento: 2.35, meiaLargura: 0.93 };
+export const CARRO = { entreEixos: 2.75, bitola: 1.6, bitolaDeTras: 1.76, raio: 0.355, meioComprimento: 2.35, meiaLargura: 0.93 };
 export const GRAVIDADE = 19;
-const VELOCIDADE = 47;
+const VELOCIDADE = 50;
 const COM_TURBO = 62;
 /** Aceleração lateral que o pneu segura, em m/s². */
 const ADERENCIA = 25;
@@ -73,6 +73,9 @@ export class Carro {
   #ladeira = 0;
   #lado = 0;
   #solto = 0;
+  /** Carroceria torta no ar, em radianos, e para que lado este salto torce. */
+  #torcao = 0;
+  #ladoDoSalto = 1;
   readonly #toque: Toque = { impacto: 0, ponto: new Vector3() };
 
   constructor(readonly pista: Percurso) {}
@@ -100,7 +103,7 @@ export class Carro {
     this.lugar.u = u;
     this.rumo = this.pista.rumo(s);
     this.velocidade.set(Math.sin(this.rumo), 0, Math.cos(this.rumo)).multiplyScalar(velocidade);
-    this.guinada = this.volante = this.#solto = this.tempoNoAr = 0;
+    this.guinada = this.volante = this.#solto = this.tempoNoAr = this.#torcao = 0;
     this.noAr = this.derrapando = false;
     this.submerso = naAgua(s) && this.posicao.y < NIVEL_DO_RIO;
     this.#medirChao();
@@ -146,7 +149,7 @@ export class Carro {
 
     if (this.noAr) this.#voar(dt, c, rapidez);
     else {
-      const topo = this.submerso ? 21 : this.turbo ? COM_TURBO : VELOCIDADE;
+      const topo = this.submerso ? 25 : this.turbo ? COM_TURBO : VELOCIDADE;
       if (gas > 0.02) {
         // Arranca forte e perde fôlego perto do máximo.
         const forca = (this.submerso ? 16 : this.turbo ? 27 : 17) * limitar(1.12 - vF / topo, 0, 1) ** 0.6;
@@ -157,9 +160,9 @@ export class Carro {
         vF = vF > 0.5 ? Math.max(0, vF + gas * 34 * dt) : Math.max(-9, vF + gas * 9 * dt);
       } else vF = aproximar(vF, 0, 0.16, dt);
       vF -= this.#ladeira * GRAVIDADE * 0.42 * dt;
-      if (this.jato) vF = aproximar(vF, this.jato, 3.4, dt);
+      if (this.jato) vF = aproximar(vF, this.jato, 6, dt);
       else if (this.submerso) {
-        vF = aproximar(vF, limitar(vF, -7, 21), 2.6, dt);
+        vF = aproximar(vF, limitar(vF, -7, 25), 2.6, dt);
         vL = aproximar(vL, 0, 1.4, dt);
       }
 
@@ -190,7 +193,7 @@ export class Carro {
       v.x = frente.x * vF + direita.x * vL;
       v.z = frente.z * vF + direita.z * vL;
       this.#arfar.passo(limitar((antesF - vF) / dt / 34, -1, 1) * 0.052, dt);
-      this.#rolar.passo(limitar((this.guinada * vF) / ADERENCIA, -1.3, 1.3) * 0.06, dt);
+      this.#rolar.passo(limitar((this.guinada * vF) / ADERENCIA, -1.3, 1.3) * 0.075, dt);
     }
 
     this.#andar(dt);
@@ -239,7 +242,9 @@ export class Carro {
       p.y = chao;
       if (this.noAr) {
         this.noAr = false;
-        this.#suspensao.velocidade -= Math.min(5.5, impacto * 0.32);
+        // Afunda e baixa o bico: o para-choque quase encosta.
+        this.#suspensao.velocidade -= Math.min(6.5, impacto * 0.36);
+        this.#arfar.velocidade += Math.min(0.9, impacto * 0.05);
         const tempo = this.tempoNoAr;
         this.tempoNoAr = 0;
         v.y = sobe;
@@ -253,6 +258,7 @@ export class Carro {
       if (!this.noAr) {
         this.noAr = true;
         this.tempoNoAr = 0;
+        this.#ladoDoSalto = Math.sign(this.volante) || Math.sign(lugar.u) || 1;
       }
     }
     const molhado = naAgua(lugar.s) && p.y < NIVEL_DO_RIO - 0.4;
@@ -331,16 +337,26 @@ export class Carro {
     // No ar o bico acompanha a trajetória, com preguiça.
     const arfagem = this.noAr ? limitar(Math.atan2(v.y, Math.max(plano, 12)), -0.42, 0.5) : Math.atan(this.#ladeira);
     const inclina = this.noAr ? 0 : -Math.atan(this.#lado);
-    const taxa = this.noAr ? 1.9 : 17;
+    const taxa = this.noAr ? 2.6 : 17;
     this.#base.arfagem = dt >= 1 ? arfagem : aproximar(this.#base.arfagem, arfagem, taxa, dt);
     this.#base.rolagem = dt >= 1 ? inclina : aproximar(this.#base.rolagem, inclina, taxa, dt);
     this.#suspensao.passo(this.noAr ? 0.07 : 0, dt >= 1 ? 0 : dt);
-    this.#suspensao.valor = limitar(this.#suspensao.valor, -0.17, 0.12);
+    this.#suspensao.valor = limitar(this.#suspensao.valor, -0.2, 0.12);
+    this.#torcao = dt >= 1 ? 0 : aproximar(this.#torcao, this.#torto(), 8, dt);
     this.giro.setFromAxisAngle(CIMA, this.rumo);
     this.giro.multiply(q.setFromAxisAngle(eixo.set(1, 0, 0), -this.#base.arfagem));
-    this.giro.multiply(q.setFromAxisAngle(eixo.set(0, 0, 1), this.#base.rolagem));
+    this.giro.multiply(q.setFromAxisAngle(eixo.set(0, 0, 1), this.#base.rolagem + this.#torcao));
   }
   readonly #base = { arfagem: 0, rolagem: 0 };
+
+  /** Uns 13 graus no meio do salto; volta a zero antes de as rodas chegarem ao chão. */
+  #torto(): number {
+    if (!this.noAr || this.submerso) return 0;
+    const alto = this.posicao.y - this.pista.chao(this.lugar.s, this.lugar.u);
+    const { y } = this.velocidade;
+    const falta = (y + Math.sqrt(y * y + 2 * GRAVIDADE * Math.max(0, alto))) / GRAVIDADE;
+    return this.#ladoDoSalto * 0.25 * degrau(0.15, 0.5, this.tempoNoAr) * degrau(0.2, 0.55, falta);
+  }
 
   /** Balanço da carroceria em cima das rodas: metros para cima e radianos. */
   get balanco(): { sobe: number; arfa: number; rola: number } {

@@ -47,8 +47,8 @@ export class Frota extends Group {
 
   async montar(reflexo: Texture): Promise<void> {
     const modelo = await abrirModelo('transito');
-    const tinta = new MeshPhongMaterial({ specular: '#8a8ea0', shininess: 80, envMap: reflexo, combine: MixOperation, reflectivity: 0.12 });
-    const cores = new MeshPhongMaterial({ vertexColors: true, specular: '#6a6e80', shininess: 60, envMap: reflexo, combine: MixOperation, reflectivity: 0.1 });
+    const tinta = new MeshPhongMaterial({ specular: '#c4c8dc', shininess: 130, envMap: reflexo, combine: MixOperation, reflectivity: 0.16 });
+    const cores = materialDosDetalhes(reflexo);
     const quantos = new Map<Tipo, number>();
     for (const v of this.transito.veiculos) quantos.set(v.tipo, (quantos.get(v.tipo) ?? 0) + 1);
     const criar = (g: BufferGeometry, material: Material, n: number) => {
@@ -169,11 +169,26 @@ export class Frota extends Group {
   }
 }
 
+/** Cromado, vidro e borracha numa malha só: o quarto canal da cor do vértice diz quanto cada peça reflete. */
+function materialDosDetalhes(reflexo: Texture): MeshPhongMaterial {
+  const m = new MeshPhongMaterial({ vertexColors: true, specular: '#d8dcf0', shininess: 140, envMap: reflexo, combine: MixOperation, reflectivity: 0.7 });
+  m.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <specularmap_fragment>', `
+      #ifdef USE_COLOR_ALPHA
+        float specularStrength = vColor.a;
+      #else
+        float specularStrength = 0.1;
+      #endif`);
+  };
+  m.customProgramCacheKey = () => 'detalhes-do-transito';
+  return m;
+}
+
 function materialDaMancha(): MeshBasicMaterial {
   const n = semTela ? 4 : 64;
   const mapa = pintarTextura(n, n, (u, v) => {
     const borda = (t: number) => degrau(0, 0.3, t) * degrau(0, 0.3, 1 - t);
-    return [0.02, 0.02, 0.05, borda(u) * borda(v) * 0.62];
+    return [0.02, 0.02, 0.05, borda(u) * borda(v) * 0.86];
   });
   return new MeshBasicMaterial({ map: mapa, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
 }

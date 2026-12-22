@@ -30,7 +30,7 @@ export const ALCAS = 1405;
 /** Desvio lateral de quem segue pela alça. */
 export const alca = (s: number) => (s < ALCAS ? 0 : 0.0042 * (s - ALCAS) ** 2);
 /** Rua que cruza a da rosquinha. */
-export const TRAVESSA = 2634;
+export const TRAVESSA = SAIDA + 122;
 
 export interface Veiculo {
   tipo: Tipo;
@@ -95,8 +95,8 @@ export class Transito {
     const sortear = (grande: number): Tipo => (s.chance(grande) ? s.escolher(['onibus', 'caminhao'] as const) : s.escolher(CARROS));
 
     FAIXAS.forEach((u, i) => {
-      for (let z = 62 + i * 27 + s.entre(0, 30); z < ALCAS - 40; z += s.entre(74, 124)) {
-        por(sortear(i === 2 ? 0.18 : 0.06), z, u * abertura(pista, z), 'anda', [27, 24.5, 22][i]! + s.entre(-1.5, 1.5), 0, u);
+      for (let z = 62 + i * 27 + s.entre(0, 30); z < ALCAS - 40; z += z < VIADUTO ? s.entre(74, 124) : s.entre(100, 156)) {
+        por(sortear(i === 2 ? 0.18 : 0.06), z, u * abertura(pista, z), 'anda', [29, 26, 22.5][i]! + s.entre(-1.5, 1.5), 0, u);
       }
       for (let z = 40 + i * 19 + s.entre(0, 26); z < SALTO; z += s.entre(52, 98)) {
         por(sortear(i === 2 ? 0.2 : 0.07), z, -u * abertura(pista, z) - alca(z), 'anda', [26, 24, 21][i]! + s.entre(-1.5, 1.5), Math.PI, -u);
@@ -127,6 +127,12 @@ export class Transito {
     // Colina: pouca gente, nos dois sentidos.
     for (let z = COLINA + 60; z < MIRANTE - 130; z += s.entre(120, 190)) por(s.escolher(CARROS), z, 2.7, 'anda', s.entre(15, 18));
     for (let z = COLINA + 110; z < MIRANTE - 60; z += s.entre(105, 165)) por(s.escolher(CARROS), z, -2.7, 'anda', s.entre(15, 18), Math.PI);
+
+    // Em volta da largada, para a pista vista do alto da torre já estar cheia.
+    for (const [i, u] of [2.05, 9.25, 5.65].entries()) {
+      for (let z = -58 + i * 9; z < (u === 5.65 ? -12 : 52); z += s.entre(24, 36)) por(sortear(0.12), z, u, 'anda', s.entre(22, 27));
+      for (let z = -60 + i * 11; z < 30; z += s.entre(26, 42)) por(sortear(0.12), z, -u, 'anda', s.entre(22, 26), Math.PI);
+    }
   }
 
   /** Ninguém nesta faixa entre um pouco atrás e uns 30 m adiante. */
