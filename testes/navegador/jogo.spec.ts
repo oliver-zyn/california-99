@@ -65,6 +65,21 @@ async function ligarControle(p: Page) {
   };
 }
 
+/** O cubo do painel aparece no quadro? A banda dele é filmada numa imagem de 288 pixels, a única desse tamanho. */
+const temCubo = (p: Page) =>
+  p.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>('#jogo canvas')!.getContext('webgl2')!;
+    const original = gl.viewport.bind(gl);
+    let filmou = false;
+    gl.viewport = (x, y, l, a) => {
+      filmou ||= l === 288 && a === 288;
+      original(x, y, l, a);
+    };
+    window.__jogo!.jogo.laco.quadro(1 / 240);
+    gl.viewport = original;
+    return filmou;
+  });
+
 const voz = (p: Page) => p.getByRole('status').first();
 const quem = (p: Page) => p.evaluate(() => window.__jogo!.jogo.personagem!.id);
 /** Personagem que a fase tem no clipe. */
@@ -230,7 +245,7 @@ test('fase aberta pelo endereço não mexe na partida, e dela se entra no jogo d
   await expect(voz(p)).toContainText('Recorde!');
 });
 
-test('terminar a última fase guarda o recorde e encerra a partida', async ({ jogo: p }) => {
+test('terminar a última fase guarda o recorde, encerra a partida e só devolve o cubo na próxima', async ({ jogo: p }) => {
   const ultima = FICHAS.at(-1)!.id;
   await comPartida(p, ultima);
   await p.goto('/?quieto=1&semente=3');
@@ -241,10 +256,25 @@ test('terminar a última fase guarda o recorde e encerra a partida', async ({ jo
   await comecouAFase(p);
   expect((await estado(p))['fase']).toBe(ultima);
   expect((await guardado(p)).partida).toMatchObject({ fase: ultima, pontos: 700 });
+  expect(await temCubo(p)).toBe(true);
   await jogarAFase(p);
   await naTela(p, 'fim');
   await expect(voz(p)).toContainText('Recorde!');
   expect(await guardado(p)).toEqual({ recorde: (await estado(p))['pontos'], partida: null });
+  // Ele estourou no fim da fase.
+  expect(await temCubo(p)).toBe(false);
+  await p.evaluate(() => {
+    // Com o piloto ligado, o teclado não vale.
+    window.__jogo!.piloto(false);
+    window.__jogo!.avancar(70);
+  });
+  await apertar(p, 'Enter');
+  await naTela(p, 'proxima');
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  expect(await temCubo(p)).toBe(true);
 });
 
 test('na neve, a seta vira a prancha', async ({ jogo: p }) => {
