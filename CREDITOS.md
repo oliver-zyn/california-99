@@ -21,7 +21,7 @@ Roupas, cabelos, chapéu, calçados, tatuagens, texturas e as outras 20 animaç�
 
 ## Feito para este jogo
 
-Terreno, pedras, árvores, texturas, letras, painel e efeitos sonoros são gerados pelo código deste repositório.
+Terreno, pedras, árvores, ponte, veículos, flores, texturas, letras, painel e efeitos sonoros são gerados pelo código deste repositório.
 
 ## Música
 

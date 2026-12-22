@@ -14,7 +14,8 @@ it('sempre há por onde passar entre os troncos, até a última estrela', () => 
     expect(dentroDaMata(ultima.x, ultima.z)).toBe(1);
     for (let z = BORDA - 10; z <= FIM; z += 0.5) {
       const x = caminho(z, semente);
-      for (const a of arvores) expect(Math.hypot(a.x - x, a.z - z)).toBeGreaterThan(a.raio + 0.8);
+      const folga = Math.min(...arvores.map(a => Math.hypot(a.x - x, a.z - z) - a.raio));
+      expect(folga).toBeGreaterThan(0.8);
     }
   }
 });
