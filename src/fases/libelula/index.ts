@@ -684,7 +684,7 @@ export default function libelula(ctx: Contexto): Fase {
       // No salto, o cavalo alado acompanha de um lado e os aviõezinhos passam por baixo.
       batidaDoCavalo.value = visto.relogio;
       const { u, v: alto } = rota(percurso.passagens, visto.s);
-      trajeto.ponto(visto.s + 13, u + 6 - visto.tempo * 0.4, alto - 3.5 + visto.tempo * 0.3, cavalo.position);
+      trajeto.ponto(visto.s + 13, u + 3 - visto.tempo * 0.4, alto - 6.5 + visto.tempo * 0.35, cavalo.position);
       cavalo.rotation.set(-0.1, trajeto.rumo(visto.s) - 0.5, 0);
       avioes.visible = visto.tempo > 1.5;
       trajeto.ponto(SALTO + 175 - visto.tempo * 11, u - 34, alto - 24, avioes.position);
@@ -911,8 +911,8 @@ const DESPEDIDA_DE_PERTO: readonly [Vista, Vista] = [
   { volta: -1.45, distancia: 3.7, altura: 0.7, mira: 0.5, desvio: 0.2, campo: 50, gira: 0.4, torta: -0.04 },
 ];
 const DESPEDIDA_DE_LONGE: readonly [Vista, Vista] = [
-  { volta: -0.55, distancia: 5.4, altura: 2.2, mira: -0.2, desvio: -0.8, campo: 54, gira: 0.4, torta: 0.05 },
-  { volta: -0.35, distancia: 10.5, altura: 4.2, mira: -1.9, desvio: -2.2, campo: 52, gira: 0.4, torta: -0.04 },
+  { volta: -0.55, distancia: 5.4, altura: 2.2, mira: -0.2, desvio: 0.5, campo: 54, gira: 0.4, torta: 0.05 },
+  { volta: -0.35, distancia: 10.5, altura: 4.2, mira: -1.9, desvio: 1.6, campo: 52, gira: 0.4, torta: -0.04 },
 ];
 
 /** Passarela em cano de vidro, com um anel claro a cada poucos metros. */
