@@ -15,8 +15,8 @@ describe('abertura e painel', () => {
   it('pular a abertura corta para o voo, sem arrastar a libélula, e vale os mesmos pontos', async () => {
     const [inteira, pulada] = [new Placar(), new Placar()];
     let maior = 0;
-    await correr('libelula', 1, undefined, { placar: inteira, quieto: false });
-    await correr('libelula', 1, (passo, { fase, personagem }) => {
+    const toda = await correr('libelula', 1, undefined, { placar: inteira, quieto: false });
+    const curta = await correr('libelula', 1, (passo, { fase, personagem }) => {
       // No meio do caminho entre dois passos ela está perto de um dos dois, nunca solta no vazio.
       fase.desenhar(0, 0);
       const de = personagem.raiz.position.clone();
@@ -28,6 +28,7 @@ describe('abertura e painel', () => {
     expect(maior).toBeGreaterThan(0);
     expect(maior).toBeLessThan(1.5);
     expect(pulada.pontos).toBe(inteira.pontos);
+    expect(curta.segundos).toBeLessThan(toda.segundos - 3);
   });
 
   it('mostra a esfera e as três linhas desde o primeiro quadro, e devolve tempo no fim', async () => {
