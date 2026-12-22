@@ -8,7 +8,7 @@ export type EstadoDoCacador = 'escondido' | 'saindo' | 'mirando' | 'recarregando
 export const MIRA = 1.5;
 const CORRE = 4.6;
 /** Até onde o chute no ar alcança, em metros. */
-export const CHUTE = 2.3;
+const CHUTE = 2.3;
 const GRAVIDADE = 15;
 
 /** Sai de trás do tronco, fecha a trilha e aponta. Um salto na hora certa vira chute e o joga longe. */

@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, Color, DirectionalLight, PointLight, Fog, Group, type Object3D, HemisphereLight, type Material, type Mesh, type PerspectiveCamera, Quaternion, Sprite, SpriteMaterial, Vector3,
+  AdditiveBlending, Color, DirectionalLight, Fog, Group, HemisphereLight, type Material, type Mesh, type Object3D, type PerspectiveCamera, PointLight, Quaternion, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { aproximar, degrau, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
@@ -39,7 +39,7 @@ interface Clima {
   chao: string;
   ambiente: number;
   sol: number;
-  /** Luz de contorno: cor, força e direção, do chão para ela. */
+  /** Luz de contorno: cor e força. */
   contra: string;
   forca: number;
 }
@@ -100,6 +100,7 @@ export class Cenario {
     comum.dentro.value = [BOCA - 2, this.mapa.saida.z - 1];
     comum.tempo.value = 0;
     comum.lampada.value.set(0, 0, 0);
+    comum.sombra.value.set(5, 13);
     this.#matas = criarMatas(this.mapa, t);
     for (const mata of [this.#matas.primeira, this.#matas.segunda]) this.#paredes.push(...mata.children.filter(c => c.name === 'parede'));
     progresso(0.8);
@@ -273,13 +274,20 @@ export class Cenario {
     this.#faiscas.atualizar(dt);
   }
 
+  #quemAmeaca({ cacador, urso, turma }: Vivos, segunda: boolean): { x: number; y: number; z: number } | null {
+    if (segunda) return turma.todos.find(l => l.estado === 'avisando' || l.estado === 'investindo') ?? null;
+    if (cacador.estado !== 'escondido' && cacador.estado !== 'passou') return cacador;
+    return urso.estado === 'pastando' || urso.estado === 'desistiu' ? null : urso;
+  }
+
   /** A luz fica do lado da câmera, acima de quem ela acende. */
   #acenderQuemAmeaca(dt: number, visto: Vector3, v: Vivos, momento: string, segunda: boolean, acima: boolean): void {
-    const { cacador, urso, turma } = v;
+    const { cacador, turma } = v;
     const naMina = momento === 'mina' || momento === 'capotou';
     const naRoda = momento === 'cerco' || momento === 'escalada';
-    const quem = naRoda ? null : momento !== 'mata' ? null : segunda ? turma.todos.find(l => l.estado === 'avisando' || l.estado === 'investindo') ?? null : cacador.estado !== 'escondido' && cacador.estado !== 'passou' ? cacador : urso.estado !== 'pastando' && urso.estado !== 'desistiu' ? urso : null;
-    this.#claro.intensity = aproximar(this.#claro.intensity, naRoda ? 34 : quem === null ? 0 : quem === cacador ? 44 : 26, naRoda || quem ? 9 : 3, dt);
+    const quem = momento === 'mata' ? this.#quemAmeaca(v, segunda) : null;
+    const forca = naRoda ? 34 : quem === null ? 0 : quem === cacador ? 44 : 26;
+    this.#claro.intensity = aproximar(this.#claro.intensity, forca, forca ? 9 : 3, dt);
     if (naMina) {
       // A lanterna do carrinho: entre uma lâmpada e outra ainda se vê quem joga.
       this.#claro.intensity = 5;
