@@ -109,7 +109,10 @@ export class Filmagem {
     if (j.estado !== 'livre') return;
     const palco = [MARCOS.agentes, MARCOS.agentes3].find(z => p.z > z - 3.6 && p.z < z + 0.5);
     if (j.noAr) {
-      if (palco && j.tempoNoAr > 0.06 && j.velocidade.y > 1) this.#abrir('salto', p, palco);
+      // Só quando ele já está por cima do primeiro agente, senão o corte abre com ele escondido atrás do grupo. Rente às
+      // lojas os toldos tapam a vista, e a câmera fica nas costas.
+      const primeiro = Math.min(palco ?? 0, ...pessoas.filter(q => q.deAgente && !q.fora && q.posicao.z > p.z).map(q => q.posicao.z));
+      if (palco && p.x > -0.8 && p.y > 1 && p.z > primeiro - 1.4) this.#abrir('salto', p, palco);
       return;
     }
     for (const t of TRECHOS) {
