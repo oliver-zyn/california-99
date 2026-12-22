@@ -484,6 +484,8 @@ export default function libelula(ctx: Contexto): Fase {
       planoVisto = 'maquina';
       return filmarMaquina(k, dt);
     }
+    // A abertura já acaba na vista de costas: segue dela, sem corte.
+    if (planoVisto === 'abertura') planoVisto = '';
     const p = CENAS[cena]?.planos[plano];
     const chave = p ? `${cena}-${plano}` : '';
     if (p) misturarVistas(p.de, p.para, k, vista);
@@ -905,8 +907,8 @@ export default function libelula(ctx: Contexto): Fase {
 
 const v3 = new Vector3();
 
-/** Câmera de frente que o jogador chama segurando a ação. */
 const ABERTURA_DE_BAIXO: Vista = { volta: -0.34, distancia: 8.5, altura: 2.6, mira: 5.7, desvio: 0, campo: 58, gira: 0.4, torta: 0.05 };
+/** Câmera de frente que o jogador chama segurando a ação. */
 const DE_FRENTE: Vista = { volta: 2.95, distancia: 3.7, altura: 1.5, mira: 0.55, desvio: 0, campo: 54, gira: 0.75, torta: 0 };
 const DESPEDIDA_DE_PERTO: readonly [Vista, Vista] = [
   { volta: -2, distancia: 4.4, altura: 0.9, mira: 0.45, desvio: 0.3, campo: 52, gira: 0.4, torta: 0.06 },

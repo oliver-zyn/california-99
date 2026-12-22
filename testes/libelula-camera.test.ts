@@ -41,4 +41,19 @@ describe('câmera da libélula', () => {
     expect(saltos.length).toBeLessThan(26);
     expect(dentro).toEqual([]);
   });
+
+  it('da abertura para o voo a câmera desliza, sem pulo', async () => {
+    const camera = espiarCamera();
+    const [rel, antes] = [new Vector3(), new Vector3()];
+    let maior = 0;
+    await correr('libelula', 7, (passo, { fase, personagem }) => {
+      if (passo > 480) return fase.piloto();
+      fase.desenhar(1, PASSO);
+      rel.copy(camera().three.position).sub(personagem.raiz.position);
+      if (passo > 300) maior = Math.max(maior, rel.distanceTo(antes));
+      antes.copy(rel);
+      return fase.piloto();
+    }, { quieto: false });
+    expect(maior).toBeLessThan(0.08);
+  });
 });
