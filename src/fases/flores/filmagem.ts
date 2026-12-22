@@ -73,6 +73,12 @@ export class Filmagem {
   readonly #v = new Vector3();
   #plano = '';
   #rumo = 0;
+  /** Desvio dos troncos, que entra e sai devagar. */
+  readonly #desvio = new Vector3();
+  /** Onde a câmera e o olhar estavam, a partir do corpo, quando o fim começou. */
+  readonly #deAntes = new Vector3();
+  readonly #paraAntes = new Vector3();
+  #campo = 54;
 
   /** Este plano começa agora: a câmera pula para ele. */
   #entrar(camera: CameraJogo, plano: string): void {
@@ -183,7 +189,10 @@ export class Filmagem {
   #corrida(camera: CameraJogo, c: Cena, dt: number): void {
     const { corpo: { x, y, z }, tempo, vel, rumo, momento } = c;
     const comeco = this.#plano !== 'corrida';
-    if (comeco) this.#rumo = rumo;
+    if (comeco) {
+      this.#rumo = rumo;
+      this.#desvio.set(0, 0, 0);
+    }
     this.#entrar(camera, 'corrida');
     this.#rumo += giroCurto(this.#rumo, rumo) * (1 - Math.exp(-5.5 * dt));
     // De frente enquanto ele começa a andar; depois a câmera dá a volta até as costas.
@@ -196,7 +205,10 @@ export class Filmagem {
     const mira = misturar(1.04, 1.2, Math.max(frente, lado));
     const a = this.#rumo + Math.PI + volta;
     this.#de.set(x + Math.sin(a) * longe, y * 0.6 + altura, z + Math.cos(a) * longe);
-    c.livrar(this.#de);
+    this.#v.copy(this.#de);
+    c.livrar(this.#v);
+    this.#desvio.lerp(this.#v.sub(this.#de), 1 - Math.exp(-11 * dt));
+    this.#de.add(this.#desvio);
     this.#para.set(x, y * 0.6 + mira, z);
     // Mirar à esquerda do jogador põe o jogador à direita, longe do painel.
     const [dx, dz] = [this.#para.x - this.#de.x, this.#para.z - this.#de.z];
@@ -204,15 +216,22 @@ export class Filmagem {
     const desvio = misturar(0.42, 0.2, frente);
     this.#para.x += (dz / d) * desvio;
     this.#para.z -= (dx / d) * desvio;
-    camera.mirar({ posicao: this.#de, olhar: this.#para, campo: 54 + corre * 8, taxa: Infinity }, dt);
+    this.#campo = 54 + corre * 8;
+    this.#deAntes.copy(this.#de).sub(c.corpo);
+    this.#paraAntes.copy(this.#para).sub(c.corpo);
+    camera.mirar({ posicao: this.#de, olhar: this.#para, campo: this.#campo, taxa: Infinity }, dt);
   }
 
-  #fim(camera: CameraJogo, { corpo: { x, z }, ultima, tempo }: Cena, dt: number): void {
+  #fim(camera: CameraJogo, { corpo, ultima, tempo }: Cena, dt: number): void {
+    const { x, z } = corpo;
     // Sem corte: desliza das costas dele até a estrela caber ao lado.
     this.#plano = 'fim';
     const a = Math.atan2(ultima.x - x, ultima.z - z);
     this.#de.set(x - Math.sin(a) * 2.1 - Math.cos(a) * 0.75, 1.6, z - Math.cos(a) * 2.1 + Math.sin(a) * 0.75);
     this.#para.set(ultima.x + Math.cos(a) * 0.3, limitar(ultima.altura, 1, 1.4), ultima.z - Math.sin(a) * 0.3);
-    camera.mirar({ posicao: this.#de, olhar: this.#para, campo: 52 - tempo * 3, taxa: 5 }, dt);
+    const k = degrau(0, 0.9, tempo);
+    this.#de.lerpVectors(this.#v.copy(this.#deAntes).add(corpo), this.#de, k);
+    this.#para.lerpVectors(this.#v.copy(this.#paraAntes).add(corpo), this.#para, k);
+    camera.mirar({ posicao: this.#de, olhar: this.#para, campo: misturar(this.#campo, 52 - tempo * 3, k), taxa: Infinity }, dt);
   }
 }

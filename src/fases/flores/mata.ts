@@ -231,12 +231,14 @@ const SUBIR = 1.05;
 export const ENGROSSAR = 1.6;
 
 const BROTAR = {
-  comum: /* glsl */ `attribute float nasce;\nuniform float relogio;`,
+  comum: /* glsl */ `attribute float nasce, novo;\nuniform float relogio;\nvarying float vNovo;`,
   // Primeiro sobe fino, depois engrossa e abre as folhas.
   crescer: /* glsl */ `
     float idade = relogio - nasce;
     float sobe = 1.0 - pow(1.0 - clamp(idade / ${SUBIR.toFixed(2)}, 0.0, 1.0), 3.0);
-    float grosso = smoothstep(0.15, ${ENGROSSAR.toFixed(2)}, idade);
+    // O broto do caminho engrossa logo: quem vem correndo precisa vê-lo.
+    float grosso = smoothstep(0.15 * (1.0 - novo), mix(${ENGROSSAR.toFixed(2)}, 0.45, novo), idade);
+    vNovo = novo;
     sobe *= 1.0 + 0.05 * sin(idade * 7.0) * exp(-idade * 1.6);
     transformed.xz *= mix(0.1, 1.0, grosso);
     transformed.y = idade <= 0.0 ? -2.0 : transformed.y * sobe - 0.4 * (1.0 - sobe);`,
@@ -269,7 +271,8 @@ function comSumico(material: MeshPhongMaterial, foco: IUniform<Vector3>, relogio
         if (some > grade) discard;`,
       );
     // No alto a luz atravessa as folhas; embaixo é quase preto.
-    if (relogio) p.fragmentShader = p.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * smoothstep(3.5, 11.0, vLugar.y) * 0.75;');
+    if (relogio) p.fragmentShader = p.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * max(smoothstep(3.5, 11.0, vLugar.y) * 0.75, vNovo * 0.4);')
+        .replace('#include <common>', '#include <common>\nvarying float vNovo;');
   };
   return material;
 }
@@ -308,10 +311,12 @@ export class Floresta extends Group {
       malha.customDepthMaterial = sombra;
       const nasce = new InstancedBufferAttribute(new Float32Array(destas.length).fill(NUNCA), 1);
       malha.geometry.setAttribute('nasce', nasce);
+      malha.geometry.setAttribute('novo', new InstancedBufferAttribute(Float32Array.from(destas, a => (a.broto ? 1 : 0)), 1));
       this.#nasce.push(nasce);
       destas.forEach((a, i) => {
         malha.setMatrixAt(i, m.compose(new Vector3(a.x, 0, a.z), q.setFromAxisAngle(cima, a.giro), new Vector3(a.escala, a.escala, a.escala)));
-        malha.setColorAt(i, cor.setScalar(0.7 + 0.5 * ((i * 0.618) % 1)));
+        // O broto é novo: verde vivo, para se destacar dos troncos quase pretos.
+        malha.setColorAt(i, a.broto ? cor.setRGB(2.4, 2.7, 1.2) : cor.setScalar(0.7 + 0.5 * ((i * 0.618) % 1)));
       });
       malha.frustumCulled = false;
       malha.castShadow = malha.receiveShadow = true;

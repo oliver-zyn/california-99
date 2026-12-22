@@ -4,7 +4,7 @@ import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
-import type { Contato } from '../../motor/painel/instrumentos';
+import { ALTURA, type Contato, LARGURA } from '../../motor/painel/instrumentos';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Campo, TOQUES } from './campo';
 import { criarCavalo } from './cavalo';
@@ -599,7 +599,7 @@ export default function flores(ctx: Contexto): Fase {
     if (momento === 'queda' || momento === 'desmaio') {
       for (const o of ceuSorteado.perigos) {
         if (o.tipo !== 'dirigivel' || Math.abs(o.y - c.y) > DIRIGIVEL.raio + 3) continue;
-        const dentro = encostar(o, c.x, c.y, c.z, p2) - 1.1;
+        const dentro = encostar(o, c.x, c.y, c.z, p2) - 0.95;
         if (dentro < 0) c.set(c.x - p2.x * dentro, c.y, c.z - p2.y * dentro);
       }
       return;
@@ -698,6 +698,13 @@ export default function flores(ctx: Contexto): Fase {
       cena.add(sol, sol.target, ambiente, lanterna, rubro, petalas, riscos);
       cena.fog = nevoa;
       cena.add(personagem.raiz);
+      // A primeira pintura do radar custa caro ao navegador: sai aqui, numa tela solta, e não no meio da queda.
+      if (typeof document !== 'undefined') {
+        const solta = Object.assign(document.createElement('canvas'), { width: LARGURA, height: ALTURA }).getContext('2d');
+        radar.contatos = [{ x: 0, z: 9, raio: 3, tipo: 'obstaculo' }, { x: 9, z: 0, raio: 2, tipo: 'pessoa' }];
+        if (solta) radar.desenhar(solta, 0);
+        solta?.getImageData(0, 0, 1, 1);
+      }
       sons = { vento: som.continuo('vento'), terra: som.continuo('motor') };
       progresso(1);
     },

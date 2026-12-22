@@ -56,7 +56,7 @@ const COMUM = /* glsl */ `
   }
   /** Luz que sobra embaixo das copas: poças claras no escuro. */
   float clareira(vec2 p) {
-    return 1.0 - breu * (0.72 - 0.6 * smoothstep(0.45, 0.85, manchas(p / 3.1 + 5.0)));
+    return 1.0 - breu * (0.6 - 0.5 * smoothstep(0.45, 0.85, manchas(p / 3.1 + 5.0)));
   }`;
 
 function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes): void {
