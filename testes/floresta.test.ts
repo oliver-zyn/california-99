@@ -44,7 +44,7 @@ describe('floresta jogada', () => {
     const { fim, trilha } = await correr('floresta', 1, (_, { fase, personagem }) => {
       const { z, y } = personagem.raiz.position;
       // Uns segundos sem segurar o corpo na primeira curva da mina.
-      if (z > 230 && y < -5 && solto < 150) return void solto++, {};
+      if (z > 250 && y < -5 && solto < 150) return void solto++, {};
       return fase.piloto();
     });
     expect(fim).toBe('concluir');
