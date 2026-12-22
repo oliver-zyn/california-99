@@ -1,5 +1,6 @@
 import {
   type Bone,
+  Color,
   Group,
   type Material,
   type MeshPhongMaterial,
@@ -20,6 +21,10 @@ import { alcancar, virarNoMundo } from './membros';
 import { ERGUER, type Urso } from './urso';
 
 const CAMADAS = 9;
+/** De pé, passa da cabeça de quem joga por quase um metro. */
+const PORTE = 1.3;
+/** Pelo dourado, para se destacar da mata escura. */
+const PELO = new Color(2.1, 1.62, 0.95);
 const EIXO_X = new Vector3(1, 0, 0);
 const CIMA = new Vector3(0, 1, 0);
 
@@ -57,6 +62,7 @@ export class Fera {
     const corpo = copiarModelo(modelo);
     this.raiz.add(corpo);
     this.raiz.name = 'urso';
+    this.raiz.scale.setScalar(PORTE);
     corpo.traverse(o => {
       if ((o as Bone).isBone) this.#ossos.set(o.name, o);
       o.frustumCulled = false;
@@ -66,6 +72,7 @@ export class Fera {
       if (!(o instanceof SkinnedMesh)) return;
       o.material = (o.material as Material).clone();
       o.material.userData = {};
+      if (o.material.name === 'pelo') (o.material as MeshPhongMaterial).color.multiply(PELO);
       ajustar(o.material, { preenche: 0.24, perto: true });
       if (o.material.name === 'pelo') pele.push(o);
     });
@@ -81,7 +88,7 @@ export class Fera {
   #porPata(alto: string, meio: string, ponta: string, lado: 1 | -1, frente: boolean, fase: [number, number]): void {
     const [a, m, p] = [alto, meio, ponta].map(n => this.#ossos.get(n)!) as [Object3D, Object3D, Object3D];
     this.raiz.updateMatrixWorld(true);
-    this.#patas.push({ alto: a, meio: m, ponta: p, lado, frente, fase, casa: p.getWorldPosition(new Vector3()) });
+    this.#patas.push({ alto: a, meio: m, ponta: p, lado, frente, fase, casa: this.raiz.worldToLocal(p.getWorldPosition(new Vector3())) });
   }
 
   passo(u: Urso): void {

@@ -10,6 +10,7 @@ import {
   ShaderChunk,
   type Texture,
   TextureLoader,
+  Vector2,
   Vector3,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
@@ -19,11 +20,11 @@ import { fractal } from '../../motor/sorteio';
 
 /** Do chão para o sol: por trás e à direita de quem corre, para os troncos aparecerem acesos. */
 export const SOL = new Vector3(-0.62, 0.66, -0.5).normalize();
-export const COR_DO_SOL = '#fff0d2';
+export const COR_DO_SOL = '#ffd2a0';
 
 const NOMES = [
   'casca', 'casca_relevo', 'musgo', 'musgo_relevo', 'terra', 'pedra', 'pedra_relevo', 'mina', 'mina_relevo', 'tabua',
-  'tabua_relevo', 'ramos', 'samambaia', 'capim', 'tufo', 'parede',
+  'tabua_relevo', 'ramos', 'copa', 'samambaia', 'capim', 'tufo', 'parede',
 ] as const;
 export type Texturas = Record<(typeof NOMES)[number], Texture>;
 
@@ -53,13 +54,16 @@ export const comum = {
   mancha: { value: null as Texture | null },
   /** Do chão para o sol. */
   dirSol: { value: SOL },
+  /** Quem joga: o sol só bate a partir de `sombra.x` metros dele, e cheio de `sombra.y` em diante. */
+  quem: { value: new Vector3() },
+  sombra: { value: new Vector2(5, 13) },
   /** Z em que a mina começa e termina: lá dentro o sol não entra. */
   dentro: { value: [0, 0] as [number, number] },
   /** Altura acima da qual as copas já não fazem sombra. */
   acimaDaCopa: { value: 1e6 },
   /** Lâmpada mais perto de quem anda: direção × força, no mundo. */
   lampada: { value: new Vector3() },
-  corDaLampada: { value: new Color('#ff8a34') },
+  corDaLampada: { value: new Color('#ff6f1e') },
 } satisfies Record<string, IUniform>;
 
 /** Buracos de luz entre as copas: grandes em vermelho, folhas soltas em verde. */
@@ -73,20 +77,26 @@ export function pintarManchas(): Texture {
 
 const SOL_FILTRADO = ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
-  '$& directLight.color *= solFiltrado(vMundo);',
+  '$& directLight.color *= UNROLLED_LOOP_INDEX == 0 ? solFiltrado(vMundo) : foraDaMina(vMundo.z);',
 );
 
 const FILTRO = /* glsl */ `
   uniform sampler2D mancha;
   uniform vec3 dirSol;
   uniform vec2 dentro;
+  uniform vec3 quem;
+  uniform vec2 sombra;
   uniform float acimaDaCopa;
+  float foraDaMina(float z) {
+    return 1.0 - smoothstep(dentro.x, dentro.x + 5.0, z) * (1.0 - smoothstep(dentro.y - 5.0, dentro.y, z));
+  }
   float solFiltrado(vec3 p) {
     vec2 q = p.xz - dirSol.xz * (p.y / dirSol.y);
     float m = texture2D(mancha, q / 62.0).r * 0.78 + texture2D(mancha, q / 21.0).g * 0.22;
-    float luz = mix(0.1, 1.0, smoothstep(0.34, 0.45, m));
+    float luz = mix(0.03, 1.0, smoothstep(0.4, 0.5, m));
+    luz *= mix(0.16, 1.0, smoothstep(sombra.x, sombra.y, distance(p.xz, quem.xz)));
     luz = mix(luz, 1.0, smoothstep(acimaDaCopa - 9.0, acimaDaCopa, p.y));
-    return luz * (1.0 - smoothstep(dentro.x, dentro.x + 5.0, p.z) * (1.0 - smoothstep(dentro.y - 5.0, dentro.y, p.z)));
+    return luz * foraDaMina(p.z);
   }`;
 
 export interface Receita extends MeshPhongMaterialParameters {
@@ -196,7 +206,7 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto
         if (forcaDaLampada > 0.002) {
           float bate = dot(normal, vLampada / forcaDaLampada);
           float acende = forcaDaLampada * (max(bate, 0.0) * 0.86 + 0.14);
-          vec3 quente = mix(corDaLampada, vec3(1.0, 0.93, 0.78), smoothstep(1.7, 4.2, forcaDaLampada));
+          vec3 quente = mix(corDaLampada, vec3(1.0, 0.86, 0.6), smoothstep(2.2, 6.0, forcaDaLampada));
           reflectedLight.directDiffuse += diffuseColor.rgb * quente * acende;
           vec3 meio = normalize(vLampada / forcaDaLampada + normalize(vViewPosition));
           reflectedLight.directSpecular += quente * specularStrength * specular * pow(max(dot(normal, meio), 0.0), shininess) * forcaDaLampada * 2.0;

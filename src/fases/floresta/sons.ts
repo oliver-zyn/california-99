@@ -20,6 +20,10 @@ export function ensinarSons(som: Som): void {
     a.nota(a.envelope(s, t, 0.2, 0.85, 0.06), t, 185 * tom, 476 * tom, 0.6, 'square');
     a.chiado(a.envelope(s, t, 0.3, 0.8, 0.08), t, 0.8, 'bandpass', 1400, 3600, 1.8);
   });
+  som.receita('tiro', (a, s, t, tom) => {
+    a.chiado(a.envelope(s, t, 1, 0.42, 0.002), t, 0.42, 'lowpass', 3800 * tom, 240, 0.7);
+    a.nota(a.envelope(s, t, 0.8, 0.24, 0.002), t, 150 * tom, 42, 0.2, 'triangle');
+  });
   som.receita('estalo', (a, s, t, tom) => {
     for (const [d, v] of [[0, 0.8], [0.07, 0.45], [0.19, 0.7]] as const) {
       a.chiado(a.envelope(s, t + d, v, 0.09, 0.002), t + d, 0.09, 'bandpass', 1900 * tom, 700, 1.6);

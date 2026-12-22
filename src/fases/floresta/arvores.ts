@@ -97,7 +97,7 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
   const forma = gigante ? { gomos: 11, fundo: 0.05, raizes: 6, torce: 0.02, oco: 0, barriga: 0 } : FORMAS[tipo]!;
   const voltas = deLonge ? 18 : 60;
   const niveis = gigante
-    ? [...NIVEIS_DE_PERTO.slice(0, 11), ...Array.from({ length: 18 }, (_, i) => 6.4 + i * 1.35)]
+    ? [...NIVEIS_DE_PERTO.slice(0, 11), ...Array.from({ length: 18 }, (_, i) => 6.4 + i * 1.26)]
     : deLonge ? NIVEIS_DE_LONGE : NIVEIS_DE_PERTO;
   const m = new Molde();
   const semente = tipo * 13 + 7;
@@ -112,7 +112,7 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
       const onda = Math.abs(Math.sin((volta * forma.gomos) / 2 + 1.3 * ruido(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + y * 0.05, semente)));
       let r = grosso * (1 - forma.fundo * (1 - onda ** 0.45) + 0.05 * ruido(Math.cos(a) * 3 + 20, Math.sin(a) * 3 + y * 0.6, semente + 1));
       const raiz = Math.max(0, Math.cos(a * forma.raizes + 2 * ruido(Math.cos(a) + 5, Math.sin(a), semente + 2))) ** 1.6;
-      if (!gigante) r += pe * (0.12 + 0.55 * raiz);
+      if (!gigante) r += pe * (0.08 + 0.34 * raiz);
       else r += pe * 0.2 * raiz;
       let sombra = misturar(0.66, 1, onda ** 0.6);
       if (forma.oco) {
@@ -135,19 +135,6 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
     }
   }
   m.grade(0, voltas + 1, niveis.length);
-  if (gigante) {
-    // Topo quebrado: a borda clara e o meio afundado, onde se pisa.
-    const fim = niveis[niveis.length - 1]!;
-    const borda = m.quantos - voltas - 1;
-    const inicio = m.quantos;
-    for (const [k, y, claro] of [[1, 0, 1.15], [0.8, -0.1, 0.8], [0.4, -0.14, 0.95], [0, -0.12, 0.8]] as const) {
-      for (let i = 0; i <= voltas; i++) {
-        const [x, z] = [m.posicoes[(borda + i) * 3]! * k, m.posicoes[(borda + i) * 3 + 2]! * k];
-        m.ponto(x, fim + y + (k < 1 ? 0.08 * ruido(x * 4, z * 4, 5) : 0), z, x * 0.5, z * 0.1, [claro, claro * 0.92, claro * 0.8]);
-      }
-    }
-    m.grade(inicio, voltas + 1, 4);
-  }
   return costurar(m.geometria());
 }
 
@@ -199,6 +186,9 @@ export function criarCopa(semente: number, ramos: number, { cone = 0.92, tamanho
   return m.geometria();
 }
 
+/** Os quatro tufos do atlas da copa. */
+const TUFOS: readonly [number, number, number, number][] = [[0.02, 0.02, 0.48, 0.48], [0.52, 0.02, 0.98, 0.48], [0.02, 0.52, 0.48, 0.98], [0.52, 0.52, 0.98, 0.98]];
+
 /**
  * Copa vista de cima e de perto do alto: tufos redondos em camadas em volta de um miolo escuro, que
  * tapa o céu por trás. Raio 1 na base e 1 de altura.
@@ -208,15 +198,15 @@ export function criarCopaCheia(semente: number, tufos: number, { ponta = 0.75, f
   const m = new Molde();
   const raioEm = (h: number) => Math.max(0.03, (1 - h) ** ponta * (0.82 + 0.18 * Math.sin(h * 23 + semente)));
   // Ponto cheio do atlas: o miolo não tem buraco.
-  const [U, V] = [0.475, 0.4];
+  const [U, V] = [0.25, 0.3];
   const n = new Vector3();
   const VOLTAS = 9;
   for (let j = 0; miolo && j <= 6; j++) {
     const h = j / 6;
     for (let i = 0; i <= VOLTAS; i++) {
       const a = (i / VOLTAS) * TAU;
-      const r = raioEm(h) * 0.72;
-      m.ponto(Math.cos(a) * r, h * 0.94, -Math.sin(a) * r, U, V, [0.2, 0.22, 0.24]);
+      const r = raioEm(h) * 0.6;
+      m.ponto(Math.cos(a) * r, h * 0.94, -Math.sin(a) * r, U, V, [0.3, 0.32, 0.34]);
       m.normais.push(Math.cos(a) * 0.8, 0.6, -Math.sin(a) * 0.8);
     }
   }
@@ -234,8 +224,10 @@ export function criarCopaCheia(semente: number, tufos: number, { ponta = 0.75, f
       const [b, e] = [a + s.entre(-1.25, 1.25), s.entre(-0.35, 1.3)];
       fora.set(Math.cos(b) * Math.cos(e), Math.sin(e), Math.sin(b) * Math.cos(e));
       lado.set(-fora.z, s.entre(-0.4, 0.4), fora.x).normalize();
-      cima.crossVectors(lado, fora).multiplyScalar(Math.sign(s.valor() - 0.25));
-      const [u0, v0, u1, v1] = RAMOS[s.inteiro(0, 3)]!;
+      // O claro da textura fica para cima.
+      cima.crossVectors(fora, lado).multiplyScalar(-1);
+      if (cima.y < 0) cima.negate();
+      const [u0, v0, u1, v1] = TUFOS[s.inteiro(0, 3)]!;
       const inicio = m.quantos;
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
         // A ponta dobra para dentro: a bola fica redonda no contorno.
@@ -244,7 +236,7 @@ export function criarCopaCheia(semente: number, tufos: number, { ponta = 0.75, f
         const py = centro.y + (fora.y * dentro + lado.y * x * 0.62 + cima.y * y * 0.62) * largo * 0.42;
         const pz = centro.z + (fora.z * dentro + lado.z * x * 0.62 + cima.z * y * 0.62) * largo;
         const alto = limitar((py - centro.y) / (largo * 0.42) * 0.5 + 0.5, 0, 1);
-        const luz = misturar(0.3, 1.15, alto) * claro * misturar(0.72, 1.08, h);
+        const luz = misturar(0.5, 1.12, alto) * claro * misturar(0.7, 1.08, h);
         m.ponto(px, py, pz, x < 0 ? u0 : u1, y < 0 ? v0 : v1, [luz, luz, luz]);
         n.set(fora.x + Math.cos(a) * 0.5, fora.y + 0.45, fora.z + Math.sin(a) * 0.5).normalize();
         m.normais.push(n.x, n.y, n.z);

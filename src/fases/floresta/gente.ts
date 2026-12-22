@@ -10,7 +10,7 @@ import { alcancar, virarNoMundo } from './membros';
 const CIMA = new Vector3(0, 1, 0);
 
 /** Corpo do elenco com material da mata. `tinta` troca a cor de um dos panos. */
-function vestir(modelo: Modelo, animacoes: Modelo, tinta: Record<string, Color> = {}): Personagem {
+export function vestir(modelo: Modelo, animacoes: Modelo, tinta: Record<string, Color> = {}): Personagem {
   const p = new Personagem('buck', { objeto: copiarModelo(modelo), animacoes: animacoes.animacoes });
   const copias = new Map<Material, MeshPhongMaterial>();
   p.raiz.traverse(o => {
@@ -65,10 +65,12 @@ interface Porte {
   sabre: Vector3;
 }
 
-const PORTES: Record<'peito' | 'alto' | 'golpe' | 'baixo', Porte> = {
+const PORTES: Record<'peito' | 'alto' | 'golpe' | 'baixo' | 'roda', Porte> = {
   peito: { lugar: new Vector3(-0.2, -0.2, 0.2), sabre: new Vector3(0.62, 0.46, 0.6) },
   alto: { lugar: new Vector3(-0.17, 0.2, 0.26), sabre: new Vector3(0.18, 0.86, 0.45) },
   golpe: { lugar: new Vector3(-0.12, -0.1, 0.36), sabre: new Vector3(0.12, 0.02, 1) },
+  // Lâmina deitada, apontada para o meio da roda.
+  roda: { lugar: new Vector3(-0.14, -0.06, 0.34), sabre: new Vector3(0.06, 0.1, 1) },
   baixo: { lugar: new Vector3(-0.22, -0.4, 0.2), sabre: new Vector3(0.35, -0.42, 0.8) },
 };
 
@@ -135,14 +137,14 @@ export class Serrador {
     p.atualizar(dt);
     for (const osso of ['coluna', 'peito', 'pescoco']) p.girarOsso(osso, CIMA, (-this.#giroDasPernas * 0.94) / 3);
 
-    const nome = l.estado === 'avisando' ? 'alto' : l.estado === 'investindo' ? 'golpe' : l.estado === 'cansado' ? 'baixo'
+    const nome = l.estado === 'avisando' ? 'alto' : l.estado === 'investindo' ? 'golpe' : l.estado === 'cansado' ? 'baixo' : l.estado === 'fechando' ? 'roda'
       : l.estado === 'em_volta' ? (Math.sin(this.#tempo * 1.4 + this.qual * 2) > 0.1 ? 'alto' : 'peito') : 'peito';
     const alvo = PORTES[nome];
     const pressa = nome === 'golpe' ? 16 : 8;
     const k = 1 - Math.exp(-pressa * dt);
     this.#lugar.lerp(alvo.lugar, k);
     this.#sabre.lerp(alvo.sabre, k);
-    this.#porSerra(rumo, nome === 'alto' || nome === 'golpe' ? 1 : 0.35);
+    this.#porSerra(rumo, nome === 'alto' || nome === 'golpe' || nome === 'roda' ? 1 : 0.35);
   }
 
   #porSerra(rumo: number, giro: number): void {
