@@ -89,6 +89,9 @@ function caminhao(): BufferGeometry {
   const { topo, de, ate, largura } = BAU;
   return mergeGeometries([
     pintada(lateral([[de, 1.05], [ate, 1.05], [ate, topo - 0.05], [de, topo - 0.05]], largura, 0.05), '#ffffff'),
+    // Travessas no teto e nos lados, e a quina de metal.
+    ...Array.from({ length: 9 }, (_, i) => pintada(new BoxGeometry(largura + 0.13, topo - 1.1, 0.07).translate(0, (topo + 1.1) / 2 + 0.012, de + 0.25 + i * 1), '#d2d2d4')),
+    ...[-1, 1].map(l => pintada(new BoxGeometry(0.09, 0.09, ate - de + 0.1).translate(l * (largura / 2 + 0.03), topo - 0.03, (ate + de) / 2), '#8d8f98')),
     pintada(lateral([[ate + 0.25, 0.6], [ate + 2.6, 0.6], [ate + 2.65, 1.5], [ate + 2.2, 2.65], [ate + 0.25, 2.7]], 2.3), '#c8c8cc'),
     pintada(lateral([[ate + 1.2, 1.6], [ate + 2.6, 1.6], [ate + 2.2, 2.45], [ate + 1.2, 2.45]], 2.34, 0.02), VIDRO),
     pintada(new BoxGeometry(1.1, 0.4, 8.2).translate(0, 0.85, -0.6), '#101014'),

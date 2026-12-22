@@ -423,8 +423,9 @@ export default function ponte(ctx: Contexto): Fase {
     momento = 'teto';
     tempo = 0;
     teto.vs = 2.4;
-    conversivelZ = caminhaoZ - 17;
+    conversivelZ = caminhaoZ - 20;
     conversivel.visible = true;
+    tela.cortar(0, VISTA_DO_TETO);
     som.tocar('lataria');
     camera.tremer(0.6);
     entrada.vibrar(1, 0.25);
@@ -441,7 +442,7 @@ export default function ponte(ctx: Contexto): Fase {
     prancha.posicao.set(FAIXAS[0], BAU.topo + 0.03, caminhaoZ + teto.s);
     agora.posicao.copy(prancha.posicao);
     agora.giro.setFromAxisAngle(CIMA, (prancha.trocada ? Math.PI : 0) + 0.7 * degrau(0, 0.5, tempo));
-    if (!cabecas && tempo > 1) {
+    if (!cabecas && tempo > 2.1) {
       cabecas = true;
       painel.cabecas(personagem.id);
     }
@@ -476,6 +477,8 @@ export default function ponte(ctx: Contexto): Fase {
   }
 
   const VISTA_BASE: Vista = { volta: -0.1, distancia: 4.1, altura: 1.55, mira: 0.95, desvio: 0.95, campo: 60 };
+  /** De frente, por cima do baú: a ponte inteira fica atrás dele e nenhum poste cruza a tela. */
+  const VISTA_DO_TETO: Vista = { volta: -2.9, distancia: 4.3, altura: 1.15, mira: 0.95, desvio: 0.75, campo: 60 };
   function vista(): Vista {
     const { rapidez, noAr, tempoNoAr, posicao } = prancha;
     const v01 = limitar((rapidez - 14) / 16, 0, 1);
@@ -517,7 +520,7 @@ export default function ponte(ctx: Contexto): Fase {
       return tela.mirar(camera, visto, 0, { volta: 0.5, distancia: 5, altura: 2.4, mira: 0.7, desvio: 0.4, campo: 66 }, { taxa: 3 }, dt);
     }
     if (momento === 'teto') {
-      return tela.mirar(camera, visto, 0, { volta: 2.62, distancia: 4.6, altura: 1.5, mira: 0.9, desvio: 0.95, campo: 62 }, { taxa: 2.6 }, dt);
+      return tela.mirar(camera, visto, 0, { ...VISTA_DO_TETO, altura: 1.15 + 0.25 * degrau(0, 3, tempo) }, { taxa: 2.6 }, dt);
     }
     const daTorre = torre >= 0 || pousado < 0.95;
     const treme = degrau(0.34, LIMITE, Math.abs(a)) * 0.05 + limitar((prancha.rapidez - 24) / 12, 0, 1) * 0.03;
