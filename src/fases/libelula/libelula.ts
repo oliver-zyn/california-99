@@ -90,8 +90,8 @@ function suavizar(g: BufferGeometry): void {
   junta.dispose();
 }
 
-const OCRE = [0.62, 0.55, 0.19] as const;
-const PRETO = [0.05, 0.055, 0.035] as const;
+const OCRE = [0.80, 0.68, 0.16] as const;
+const PRETO = [0.022, 0.024, 0.02] as const;
 
 function pintarTorax(): DataTexture {
   return pintarTextura(512, 512, (u, v) => {
@@ -100,9 +100,9 @@ function pintarTorax(): DataTexture {
     const torce = fractal(u * 4, v * 4, 4, 31, 4) * 0.42;
     const onda = Math.sin((v * 3.4 + lado * 0.9 + torce) * TAU);
     const rasgo = degrau(-0.12, 0.2, fractal(u * 7 + 0.3, v * 5, 4, 53, 7));
-    const faixa = degrau(0.5, 0.78, onda) * degrau(0.1, 0.3, lado) * rasgo * 0.8;
+    const faixa = degrau(0.5, 0.68, onda) * degrau(0.1, 0.24, lado) * rasgo * 0.95;
     const manchado = 0.8 + fractal(u * 14, v * 14, 3, 7, 14) * 0.5;
-    const verde = [0.15, 0.15, 0.06] as const;
+    const verde = [0.07, 0.07, 0.035] as const;
     return [0, 1, 2].map(i => misturar(misturar(PRETO[i]!, verde[i]!, 0.6 + torce), OCRE[i]! * manchado, faixa)) as [number, number, number];
   });
 }
@@ -289,6 +289,7 @@ export class Libelula extends Group {
       const torce = fractal(u * 7, v * 5, 4, 77, 7);
       return Math.sin((v * 21 + torce * 4.4) * TAU) * 0.5 + fractal(u * 40, v * 40, 2, 5, 40) * 0.3;
     }, 1.05);
+    // O reflexo rasante anda com a força: a casca fosca não acende na beira como plástico.
     const casca = (chave: string, opcoes: ConstructorParameters<typeof MeshPhongMaterial>[0], espelho: string, forca: number, curva = false) =>
       comReflexo(new MeshPhongMaterial(opcoes), panorama, chave, q => {
         q.fragmentShader = q.fragmentShader.replace(
@@ -298,7 +299,7 @@ export class Libelula extends Group {
           vec3 nM = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           float rasante = pow(1.0 - clamp(-dot(olhar, nM), 0.0, 1.0), 3.0);
           vec3 espelho = refletir(reflect(olhar, nM), 2.6);
-          outgoingLight += espelho * ${espelho} * (${forca.toFixed(2)} + 0.55 * rasante);
+          outgoingLight += espelho * ${espelho} * (${forca.toFixed(2)} + ${Math.min(0.55, forca * 3).toFixed(2)} * rasante);
           #include <opaque_fragment>`,
         );
         sombrear(q, this.claro);
@@ -314,8 +315,8 @@ export class Libelula extends Group {
           );
       });
 
-    const quitina = casca('quitina', { map: pintarTorax(), normalMap: rugas, normalScale: new Vector2(0.22, 0.22), shininess: 58, specular: '#b9b48a' }, 'vec3(0.55, 0.6, 0.5)', 0.2);
-    const anelada = casca('abdome', { map: pintarAbdome(), shininess: 64, specular: '#c9c4a2' }, 'vec3(0.6, 0.64, 0.62)', 0.2, true);
+    const quitina = casca('quitina', { map: pintarTorax(), normalMap: rugas, normalScale: new Vector2(0.22, 0.22), shininess: 26, specular: '#4a4838' }, 'vec3(0.55, 0.6, 0.5)', 0.08);
+    const anelada = casca('abdome', { map: pintarAbdome(), shininess: 28, specular: '#504e42' }, 'vec3(0.6, 0.64, 0.62)', 0.08, true);
     const metal = casca('cabeca', { color: '#0c4030', normalMap: rugas, normalScale: new Vector2(0.6, 0.6), shininess: 60, specular: '#8fd8b0' }, 'vec3(0.34, 0.64, 0.5)', 0.24);
     const borda = casca('borda', { color: '#3b2a14', shininess: 60, specular: '#c9a878' }, 'vec3(0.6, 0.5, 0.38)', 0.12);
     const escuro = casca('escuro', { color: '#17170f', shininess: 60, specular: '#8a8a70' }, 'vec3(0.5, 0.52, 0.45)', 0.16);
