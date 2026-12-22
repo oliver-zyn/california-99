@@ -52,7 +52,7 @@ const ENSAIOS = 2;
 const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', peso: 1.4 } as const;
 const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,0,.7)', peso: 1.4 } as const;
 const VALOR = { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, peso: 1.35 } as const;
-const ROTULO = { altura: 26, cor: '#cfd4df', fio: FIO, peso: 1.2 } as const;
+const ROTULO = { altura: 26, cor: '#c3c9d5', fio: FIO, peso: 1.2 } as const;
 const TITULO = { altura: 46, cor: '#ffffff', alinhar: 'centro', peso: 1.25, fio: FIO } as const;
 /** Meia largura do meio da tela, onde fica quem joga. */
 const CORREDOR = 150;
