@@ -369,8 +369,12 @@ def pele(c, cos, tornozelo=None, pintar=None, res=1024, aspereza=0.52):
     return p
 
 
+# O globo do olho não usa os cantos da textura: ali ficam as cores lisas da boca.
+CANTOS = {"dente": (0.05, 0.05), "lingua": (0.95, 0.05), "garganta": (0.05, 0.95)}
+
+
 def olhos(c, iris, dentes=False):
-    """Olhos e, atrás dos lábios, os dentes de cima ou só um fundo preto."""
+    """Olhos e, atrás dos lábios, o interior da boca (dentes, língua e garganta) ou só um fundo preto."""
     faces = np.concatenate([BASE["f_l_eye"], BASE["f_r_eye"]])
     faces = [f for f in faces if c.v[f].mean(0)[2] > c.olho[2] - 0.0125]
     usados = np.unique(np.concatenate(faces))
@@ -382,20 +386,29 @@ def olhos(c, iris, dentes=False):
     uv = np.array([d[k, :2] * 0.5 + 0.5 for q in f for k in q])
     perto = (np.abs(c.v[:13380, 0]) < 0.004) & (np.abs(c.v[:13380, 1] - c.olho[1] + 0.071) < 0.010)
     fundo, k = c.v[:13380][perto, 2].max() - 0.013, len(v)
+    boca = np.zeros(0, int)  # o que desce com o queixo
     if dentes:
         v = v - [0, 0, 0.0012]  # a pálpebra passa rente ao globo quando fecha
         x = np.linspace(-0.021, 0.021, 9)
         z = fundo + 0.0015 - 0.013 * (x / 0.021) ** 2
-        alto = c.olho[1] + BOCA + 0.0005
-        v = np.concatenate([v] + [np.stack([x, np.full(9, alto + dy), z], 1) for dy in (0.0, 0.0085)])
-        f += [[k + i, k + i + 1, k + i + 10, k + i + 9] for i in range(8)]
-        uv = np.concatenate([uv, np.tile([0.5, 0.12], (32, 1))])
-        # Atrás deles, no preto da pupila, o fundo da boca aberta.
-        k = len(v)
-        z = z - 0.014
-        v = np.concatenate([v] + [np.stack([x * 1.3, np.full(9, alto + dy), z], 1) for dy in (-0.034, 0.014)])
-        f += [[k + i, k + i + 1, k + i + 10, k + i + 9] for i in range(8)]
-        uv = np.concatenate([uv, np.full((32, 2), 0.5)])
+        linha = c.olho[1] + BOCA
+
+        def tira(cor_, *bordas):
+            """Faixas de lado a lado da boca, de baixo para cima: (altura, largura, z) de cada borda."""
+            nonlocal v, f, uv
+            k = len(v)
+            v = np.concatenate([v] + [np.stack([x * larg, np.broadcast_to(y, 9), q], 1) for y, larg, q in bordas])
+            n = len(bordas) - 1
+            f += [[k + 9 * b + i, k + 9 * b + i + 1, k + 9 * b + i + 10, k + 9 * b + i + 9] for b in range(n) for i in range(8)]
+            uv = np.concatenate([uv, np.tile(CANTOS[cor_], (32 * n, 1))])
+            return np.arange(k, len(v))
+        arco = 0.0012 * (1 - (x / 0.021) ** 2)
+        tira("dente", (linha - 0.0042 - arco, 1.0, z), (linha + 0.0085, 1.0, z))
+        baixo = tira("dente", (linha - 0.0105, 0.88, z - 0.0035), (linha - 0.0012 + arco, 0.88, z - 0.0035))
+        lingua = tira("lingua", (linha - 0.0100, 0.62, z - 0.007), (linha - 0.0048, 0.66, z - 0.009), (linha - 0.0030, 0.66, z - 0.020),
+                      (linha - 0.0050, 0.6, z - 0.034))
+        boca = np.concatenate([baixo, lingua])
+        tira("garganta", (linha - 0.034, 1.3, z - 0.036), (linha + 0.014, 1.3, z - 0.036))
         for lado in (-1, 1):  # e o canto do olho, que o globo não alcança
             k, (x, y, z) = len(v), c.olho * [lado, 1, 1]
             v = np.concatenate([v, [[x + a * 0.017, y + b * 0.007, z - 0.003] for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]])
@@ -407,7 +420,13 @@ def olhos(c, iris, dentes=False):
                                 [-x, y + .009, fundo - .004]]])
         f.append([k, k + 1, k + 2, k + 3])
         uv = np.concatenate([uv, np.full((4, 2), 0.5)])
-    p = Peca("olhos", v, f, np.clip(uv, 0, 1), m.so("cabeca", len(v)), aspereza=0.12)
+    w = m.so("cabeca", len(v))
+    w[boca] = m.so("queixo", len(boca))
+    p = Peca("olhos", v, f, np.clip(uv, 0, 1), w, aspereza=0.12)
+    if len(boca):  # dente curvo pega o sol de um lado só e parece quebrado: as normais olham quase todas para a frente
+        p.n = m.normais(v, f)
+        for i in range(len(usados), len(v) - 8):
+            p.n[i] = unit(np.array([p.n[i][0] * 0.35, p.n[i][1] * 0.35, 1.0]))
     g = (np.stack(np.meshgrid(np.arange(128), np.arange(128)), -1) + 0.5) / 64 - 1
     r = np.linalg.norm(g, axis=-1)
     img = np.ones((128, 128, 3)) * cor("#d8d2ca")
@@ -416,6 +435,10 @@ def olhos(c, iris, dentes=False):
     img = misturar(img, [0.01, 0.01, 0.015], rampa(r, 0.23, 0.18))
     img = misturar(img, [1, 1, 1], rampa(np.hypot(g[..., 0] + 0.16, g[..., 1] - 0.2), 0.10, 0.06))
     p.imagem = img * (1 - 0.35 * rampa(g[..., 1], 0.15, 0.6))[..., None]
+    if dentes:
+        for nome, tom in (("dente", "#d2c8b6"), ("lingua", "#8a3c38"), ("garganta", "#2c0e10")):
+            a, b = (np.array(CANTOS[nome]) > 0.5) * 114
+            p.imagem[b:b + 14, a:a + 14] = cor(tom)
     return p
 
 

@@ -38,8 +38,8 @@ def _pesos_calca(c, p, faces, lado, cintura, gancho, barra):
     canela = rampa(y, joelho + 0.07, joelho - 0.07)
     w = np.zeros((len(p), m.N_OSSOS))
     w[:, INDICE["quadril"]] = 1 - coxa
-    # A barra comprida descansa no pé: presa só na canela, ela entra no chão quando a perna inclina.
-    pe = 0.85 * rampa(y, barra + 0.16, barra + 0.02) * (barra < 0.12)
+    # A barra acompanha um pouco o pé, para o cano do tênis não furar o pano. Muito, ela esconderia a sola na corrida.
+    pe = 0.55 * rampa(y, barra + 0.16, barra + 0.02) * (barra < 0.12)
     for l, k in (("E", esquerda), ("D", 1 - esquerda)):
         w[:, INDICE[f"coxa_{l}"]] = coxa * k * (1 - canela)
         w[:, INDICE[f"canela_{l}"]] = coxa * k * canela * (1 - pe)
@@ -216,10 +216,11 @@ def _contorno(n):
     return x, z, meio
 
 
-def calcados(c, cano, cores, pintar, res=(512, 256), n=20):
-    """Par de calçados. `cano`: altura da boca do cano."""
+def calcados(c, cano, cores, pintar, res=(512, 256)):
+    """Par de calçados. `cano`: altura da boca do cano. Com uma quarta cor, o tênis leva a meia, que aparece quando a barra sobe."""
     bota = cano > 0.15
-    sola = 0.034 if bota else 0.027
+    n = 20 if bota else 26
+    sola = 0.036 if bota else 0.030
     x0, z0, meio = _contorno(n)
     aneis = [  # altura, calcanhar, bico, meia largura
         (0.004, -.074, .176, .040), (0.000, -.070, .170, .036), (0.004, -.082, .188, .046),
@@ -227,12 +228,19 @@ def calcados(c, cano, cores, pintar, res=(512, 256), n=20):
         (sola + .022, -.080, .184, .0465), (sola + .038, -.079, .172, .0445), (sola + .048, -.077, .146, .0415),
         (sola + .060, -.075, .105, .0385), (sola + .076, -.073, .070, .0365),
     ]
-    if bota:
-        aneis += [(0.128, -.071, .056, .0385), (0.165, -.073, .050, .0425), (0.205, -.079, .047, .0480),
-                  (cano, -.084, .046, .0520), (cano + .003, -.081, .043, .0495), (cano - .02, -.076, .038, .0440)]
+    if bota:  # sola com vira, bico alto e cano que aperta no tornozelo e abre em cima
+        aneis = [
+            (0.004, -.074, .172, .041), (0.000, -.070, .166, .037), (0.004, -.085, .192, .0495),
+            (sola * .9, -.088, .197, .0525), (sola, -.086, .194, .0510), (sola + .002, -.076, .183, .0445),
+            (sola + .024, -.078, .185, .0480), (sola + .042, -.077, .170, .0455), (sola + .052, -.075, .138, .0415),
+            (sola + .066, -.072, .098, .0380), (sola + .084, -.066, .066, .0350), (0.150, -.066, .052, .0365),
+            (0.180, -.073, .049, .0430), (0.210, -.080, .049, .0490), (cano, -.084, .049, .0525),
+            (cano + .005, -.080, .045, .0490), (cano - .02, -.074, .038, .0430)]
     else:
-        aneis += [(cano, -.071, .050, .0370), (cano + .003, -.067, .046, .0340), (cano - .02, -.058, .036, .0260)]
-    vs, fs, uvs, ws, loc = [], [], [], [], []
+        aneis += [(cano, -.066, .050, .0370), (cano + .003, -.062, .046, .0340), (cano - .02, -.058, .036, .0260)]
+        if len(cores) > 3:
+            aneis += [(cano - .01, -.052, .034, .0310), (cano + .045, -.047, .028, .0310), (cano + .125, -.050, .032, .0350)]
+    vs, fs, uvs, ws, loc, qual = [], [], [], [], [], []
     for lado, l, s in (("E", "l", 1), ("D", "r", -1)):
         torno, bico, bola = c.jt[f"{l}-ankle"], c.jt[f"{l}-foot-2"], c.jt[f"{l}-foot-1"]
         frente = (bico - torno) * [1, 0, 1]
@@ -247,15 +255,17 @@ def calcados(c, cano, cores, pintar, res=(512, 256), n=20):
                 r = np.sin(np.linspace(0, 2 * np.pi, n, endpoint=False))
                 x = x * (1 - redondo) + r * hw * redondo
             yy = y + (0.010 * rampa(z, 0.13, 0.19) if y < 0.05 else 0)
-            if not bota and i >= 11:
-                yy = yy + 0.012 * rampa(np.abs(z - 0.0), 0.03, 0.07)
+            if bota and i < 3:  # o vão entre o salto e a planta
+                yy = yy + 0.016 * rampa(z, -.034, -.022) * rampa(z, .058, .036)
+            if not bota and 11 <= i <= 13:
+                yy = yy + 0.012 * rampa(z, 0.03, 0.07)
             sobe = c.jt[f"{l}-knee"] - torno
             desvio = sobe / sobe[1] * max(y - 0.10, 0)
             ponto = torno * [1, 0, 1] + lat * x[:, None] + frente * z[:, None] + [0, 1, 0] * np.reshape(yy, (-1, 1))
             v.append(ponto + desvio * [1, 0, 1])
             lo.append(np.stack([x * s, np.broadcast_to(yy, z.shape), z], 1))
         v.append(np.tile(v[1].mean(0), (1, 1)))
-        lo.append(np.tile([[0, 0, .05]], (1, 1)))
+        lo.append(np.array([[0, 0, .05]]))
         # o primeiro anel fecha a sola por baixo
         nr = len(aneis)
         v, lo = np.concatenate(v), np.concatenate(lo)
@@ -273,18 +283,18 @@ def calcados(c, cano, cores, pintar, res=(512, 256), n=20):
         w[:, INDICE[f"pe_{lado}"]] = (1 - dedo) * (1 - cn)
         w[:, INDICE[f"canela_{lado}"]] = cn
         fs += [[int(i + len(v) * len(vs)) for i in q] for q in f]
-        vs.append(v), uvs.extend(uv), ws.append(w), loc.append(lo)
+        vs.append(v), uvs.extend(uv), ws.append(w), loc.append(lo), qual.append(np.append(np.repeat(np.arange(nr), n), 0))
     v = np.concatenate(vs)
-    p = Peca("calcados", v, fs, uvs, m.limitar(np.concatenate(ws)), aspereza=0.35 if bota else 0.55)
+    p = Peca("calcados", v, fs, uvs, m.limitar(np.concatenate(ws)), aspereza=0.86 if bota else 0.70)
     p.n = m.normais(v, fs)
-    mapa, cheio = m.rasterizar(p, res, l=np.concatenate(loc))
+    mapa, cheio = m.rasterizar(p, res, l=np.concatenate(loc), anel=np.concatenate(qual))
     p.imagem = m.sangrar(np.clip(pintar(mapa, sola, cano, cores), 0, 1), cheio)
     return p
 
 
 def pintar_tenis(mapa, sola, cano, cores):
-    """Tênis baixo: sola e biqueira claras, cadarço e uma faixa curva na lateral."""
-    corpo, claro, faixa = cores
+    """Tênis baixo: sola e biqueira claras, cadarço, uma faixa curva na lateral e a meia."""
+    corpo, claro, faixa, *meia = cores
     x, y, z = np.moveaxis(mapa["l"], -1, 0)
     img = np.ones(mapa["p"].shape) * corpo
     img = misturar(img, faixa, rampa(np.abs(y - (sola + .014 + .9 * np.maximum(z - .0, 0) * .35)), .0075, .0055)
@@ -294,15 +304,19 @@ def pintar_tenis(mapa, sola, cano, cores):
     img = misturar(img, corpo * 0.6, cad * 0.8)
     img = misturar(img, claro, cad * ((z * 1000 // 7) % 2 == 0))
     img = misturar(img, claro, y < sola + .001)
-    img = misturar(img, faixa, (np.abs(y - sola * .62) < .0022) * (z > -.2))
-    img = misturar(img, claro * 0.45, (y < .002))
-    img = misturar(img, corpo * 0.25, (y > cano - .019) * (mapa["n"][..., 1] < -.2))
+    # A sola inteira é clara, por baixo também: é ela que mostra o pé na passada. Os riscos são o desenho da borracha.
+    img = misturar(img, claro * 0.80, (np.abs(y - sola * .68) < .0016) * (y < sola))
+    img = misturar(img, claro * 0.78, (y < .002) * ((z * 1000 // 9) % 2 == 0))
+    img = misturar(img, corpo * 0.25, (y > cano - .019) * (mapa["n"][..., 1] < -.2) * (mapa["anel"] < 13.5))
+    if meia:
+        img = misturar(img, meia[0] * (0.86 + 0.14 * np.cos(y * 2 * np.pi / .0045))[..., None], mapa["anel"] > 13.2)
     return img * (0.88 + 0.24 * ruido(mapa["p"], 160, 2))[..., None]
 
 
 def pintar_bota(mapa, sola, cano, cores):
-    """Bota preta de cano médio, com cadarço claro e sola grossa."""
-    corpo, claro, faixa = cores
+    """Bota preta de cano médio, com cadarço claro, vinco no tornozelo e sola grossa com salto."""
+    corpo, claro, faixa = cores[:3]
+    borracha = cores[3] if len(cores) > 3 else corpo * 0.5
     x, y, z = np.moveaxis(mapa["l"], -1, 0)
     img = np.ones(mapa["p"].shape) * corpo
     frente = (z > np.interp(y, [.06, .09, .13, .3], [.06, .045, .030, .022])) * (np.abs(x) < .017) * (y > sola + .040)
@@ -311,5 +325,11 @@ def pintar_bota(mapa, sola, cano, cores):
     img = misturar(img, faixa, (np.abs(y - sola - .003) < .0016) * 0.8)
     img = misturar(img, corpo * 1.7, rampa(np.abs(z - .148 + (y - sola) * .4), .0022, .0010) * (y > sola + .004) * .6)
     img = misturar(img, corpo * 1.8, (np.abs(y - cano + .012) < .0018) * .7)
-    img = misturar(img, corpo * 0.5, y < sola)
+    # Couro gasto no bico, no salto e na boca; vincos onde o tornozelo dobra.
+    img = misturar(img, corpo * 1.55, rampa(z, .135, .178) * (y > sola) * .7)
+    img = misturar(img, corpo * 1.45, rampa(y, cano - .05, cano) * .5)
+    img = misturar(img, corpo * 0.45, rampa(np.sin((y + .25 * z) * 2 * np.pi / .017), .35, .95) * rampa(np.abs(y - .128), .030, .012) * .8)
+    img = misturar(img, borracha, y < sola + .0005)
+    img = misturar(img, borracha * 0.55, (np.abs(y - sola * .55) < .0018) * (y > .006))
+    img = misturar(img, borracha * 0.5, (y < .018) * (mapa["n"][..., 1] < -.5) * ((z * 1000 // 10) % 2 == 0))
     return img * (0.8 + 0.4 * ruido(mapa["p"], 120, 2))[..., None]
