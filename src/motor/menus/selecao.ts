@@ -17,7 +17,7 @@ import { degrau, entradaSaida, limitar, misturar, saidaCubica } from '../contas'
 import { pintarTextura } from '../efeitos/texturas';
 import { luzAmbiente } from '../luz';
 import type { Elenco } from '../modelos';
-import { escrever, escreverNumero } from '../painel/fonte';
+import { escrever, escreverNumero, larguraInclinada } from '../painel/fonte';
 import type { Personagem } from '../personagem';
 import { fractal } from '../sorteio';
 import { type Escolha, type IdPersonagem, PERSONAGENS } from '../tipos';
@@ -33,6 +33,21 @@ const A = 2.39;
 /** Distância do eixo até a face da frente. */
 const R = 2.2;
 const GIRO = 0.5;
+const TITULO = 'PLAYER SELECT';
+const ALTURA_DO_TITULO = 72;
+
+/** O que cobre o canto de cima à direita, no quadro de 1440 × 1080. */
+export interface Coberto {
+  esquerda: number;
+  fundo: number;
+}
+
+/** Quanto quem está na tela e os atributos descem para não entrar embaixo do canto. */
+export const descida = (canto?: { fundo: number }): number => Math.max(0, (canto?.fundo ?? 0) - 420);
+
+/** Centro do título no quadro de 1440: no meio, ou mais à esquerda para acabar antes de `livre`. */
+export const centroDoTitulo = (livre = Infinity): number =>
+  Math.min(724, livre - 20 - larguraInclinada(TITULO, ALTURA_DO_TITULO) / 2);
 
 type Canto = [number, number, number];
 
@@ -177,7 +192,8 @@ export class Selecao {
     for (const p of this.#opcoes[this.indice]!.gente) p.tocar(PERSONAGENS[p.id].toca, { transicao: 0 });
   }
 
-  desenhar(renderer: WebGLRenderer, g: CanvasRenderingContext2D, aspecto: number, dt: number): void {
+  /** `coberto` é o que tapa o canto de cima, se houver. */
+  desenhar(renderer: WebGLRenderer, g: CanvasRenderingContext2D, aspecto: number, dt: number, coberto?: Coberto): void {
     this.#tempo += dt;
     this.#giro = Math.min(1, this.#giro + dt / GIRO);
     this.#contagem = Math.min(1, this.#contagem + dt / (this.#giro < 0.7 ? Infinity : 0.75));
@@ -197,19 +213,22 @@ export class Selecao {
     camera.aspect = aspecto;
     camera.position.set(0, 0.09, 7.5);
     camera.lookAt(new Vector3(0, 0.09, 0));
+    const desce = descida(coberto);
+    if (desce) camera.setViewOffset(aspecto * 1080, 1080, 0, -desce, aspecto * 1080, 1080);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     renderer.render(this.#cena, camera);
-    this.#escrever(g);
+    this.#escrever(g, coberto);
   }
 
-  #escrever(g: CanvasRenderingContext2D): void {
+  #escrever(g: CanvasRenderingContext2D, coberto?: Coberto): void {
     const { width: l, height: a } = g.canvas;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, l, a);
     const u = a / 1080;
     g.setTransform(u, 0, 0, u, l / 2 - 720 * u, 0);
-    escrever(g, 'PLAYER SELECT', 724, 108, {
-      altura: 72,
+    escrever(g, TITULO, centroDoTitulo(coberto?.esquerda), 108, {
+      altura: ALTURA_DO_TITULO,
       cor: '#eaf0ff',
       tipo: 'vazada',
       alinhar: 'centro',
@@ -260,7 +279,7 @@ export class Selecao {
       g.fillRect(daDireita ? x + 212 - cheio : x + 2, y + 2.5, cheio, 9);
     };
     linhas.forEach(([nomeE, valorE, nomeD, valorD], i) => {
-      const y = 455 + i * 84;
+      const y = 455 + descida(coberto) + i * 84;
       escrever(g, nomeE, 352, y, { altura: 29, cor: claro, alinhar: 'direita', peso: 1.15 });
       barra(136, y + 41, valorE, true);
       escreverNumero(g, numero(valorE), 530, y - 4, { altura: 39, cor: claro, peso: 1.45 });

@@ -82,6 +82,12 @@ export class Musica {
     return this.#caixa !== null;
   }
 
+  /** Lugar do player, em pixels a partir do canto de cima à esquerda do jogo; undefined sem player. */
+  get lugarDoPlayer(): { esquerda: number; fundo: number } | undefined {
+    const c = this.#caixa;
+    return c ? { esquerda: c.offsetLeft, fundo: c.offsetTop + c.offsetHeight } : undefined;
+  }
+
   /** Procura o arquivo guardado numa visita anterior. */
   async lembrar(): Promise<void> {
     try {

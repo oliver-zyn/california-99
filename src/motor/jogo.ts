@@ -509,9 +509,14 @@ export class Jogo {
         this.#limparMenu();
         this.#chamada();
         break;
-      case 'selecao':
-        this.#selecao.desenhar(renderer, g, aspecto, dt);
+      case 'selecao': {
+        const player = this.#musica.lugarDoPlayer;
+        const u = this.#tela.unidade;
+        // De pixels para o quadro de 1440 × 1080, centrado na tela.
+        const coberto = player && { esquerda: player.esquerda / u - aspecto * 540 + 720, fundo: player.fundo / u };
+        this.#selecao.desenhar(renderer, g, aspecto, dt, coberto);
         break;
+      }
       case 'proxima':
         desenharProxima(g, this.#sim, this.#perdeu ? 'CONTINUE?' : 'NEXT GAME?');
         break;
