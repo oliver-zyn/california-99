@@ -114,6 +114,7 @@ export class Rua {
     m('estrela').specular.set('#3a2a24');
     for (const nome of ['vitrine', 'letreiro_luz']) {
       const { map, side } = m(nome);
+      m(nome).dispose();
       const aceso = new MeshBasicMaterial({ map, side, vertexColors: true, color: nome === 'vitrine' ? '#e8e0ec' : '#ded8d4' });
       aceso.name = nome;
       this.#materiais.set(nome, aceso);

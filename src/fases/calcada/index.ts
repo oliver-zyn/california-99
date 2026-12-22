@@ -320,8 +320,10 @@ export default function calcada(ctx: Contexto): Fase {
       // Um carro vai passar às costas dele: a câmera encosta, para ficar na frente do carro.
       const atras = transito.carros.filter(c => c.z < p.z - 1.1 && c.z > p.z - 5 && Math.abs(c.x - p.x) < 13).map(c => p.z - c.z - 1.4);
       if (atras.length) {
-        plano.distancia = limitar(Math.min(...atras), 1.05, 2.4);
-        plano.altura = 1.6;
+        const cabe = Math.min(...atras);
+        plano.distancia = limitar(cabe, 1.05, 2.4);
+        // Sem espaço entre os dois, passa por cima até da van.
+        plano.altura = cabe < 1.05 ? 2.35 : 1.6;
         return 7;
       }
     }
