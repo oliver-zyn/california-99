@@ -1,29 +1,40 @@
 import {
-  AdditiveBlending, Color, type ColorRepresentation, CustomBlending, DstColorFactor, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor,
-  type PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, ZeroFactor,
+  AddEquation, AdditiveBlending, Color, type ColorRepresentation, CustomBlending, DstColorFactor, Group, InstancedBufferAttribute, InstancedBufferGeometry,
+  Mesh, OneFactor, type PerspectiveCamera, PlaneGeometry, ReverseSubtractEquation, ShaderMaterial, type ShaderMaterialParameters, Vector3, ZeroFactor,
 } from 'three';
 import { aproximar, limitar } from '../../motor/contas';
 
 const plano = () => new PlaneGeometry(2, 2);
 
-/**
- * Curva de contraste da imagem inteira: `cor × (cor + sombra)`. Escurece o que é escuro e segura o claro. É só uma
- * mistura da placa de vídeo, sem passada extra. Fica por cima da cena e por baixo dos reflexos da lente.
- */
-export class Contraste extends Mesh<PlaneGeometry, ShaderMaterial> {
-  constructor(sombra: number) {
+/** Um valor só, misturado com a tela inteira pela placa de vídeo, sem passada extra. */
+class Lavagem extends Mesh<PlaneGeometry, ShaderMaterial> {
+  constructor(valor: number, ordem: number, mistura: Pick<ShaderMaterialParameters, 'blendEquation' | 'blendSrc' | 'blendDst'>) {
     super(
       plano(),
       new ShaderMaterial({
         transparent: true, depthTest: false, depthWrite: false,
-        blending: CustomBlending, blendSrc: DstColorFactor, blendDst: DstColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-        uniforms: { sombra: { value: sombra } },
+        blending: CustomBlending, blendEquationAlpha: AddEquation, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, ...mistura,
+        uniforms: { valor: { value: valor } },
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: 'uniform float sombra; void main() { gl_FragColor = vec4(vec3(sombra), 1.0); }',
+        fragmentShader: 'uniform float valor; void main() { gl_FragColor = vec4(vec3(valor), 1.0); }',
       }),
     );
     this.frustumCulled = false;
-    this.renderOrder = 890;
+    this.renderOrder = ordem;
+  }
+}
+
+/**
+ * Curva de contraste da imagem inteira: `c × (c + ganho)`, com `c` já sem o véu de `preto`. Fecha a sombra e segura o
+ * claro. Fica por cima da cena e por baixo dos reflexos da lente.
+ */
+export class Contraste extends Group {
+  constructor(preto: number, ganho: number) {
+    super();
+    this.add(
+      new Lavagem(preto, 889, { blendEquation: ReverseSubtractEquation, blendSrc: OneFactor, blendDst: OneFactor }),
+      new Lavagem(ganho, 890, { blendEquation: AddEquation, blendSrc: DstColorFactor, blendDst: DstColorFactor }),
+    );
   }
 }
 

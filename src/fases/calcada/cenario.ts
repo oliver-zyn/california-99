@@ -54,8 +54,8 @@ interface CarroNaAvenida {
 /** Tudo o que se vê na rua, fora a gente: prédios, chão, mobiliário e o trânsito da avenida. */
 export class Rua {
   readonly raiz = new Group();
-  /** Luz sem sombra, vinda de trás da câmera: as costas do jogador se leem contra o sol. */
-  readonly preenchimento = new DirectionalLight('#c8bcd4', 0.58 * Math.PI);
+  /** Rebatida do outro lado da avenida, sem sombra: acende as fachadas e as costas do jogador, quase nada o chão. */
+  readonly preenchimento = new DirectionalLight('#d8ccd4', 0.95 * Math.PI);
 
   #pecas: Pecas = new Map();
   #materiais = new Map<string, Material>();
@@ -66,7 +66,7 @@ export class Rua {
   readonly #neons: Neon[] = [];
 
   async carregar(mapa: Mapa, semente: number): Promise<void> {
-    this.preenchimento.position.set(0.75, 0.3, -1);
+    this.preenchimento.position.set(1.2, 0.1, -0.7);
     if (SEM_TELA || !existeModelo('calcada/kit.glb')) return;
     const { pecas, materiais } = await abrirKit('calcada/kit.glb');
     this.#pecas = pecas;
@@ -100,18 +100,29 @@ export class Rua {
     m('chao').specular.set('#4a382c');
     m('chao').shininess = 90;
     // O morro fica na contraluz ou longe demais: a mata pede cor mais clara do que a da textura.
-    m('mato').color.set('#fff6d0').multiplyScalar(1.7);
+    m('mato').color.set('#fff6d0').multiplyScalar(2);
+    Object.assign(m('mato'), { fog: false, emissiveMap: m('mato').map });
+    m('mato').emissive.set('#8a9a3c');
+    m('liso').color.setScalar(0.82);
     m('janela').reflectivity = 0.24;
     m('janela').specular.set('#584c48');
     m('pintura').reflectivity = 0.15;
     m('metal').reflectivity = 0.2;
-    m('cartaz').color.set('#8e8c92');
+    m('cartaz').color.set('#c8c6c8');
+    for (const [nome, k] of [['reboco', 1.15], ['tijolo', 1.8], ['predio', 2], ['janela', 2]] as const) m(nome).color.setScalar(k);
     m('cartaz').specular.set('#101010');
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');
     Object.assign(m('estrela'), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, shininess: 60 });
-    m('estrela').color.setScalar(1.35);
-    m('estrela').specular.set('#3a2a24');
+    // Pedra clara, que se lê igual no sol e na sombra: quase toda a cor é luz própria.
+    const estrela = m('estrela');
+    estrela.color.setScalar(0.35);
+    estrela.specular.set('#1c1410');
+    estrela.emissive.setRGB(0.75, 1.15, 1.5);
+    estrela.emissiveMap = estrela.map;
+    estrela.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '$&\ntotalEmissiveRadiance *= vColor.rgb;');
+    };
     for (const nome of ['vitrine', 'letreiro_luz']) {
       const { map, side } = m(nome);
       m(nome).dispose();
@@ -217,11 +228,8 @@ export class Rua {
         m.por('calcada', -0.05, 0, z, 0, e).por('calcada', (ATE + OUTRA_FACHADA) / 2, 0, z, Math.PI, new Vector3(0.74, 1, e.z));
         m.por('meio_fio', MEIO_FIO + 0.12, 0, z, 0, e).por('meio_fio', ATE, 0, z, Math.PI, e);
       }
-      // Uma estrela a cada duas ou três placas, quase sempre na fila do meio.
-      for (let k = 1; k * PLACA < QUARTEIRAO - 1; k += s.escolher([2, 2, 3])) {
-        const x = -0.05 + (s.chance(0.72) ? 0 : s.escolher([-1.9, 1.9]));
-        m.por(`estrela_${Math.floor(s.valor() * 4)}`, x, 0, z0 + (k + 0.5) * PLACA, s.entre(-0.03, 0.03));
-      }
+      // Uma estrela por placa, em fila no meio da calçada até o fundo.
+      for (let k = 0; k * PLACA < QUARTEIRAO - 1; k++) m.por(`estrela_${Math.floor(s.valor() * 4)}`, -0.05, 0, z0 + (k + 0.5) * PLACA, 0, 0.74);
     }
     // Por baixo de tudo, para nenhuma fresta mostrar o céu.
     for (let z = -VAO; z < FIM + 300; z += 40) m.caixa('liso', [0, -0.5, z], [190, 0.6, 40], '#4a464c');
