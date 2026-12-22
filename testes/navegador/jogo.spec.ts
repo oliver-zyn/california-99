@@ -47,6 +47,13 @@ const pilotarAteOFim = (p: Page) =>
     }
     j.piloto(false);
     const fim = j.estado();
+    // Num monitor rápido há quadros entre os passos: a cena parada não pode tremer.
+    const lugares = new Set<number>();
+    for (let i = 0; i < 6; i++) {
+      j.jogo.laco.quadro(1 / 144);
+      lugares.add(j.jogo.personagem!.raiz.position.z);
+    }
+    if (lugares.size > 1) throw new Error(`o personagem treme no fim: ${[...lugares]}`);
     // O fim de jogo só aceita botão depois de um segundo.
     j.avancar(70);
     j.parar(false);
@@ -178,8 +185,56 @@ test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {
   await expect(p.getByLabel('Volume: música')).toHaveValue('25');
   await p.getByRole('button', { name: 'Tirar arquivo' }).click();
   await expect(pausa.getByText('minha faixa.mp3')).toBeHidden();
+
+  await p.reload();
+  await naTela(p, 'fase');
+  await apertar(p, 'Escape');
+  await expect(pausa).toBeVisible();
+  await expect(pausa.getByText('minha faixa.mp3')).toBeHidden();
   await p.getByRole('button', { name: 'Continuar' }).click();
   await expect(pausa).toBeHidden();
+});
+
+test('a pausa anda inteira pelo teclado, também em cima dos volumes', async ({ jogo: p }) => {
+  await p.goto('/?fase=exemplo&quieto=1');
+  await naTela(p, 'fase');
+  await apertar(p, 'Escape');
+  const musica = p.getByLabel('Volume: música');
+  const efeitos = p.getByLabel('Volume: efeitos');
+  await apertar(p, 'ArrowDown');
+  await expect(musica).toBeFocused();
+  await apertar(p, 'ArrowLeft');
+  await expect(musica).toHaveValue('50');
+  await apertar(p, 'KeyS');
+  await expect(efeitos).toBeFocused();
+  await expect(musica).toHaveValue('50');
+  await apertar(p, 'Escape');
+  await expect(p.getByRole('dialog', { name: 'Pausa' })).toBeHidden();
+});
+
+test('música escolhida na pausa toca, e o player do YouTube não cobre os botões', async ({ jogo: p }) => {
+  // O player de verdade precisa de internet: aqui basta a caixa dele.
+  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  await p.addInitScript(() => {
+    Object.assign(window, { tocou: 0 });
+    HTMLMediaElement.prototype.play = async () => void (window as unknown as { tocou: number }).tocou++;
+  });
+  await p.goto('/?fase=exemplo');
+  await naTela(p, 'fase');
+  await expect(async () => {
+    await apertar(p, 'Escape');
+    await expect(p.getByRole('dialog', { name: 'Pausa' })).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await p.locator('input[type=file]').setInputFiles({ name: 'faixa.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('ID3teste') });
+  await expect(p.getByText('faixa.mp3')).toBeVisible();
+  expect(await p.evaluate(() => (window as unknown as { tocou: number }).tocou)).toBeGreaterThan(0);
+
+  await p.getByRole('button', { name: 'Tirar arquivo' }).click();
+  const player = (await p.locator('.youtube').boundingBox())!;
+  for (const b of await p.locator('.pausa button:visible, .pausa label').all()) {
+    const { x, width } = (await b.boundingBox())!;
+    expect(x + width).toBeLessThanOrEqual(player.x);
+  }
 });
 
 test('perder o foco ao sair da fase não deixa a pausa presa no menu', async ({ jogo: p }) => {
