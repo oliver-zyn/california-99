@@ -2,6 +2,7 @@ import { type AnimationClip, Color, type ColorRepresentation, Group, type Mesh, 
 import { carregarModelo, copiarModelo, existeModelo, type Modelo } from '../../motor/modelos';
 import { Personagem } from '../../motor/personagem';
 import type { Sorteio } from '../../motor/sorteio';
+import { criarPoses } from './poses';
 
 /** No teste do robô não há navegador nem GLB: a gente existe para a lógica, sem corpo. */
 export const SEM_TELA = typeof document === 'undefined';
@@ -73,10 +74,14 @@ export class Gentes {
         if (existeModelo(caminho)) this.#modelos.set(id, await carregarModelo(caminho));
       }),
     );
+    const [alguem] = this.#modelos.values();
+    const parado = this.#clipes.find(c => c.name === 'parado');
+    if (alguem && parado) this.#clipes.push(...criarPoses(alguem.objeto, parado));
   }
 
-  criar(modelo: IdModelo, sorteio: Sorteio): Figura {
-    const ficha: Ficha = FICHAS[modelo];
+  /** `roupa` troca as cores sorteadas, para quem precisa sair igual aos vizinhos. */
+  criar(modelo: IdModelo, sorteio: Sorteio, roupa: Partial<Ficha> = {}): Figura {
+    const ficha: Ficha = { ...FICHAS[modelo], ...roupa };
     const tamanho = (ficha.altura / 1.8) * sorteio.entre(0.97, 1.03);
     const largura = (ficha.largura ?? 1) * sorteio.entre(0.97, 1.04);
     const cores = [ficha.cima, ficha.baixo, ficha.cabelo].map(c => new Color(c ? sorteio.escolher(c) : '#ffffff'));

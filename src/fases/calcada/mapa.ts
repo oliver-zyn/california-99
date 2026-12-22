@@ -1,15 +1,16 @@
 import { Sorteio } from '../../motor/sorteio';
+import type { IdModelo } from './gente';
 import type { Solido } from './mundo';
 
 /** A calçada corre em +Z. Lojas à direita da tela (X negativo), rua à esquerda (X positivo). */
-export const PAREDE = -3.7;
-export const MEIO_FIO = 3.9;
+export const PAREDE = -2.6;
+export const MEIO_FIO = 2.7;
 /** Até onde o corredor vai para cada lado. */
-export const LADO_DIREITO = -3.3;
-export const LADO_ESQUERDO = 3.6;
-export const QUARTEIRAO = 96;
+export const LADO_DIREITO = -2.2;
+export const LADO_ESQUERDO = 2.35;
+export const QUARTEIRAO = 80;
 export const RUA = 14;
-export const QUARTEIROES = 5;
+export const QUARTEIROES = 4;
 export const VAO = QUARTEIRAO + RUA;
 export const COMECO = 4;
 export const FIM = VAO * QUARTEIROES - RUA - 12;
@@ -25,6 +26,7 @@ export type Peca =
   | 'poste'
   | 'parquimetro'
   | 'placa'
+  | 'mural'
   | 'cavalete'
   | 'postais'
   | 'araras'
@@ -56,6 +58,7 @@ const MEDIDAS: Record<Peca, readonly [hx: number, hz: number, topo: number]> = {
   poste: [0.14, 0.14, 7],
   parquimetro: [0.1, 0.1, 1.4],
   placa: [0.08, 0.08, 3],
+  mural: [0.86, 0.2, 1.6],
   cavalete: [0.42, 0.34, 1.12],
   postais: [0.36, 0.3, 1.75],
   araras: [0.34, 0.8, 1.6],
@@ -69,7 +72,7 @@ const MEDIDAS: Record<Peca, readonly [hx: number, hz: number, topo: number]> = {
   escada: [0.35, 0.55, 1.9],
 };
 
-export type PapelNaRua = 'passante' | 'parado' | 'corredor' | 'fila' | 'fotografo' | 'agente' | 'perseguidor' | 'rainha' | 'rosquinha' | 'astronauta';
+export type PapelNaRua = 'passante' | 'parado' | 'corredor' | 'fila' | 'fileira' | 'fotografo' | 'agente' | 'perseguidor' | 'rainha' | 'rosquinha' | 'astronauta';
 
 export interface Gente {
   papel: PapelNaRua;
@@ -78,6 +81,15 @@ export interface Gente {
   /** 1 anda para +Z, -1 vem de frente. */
   sentido: 1 | -1;
   rapidez: number;
+  /** Quem precisa ser uma pessoa certa, e não sorteada. */
+  modelo?: IdModelo;
+}
+
+/** Trecho sem perigo em que a câmera sai das costas do jogador. */
+export interface Trecho {
+  tomada: 'frente' | 'chao' | 'lado' | 'final';
+  de: number;
+  ate: number;
 }
 
 export interface Mapa {
@@ -86,27 +98,49 @@ export interface Mapa {
   gente: Gente[];
   estrelas: { x: number; y: number; z: number }[];
   /** Ônibus e carros parados no meio-fio. */
-  parados: { tipo: 'onibus' | 'carro' | 'van'; z: number; sorte: number }[];
+  parados: { tipo: 'onibus' | 'caminhao' | 'carro' | 'van'; z: number; sorte: number }[];
 }
 
 export const inicioDoQuarteirao = (i: number) => i * VAO;
 
 /** Pontos marcantes, em Z. O resto da rua é sorteado em volta deles. */
 export const MARCOS = {
-  rainha: 50,
-  agentes: VAO + 42,
-  agentes2: VAO + 78,
-  onibus: VAO * 2 + 28,
-  banca: VAO * 2 + 62,
-  tapete: VAO * 3 + 36,
-  andaime: VAO * 3 + 70,
-  rosquinha: VAO * 4 + 24,
-  agentes3: VAO * 4 + 52,
+  rainha: 38,
+  agentes: VAO + 34,
+  agentes2: VAO + 62,
+  onibus: VAO * 2 + 13,
+  caminhao: VAO * 2 + 33,
+  banca: VAO * 2 + 50,
+  andaime: VAO * 2 + 67,
+  tapete: VAO * 3 + 13,
+  rosquinha: VAO * 3 + 30,
+  agentes3: VAO * 3 + 44,
   letreiro: FIM,
 } as const;
 
+export const TRECHOS: readonly Trecho[] = [
+  { tomada: 'frente', de: 53, ate: 67 },
+  { tomada: 'lado', de: VAO + 5, ate: VAO + 17 },
+  { tomada: 'chao', de: VAO * 2 + 23, ate: VAO * 2 + 38 },
+  { tomada: 'final', de: FIM - 8, ate: FIM + 4 },
+];
+/** Metros sem perigo parado que sobram depois de um trecho, para o jogador ver o que vem quando a câmera volta. */
+export const DEPOIS_DO_TRECHO = 6;
+
+/** Marquises de cinema, em Z, e o desenho de cada uma. */
+export const MARQUISES: readonly (readonly [z: number, desenho: 0 | 1 | 2])[] = [
+  [68, 1], [MARCOS.agentes + 15, 0], [MARCOS.banca + 4, 1], [FIM - 1.5, 2],
+];
+
 /** Meio comprimento do tapete vermelho, em Z. */
-export const TAPETE = 5;
+export const TAPETE = 4;
+/** Até onde os pedestres se afastam do meio. */
+export const FAIXA = 1.75;
+
+/** Metros entre um e outro na fila do ônibus. */
+export const VAO_DA_FILA = 1.25;
+/** Meio do andaime, em X: os quatro postes ficam rente às lojas e ao meio-fio. */
+export const ANDAIME = 0.05;
 
 export function sortearMapa(semente: number): Mapa {
   const s = new Sorteio(semente * 31 + 7);
@@ -120,18 +154,22 @@ export function sortearMapa(semente: number): Mapa {
 
   /** Trechos reservados para os momentos marcantes: nada sorteado cai ali. */
   const reservas: [number, number][] = [
-    [MARCOS.rainha - 7, MARCOS.rainha + 7],
-    [MARCOS.agentes - 6, MARCOS.agentes + 8],
+    [MARCOS.rainha - 7, MARCOS.rainha + 6],
+    [MARCOS.agentes - 7, MARCOS.agentes + 7],
     [MARCOS.agentes2 - 4, MARCOS.agentes2 + 4],
     [MARCOS.onibus - 5, MARCOS.onibus + 5],
     [MARCOS.banca - 6, MARCOS.banca + 6],
-    [MARCOS.tapete - TAPETE - 5, MARCOS.tapete + TAPETE + 6],
-    [MARCOS.andaime - 6, MARCOS.andaime + 8],
-    [MARCOS.rosquinha - 5, MARCOS.rosquinha + 6],
-    [MARCOS.agentes3 - 5, MARCOS.agentes3 + 7],
-    [FIM - 12, FIM + 20],
+    [MARCOS.andaime - 6, MARCOS.andaime + 6],
+    [MARCOS.tapete - TAPETE - 5, MARCOS.tapete + TAPETE + 5],
+    [MARCOS.rosquinha - 5, MARCOS.rosquinha + 5],
+    [MARCOS.agentes3 - 5, MARCOS.agentes3 + 6],
+    [FIM - 17, FIM + 20],
   ];
-  const reservado = (z: number, folga = 0) => reservas.some(([a, b]) => z > a - folga && z < b + folga);
+  const nas = (lista: readonly (readonly [number, number])[], z: number, folga: number) => lista.some(([a, b]) => z > a - folga && z < b + folga);
+  const reservado = (z: number, folga = 0) => nas(reservas, z, folga);
+  const abertos = TRECHOS.map(({ de, ate }) => [de - 2, ate + DEPOIS_DO_TRECHO] as const);
+  /** Onde a câmera pode estar na frente dele: nada no caminho. */
+  const filmado = (z: number) => nas(abertos, z, 0);
 
   let ultima: Peca | null = null;
   const sortear = (opcoes: readonly Peca[]): Peca => {
@@ -143,104 +181,105 @@ export function sortearMapa(semente: number): Mapa {
 
   for (let q = 0; q < QUARTEIROES; q++) {
     const z0 = inicioDoQuarteirao(q);
-    // Do lado da rua: palmeiras e postes a passos certos, o resto entre eles.
-    for (let k = 0; k * 8 + 5 < QUARTEIRAO; k++) {
-      const z = z0 + 5 + k * 8;
-      if (k % 3 === 0) por('palmeira', 3.15, z);
-      else if (k % 6 === 4) por('poste', 3.4, z);
+    // Do lado da rua: palmeiras e postes a passos certos, o resto entre eles, tudo encostado no meio-fio.
+    for (let k = 0; k * 7 + 5 < QUARTEIRAO; k++) {
+      const z = z0 + 5 + k * 7;
+      if (k % 3 === 0) por('palmeira', 2.32, z);
+      else if (k % 6 === 4) por('poste', 2.42, z);
       else {
-        por('parquimetro', 3.55, z);
-        if (k % 4 === 1) por('placa', 3.45, z + 1.4);
+        por('parquimetro', 2.48, z);
+        por('placa', 2.42, z + 1.3);
       }
-      const meio = z + 4;
+      const meio = z + 3.5;
       if (reservado(meio) || meio > z0 + QUARTEIRAO - 6) continue;
-      const peca = sortear(['banco', 'jornais', 'lixeira', 'correio', 'floreira', 'banco', 'hidrante', 'cavalete']);
-      por(peca, peca === 'cavalete' ? s.entre(1.4, 2.4) : peca === 'banco' ? 2.75 : 3.05, meio + s.entre(-1, 1));
+      const peca = sortear(['banco', 'jornais', 'lixeira', 'correio', 'mural', 'banco', 'hidrante', 'cavalete', 'mural']);
+      if (filmado(meio)) por(peca === 'cavalete' ? 'jornais' : peca, peca === 'mural' ? 2.05 : 2.25, meio);
+      else por(peca, peca === 'cavalete' ? s.entre(0.9, 1.8) : peca === 'mural' ? 1.95 : peca === 'banco' ? 2.15 : 2.25, meio + s.entre(-0.8, 0.8));
     }
     // Do lado das lojas: expositores que apertam a passagem.
-    for (let z = z0 + 12; z < z0 + QUARTEIRAO - 8; z += s.entre(9, 15)) {
-      if (reservado(z, 1)) continue;
-      const peca = sortear(['postais', 'araras', 'cavalete', 'postais', 'floreira', 'caixote']);
-      por(peca, peca === 'cavalete' ? s.entre(-2.6, -1.4) : -2.95, z);
+    for (let z = z0 + 11; z < z0 + QUARTEIRAO - 7; z += s.entre(8, 12.5)) {
+      if (reservado(z, 1) || filmado(z)) continue;
+      const peca = sortear(['postais', 'araras', 'cavalete', 'postais', 'floreira', 'caixote', 'araras']);
+      por(peca, peca === 'cavalete' ? s.entre(-1.7, -1.1) : peca === 'floreira' ? -2.0 : -2.15, z);
     }
 
     // Gente andando nos dois sentidos, por faixas.
-    const cheio = 15 + q * 2;
+    const cheio = 10 + q * 2;
     for (let i = 0; i < cheio; i++) {
       const z = z0 + 14 + ((i + s.entre(0.1, 0.9)) / cheio) * (QUARTEIRAO - 18);
-      if (q === 0 && z < 22) continue;
-      if (reservado(z, 1)) continue;
+      if (q === 0 && z < 24) continue;
+      if (reservado(z, 1) || filmado(z)) continue;
       const sentido = s.chance(0.62) ? -1 : 1;
-      mapa.gente.push({ papel: 'passante', x: s.entre(-2.3, 2.5), z, sentido, rapidez: s.entre(1.05, 1.75) });
+      mapa.gente.push({ papel: 'passante', x: s.entre(-FAIXA, FAIXA), z, sentido, rapidez: s.entre(1.05, 1.75) });
     }
-    if (q > 0) mapa.gente.push({ papel: 'corredor', x: s.entre(-1, 1.6), z: z0 + 70, sentido: -1, rapidez: s.entre(3.4, 4.2) });
+    if (q === 1 || q === 3) mapa.gente.push({ papel: 'corredor', x: s.entre(-0.6, 1.2), z: z0 + QUARTEIRAO - 6, sentido: -1, rapidez: s.entre(3.2, 3.9) });
     // Quem para na vitrine.
-    for (let i = 0; i < 4; i++) {
-      const z = z0 + s.entre(8, QUARTEIRAO - 6);
-      if (!reservado(z, 1)) mapa.gente.push({ papel: 'parado', x: s.entre(-3.1, -2.75), z, sentido: s.chance(0.5) ? 1 : -1, rapidez: 0 });
+    for (let i = 0; i < 6; i++) {
+      const z = z0 + s.entre(6, QUARTEIRAO - 5);
+      const cabe = !reservado(z, 1) && !mapa.solidos.some(o => o.x < -1 && Math.abs(o.z - z) < o.hz + 0.6);
+      if (cabe) mapa.gente.push({ papel: 'parado', x: s.entre(-2.25, -2.1), z, sentido: s.chance(0.5) ? 1 : -1, rapidez: 0 });
     }
   }
 
   // 1: a rainha de fantasia dança no meio do caminho.
   mapa.gente.push({ papel: 'rainha', x: 0, z: MARCOS.rainha, sentido: -1, rapidez: 1.7 });
-  por('cavalete', 2.3, MARCOS.rainha - 5);
-  mapa.estrelas.push({ x: s.entre(-0.8, 1.4), y: 2.5, z: MARCOS.rainha + 14 });
+  por('mural', 1.9, MARCOS.rainha - 5.5);
+  mapa.estrelas.push({ x: s.entre(-0.8, 1.2), y: 2.5, z: MARCOS.rainha + 9 });
 
   // 2: três agentes fecham a calçada; depois, um par.
-  for (const [i, x] of [-1.75, 0.15, 2.05].entries()) {
-    mapa.gente.push({ papel: 'agente', x, z: MARCOS.agentes + (i % 2) * 0.5, sentido: -1, rapidez: 2.1 });
+  for (const [i, x] of [-1.45, 0, 1.45].entries()) {
+    mapa.gente.push({ papel: 'agente', x, z: MARCOS.agentes + (i % 2) * 0.35, sentido: -1, rapidez: 2.1 });
   }
-  por('cavalete', 3, MARCOS.agentes - 4.5);
-  mapa.estrelas.push({ x: 0.2, y: 2.75, z: MARCOS.agentes + 0.8 });
-  for (const x of [-1.6, 1.5]) mapa.gente.push({ papel: 'agente', x, z: MARCOS.agentes2, sentido: -1, rapidez: 2.3 });
+  por('cavalete', 1.95, MARCOS.agentes - 5);
+  mapa.estrelas.push({ x: 0.1, y: 2.75, z: MARCOS.agentes + 0.8 });
+  mapa.gente.push({ papel: 'parado', x: -2.05, z: MARCOS.agentes + 10.5, sentido: 1, rapidez: 0, modelo: 'moca_mochila' });
+  for (const x of [-1.05, 1.0]) mapa.gente.push({ papel: 'agente', x, z: MARCOS.agentes2, sentido: -1, rapidez: 2.3 });
 
-  // 3: fila que atravessa a calçada para subir no ônibus; banca com estrela em cima.
-  mapa.parados.push({ tipo: 'onibus', z: MARCOS.onibus + 2.5, sorte: s.valor() });
-  for (let i = 0; i < 6; i++) {
-    mapa.gente.push({ papel: 'fila', x: -3.4 + i * 1.32, z: MARCOS.onibus + s.entre(-0.12, 0.12), sentido: 1, rapidez: 0.85 });
+  // 3: fila que atravessa a calçada para subir no ônibus; caminhão; banca com estrela em cima; andaime.
+  mapa.parados.push({ tipo: 'onibus', z: MARCOS.onibus + 2.5, sorte: s.valor() }, { tipo: 'caminhao', z: MARCOS.caminhao, sorte: s.valor() });
+  for (let i = 0; i < 5; i++) {
+    mapa.gente.push({ papel: 'fila', x: -2.3 + i * VAO_DA_FILA, z: MARCOS.onibus + s.entre(-0.12, 0.12), sentido: 1, rapidez: 0.85 });
   }
-  por('banca', 2.2, MARCOS.banca);
-  por('caixote', 2.1, MARCOS.banca - 2.25);
-  mapa.estrelas.push({ x: 2.2, y: 3.75, z: MARCOS.banca });
-
-  // 4: estreia com tapete vermelho, cordões e fotógrafos; andaime estreita a passagem.
+  por('banca', 1.6, MARCOS.banca);
+  por('caixote', 1.5, MARCOS.banca - 2.25);
+  mapa.estrelas.push({ x: 1.6, y: 3.75, z: MARCOS.banca });
   const { tapete, andaime } = MARCOS;
+  for (const z of [andaime - 3, andaime + 3]) for (const x of [ANDAIME - 2.5, ANDAIME + 2.5]) por('andaime', x, z);
+  mapa.solidos.push({ x: ANDAIME, z: andaime, hx: 2.6, hz: 3.1, base: 2.55, topo: 2.7 });
+  por('escada', -0.35, andaime - 1);
+  por('caixote', -2.0, andaime + 1.6);
+  por('caixote', 1.9, andaime - 0.4);
+
+  // 4: estreia com tapete vermelho, cordões e fotógrafos; rosquinha gigante, mais agentes e o letreiro.
   for (const lado of [-1, 1]) {
     const z = tapete + lado * TAPETE;
-    por('cordao', -2.1, z);
-    por('cordao', 2.2, z);
-    for (let i = 0; i < 4; i++) {
-      const x = i < 2 ? -3.1 + i * 0.95 : 2.25 + (i - 2) * 0.95;
+    por('cordao', -1.0, z);
+    // O segundo cordão fecha a passagem: é pular.
+    if (lado > 0) por('cordao', 1.6, z + 0.02);
+    for (const x of lado < 0 ? [-2.0, -1.1] : [-2.0, -1.1, 1.2, 2.1]) {
       mapa.gente.push({ papel: 'fotografo', x, z: z + lado * 0.8, sentido: -lado as 1 | -1, rapidez: 0 });
     }
   }
-  // O segundo cordão fecha a passagem do meio de um dos lados: é pular.
-  por('cordao', 0.05, tapete + TAPETE);
   mapa.gente.push({ papel: 'astronauta', x: -0.6, z: tapete, sentido: 1, rapidez: 1 });
   mapa.estrelas.push({ x: 0, y: 2.4, z: tapete + TAPETE });
-  for (const z of [andaime - 3, andaime + 3]) for (const x of [-3.3, 1.7]) por('andaime', x, z);
-  mapa.solidos.push({ x: -0.8, z: andaime, hx: 2.6, hz: 3.1, base: 2.55, topo: 2.7 });
-  por('escada', -0.4, andaime - 1);
-  por('caixote', -2.6, andaime + 1.6);
-  por('caixote', 2.6, andaime - 0.4);
-
-  // 5: rosquinha gigante, mais agentes e o letreiro.
-  mapa.gente.push({ papel: 'rosquinha', x: 0.4, z: MARCOS.rosquinha, sentido: -1, rapidez: 1.2 });
-  mapa.estrelas.push({ x: 0.4, y: 4.1, z: MARCOS.rosquinha + 3.4 });
-  for (const [i, x] of [-2.4, -0.8, 0.8, 2.3].entries()) {
-    mapa.gente.push({ papel: 'agente', x, z: MARCOS.agentes3 + (i % 2) * 0.6, sentido: -1, rapidez: 2.4 });
+  mapa.gente.push({ papel: 'rosquinha', x: 0.3, z: MARCOS.rosquinha, sentido: -1, rapidez: 1.2 });
+  mapa.estrelas.push({ x: 0.3, y: 4.1, z: MARCOS.rosquinha + 3.4 });
+  for (const [i, x] of [-1.75, -0.6, 0.6, 1.75].entries()) {
+    mapa.gente.push({ papel: 'agente', x, z: MARCOS.agentes3 + (i % 2) * 0.5, sentido: -1, rapidez: 2.4 });
   }
-  for (const x of [-1.8, -0.2, 1.4]) {
-    mapa.gente.push({ papel: 'perseguidor', x, z: MARCOS.rosquinha - 14 + Math.abs(x), sentido: 1, rapidez: 6.1 });
+  for (const x of [-1.4, 1.4]) {
+    mapa.gente.push({ papel: 'perseguidor', x, z: MARCOS.rosquinha - 7 + Math.abs(x), sentido: 1, rapidez: 6.1 });
   }
-  mapa.estrelas.push({ x: 0, y: 2.9, z: FIM });
+  // As mulheres de preto, iguais, diante da vitrine e debaixo da última marquise.
+  for (let i = 0; i < 11; i++) mapa.gente.push({ papel: 'fileira', x: -2.2, z: FIM - 11 + i * 0.95, sentido: 1, rapidez: 0, modelo: 'moca_vestido' });
+  mapa.estrelas.push({ x: 0, y: 2.7, z: FIM });
 
   // Carros parados fecham o meio-fio, menos na frente dos cruzamentos.
   for (let q = 0; q < QUARTEIROES; q++) {
     const z0 = inicioDoQuarteirao(q);
-    for (let z = z0 + 7; z < z0 + QUARTEIRAO - 6; z += s.entre(6.4, 9.5)) {
-      if (mapa.parados.some(p => p.tipo === 'onibus' && Math.abs(p.z - z) < 10)) continue;
-      mapa.parados.push({ tipo: s.chance(0.2) ? 'van' : 'carro', z, sorte: s.valor() });
+    for (let z = z0 + 6; z < z0 + QUARTEIRAO - 5; z += s.entre(5.6, 7.2)) {
+      if (mapa.parados.some(p => (p.tipo === 'onibus' || p.tipo === 'caminhao') && Math.abs(p.z - z) < 8.4)) continue;
+      mapa.parados.push({ tipo: s.chance(0.25) ? 'van' : 'carro', z, sorte: s.valor() });
     }
   }
   return mapa;

@@ -1,9 +1,10 @@
 import { MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CORRER, Corredor, type Ordem, PARADO } from '../src/fases/calcada/corredor';
+import { Filmagem } from '../src/fases/calcada/filmagem';
 import { Gentes } from '../src/fases/calcada/gente';
 import { Montagem } from '../src/fases/calcada/kit';
-import { CRUZAMENTOS, FIM, LADO_DIREITO, LADO_ESQUERDO, paredesDaRua, RUA, sortearMapa } from '../src/fases/calcada/mapa';
+import { CRUZAMENTOS, DEPOIS_DO_TRECHO, FIM, LADO_DIREITO, LADO_ESQUERDO, paredesDaRua, RUA, sortearMapa, TRECHOS } from '../src/fases/calcada/mapa';
 import { type Avisos, Multidao, type Pessoa } from '../src/fases/calcada/multidao';
 import { Mundo } from '../src/fases/calcada/mundo';
 import { PASSO } from '../src/motor/laco';
@@ -12,10 +13,10 @@ import { correr, semTravar, vigiarTremida } from './robo';
 const mudo: Avisos = { esbarrou() {}, agarrou() {}, soltou() {}, derrubou() {}, saltou() {}, quicou() {} };
 
 describe('corrida na calçada', () => {
-  it.each([11, 12, 13])('dura de 60 a 120 s na semente %i e não sai da calçada', async semente => {
+  it.each([11, 12, 13])('dura de 45 a 120 s na semente %i e não sai da calçada', async semente => {
     const { fim, segundos, placar, trilha } = await correr('calcada', semente);
     expect(fim).toBe('concluir');
-    expect(segundos).toBeGreaterThan(60);
+    expect(segundos).toBeGreaterThan(45);
     expect(segundos).toBeLessThan(120);
     expect(placar.pontos).toBeGreaterThan(1000);
     semTravar(trilha);
@@ -30,7 +31,7 @@ describe('corrida na calçada', () => {
   it.each([1, 2, 3])('esbarrar em todo mundo, na semente %i, tira tempo e não vida', async semente => {
     // Para antes da primeira rua, onde há carros: até ali só dá para esbarrar.
     const parada = CRUZAMENTOS[0]! - RUA / 2 - 4;
-    const { placar, segundos } = await correr('calcada', semente, (_, { personagem }) => ({ y: personagem.raiz.position.z < parada ? 1 : 0 }));
+    const { placar, segundos } = await correr('calcada', semente, (i, { personagem }) => ({ x: Math.sin(i / 45), y: personagem.raiz.position.z < parada ? 1 : 0 }));
     expect(placar.tempo).toBeLessThan(300 - segundos - 1);
     expect(placar.vida).toBe(1);
   });
@@ -111,6 +112,62 @@ describe('gente na calçada', () => {
   });
 });
 
+describe('tomadas da câmera', () => {
+  const trecho = TRECHOS[0]!;
+  const correndo = (x = 0) => {
+    const c = new Corredor(new Mundo());
+    c.por(x, 0, trecho.de + 0.5, 0);
+    c.velocidade.z = CORRER;
+    return c;
+  };
+  const alguem = (dz: number, x: number) => {
+    const m = new Multidao(new Mundo(), mudo, 1);
+    m.povoar(new Scene(), new Gentes(), [{ papel: 'passante', x, z: trecho.de + dz, sentido: -1, rapidez: 1 }]);
+    return m.pessoas;
+  };
+
+  it('só sai das costas do jogador com o caminho livre', () => {
+    const ocupado = new Filmagem();
+    ocupado.passo(PASSO, correndo(), alguem(6, 0));
+    expect(ocupado.tomada).toBeNull();
+    const livre = new Filmagem();
+    livre.passo(PASSO, correndo(), alguem(6, 1.6));
+    expect(livre.tomada).toBe(trecho.tomada);
+  });
+
+  it('volta para as costas quando o trecho acaba, com uma folga em que nada pune', () => {
+    const f = new Filmagem();
+    const c = correndo();
+    f.passo(PASSO, c, []);
+    f.passo(PASSO, c, []);
+    c.posicao.z = trecho.ate + 0.1;
+    f.passo(PASSO, c, []);
+    expect(f.tomada).toBeNull();
+    expect(c.protegido).toBeGreaterThan(0.5);
+  });
+
+  it('de frente o comando de lado inverte, mas só depois que o jogador solta ou troca a direção', () => {
+    for (const soltar of [0, -1]) {
+      const f = new Filmagem();
+      expect(f.comandar(1)).toBe(1);
+      f.passo(PASSO, correndo(), []);
+      expect(f.comandar(1)).toBe(1);
+      expect(f.comandar(soltar)).toBeCloseTo(-soltar);
+      expect(f.comandar(1)).toBe(-1);
+    }
+  });
+
+  it('nenhum obstáculo sorteado cai onde a câmera anda na frente dele', () => {
+    for (let semente = 1; semente <= 40; semente++) {
+      const { solidos } = sortearMapa(semente);
+      for (const { de, ate } of TRECHOS) {
+        const noCaminho = solidos.filter(s => s.z > de && s.z < ate + DEPOIS_DO_TRECHO && Math.abs(s.x) - s.hx < 1);
+        expect(noCaminho, `semente ${semente}, trecho ${de}`).toHaveLength(0);
+      }
+    }
+  });
+});
+
 describe('montagem da rua', () => {
   it('caixas longe uma da outra ficam em malhas separadas, para sair do desenho', () => {
     const malhas = new Montagem(new Map()).caixa('liso', [0, 0, 10], [1, 1, 1], '#fff').caixa('liso', [0, 0, 500], [1, 1, 1], '#fff')
@@ -165,7 +222,7 @@ describe('quem corre a pé', () => {
     expect(c.empurrando).toBe(0);
   });
 
-  it.each([-0.8, -2.5, 0.9])('bate a cabeça no andaime e cai no mesmo lugar, pulando em x = %d', x => {
+  it.each([-0.9, -2.1, 0.9])('bate a cabeça no andaime e cai no mesmo lugar, pulando em x = %d', x => {
     const mundo = new Mundo();
     const mapa = sortearMapa(1);
     mundo.por(...mapa.solidos, ...paredesDaRua());

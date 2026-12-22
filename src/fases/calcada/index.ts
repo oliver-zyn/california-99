@@ -1,17 +1,18 @@
-import { Fog, Quaternion, Vector3 } from 'three';
+import { Fog, PointLight, Quaternion, Vector3 } from 'three';
 import { aproximar, limitar, TAU } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
-import { Lente } from '../../motor/efeitos/lente';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import type { Contexto, Fase } from '../../motor/tipos';
-import { AtrasDoOmbro, CORRENDO, type Plano } from './camera';
+import { AtrasDoOmbro, type Plano } from './camera';
 import { Rua, SOL } from './cenario';
 import { Corredor } from './corredor';
+import { Filmagem, LIMITES } from './filmagem';
 import { AGENTES, Gentes, PEDESTRES } from './gente';
+import { Clarao, Contraste, Reflexos } from './luzes';
 import {
-  COMECO, CRUZAMENTOS, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, type Mapa, MEIO_FIO, PAREDE, paredesDaRua, RUA, sortearMapa,
+  COMECO, CRUZAMENTOS, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, type Mapa, MEIO_FIO, PAREDE, paredesDaRua, RUA, sortearMapa, TAPETE,
 } from './mapa';
 import { Multidao, type Pessoa } from './multidao';
 import { Mundo } from './mundo';
@@ -22,6 +23,16 @@ import { Cruzamentos } from './transito';
 
 type Momento = 'abertura' | 'corrida' | 'atropelado' | 'final';
 
+/** De perto, na altura do ombro: corta na coxa, com a rua aberta ao lado dele. */
+const PERTO: Plano = { distancia: 1.5, altura: 1.52, mira: 1.36, desvio: 0.42, volta: 0, campo: 58 };
+/** Com o caminho fechado à frente a câmera recua, para dar tempo de ver. */
+const ABERTO: Plano = { distancia: 2.15, altura: 1.72, mira: 1.3, desvio: 0.46, volta: 0, campo: 60 };
+const VOLTA_INTEIRA = 0.62;
+/** Onde a calçada fecha de lado a lado, em Z. */
+const PASSAGENS = [
+  MARCOS.rainha, MARCOS.agentes, MARCOS.agentes2, MARCOS.onibus, MARCOS.andaime, MARCOS.tapete + TAPETE, MARCOS.rosquinha, MARCOS.agentes3, ...CRUZAMENTOS,
+];
+
 /** O toldo sai 1,25 m da fachada; o resto é o corpo. */
 const FORA_DO_TOLDO = PAREDE + 1.75;
 const LONGITUDE = -118.33;
@@ -30,7 +41,7 @@ const ABERTURA = 3.4;
 const FRENTE = new Vector3(0, 0, 1);
 const CIMA = new Vector3(0, 1, 0);
 
-/** MILO atravessa cinco quarteirões da calçada das estrelas, no meio da multidão. */
+/** MILO atravessa quatro quarteirões da calçada das estrelas, no meio da multidão. */
 export default function calcada(ctx: Contexto): Fase {
   const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
   const mundo = new Mundo();
@@ -40,10 +51,13 @@ export default function calcada(ctx: Contexto): Fase {
   const rua = new Rua();
   const radar = new RadarDaRua();
   const tela = new AtrasDoOmbro();
-  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.95, cor: '#ffdcae' });
+  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.86, cor: '#ffd2a0' });
   const poeira = new Discos(240, '#e8dcc8');
   const faiscas = new Discos(160, '#ffd23a', true);
-  const lente = new Lente(SOL);
+  const reflexos = new Reflexos(SOL);
+  const filmagem = new Filmagem();
+  /** Rebatimento curto: solta o personagem do fundo sem clarear a rua. */
+  const rebatedor = new PointLight('#ffd0b0', 0, 4.5, 1.2);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   let ceu: Ceu;
   let mapa: Mapa;
@@ -59,7 +73,11 @@ export default function calcada(ctx: Contexto): Fase {
   const v = new Vector3();
   const w = new Vector3();
   const q = new Quaternion();
-  const plano: Plano = { ...CORRENDO };
+  const plano: Plano = { ...PERTO };
+  /** Giro completo em volta da rainha: segundos que faltam, e para que lado. */
+  let girando = 0;
+  let sentidoDoGiro = 1;
+  let girou = false;
 
   const perder = (segundos: number) => {
     placar.devolverTempo(-segundos);
@@ -150,6 +168,7 @@ export default function calcada(ctx: Contexto): Fase {
     momento = 'atropelado';
     tempo = 0;
     gente.largar();
+    filmagem.largar();
     jogador.cair(sentido * 6.5, 1.5, 4.4);
     som.tocar('freada');
     som.tocar('lataria', { volume: 0.7 });
@@ -164,7 +183,7 @@ export default function calcada(ctx: Contexto): Fase {
     jogador.por(0, 0, seguro, 0);
     jogador.protegido = 2.4;
     guardar();
-    tela.cortar(0, jogador.posicao, CORRENDO);
+    tela.cortar(0, jogador.posicao, PERTO);
     camera.cortar();
   }
 
@@ -208,7 +227,7 @@ export default function calcada(ctx: Contexto): Fase {
     jogador.passo(
       dt,
       {
-        x: mover.x, y: mover.y, pular: entrada.apertou('pular'), segurandoPulo: entrada.segurando('pular'),
+        x: filmagem.comandar(mover.x), y: mover.y, pular: entrada.apertou('pular'), segurandoPulo: entrada.segurando('pular'),
         empurrar: entrada.apertou('acao'), disparar: entrada.segurando('especial'),
       },
       tela.rumo,
@@ -223,6 +242,8 @@ export default function calcada(ctx: Contexto): Fase {
 
     const carro = transito.passo(relogio, jogador, perto => som.tocar('buzina', { volume: 0.25 + perto * 0.5 }));
     if (carro && jogador.protegido < 1.5) return atropelar(carro.sentido);
+    filmagem.passo(dt, jogador, gente.ativas);
+    rodopiar(dt);
     pegarEstrelas();
     if (momento !== 'corrida') return;
 
@@ -237,6 +258,22 @@ export default function calcada(ctx: Contexto): Fase {
     const proximo = CRUZAMENTOS[cruzou];
     if (proximo && p.z > proximo - RUA / 2 - 4) seguro = proximo - RUA / 2 - 3;
     if (p.z > FIM + 3) terminar();
+  }
+
+  /** Quem passa rente à rainha sem encostar gira em volta dela. */
+  function rodopiar(dt: number): void {
+    girando = Math.max(0, girando - dt);
+    if (girou || jogador.estado !== 'livre' || jogador.rapidez < 3) return;
+    const rainha = gente.ativas.find(p => p.papel === 'rainha');
+    if (!rainha) return;
+    const [dx, dz] = [jogador.posicao.x - rainha.posicao.x, jogador.posicao.z - rainha.posicao.z];
+    if (dz < -0.75 || dz > 0.5 || Math.abs(dx) > 1.9 || jogador.posicao.y > 1) return;
+    girou = true;
+    girando = VOLTA_INTEIRA;
+    sentidoDoGiro = Math.sign(dx) || 1;
+    jogador.protegido = Math.max(jogador.protegido, VOLTA_INTEIRA);
+    som.tocar('zunido', { volume: 0.35, tom: 1.5 });
+    ganhar(200, 'SPIN');
   }
 
   function atualizarRadar(): void {
@@ -269,21 +306,15 @@ export default function calcada(ctx: Contexto): Fase {
   }
 
   function escolherPlano(): number {
-    Object.assign(plano, CORRENDO);
-    const { posicao: p, noAr, tempoNoAr } = jogador;
+    const { posicao: p, noAr } = jogador;
     if (jogador.estado === 'preso') {
-      Object.assign(plano, { distancia: 2.7, altura: 1.5, mira: 1.2, volta: 0.75, desvio: 0 });
+      Object.assign(plano, PERTO, { distancia: 2.5, altura: 1.45, mira: 1.2, volta: 0.7, desvio: 0 });
       return 3.4;
     }
-    // O salto por cima dos agentes é visto de baixo, contra o céu.
-    const agentes = [MARCOS.agentes, MARCOS.agentes3].some(z => p.z > z - 4 && p.z < z + 2.4);
-    if (noAr && agentes && tempoNoAr > 0.08) {
-      Object.assign(plano, { distancia: 3.3, altura: 0.35, mira: 1.7, campo: 66 });
-      return 6;
-    }
-    if (noAr) Object.assign(plano, { distancia: 2.9, campo: 59 });
-    if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: 2.6, campo: 59 });
-    return 4;
+    const fechado = PASSAGENS.some(z => p.z > z - 13 && p.z < z + 1);
+    Object.assign(plano, fechado || jogador.rapidez > 7.6 ? ABERTO : PERTO);
+    if (noAr) Object.assign(plano, { distancia: 2.7, altura: 1.75, campo: 61 });
+    return noAr ? 5 : 2.6;
   }
 
   function filmar(dt: number): void {
@@ -294,15 +325,17 @@ export default function calcada(ctx: Contexto): Fase {
         v.set(visto.x - 0.55 + t * 0.5, 1.5, visto.z + 2.15 - t * 0.35);
         w.set(visto.x + 0.28, 1.28, visto.z);
         camera.mirar({ posicao: v, olhar: w, campo: 50, taxa: Infinity }, dt);
-        tela.cortar(0, visto, { ...CORRENDO, volta: 0.35, distancia: 2.2, desvio: 0.7 });
-      } else tela.mirar(camera, visto, 0, CORRENDO, mundo, dt, 1.6);
+        tela.cortar(0, visto, { ...PERTO, volta: 0.35, distancia: 2 });
+      } else tela.mirar(camera, visto, 0, PERTO, mundo, dt, 1.6);
       return;
     }
     if (momento === 'final') {
+      // Recua com ele e desce: ele, as letras acesas e a fileira de preto.
       const t = limitar(tempo / 2.6, 0, 1);
-      v.set(visto.x + 1.9 - t * 0.7, 0.55 + t * 0.4, visto.z + 3.9 - t * 0.8);
-      w.set(visto.x - 0.35, visto.y * 0.8 + 1.35, visto.z);
-      camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: Infinity }, dt);
+      const k = t * t * (3 - 2 * t);
+      v.set(0.7 + k * 0.5, 1.2 - k * 0.5, visto.z + 2.6 + k * 0.75);
+      w.set(visto.x * 0.6 - k * 0.35, visto.y * 0.6 + 1.4 + k * 0.35, visto.z);
+      camera.mirar({ posicao: v, olhar: w, campo: 50 + k * 6, taxa: Infinity }, dt);
       return;
     }
     if (momento === 'atropelado') {
@@ -311,6 +344,7 @@ export default function calcada(ctx: Contexto): Fase {
       camera.mirar({ posicao: v, olhar: w, campo: 56, taxa: 5 }, dt);
       return;
     }
+    if (filmagem.enquadrar(camera, visto, dt)) return tela.cortar(0, visto, PERTO);
     const taxa = escolherPlano();
     // A câmera acompanha a rua e vira só um pouco com o corpo.
     const rumo = limitar(Math.sin(jogador.rumo) * 0.16, -0.16, 0.16) * (Math.cos(jogador.rumo) > 0 ? 1 : 0);
@@ -335,9 +369,11 @@ export default function calcada(ctx: Contexto): Fase {
       gente.povoar(cena, gentes, mapa.gente);
       transito.montar(cena, sorte => rua.carro(sorte));
       await pausa(0.9);
-      ceu = criarCeu({ topo: '#26309c', horizonte: '#9aa4f2', sombraDaNuvem: '#8490e0', sol: SOL, corDoSol: '#ffc07a', cobertura: 0.36, repeticao: 2 });
-      cena.add(ceu, sol, sol.target, luzAmbiente('#8d90c8', 0.42), rua.preenchimento, poeira, faiscas, lente);
-      cena.fog = new Fog('#8a88d8', 120, 1100);
+      ceu = criarCeu({ topo: '#4a4e98', horizonte: '#8a8eb4', sombraDaNuvem: '#6c6ea6', sol: SOL, corDoSol: '#ffa868', cobertura: 0.36, repeticao: 2 });
+      ceu.material.uniforms['forcaDoSol']!.value = 0.3;
+      cena.add(ceu, sol, sol.target, luzAmbiente('#b8a4b0', 0.2), rua.preenchimento, rebatedor, poeira, faiscas);
+      cena.add(new Clarao(SOL, '#ffe8c8', '#58240c'), new Contraste(0.6), reflexos);
+      cena.fog = new Fog('#7a72a8', 90, 1000);
       for (const [i, lugar] of mapa.estrelas.entries()) {
         const e = criarEstrela();
         e.position.set(lugar.x, lugar.y, lugar.z);
@@ -351,10 +387,12 @@ export default function calcada(ctx: Contexto): Fase {
 
     iniciar() {
       jogador.por(0, 0, COMECO, 0);
+      jogador.cadencia = 1.22;
+      tela.limites = LIMITES;
       guardar();
       visto.copy(jogador.posicao);
       momento = ctx.quieto ? 'corrida' : 'abertura';
-      tela.cortar(0, visto, CORRENDO);
+      tela.cortar(0, visto, PERTO);
       painel.localizar(LONGITUDE, LATITUDE, radar);
       radar.alcance = 17;
       personagem.tocar(ctx.quieto ? 'parado' : 'correr', { transicao: 0 });
@@ -408,7 +446,9 @@ export default function calcada(ctx: Contexto): Fase {
       if (giro > Math.PI) giro -= TAU;
       if (giro < -Math.PI) giro += TAU;
       raiz.quaternion.setFromAxisAngle(CIMA, antes.rumo + giro * alfa);
-      raiz.quaternion.multiply(q.setFromAxisAngle(FRENTE, antes.inclinado + (jogador.inclinado - antes.inclinado) * alfa));
+      const falta = girando > 0 ? limitar((girando - alfa / 60) / VOLTA_INTEIRA, 0, 1) : 0;
+      raiz.quaternion.multiply(q.setFromAxisAngle(CIMA, falta * falta * (3 - 2 * falta) * TAU * sentidoDoGiro));
+      raiz.quaternion.multiply(q.setFromAxisAngle(FRENTE, Math.sin(falta * Math.PI) * -0.22 * sentidoDoGiro + antes.inclinado + (jogador.inclinado - antes.inclinado) * alfa));
       raiz.visible = !(momento === 'corrida' && jogador.protegido > 1.4 && Math.floor(jogador.protegido * 12) % 3 === 2);
       personagem.atualizar(dt);
       gente.desenhar(alfa, dt);
@@ -420,14 +460,22 @@ export default function calcada(ctx: Contexto): Fase {
       rua.desenhar(camera.three.position, relogio);
       v.set(visto.x + 1, 0, visto.z + 14);
       sol.seguir(v);
+      const c = camera.three.position;
+      const k = Math.min(0.65, 1.3 / Math.max(0.1, Math.hypot(c.x - visto.x, c.z - visto.z)));
+      rebatedor.position.set(visto.x + (c.x - visto.x) * k - 0.5, visto.y + 1.9, visto.z + (c.z - visto.z) * k);
+      rebatedor.intensity = filmagem.tomada && filmagem.tomada !== 'salto' ? 1.7 : 2.6;
       esconderDaFrente(gente.ativas);
-      lente.atualizar(camera.three, rua.solVisivel(camera.three.position), dt);
+      reflexos.atualizar(camera.three, rua.solVisivel(camera.three.position), dt);
     },
 
     // Tudo o que vai para a placa de vídeo está na cena, e o motor libera a cena.
     encerrar() {},
 
-    piloto: () => (momento === 'corrida' ? piloto.comandos(jogador) : {}),
+    piloto: () => {
+      if (momento !== 'corrida') return {};
+      const c = piloto.comandos(jogador);
+      return { ...c, x: filmagem.traduzir(c.x ?? 0) };
+    },
   };
 
   /** Quem fica entre a câmera e o jogador some, para não tapar a vista. */
@@ -436,7 +484,11 @@ export default function calcada(ctx: Contexto): Fase {
     for (const p of pessoas) {
       const { raiz } = p.figura;
       const perto = Math.hypot(raiz.position.x - c.x, raiz.position.z - c.z);
-      if (perto < 0.75 + p.raio * 0.5) raiz.visible = false;
+      // Entre a câmera e ele: distância até a linha que liga os dois.
+      const [lx, lz] = [visto.x - c.x, visto.z - c.z];
+      const t = limitar(((raiz.position.x - c.x) * lx + (raiz.position.z - c.z) * lz) / Math.max(0.01, lx * lx + lz * lz), 0, 1);
+      const tapa = t > 0.02 && t < 0.72 && Math.hypot(raiz.position.x - c.x - lx * t, raiz.position.z - c.z - lz * t) < p.raio + 0.12;
+      if (perto < 1 + p.raio * 0.5 || (tapa && filmagem.tomada !== 'salto')) raiz.visible = false;
     }
   }
 }
