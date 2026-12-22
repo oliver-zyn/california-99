@@ -60,13 +60,13 @@ export class Voo {
     const deLado = Math.abs(this.tombo);
 
     const aberto = degrau(1450, 1800, this.s);
-    const cruzeiro = misturar(29, 35, aberto) + this.acelerando * misturar(13, 17, aberto);
+    const cruzeiro = misturar(33, 40, aberto) + this.acelerando * misturar(13, 17, aberto);
     this.vs = aproximar(this.vs, cruzeiro, this.vs < cruzeiro ? 1.9 : 1.1, dt);
     this.vu = aproximar(this.vu, -c.x * PARA_O_LADO * (1 - deLado * 0.4), RESPOSTA, dt);
     this.vv = aproximar(this.vv, c.y * PARA_CIMA * (1 - deLado * 0.3), RESPOSTA, dt);
 
     // Vento que devolve ao corredor: mola macia, nunca uma parede.
-    const [largura, folga] = [t.largura(this.s) - aperto, t.folga(this.s)];
+    const [largura, folga] = [t.largura(this.s) - aperto, t.folga(this.s) - aperto];
     const foraU = Math.abs(this.u) - largura;
     const foraV = Math.abs(this.v) - folga;
     if (foraU > 0) this.vu -= Math.sign(this.u) * Math.min(foraU, 6) * 26 * dt + this.vu * Math.min(1, foraU * 3 * dt);

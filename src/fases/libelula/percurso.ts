@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
+import { CENAS, MAQUINA, NAVE_MAE, SALTO } from './cenas';
 import { type Solido, Solidos } from './solidos';
 import { CEU, CIDADE, FIM, type Trajeto } from './trajeto';
 
@@ -59,22 +60,6 @@ export interface Passagem {
   tombo: 0 | 1 | -1;
 }
 
-/** Trecho sem obstáculo em que a câmera do clipe entra. */
-export interface Cena {
-  s0: number;
-  s1: number;
-  vista: 'lado' | 'frente' | 'recuo' | 'maquina';
-}
-
-export const CENAS: readonly Cena[] = [
-  { s0: 306, s1: 412, vista: 'lado' },
-  { s0: 806, s1: 912, vista: 'frente' },
-  { s0: 1124, s1: 1232, vista: 'recuo' },
-  { s0: 1985, s1: 2085, vista: 'lado' },
-  { s0: 2628, s1: 2722, vista: 'maquina' },
-];
-export const NAVE_MAE = 2330;
-export const MAQUINA = 2676;
 /** Meias-medidas do dirigível de tamanho 1: comprimento e grossura. */
 export const DIRIGIVEL = { meio: 30, raio: 7.6 };
 /** Quanto o disco voador sobe, em relação ao raio. */
@@ -100,6 +85,11 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   const estruturas: Estrutura[] = [];
   const lado = (): 1 | -1 => (s.chance(0.5) ? 1 : -1);
   const passar = (onde: number, u: number, v: number, tombo: Passagem['tombo'] = 0) => passagens.push({ s: onde, u, v, tombo });
+  /** Na cena da câmera do clipe o caminho fica no meio, longe de tudo. */
+  const livrar = (i: number) => {
+    passar(CENAS[i]!.s0 + 30, 0, 1);
+    passar(CENAS[i]!.s1, 0, 1);
+  };
 
   // Cada obstáculo da cidade, na ordem em que o clipe os mostra, e por onde se passa.
   {
@@ -112,80 +102,79 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   {
     const alto = s.chance(0.5);
     const [y1, y2] = alto ? [-9, 12] : [9, -11];
-    estruturas.push({ tipo: 'trelica', s: 222, y: t.altura(222) + y1, giro: s.entre(-0.35, 0.35) });
-    estruturas.push({ tipo: 'trelica', s: 268, y: t.altura(268) + y2, giro: s.entre(-0.4, 0.4) });
-    passar(222, s.entre(-8, 8), alto ? 1 : -1.5);
-    passar(268, s.entre(-8, 8), alto ? 1.5 : -0.5);
+    estruturas.push({ tipo: 'trelica', s: 218, y: t.altura(218) + y1, giro: s.entre(-0.35, 0.35) });
+    estruturas.push({ tipo: 'trelica', s: 262, y: t.altura(262) + y2, giro: s.entre(-0.4, 0.4) });
+    passar(218, s.entre(-8, 8), alto ? 1 : -1.5);
+    passar(262, s.entre(-8, 8), alto ? 1.5 : -0.5);
   }
-  passar(CENAS[0]!.s0 + 20, 0, 1);
-  passar(CENAS[0]!.s1, 0, 1);
+  livrar(0);
+  // Por cima e fora do alcance: nas cenas quem voa vê isto passar e ficar para trás.
+  estruturas.push({ tipo: 'trelica', s: 372, y: t.altura(372) + 21, giro: 0.3 });
+  {
+    const l = lado();
+    estruturas.push({ tipo: 'guindaste', s: 412, lado: l, u: l * 22, y: t.altura(412) + 25, alcance: 50, giro: 0.2 * l, carga: 5, cor: 'laranja' });
+  }
   {
     const meio = s.entre(-7, 7);
     const v = s.entre(-3, 3);
-    const y = t.altura(462) + v;
-    estruturas.push({ tipo: 'andaime', s: 462, torres: [meio - 10.5, meio + 10.5], vigas: [y - 9.5, y + 9.5] });
-    passar(462, meio, v);
+    const y = t.altura(500) + v;
+    estruturas.push({ tipo: 'andaime', s: 500, torres: [meio - 10.5, meio + 10.5], vigas: [y - 9.5, y + 9.5] });
+    passar(500, meio, v);
   }
   {
     const porBaixo = s.chance(0.5);
     const v = porBaixo ? 7 : -8;
-    estruturas.push({ tipo: 'passarela', s: 540, y: t.altura(540) + v, giro: s.entre(-0.3, 0.3), arco: true });
-    passar(540, s.entre(-5, 5), porBaixo ? -7.5 : 3.5);
-    estruturas.push({ tipo: 'passarela', s: 604, y: t.altura(604) - v * 0.9, giro: s.entre(-0.3, 0.3), arco: false });
-    passar(604, s.entre(-9, 9), porBaixo ? 4 : -5);
+    estruturas.push({ tipo: 'passarela', s: 564, y: t.altura(564) + v, giro: s.entre(-0.3, 0.3), arco: true });
+    passar(564, s.entre(-5, 5), porBaixo ? -7.5 : 3.5);
+    estruturas.push({ tipo: 'passarela', s: 620, y: t.altura(620) - v * 0.9, giro: s.entre(-0.3, 0.3), arco: false });
+    passar(620, s.entre(-9, 9), porBaixo ? 4 : -5);
   }
   {
     const u = lado() * s.entre(5, 12);
-    estruturas.push({ tipo: 'fenda', s: 690, u, abertura: 4.6, fundo: 20, altura: 190 });
+    estruturas.push({ tipo: 'fenda', s: 698, u, abertura: 4.6, fundo: 20, altura: 190 });
     const tombo = u > 0 ? 1 : -1;
-    passar(664, u, 0, tombo);
-    passar(716, u, 0, tombo);
+    passar(674, u, 0, tombo);
+    passar(722, u, 0, tombo);
   }
   {
     const l = lado();
-    estruturas.push({ tipo: 'torre', s: 772, u: l * 9, raio: 10, altura: 175 });
-    passar(772, -l * 11, s.entre(-5, 6));
+    estruturas.push({ tipo: 'torre', s: 774, u: l * 9, raio: 10, altura: 175 });
+    passar(774, -l * 11, s.entre(-5, 6));
   }
-  passar(CENAS[1]!.s0 + 14, 0, 0);
-  passar(CENAS[1]!.s1, 0, 0);
+  livrar(1);
+  estruturas.push({ tipo: 'passarela', s: 872, y: t.altura(872) + 21, giro: -0.25, arco: true });
+  estruturas.push({ tipo: 'tubo', s: 916, y: t.altura(916) - 24, desnivel: 5, giro: 0.35, raio: 4.2 });
   {
     const l = lado();
-    estruturas.push({ tipo: 'tubo', s: 966, y: t.altura(966) - 1, desnivel: l * 15, giro: s.entre(-0.3, 0.3), raio: 4.2 });
+    estruturas.push({ tipo: 'tubo', s: 1014, y: t.altura(1014) - 1, desnivel: l * 15, giro: s.entre(-0.3, 0.3), raio: 4.2 });
     // Do lado baixo do tubo, por cima dele.
-    passar(966, -l * 13, 5.5);
-  }
-  {
-    const l = lado();
-    const v = s.entre(8, 11);
-    estruturas.push({ tipo: 'guindaste', s: 1030, lado: l, u: l * 20, y: t.altura(1030) + v, alcance: 50, giro: s.entre(-0.2, 0.2), carga: s.entre(12, 17), cor: 'laranja' });
-    passar(1030, -l * s.entre(4, 8), s.entre(-4, -1));
+    passar(1014, -l * 13, 5.5);
   }
   {
     const [abertura, coluna] = [4.6, 4.2];
     const vao = s.inteiro(-1, 1);
     const u = vao * (abertura + coluna);
-    estruturas.push({ tipo: 'colunata', s: 1098, y: t.altura(1098), abertura, coluna, fundo: 13, alto: 17 });
+    estruturas.push({ tipo: 'colunata', s: 1090, y: t.altura(1090), abertura, coluna, fundo: 13, alto: 17 });
     const tombo = vao === 0 ? lado() : vao > 0 ? 1 : -1;
-    passar(1076, u, 0, tombo);
-    passar(1118, u, 0, tombo);
+    passar(1068, u, 0, tombo);
+    passar(1110, u, 0, tombo);
   }
-  passar(CENAS[2]!.s0 + 34, 0, 1);
-  passar(CENAS[2]!.s1, 0, 1);
+  livrar(2);
   {
     const meio = s.entre(-9, 9);
     const v = s.entre(-5, 5);
-    const y = t.altura(1282) + v;
-    estruturas.push({ tipo: 'andaime', s: 1282, torres: [meio - 9.5, meio + 9.5], vigas: [y - 9, y + 9] });
-    passar(1282, meio, v);
+    const y = t.altura(1312) + v;
+    estruturas.push({ tipo: 'andaime', s: 1312, torres: [meio - 9.5, meio + 9.5], vigas: [y - 9, y + 9] });
+    passar(1312, meio, v);
   }
   {
     const l = lado();
-    estruturas.push({ tipo: 'torre', s: 1350, u: l * 10, raio: 9, altura: 150 });
-    passar(1350, -l * 9, s.entre(-3, 6));
+    estruturas.push({ tipo: 'torre', s: 1372, u: l * 10, raio: 9, altura: 150 });
+    passar(1372, -l * 9, s.entre(-3, 6));
   }
   {
-    estruturas.push({ tipo: 'passarela', s: 1424, y: t.altura(1424) + 10, giro: s.entre(-0.15, 0.15), arco: true });
-    passar(1424, s.entre(-4, 4), -4.5);
+    estruturas.push({ tipo: 'passarela', s: 1436, y: t.altura(1436) + 10, giro: s.entre(-0.15, 0.15), arco: true });
+    passar(1436, s.entre(-4, 4), -4.5);
   }
 
   // No céu, o caminho serpenteia e os voadores nascem em volta dele.
@@ -208,10 +197,10 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
     solidos.por({ forma: 'viga', a: c.clone().sub(longe), b: c.clone().add(longe), raio: DIRIGIVEL.raio * o.tamanho }, o.s, DIRIGIVEL.meio * o.tamanho + 12);
   }
 
-  const estrelas = [190, 572, 690, 1016, 1390, 1840, 2215].map((k, i) => {
+  const estrelas = [190, 590, 698, 1050, 1342, 1720].map((k, i) => {
     const { u, v } = caminho(k);
-    // A quarta e a sexta pedem um desvio.
-    const desvio = i === 3 || i === 5 ? 7 : 0;
+    // A quinta e a sexta pedem um desvio.
+    const desvio = i > 3 ? 6 : 0;
     return { s: k, u: u > 0 ? u - desvio : u + desvio, v: v + desvio * 0.3 };
   });
   return { predios, estruturas, voadores, passagens, estrelas, solidos };
@@ -397,8 +386,8 @@ interface Marco {
 const MARCOS: readonly Marco[] = [
   { s: 142, lado: -1, largura: 38, fundo: 38, altura: 205, forma: 'redondo', estilo: 'branca' },
   { s: 150, lado: 1, largura: 58, fundo: 34, altura: 132, forma: 'chanfrado', estilo: 'faixas' },
-  { s: 352, lado: 1, largura: 62, fundo: 36, altura: 150, forma: 'inclinado', estilo: 'faixas' },
-  { s: 372, lado: -1, largura: 44, fundo: 34, altura: 118, forma: 'degraus', estilo: 'marrom' },
+  { s: 345, lado: -1, largura: 72, fundo: 36, altura: 150, forma: 'inclinado', estilo: 'faixas' },
+  { s: 372, lado: 1, largura: 44, fundo: 34, altura: 118, forma: 'degraus', estilo: 'marrom' },
   { s: 790, lado: -1, largura: 30, fundo: 30, altura: 150, forma: 'redondo', estilo: 'persianas' },
   { s: 826, lado: -1, largura: 30, fundo: 30, altura: 172, forma: 'redondo', estilo: 'persianas' },
   { s: 862, lado: -1, largura: 30, fundo: 30, altura: 138, forma: 'redondo', estilo: 'persianas' },
@@ -416,7 +405,7 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
     let ultimo: Estilo = 'liso';
     let penultimo: Estilo = 'liso';
     let k = CIDADE - 8;
-    while (k < 2330) {
+    while (k < 2180) {
       const noCeu = degrau(CEU - 20, CEU + 260, k);
       let largura = s.entre(24, 46);
       let fundo = s.entre(24, 38);
@@ -438,7 +427,7 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
       const cabe = Math.max(0.35, 1 - curva * (curva > 0 ? recuo + fundo : recuo));
       const ocupa = largura / cabe;
       if (!centro) centro = k + ocupa / 2;
-      if (noCeu > 0) altura = Math.min(altura, t.altura(centro) - 12) * s.entre(0.72, 1) * (1 - 0.35 * degrau(1950, 2300, centro));
+      if (noCeu > 0) altura = Math.min(altura, t.altura(centro) - 12) * s.entre(0.72, 1) * (1 - 0.35 * degrau(1900, 2180, centro));
       const predio: Predio = { s: centro, u: lado * u, largura, fundo, altura, forma, estilo, giro: 0, longe: false, sorte: s.valor() };
       predios.push(predio);
       t.ponto(centro, predio.u, 0, p1);
@@ -458,10 +447,10 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
     const diferente = () => (vizinho = s.escolher(ESTILOS.filter(e => e !== vizinho)));
     // Filas de trás: fecham o horizonte entre um prédio e outro.
     for (const [longe, passo, alto] of [[100, 52, 1.12], [190, 74, 1.3], [320, 110, 1.45]] as const) {
-      for (let j = -140; j < 2420; j += passo * s.entre(0.8, 1.35)) {
+      for (let j = -140; j < 2260; j += passo * s.entre(0.8, 1.35)) {
         const u = longe + s.entre(-14, 22);
         if (1 - t.curva(j) * lado * u < 0.3) continue;
-        const altura = Math.min(s.entre(70, 200) * alto * (1 - 0.45 * degrau(CEU + 200, 2300, j)), j < 60 ? 150 : 400);
+        const altura = Math.min(s.entre(70, 200) * alto * (1 - 0.45 * degrau(CEU + 200, 2180, j)), j < 60 ? 150 : 400);
         const largura = s.entre(26, 50);
         predios.push({
           s: j, u: lado * u, largura, fundo: s.entre(26, 44), altura,
@@ -472,7 +461,7 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
     }
   }
   // Telhados por baixo do voo, depois que o corredor abre para o céu.
-  for (let j = CEU + 70; j < 2260; j += s.entre(30, 44)) {
+  for (let j = CEU + 70; j < 2120; j += s.entre(30, 44)) {
     const altura = limitar(t.altura(j) - 62 - s.entre(0, 50), 30, 118);
     predios.push({
       s: j, u: s.entre(-16, 16), largura: s.entre(20, 32), fundo: s.entre(20, 34), altura,
@@ -494,7 +483,7 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
   };
   const longe = (k: number) => {
     const { v } = caminho(k);
-    return { u: (s.chance(0.5) ? 1 : -1) * s.entre(55, 190), v: v + s.entre(-45, 60) };
+    return { u: (s.chance(0.5) ? 1 : -1) * s.entre(48, 160), v: v + s.entre(-40, 55) };
   };
   const livre = (k: number, u: number, v: number, raio: number) => {
     for (let d = -raio - 8; d <= raio + 8; d += 4) {
@@ -514,16 +503,20 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
 
   const mae = caminho(NAVE_MAE);
   voadores.push({ tipo: 'disco', s: NAVE_MAE, u: mae.u * 0.4, v: mae.v - 17, raio: 24, sorte: 0.3 });
-  for (const [k, tamanho] of [[1660, 1], [1900, 1.15], [2180, 1], [2450, 1.1]] as const) {
+  // Ao lado da cena do dirigível e atrás do salto: sempre no mesmo lugar, para a câmera achar.
+  voadores.push({ tipo: 'dirigivel', s: 1890, u: 33, v: caminho(1890).v - 9, giro: 0.2, tamanho: 1.1 });
+  voadores.push({ tipo: 'balao', s: SALTO + 34, u: caminho(SALTO + 34).u - 27, v: caminho(SALTO + 34).v + 1, raio: 14, cor: 1, sorte: 0.2 });
+  voadores.push({ tipo: 'dirigivel', s: SALTO + 230, u: -70, v: -14, giro: 1.3, tamanho: 1.1 });
+  for (const [k, tamanho] of [[1660, 1], [2060, 1.1], [2390, 1]] as const) {
     const l = s.chance(0.5) ? 1 : -1;
     tentar(
       () => ({ tipo: 'dirigivel', s: k + s.entre(-15, 15), u: caminho(k).u + l * s.entre(24, 42), v: caminho(k).v + s.entre(-14, 20), giro: s.entre(-0.7, 0.7), tamanho }),
       o => (o.tipo === 'dirigivel' ? DIRIGIVEL.raio * o.tamanho + 12 : 0),
     );
   }
-  for (let k = CEU + 70; k < 2620; k += s.entre(27, 38)) {
+  for (let k = CEU + 70; k < MAQUINA - 100; k += s.entre(26, 36)) {
     if (emCena(k, 25)) continue;
-    const disco = k > 2080 && s.chance(0.62);
+    const disco = k > 1960 && s.chance(0.62);
     if (disco) {
       const raio = s.entre(5, 8);
       tentar(() => ({ tipo: 'disco', s: k, ...perto(k, raio, s.entre(6.5, 13)), raio, sorte: s.valor() }), () => raio);
@@ -534,9 +527,9 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
   }
   for (let i = 0; i < 46; i++) {
     const k = s.entre(CEU + 60, FIM + 420);
-    if (i % 3 && k > 1950) tentar(() => ({ tipo: 'disco', s: k, ...longe(k), raio: s.entre(6, 11), sorte: s.valor() }), () => 11);
+    if (i % 3 && k > 1900) tentar(() => ({ tipo: 'disco', s: k, ...longe(k), raio: s.entre(8, 17), sorte: s.valor() }), () => 17);
     else if (i % 9 === 0) tentar(() => ({ tipo: 'dirigivel', s: k, u: (s.chance(0.5) ? 1 : -1) * s.entre(110, 230), v: s.entre(-30, 70), giro: s.entre(0, 6), tamanho: s.entre(0.9, 1.4) }), () => 40);
-    else tentar(() => ({ tipo: 'balao', s: k, ...longe(k), raio: s.entre(4.5, 6.5), cor: s.inteiro(0, CORES_DE_BALAO - 1), sorte: s.valor() }), () => 9);
+    else tentar(() => ({ tipo: 'balao', s: k, ...longe(k), raio: s.entre(5, 9), cor: s.inteiro(0, CORES_DE_BALAO - 1), sorte: s.valor() }), () => 9);
   }
   return voadores;
 }

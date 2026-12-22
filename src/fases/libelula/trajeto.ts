@@ -5,7 +5,7 @@ import { Sorteio } from '../../motor/sorteio';
 /** Metros ao longo do trajeto em que cada parte começa. */
 export const CIDADE = 105;
 export const CEU = 1500;
-export const FIM = 2830;
+export const FIM = 2640;
 
 const PASSO_DA_TABELA = 2;
 const ANTES = 400;

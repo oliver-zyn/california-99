@@ -143,12 +143,12 @@ function geometriaDoDisco(): BufferGeometry {
   // Perfil repetido nas quinas: o Lathe daria normal macia onde o clipe tem aresta.
   const pontos = PRATO.flatMap(([r, y], i) => (i > 3 && i < PRATO.length - 1 ? [new Vector2(r, y), new Vector2(r + 1e-4, y + 1e-4)] : [new Vector2(r, y)]));
   const casco = new LatheGeometry(pontos, 72);
-  const claro = new Color('#565b68');
-  const escuro = new Color('#1f2129');
+  const claro = new Color('#454954');
+  const escuro = new Color('#0d0e13');
   const cor = new Color();
   const partes = [pintada(casco, (x, y, z) => {
     const r = Math.hypot(x, z);
-    if (y < 0) return cor.copy(escuro).lerp(claro, 0.25 + 0.5 * degrau(0.3, 0, r));
+    if (y < 0) return cor.copy(escuro).lerp(claro, 0.3 * degrau(0.35, 0, r));
     const anel = Math.abs(r - 0.5) < 0.012 || Math.abs(r - 0.71) < 0.02 ? 0.55 : 1;
     return cor.copy(claro).multiplyScalar(anel * misturar(0.74, 1, degrau(0.95, 0.3, r)));
   })];
@@ -156,8 +156,9 @@ function geometriaDoDisco(): BufferGeometry {
 }
 
 /** Luzes do disco: a faixa da borda em gomos que correm e os faróis da cúpula. */
-function materialDasLuzes(tempo: { value: number }): ShaderMaterial {
+function materialDasLuzes(tempo: { value: number }, clarao = false): ShaderMaterial {
   return new ShaderMaterial({
+    ...(clarao && { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }),
     uniforms: { tempo },
     vertexShader: /* glsl */ `
       attribute float farol;
@@ -173,15 +174,25 @@ function materialDasLuzes(tempo: { value: number }): ShaderMaterial {
       uniform float tempo;
       varying vec3 vP;
       varying float vFarol, vSorte;
-      void main() {
-        if (vFarol > 0.5) { gl_FragColor = vec4(1.0, 1.0, 0.96, 1.0); return; }
-        float volta = atan(vP.x, vP.z) / 6.2831853 * 24.0 + tempo * 2.2 + vSorte * 24.0;
-        float gomo = floor(volta);
-        float meio = 1.0 - pow(abs(fract(volta) - 0.5) * 2.0, 2.4);
+      vec3 lampada(float gomo) {
         float qual = mod(gomo, 4.0);
-        vec3 cor = qual < 0.5 ? vec3(0.1, 1.0, 0.25) : qual < 1.5 ? vec3(0.42, 0.2, 0.72) : qual < 2.5 ? vec3(0.86, 0.95, 0.4) : vec3(0.3, 0.12, 0.5);
-        float pisca = 0.8 + 0.2 * sin(tempo * 5.0 + gomo * 1.7);
-        gl_FragColor = vec4(mix(cor * 0.22, cor * pisca, meio) + vec3(0.25) * meio * meio * step(qual, 0.5), 1.0);
+        return qual < 0.5 ? vec3(0.08, 1.0, 0.22) : qual < 1.5 ? vec3(0.4, 0.2, 0.75) : qual < 2.5 ? vec3(0.8, 0.95, 0.25) : vec3(0.3, 0.13, 0.55);
+      }
+      void main() {
+        if (vFarol > 0.5 && vFarol < 1.5) { gl_FragColor = vec4(1.0, 1.0, 0.96, 1.0); return; }
+        float volta = atan(vP.x, vP.z) / 6.2831853 * 24.0 + tempo * 2.2 + vSorte * 24.0;
+        // Cada lâmpada borra na vizinha: nada de emenda reta entre as cores.
+        float meio = 0.5 + 0.5 * cos((fract(volta) - 0.5) * 6.2831853);
+        vec3 cor = mix(lampada(floor(volta)), lampada(floor(volta) + sign(fract(volta) - 0.5)), 0.5 * smoothstep(0.2, 0.5, abs(fract(volta) - 0.5)));
+        float brilho = 0.22 + 1.05 * meio * meio;
+        if (vFarol > 1.5) {
+          // Clarão em volta da borda, somado ao céu.
+          float some = pow(max(0.0, 1.0 - abs(vP.y - 0.0275) / 0.13), 2.2);
+          gl_FragColor = vec4(cor * brilho, some * 0.5);
+          return;
+        }
+        float miolo = 1.0 - pow(abs(vP.y - 0.0275) / 0.031, 2.0) * 0.55;
+        gl_FragColor = vec4((cor * brilho + vec3(0.4) * pow(meio, 6.0)) * miolo, 1.0);
       }`,
   });
 }
@@ -196,6 +207,12 @@ function geometriaDasLuzes(): BufferGeometry {
   const farol = partes.flatMap((g, i) => Array.from({ length: g.attributes['position']!.count }, () => (i ? 1 : 0)));
   const g = mergeGeometries(partes);
   g.setAttribute('farol', new BufferAttribute(new Float32Array(farol), 1));
+  return g;
+}
+
+function geometriaDoClarao(): BufferGeometry {
+  const g = new CylinderGeometry(1.03, 1.03, 0.26, 96, 1, true).translate(0, 0.0275, 0);
+  g.setAttribute('farol', new BufferAttribute(new Float32Array(g.attributes['position']!.count).fill(2), 1));
   return g;
 }
 
@@ -299,9 +316,10 @@ export class Voadores extends Group {
       new InstancedMesh(geometriaDoDisco(), lustroso(panorama, 0.08, 46), quantos),
       new InstancedMesh(geometriaDasLuzes(), materialDasLuzes(this.#tempo), quantos),
       new InstancedMesh(new PlaneGeometry(1, 1), materialDoFacho(), quantos),
+      new InstancedMesh(geometriaDoClarao(), materialDasLuzes(this.#tempo, true), quantos),
     ];
     this.#discos.forEach((malha, k) => this.#juntar(malha, k === 0));
-    this.#discos[2]!.renderOrder = 20;
+    this.#discos[2]!.renderOrder = this.#discos[3]!.renderOrder = 20;
     this.atualizar(0);
   }
 
