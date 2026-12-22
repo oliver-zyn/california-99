@@ -13,15 +13,31 @@ Todo material de terceiros usado no projeto, com autor, link e licença.
 
 | Material | Autor | Onde é usado | Licença |
 | --- | --- | --- | --- |
-| [MakeHuman](https://github.com/makehumancommunity/makehuman): malha base hm08, formas do corpo e do rosto, pesos | Data Collection AB, Joel Palmius, Jonas Hauquier e comunidade MakeHuman | corpo, rosto e mãos dos quatro personagens, modificados | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [MakeHuman](https://github.com/makehumancommunity/makehuman): malha base hm08, formas do corpo e do rosto, pesos | Data Collection AB, Joel Palmius, Jonas Hauquier e comunidade MakeHuman | corpo, rosto e mãos dos quatro personagens, dos lenhadores e da moradora da floresta, modificados | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Universal Animation Library (Standard)](https://quaternius.itch.io/universal-animation-library) | Quaternius | base de `parado`, `andar`, `correr`, `correr_rapido`, `pular`, `ar`, `cair_no_chao`, `rolar`, `empurrar`, `nadar`, `nadar_parado` e `olhar_em_volta` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Universal Animation Library 2 (Standard)](https://quaternius.itch.io/universal-animation-library-2) | Quaternius | base de `caido` e `levantar` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Roupas, cabelos, chapéu, calçados, tatuagens, texturas e as outras 20 animações foram feitos para este projeto.
 
+## Floresta e mina
+
+Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
+
+| Material | Autor | Onde é usado | Licença |
+| --- | --- | --- | --- |
+| [Metasequoia Bark](https://polyhaven.com/a/metasequoia_bark) | Charlotte Baglioni | casca das sequoias | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | musgo do chão | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01) | Rob Tuytel | terra da trilha | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | Rob Tuytel | pedras da mata | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Lichen Rock](https://polyhaven.com/a/lichen_rock) | Rico Cilliers | paredes da mina | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Old Planks 02](https://polyhaven.com/a/old_planks_02) | Rob Tuytel | escoras, carrinho e cabana | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel e Rico Cilliers | ramos das copas, das moitas e do horizonte | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel e Rico Cilliers | samambaias | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel e Rico Cilliers | capim | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
 ## Feito para este jogo
 
-Terreno, pedras, árvores, texturas, letras, painel e efeitos sonoros são gerados pelo código deste repositório.
+O urso e a motosserra são modelados por scripts deste repositório. Terreno, pedras, árvores, as demais texturas, letras, painel e efeitos sonoros são gerados pelo código deste repositório.
 
 ## Música
 
