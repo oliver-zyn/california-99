@@ -20,12 +20,13 @@ export class Perseguidora {
   #rumo = 0;
   #rolagem = 0;
   #sobe = 0;
+  #livre = 0;
   readonly posicao = new Vector3();
   readonly #olhar = new Vector3();
 
   cortar(rumo: number, vista?: Vista): void {
     this.#rumo = rumo;
-    this.#rolagem = this.#sobe = 0;
+    this.#rolagem = this.#sobe = this.#livre = 0;
     if (vista) Object.assign(this.#vista, vista);
   }
 
@@ -47,7 +48,17 @@ export class Perseguidora {
     const a = this.#rumo + Math.PI + v.volta;
     const p = this.posicao;
     p.set(alvo.x + Math.sin(a) * v.distancia, alvo.y + v.altura + this.#sobe, alvo.z + Math.cos(a) * v.distancia);
-    if (chao) p.y = Math.max(p.y, chao(p.x, p.z) + 0.7);
+    if (chao) {
+      // Sobe o bastante para nenhuma rampa ou lombada tampar o jogador.
+      let falta = chao(p.x, p.z) + 0.7 - p.y;
+      for (let t = 0.2; t < 1; t += 0.2) {
+        const [x, z] = [misturar(alvo.x, p.x, t), misturar(alvo.z, p.z, t)];
+        falta = Math.max(falta, (chao(x, z) + 0.3 - (alvo.y + 0.5) * (1 - t)) / t - p.y);
+      }
+      this.#livre = Math.max(aproximar(this.#livre, Math.max(0, falta), falta > this.#livre ? 16 : 3, dt), 0);
+      p.y += this.#livre;
+      p.y = Math.max(p.y, chao(p.x, p.z) + 0.5);
+    }
     this.#olhar.copy(alvo);
     this.#olhar.y += v.mira;
     // Mirar à esquerda do jogador põe o jogador à direita, longe do painel.
@@ -64,7 +75,7 @@ export function vistaDaDescida(rapidez: number, noAr: boolean, tempoNoAr: number
   const v = limitar((rapidez - 8) / 20, 0, 1);
   const ar = noAr ? degrau(0.15, 0.7, tempoNoAr) : 0;
   return {
-    volta: 0.16,
+    volta: 0.3,
     distancia: misturar(4.6, 5.3, v) + ar * 0.9,
     altura: misturar(1.75, 1.35, v) + ar * 0.5,
     mira: misturar(0.95, 1.05, v) - ar * 0.2,

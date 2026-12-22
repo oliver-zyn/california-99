@@ -152,10 +152,10 @@ export class Relevo {
     // Encosta: começa curva como uma calha e vira morro com pedra.
     const fora = lado - largura;
     if (fora > 0) {
-      const parede = fora < 16 ? 0.036 * fora * fora : 9.2 + (fora - 16) * 1.15;
+      const parede = fora < 16 ? 0.036 * fora * fora : 9.2 + 1.15 * (fora - 16) - 0.0052 * (fora - 16) ** 2;
       const x = this.#centro(z) + u;
       const caroco = fractal(x / 42, z / 42, 4, semente + 2);
-      const morro = 0.72 + 0.6 * ruido(z / 75 + Math.sign(u) * 40, 3.3, semente + 3);
+      const morro = 0.78 + 0.36 * ruido(z / 110 + Math.sign(u) * 40, 3.3, semente + 3);
       h += parede * morro + caroco * Math.min(fora, 40) * 0.34;
       h += Math.max(0, ruido(x / 15, z / 15, semente + 4)) * Math.min(fora, 14) * 0.18;
       // A crista fica aberta dos lados, para o céu aparecer.
@@ -180,11 +180,12 @@ export class Relevo {
     let h = base;
     const fora = Math.max(0, lado - 9);
     h += Math.min(fora, 26) * 0.02 + fractal(u / 26, z / 26, 4, semente + 6) * Math.min(fora, 20) * 0.14;
-    h += Math.max(0, fora - 30) ** 1.35 * (0.62 + 0.5 * ruido(z / 60, Math.sign(u) * 9, semente + 7));
+    const encosta = Math.max(0, fora - 26);
+    h += (encosta * 0.95 - 0.004 * encosta ** 2) * (0.75 + 0.35 * ruido(z / 80, Math.sign(u) * 9, semente + 7));
     // Ao pé do penhasco e em volta do túnel a rocha sobe.
     h += 26 * (1 - degrau(PENHASCO, PENHASCO + 22, z)) * degrau(10, 40, lado);
     const muro = degrau(TUNEL + 3, TUNEL + 12, z - 5 * ruido(u / 13, 4.4, semente + 8) * degrau(9, 16, lado));
-    h += muro * (62 + 20 * fractal(u / 30, z / 30, 4, semente + 9));
+    h += muro * (62 + 20 * fractal(u / 30, z / 30, 4, semente + 9)) * (1 - 0.8 * degrau(48, 98, lado));
     return h;
   }
 

@@ -341,7 +341,7 @@ export class PainelJogo implements Painel {
       const alfa = g.globalAlpha;
       g.save();
       g.globalAlpha = alfa * limitar((1.7 - b.tempo) / 0.35, 0, 1);
-      g.translate(largura * 0.5 - 250, 500);
+      g.translate(Math.max(largura * 0.5 - 130, 590), 560);
       g.scale(cresce, cresce);
       escrever(g, 'BONUS', 0, -30, {
         altura: 60,

@@ -9,7 +9,6 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
-  Path,
   PlaneGeometry,
   Shape,
   TorusGeometry,
@@ -68,13 +67,14 @@ function criarParedao(chao: number, material: MeshLambertMaterial): Mesh {
   const dentro = (x: number, y: number) => Math.hypot(x, y) < RAIO_DO_TUNEL + 0.4;
   for (let j = 0; j <= linhas; j++) {
     for (let i = 0; i <= colunas; i++) {
-      const x = (i / colunas - 0.5) * 110;
-      const y = -2 + (j / linhas) * 78;
+      const x = (i / colunas - 0.5) * 124;
+      const topo = 84 * (1 - 0.62 * (x / 62) ** 2) * (0.86 + 0.2 * ruido(x / 13, 2.7, 403));
+      const y = -2 + (j / linhas) * topo;
       const longe = degrau(RAIO_DO_TUNEL + 1, 24, Math.hypot(x, y));
       const dobra = fractal(x / 17, y / 17, 5, 401) * 9 + Math.abs(ruido(x / 7, y / 9, 402)) * 2.4;
-      posicoes.push(x, chao + y, TUNEL + 1.2 + y * 0.16 * longe + dobra * longe - Math.max(0, Math.abs(x) - 26) * 0.42);
+      posicoes.push(x, chao + y, TUNEL + 1.2 + (y * 0.2 + Math.max(0, y - 45) * 0.5) * longe + dobra * longe + Math.max(0, Math.abs(x) - 36) ** 1.3 * 0.6);
       if (i === colunas || j === linhas) continue;
-      const passo = 110 / colunas;
+      const passo = 124 / colunas;
       const [cx, cy] = [x + passo / 2, y + 0.9];
       if (dentro(cx, cy)) continue;
       const k = j * (colunas + 1) + i;
@@ -94,11 +94,13 @@ function criarParedao(chao: number, material: MeshLambertMaterial): Mesh {
 }
 
 function criarBoca(chao: number): Mesh {
-  const arco = (raio: number, sentido: boolean) => (p: Path) => p.absarc(0, 0, raio, sentido ? 0 : Math.PI, sentido ? Math.PI : 0, !sentido);
   const fora = new Shape();
-  arco(RAIO_DO_TUNEL + 3.4, true)(fora);
-  fora.lineTo(-RAIO_DO_TUNEL, 0);
-  arco(RAIO_DO_TUNEL, false)(fora);
+  fora.moveTo(RAIO_DO_TUNEL + 3.4, -3);
+  fora.absarc(0, 0, RAIO_DO_TUNEL + 3.4, 0, Math.PI, false);
+  fora.lineTo(-RAIO_DO_TUNEL - 3.4, -3);
+  fora.lineTo(-RAIO_DO_TUNEL, -3);
+  fora.absarc(0, 0, RAIO_DO_TUNEL, Math.PI, 0, true);
+  fora.lineTo(RAIO_DO_TUNEL, -3);
   const pedra = pintarTextura(128, 128, (u, v) => {
     const g = 0.42 + 0.3 * fractal(u * 24, v * 24, 3, 8, 24);
     return [g, g * 0.99, g * 0.96];
@@ -142,7 +144,12 @@ function criarTunel(chao: number): Group {
   lampadas.position.y = chao;
   const fundo = new Mesh(new PlaneGeometry(20, 20).rotateY(Math.PI), new MeshBasicMaterial({ color: '#000000' }));
   fundo.position.set(0, chao + 4, TUNEL + COMPRIMENTO_DO_TUNEL - 1);
-  tunel.add(parede, lampadas, fundo);
+  const piso = new Mesh(
+    new PlaneGeometry(RAIO_DO_TUNEL * 2 + 1, COMPRIMENTO_DO_TUNEL + 12).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: '#1c0f07' }),
+  );
+  piso.position.set(0, chao + 0.05, TUNEL + COMPRIMENTO_DO_TUNEL / 2 - 6);
+  tunel.add(parede, lampadas, fundo, piso);
   return tunel;
 }
 

@@ -60,15 +60,15 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
     });
   };
 
-  for (let z = 75; z < PENHASCO - 75; z += s.entre(3.4, 6.4)) {
+  for (let z = 75; z < PENHASCO - 75; z += s.entre(2.6, 5)) {
     if (noVooDaCrista(z)) continue;
     const largura = relevo.larguraEm(z);
     // Trechos de bosque, de pedras e abertos se alternam.
     const mata = ruido(z / 110, 2.2, semente + 30);
     const cheio = degrau(60, 200, z);
     if (!s.chance(0.35 + 0.4 * cheio)) continue;
-    const tipo = s.chance(0.5 + mata * 0.55) ? 'pinheiro' : 'pedra';
-    const tamanho = tipo === 'pinheiro' ? s.entre(6, 12) : s.entre(0.7, 1.5) * (s.chance(0.22) ? 1.9 : 1);
+    const tipo = s.chance(0.36 + mata * 0.6) ? 'pinheiro' : 'pedra';
+    const tamanho = tipo === 'pinheiro' ? s.entre(6, 12) : s.entre(0.8, 1.7) * (s.chance(0.3) ? 1.8 : 1);
     const u = s.entre(-1, 1) * (largura + 7);
     const raio = tipo === 'pedra' ? tamanho * 1.35 : 0.5;
     if (Math.abs(u - corredorEm(z, semente, largura)) < MEIO_CORREDOR + raio) continue;
@@ -77,15 +77,15 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
     por(tipo, u, z, tamanho);
   }
 
-  for (let z = -25; z < PENHASCO - 14; z += 2.6) {
+  for (let z = -25; z < PENHASCO - 14; z += 2.1) {
     for (const lado of [-1, 1]) {
       if (!s.chance(0.62) || ARCOS.some(a => Math.abs(z - a) < 11)) continue;
       const largura = relevo.larguraEm(z);
       const fora = largura + 7 + s.valor() ** 1.6 * 50;
       const u = lado * fora;
       const mata = ruido(z / 60 + lado * 7, fora / 30, semente + 31);
-      if (mata > -0.12) por('pinheiro', u, z, s.entre(7, 15) * (z > CRISTA - 60 && z < CRISTA + 60 ? 0.65 : 1), fora < largura + 12 ? obstaculos : enfeites);
-      else if (s.chance(0.5)) por('pedra', u, z, s.entre(1.4, 4.4), fora < largura + 12 ? obstaculos : enfeites);
+      if (mata > 0.02 || s.chance(0.18)) por('pinheiro', u, z, s.entre(7, 15) * (z > CRISTA - 60 && z < CRISTA + 60 ? 0.65 : 1), fora < largura + 12 ? obstaculos : enfeites);
+      else if (s.chance(0.72)) por('pedra', u, z, s.entre(1.5, 3.2) * (s.chance(0.3) ? 1.9 : 1), fora < largura + 12 ? obstaculos : enfeites);
     }
   }
 

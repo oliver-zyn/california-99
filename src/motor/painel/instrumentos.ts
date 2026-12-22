@@ -41,8 +41,8 @@ function casaDeNumero(
   g.lineWidth = 2.5;
   caixa(g, x, y, l, 84, 13);
   g.stroke();
-  escrever(g, valor, x + l / 2, y + 25, {
-    altura: 35,
+  escrever(g, valor, x + l / 2, y + (valor.length > 2 ? 28 : 25), {
+    altura: valor.length > 2 ? 28 : 35,
     cor: VALOR,
     alinhar: 'centro',
     relevo: 'rgba(0,0,0,.65)',

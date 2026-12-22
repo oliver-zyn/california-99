@@ -73,6 +73,14 @@ export function criarTerreno(relevo: Relevo, material: MeshLambertMaterial): Gro
       );
     }
   }
+  // A borda mergulha para virar crista; de longe ela tem de parecer o resto do morro.
+  for (let j = 0; j < LINHAS; j++) {
+    for (const [borda, dentro] of [[0, 2], [1, 2], [COLUNAS - 1, COLUNAS - 3], [COLUNAS - 2, COLUNAS - 3]] as const) {
+      const [k, d] = [j * COLUNAS + borda, j * COLUNAS + dentro];
+      rocha[k] = rocha[d]!;
+      normais.copyWithin(k * 3, d * 3, d * 3 + 3);
+    }
+  }
   // A sombra muda devagar: calcula um ponto sim, um não e completa os do meio.
   for (let passada = 0; passada < 3; passada++) {
     for (let j = 0; j < LINHAS; j++) {
@@ -315,7 +323,7 @@ export function criarArcos(relevo: Relevo, material: MeshLambertMaterial): Group
         );
         if (i < voltas && j < lados) {
           const k = i * (lados + 1) + j;
-          indices.push(k, k + 1, k + lados + 1, k + 1, k + lados + 2, k + lados + 1);
+          indices.push(k, k + lados + 1, k + 1, k + 1, k + lados + 1, k + lados + 2);
         }
       }
     }
@@ -343,23 +351,26 @@ export function criarArcos(relevo: Relevo, material: MeshLambertMaterial): Group
 
 /** Cordilheira azul no fundo. Anda junto com a câmera: nunca chega mais perto. */
 export function criarCordilheira(): Mesh<BufferGeometry, MeshBasicMaterial> {
-  const voltas = 420;
-  const faixas = 26;
+  const voltas = 480;
+  const faixas = 64;
   const posicoes: number[] = [];
   const indices: number[] = [];
   const altura = (a: number, r: number) => {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    const serra = 1 - Math.abs(fractal(x / 1050, z / 1050, 5, 301) * 1.9);
-    const maior = 0.75 + 0.5 * ruido(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2, 302);
-    const sobe = degrau(1900, 3100, r);
-    return -520 + sobe * (Math.max(0, serra) ** 1.7 * 1250 * maior + 190) + fractal(x / 170, z / 170, 3, 303) * 120 * sobe;
+    const torce = fractal(x / 700, z / 700, 2, 304) * 0.5;
+    const serra = Math.max(0, 1 - Math.abs(fractal(x / 1150 + torce, z / 1150 - torce, 4, 301) * 2.1));
+    const maior = 0.7 + 0.55 * ruido(Math.cos(a) * 2.6 + 5, Math.sin(a) * 2.6, 302);
+    const sobe = degrau(1500, 2900, r);
+    // Perto, morros baixos: de qualquer altura da pista, o vale tem chão.
+    const morro = fractal(x / 420, z / 420, 4, 305) * 210;
+    return -600 + morro * (1 - 0.5 * sobe) + sobe * (serra ** 1.25 * 1120 * maior + 120 + fractal(x / 260, z / 260, 4, 303) * 260);
   };
   for (let i = 0; i <= voltas; i++) {
-    const a = (i / voltas) * TAU;
+    const a = ((i % voltas) / voltas) * TAU;
     for (let j = 0; j <= faixas; j++) {
-      const r = 1900 + (j / faixas) * 1900;
-      posicoes.push(Math.cos(a) * r, altura(i === voltas ? 0 : a, r), Math.sin(a) * r);
+      const r = 450 + (j / faixas) ** 1.25 * 3300;
+      posicoes.push(Math.cos(a) * r, altura(a, r), Math.sin(a) * r);
       if (i < voltas && j < faixas) {
         const k = i * (faixas + 1) + j;
         indices.push(k, k + 1, k + faixas + 1, k + 1, k + faixas + 2, k + faixas + 1);
@@ -373,21 +384,26 @@ export function criarCordilheira(): Mesh<BufferGeometry, MeshBasicMaterial> {
   const normal = g.attributes['normal']!;
   const cores = new Float32Array(posicoes.length);
   const cor = new Color();
-  const sombra = new Color('#1b2f6c');
-  const claro = new Color('#c3d6f4');
-  const pedra = new Color('#2f4a8c');
-  // O sol fica atrás delas; a neve que se vê acesa é a dos lados.
-  const luz = new Vector3(0.85, 0.5, -0.35).normalize();
+  const sombra = new Color('#1a2f70');
+  const pedra = new Color('#36539a');
+  const neveNaSombra = new Color('#3f5da8');
+  const claro = new Color('#cfe0fa');
+  const bruma = new Color('#3a549a');
+  const luz = new Vector3(0.78, 0.42, -0.46).normalize();
   for (let i = 0; i < normal.count; i++) {
     v.fromBufferAttribute(normal, i);
-    const y = posicoes[i * 3 + 1]!;
-    const lado = degrau(-0.1, 0.75, v.dot(luz));
-    const neve = degrau(-260, 220, y + 170 * fractal(posicoes[i * 3]! / 90, posicoes[i * 3 + 2]! / 90, 3, 310)) * degrau(0.25, 0.6, v.y);
-    cor.copy(sombra).lerp(pedra, lado * 0.8).lerp(claro, neve * (0.12 + 0.88 * lado));
+    if (v.y < 0) v.negate();
+    const [x, y, z] = [posicoes[i * 3]!, posicoes[i * 3 + 1]!, posicoes[i * 3 + 2]!];
+    const lado = degrau(0.12, 0.72, v.dot(luz));
+    const quebra = fractal(x / 150, z / 150 + y / 110, 4, 310) * 1.5;
+    const neve = degrau(-0.12, 0.22, quebra + (v.y - 0.5) * 1.1 + y / 1400);
+    cor.copy(sombra).lerp(pedra, lado);
+    cor.lerp(neveNaSombra.clone().lerp(claro, lado), neve);
+    cor.lerp(bruma, 0.72 * degrau(60, -520, y));
     cor.toArray(cores, i * 3);
   }
   g.setAttribute('color', new BufferAttribute(cores, 3));
-  const malha = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, fog: false }));
+  const malha = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, fog: false, side: 2 }));
   malha.frustumCulled = false;
   malha.renderOrder = -900;
   return malha;

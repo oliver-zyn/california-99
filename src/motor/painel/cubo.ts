@@ -309,13 +309,16 @@ export class Cubo {
       p.raiz.visible = true;
       cena.add(p.raiz);
       const cabeca = p.posicaoDoOsso('cabeca');
-      olho.position.set(cabeca.x + 0.25, cabeca.y + 0.12, 1.15);
+      olho.position.set(cabeca.x + 0.25, cabeca.y + 0.12, cabeca.z + 1.15);
       olho.lookAt(cabeca.x, cabeca.y + 0.115, cabeca.z);
-      // Só o que está acima do queixo aparece.
-      const corte = cabeca.y - 0.03;
+      // Só o que está acima da linha do queixo à nuca aparece.
+      const corte = new Plane().setFromNormalAndCoplanarPoint(
+        new Vector3(0, 1, 0.55).normalize(),
+        new Vector3(cabeca.x, cabeca.y - 0.04, cabeca.z),
+      );
       renderer.setRenderTarget(alvo);
       renderer.setClearColor(0, 0);
-      renderer.clippingPlanes = [new Plane(new Vector3(0, 1, -0.35).normalize(), -corte * 0.944)];
+      renderer.clippingPlanes = [corte];
       renderer.clear();
       renderer.render(cena, olho);
       renderer.clippingPlanes = [];

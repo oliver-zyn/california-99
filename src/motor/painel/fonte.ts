@@ -232,7 +232,8 @@ export function escreverNumero(
   for (const c of [...texto].reverse()) {
     const estreito = c === '.' || c === ':' || c === '°' || c === ' ';
     const passo = estreito ? casa * 0.5 : casa;
-    escrever(g, c, x, y, { ...estilo, alinhar: 'direita' });
+    // O 1 é fino: no meio da casa, não abre um buraco antes dele.
+    escrever(g, c, c === '1' ? x - casa * 0.2 : x, y, { ...estilo, alinhar: 'direita' });
     x -= passo;
   }
 }

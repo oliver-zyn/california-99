@@ -320,7 +320,7 @@ export default function neve(ctx: Contexto): Fase {
         w.y += sorteio.entre(0.8, 3.2) * Math.min(1.2, raspa + 0.15);
         borrifo.emitir({ posicao: v, velocidade: w, espalhar: 0.9, vida: 0.75, tamanho: sorteio.entre(0.04, 0.15), alfa: 0.85 });
       }
-      rastro.marcar(p, prancha.rumo, 0.13 + freando * 0.6, limitar(0.28 + raspa * 0.4, 0, 0.62), (x, z) => relevo.altura(x, z));
+      rastro.marcar(p, prancha.rumo, 0.1 + freando * 0.22, limitar(0.1 + raspa * 0.2, 0, 0.3), (x, z) => relevo.altura(x, z));
       if (protegido < 0 && Math.abs(relevo.uEm(p.x, p.z)) < relevo.larguraEm(p.z)) {
         // Volta sempre ao corredor livre, uns metros antes de onde estiver.
         seguro.z = Math.max(5, p.z - 16);
@@ -546,10 +546,12 @@ export default function neve(ctx: Contexto): Fase {
       alvo.set(p.x - 0.35, p.y + 1.42, p.z + 3);
       camera.mirar({ posicao: v, olhar: alvo, campo: 52, taxa: Infinity }, dt);
     } else if (t < 2.5) {
+      // Rosto de frente, com a neve atrás.
       const k = t - 1.25;
-      v.set(p.x - 1.15 - k * 0.15, p.y + 1.5, p.z + 1.25 - k * 0.3);
-      alvo.set(p.x + 0.35, p.y + 1.35, p.z - 0.1);
-      camera.mirar({ posicao: v, olhar: alvo, campo: 50, taxa: Infinity }, dt);
+      personagem.posicaoDoOsso('cabeca', alvo);
+      v.set(alvo.x - 0.95 + k * 0.12, alvo.y + 0.1, alvo.z + 1.5 - k * 0.2);
+      alvo.set(alvo.x - 0.3, alvo.y - 0.2, alvo.z);
+      camera.mirar({ posicao: v, olhar: alvo, campo: 46, taxa: Infinity }, dt);
     } else {
       tela.mirar(camera, p, rumoVisto, vistaDaDescida(4, false, 0), { chao: relevo.altura.bind(relevo) }, dt);
     }
@@ -576,6 +578,8 @@ export default function neve(ctx: Contexto): Fase {
       return tela.mirar(camera, visto, 0, vista, { taxa: 3.2 }, dt);
     }
     const vista = vistaDaDescida(rapidez, noAr, tempoNoAr);
+    // A vista passeia devagar de um lado para o outro: a prancha e a pose aparecem de lado.
+    vista.volta = 0.1 + 0.34 * Math.sin(visto.z / 120 + 0.8);
     // O salto da crista é filmado de lado e de baixo, contra o céu.
     if (noAr && visto.z > CRISTA && visto.z < CRISTA + 110 && tempoNoAr > 0.15 && prancha.tempoAteOChao() > 0.75) {
       Object.assign(vista, { volta: 0.95, distancia: 5.4, altura: -0.9, mira: 1, desvio: 0.8, campo: 60 });
@@ -682,7 +686,7 @@ export default function neve(ctx: Contexto): Fase {
       raiz.visible = !(momento === 'descida' && protegido > 0.4 && Math.floor(protegido * 9) % 2 === 1);
       visto.copy(raiz.position);
       if (momento === 'descida' && prancha.mortal) visto.lerpVectors(antes.posicao, prancha.posicao, 1);
-      carreta.position.set(0, vale + 0.1, carretaZ - VELOCIDADE_DA_CARRETA * (1 - alfa) * (1 / 60));
+      carreta.position.set(0, vale, carretaZ - VELOCIDADE_DA_CARRETA * (1 - alfa) * (1 / 60));
       personagem.atualizar(dt);
       flocos.atualizar(dt);
       borrifo.atualizar(dt);

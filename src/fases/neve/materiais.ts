@@ -61,19 +61,11 @@ function pintarGrao(tamanho: number, altura: (u: number, v: number) => number, f
 /** Neve granulada e rocha no mesmo material, para terreno, pedras e arcos. `rocha` vai por vértice. */
 export function materialDaMontanha(): MeshLambertMaterial {
   const grao = pintarGrao(
-    256,
-    (u, v) => fractal(u * 32, v * 32, 3, 3, 32) + ruido(u * 8 + ruido(u * 8, v * 8, 4, 8), v * 16, 5, 8) * 0.25,
-    2.6,
+    512,
+    (u, v) => fractal(u * 36, v * 36, 4, 3, 36) + ruido(u * 8 + ruido(u * 8, v * 8, 4, 8), v * 16, 5, 8) * 0.25,
+    3.6,
   );
-  const pedra = pintarGrao(
-    256,
-    (u, v) => {
-      const torce = fractal(u * 4, v * 4, 2, 9, 4);
-      const veio = 1 - Math.abs(fractal(u * 4 + torce, v * 6, 5, 12, 2) * 2.2);
-      return limitar(veio * 0.9 - 0.35 + fractal(u * 32, v * 32, 2, 13, 32) * 0.35, -1, 1);
-    },
-    2.2,
-  );
+  const pedra = pintarGrao(256, (u, v) => limitar(fractal(u * 6, v * 6, 5, 15, 6) * 1.7, -1, 1), 2.4);
   return comSol(new MeshLambertMaterial(), p => {
     p.uniforms['grao'] = { value: grao };
     p.uniforms['pedra'] = { value: pedra };
@@ -106,15 +98,15 @@ export function materialDaMontanha(): MeshLambertMaterial {
         vec4 largo = texture2D(grao, vMundo.zx / vec2(23.0, 17.0));
         float deLado = smoothstep(-0.2, 0.2, abs(nM.x) - abs(nM.z));
         float deitada = smoothstep(0.62, 0.86, nM.y);
-        vec4 pX = texture2D(pedra, vMundo.zy / 7.0);
-        vec4 pZ = texture2D(pedra, vMundo.xy / 7.0);
-        vec4 pY = texture2D(pedra, vMundo.xz / 7.0);
+        vec4 pX = texture2D(pedra, vMundo.zy / vec2(9.0, 13.0));
+        vec4 pZ = texture2D(pedra, vMundo.xy / vec2(9.0, 13.0));
+        vec4 pY = texture2D(pedra, vMundo.xz / 8.0);
         vec4 veio = mix(mix(pZ, pX, deLado), pY, deitada);
         float rochosa = smoothstep(0.38, 0.62, vRocha + (veio.b - 0.5) * 0.55 + (largo.b - 0.5) * 0.3);
-        vec3 neve = vec3(0.98, 0.955, 0.92) * (0.86 + 0.28 * fino.b) * (0.93 + 0.14 * largo.b);
+        vec3 neve = vec3(1.0, 0.975, 0.94) * (0.9 + 0.24 * fino.b) * (0.94 + 0.14 * largo.b);
         // Barro que aparece por baixo da neve fina da encosta.
         neve = mix(neve, vec3(0.93, 0.66, 0.46), 0.6 * smoothstep(0.12, 0.5, vRocha + (largo.b - 0.5) * 0.5));
-        vec3 terra = mix(vec3(0.13, 0.085, 0.07), vec3(0.56, 0.4, 0.31), veio.b * veio.b * 1.3);
+        vec3 terra = mix(vec3(0.19, 0.13, 0.11), vec3(0.5, 0.37, 0.3), smoothstep(0.15, 0.95, veio.b));
         diffuseColor.rgb = mix(neve, terra, rochosa);`,
       )
       .replace(
@@ -122,7 +114,7 @@ export function materialDaMontanha(): MeshLambertMaterial {
         /* glsl */ `
         vec3 rugaZ = mix(vec3(pZ.r - 0.5, pZ.g - 0.5, 0.0), vec3(0.0, pX.g - 0.5, pX.r - 0.5), deLado);
         vec3 ruga = mix(rugaZ, vec3(pY.r - 0.5, 0.0, pY.g - 0.5), deitada) * 1.9;
-        vec3 grumo = vec3(fino.r - 0.5, 0.0, fino.g - 0.5) * 0.95 + vec3(largo.g - 0.5, 0.0, largo.r - 0.5) * 0.35;
+        vec3 grumo = vec3(fino.r - 0.5, 0.0, fino.g - 0.5) * 0.62 + vec3(largo.g - 0.5, 0.0, largo.r - 0.5) * 0.35;
         vec3 comRuga = normalize(nM + mix(grumo, ruga, rochosa));
         normal = normalize((viewMatrix * vec4(comRuga, 0.0)).xyz);`,
       );
@@ -142,7 +134,15 @@ export function materialDoPinheiro(): MeshLambertMaterial {
     if (haste && !cheio) return [0.2, 0.15, 0.1, 1];
     return [0.13 * g, 0.27 * g, 0.2 * g, cheio && u < 0.985 ? 1 : 0];
   });
-  return comSol(new MeshLambertMaterial({ map: galho, alphaTest: 0.38, side: DoubleSide }));
+  return comSol(new MeshLambertMaterial({ map: galho, alphaTest: 0.38, side: DoubleSide }), p => {
+    // Galho colado na câmera some em pontinhos, para nunca tampar o jogador.
+    p.fragmentShader = p.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `#include <alphatest_fragment>
+      float grade = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+      if (smoothstep(2.6, 5.0, length(vViewPosition)) < grade) discard;`,
+    );
+  });
 }
 
 export const materialLiso = (cor: string) => comSol(new MeshLambertMaterial({ color: cor }));
