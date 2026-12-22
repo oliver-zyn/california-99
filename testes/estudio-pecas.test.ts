@@ -92,7 +92,7 @@ describe('mecanismos', () => {
       let acertos = 0;
       const { mecanismos, jogador } = montar({ laser: () => acertos++ });
       const raio = mecanismos.lasers[0]!;
-      jogador.por(raio.x, y, 170, 0);
+      jogador.por(raio.x, y, (raio.z0 + raio.z1) / 2, 0);
       for (let t = 0; t < raio.periodo && !acertos; t += PASSO) mecanismos.passo(t, jogador);
       expect(acertos).toBe(vezes);
     }

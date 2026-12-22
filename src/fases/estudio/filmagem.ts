@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
 import type { Plano } from '../calcada/camera';
 import type { Corredor } from '../calcada/corredor';
-import { CANCELA, GRADES, type IdSala } from './mapa';
+import { BARRIL, CANCELA, type IdSala } from './mapa';
 
 /** Corta no joelho, como no clipe. Correndo, a câmera ainda atrasa meio metro. */
 export const PERTO: Plano = { distancia: 1.62, altura: 1.5, mira: 1.2, desvio: 0.24, volta: 0, campo: 56 };
@@ -72,9 +72,9 @@ export const TOMADAS: readonly Tomada[] = [
     nome: 'porta', dura: 0.75, livre: 3,
     comeca: ({ visto, sala }, antes) => sala === 'espaco' && visto.x > -8 && passou(-antes.x, -visto.x, 5.6),
     mirar({ visto }, t, posicao, olhar) {
-      posicao.set(-3.1 - t * 2.6, 1, 106.6);
-      olhar.set(visto.x - 2, 1.3, visto.z - 0.2);
-      return 46;
+      posicao.set(-1.1 - t * 2.2, 0.5, 107.2);
+      olhar.set(visto.x - 2, 1.35, visto.z - 0.2);
+      return 40;
     },
   },
   {
@@ -88,13 +88,13 @@ export const TOMADAS: readonly Tomada[] = [
     },
   },
   {
-    // De frente e do chão: a grade fica para trás dele.
-    nome: 'grade', dura: 0.8, livre: 11,
-    comeca: ({ visto, sala }, antes) => sala === 'castelo' && passou(antes.x, visto.x, GRADES[0] + 1.2),
+    // Do chão, vendo-o passar de lado com o castelo atrás, até a porta. Só depois de onde nascem os barris.
+    nome: 'castelo', dura: 1.4, livre: 3,
+    comeca: ({ visto, sala }, antes) => sala === 'castelo' && passou(antes.x, visto.x, BARRIL.de - 0.6),
     mirar({ visto }, t, posicao, olhar) {
-      posicao.set(GRADES[0] + 8.2, 0.34, visto.z + 1.1);
-      olhar.set(visto.x, 1.15 + t * 0.1, visto.z);
-      return 46;
+      posicao.set(36.2, 0.42 + t * 0.1, 147.4);
+      olhar.set(visto.x, 1.2, visto.z);
+      return 44;
     },
   },
   {
@@ -134,12 +134,12 @@ export class Filmagem {
       this.#tempo += dt;
       const { estado } = cena.jogador;
       if (this.#tempo >= antes.dura || cena.perigo < antes.livre * 0.5 || (estado !== 'livre' && estado !== 'tropeco')) this.#agora = null;
-    } else {
-      const nova = TOMADAS.find(t => !this.#feitas.has(t.nome) && t.comeca(cena, this.#antes));
-      if (nova) {
-        this.#feitas.add(nova.nome);
-        if (cena.perigo >= nova.livre && cena.jogador.estado === 'livre') [this.#agora, this.#tempo] = [nova, 0];
-      }
+    }
+    // Uma tomada pode emendar na outra: voltar às costas por poucos quadros pareceria defeito.
+    const nova = TOMADAS.find(t => !this.#feitas.has(t.nome) && t.comeca(cena, this.#antes));
+    if (nova) {
+      this.#feitas.add(nova.nome);
+      if (cena.perigo >= nova.livre && cena.jogador.estado === 'livre') [this.#agora, this.#tempo] = [nova, 0];
     }
     this.#antes.copy(cena.visto);
     if (!this.#agora) return antes ? 'volta' : false;
