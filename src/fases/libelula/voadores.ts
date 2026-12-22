@@ -188,7 +188,7 @@ function materialDasLuzes(tempo: { value: number }, clarao = false): ShaderMater
         // Cada lâmpada borra na vizinha: nada de emenda reta entre as cores.
         float meio = 0.5 + 0.5 * cos((fract(volta) - 0.5) * 6.2831853);
         vec3 cor = mix(lampada(floor(volta)), lampada(floor(volta) + sign(fract(volta) - 0.5)), 0.5 * smoothstep(0.2, 0.5, abs(fract(volta) - 0.5)));
-        float brilho = 0.22 + 1.05 * meio * meio;
+        float brilho = 0.42 + 0.85 * meio * meio;
         if (vFarol > 1.5) {
           // Clarão em volta da borda, somado ao céu.
           float some = pow(max(0.0, 1.0 - abs(vP.y - 0.0275) / 0.13), 2.2);

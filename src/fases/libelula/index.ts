@@ -773,7 +773,7 @@ export default function libelula(ctx: Contexto): Fase {
       cavalo = criarCavalo(batidaDoCavalo);
       cavalo.scale.setScalar(1.15);
       const mae = rota(percurso.passagens, NAVE_MAE);
-      trajeto.ponto(NAVE_MAE - 46, mae.u * 0.4 + 7, mae.v - 31, tripe);
+      trajeto.ponto(NAVE_MAE - 50, mae.u * 0.4 + 7, mae.v - 25, tripe);
       ceu = criarCeu({ topo: '#2f63e4', horizonte: '#8db4ff', nuvem: '#ffffff', sombraDaNuvem: '#a9c4ff', cobertura: 0.32, sol: SOL, corDoSol: '#fffaf0', repeticao: 2 });
       cena.add(ceu, ruas, montaria, voadores, maquina, helicoptero, jatos, avioes, cavalo, passaros, fiapos, lente);
       cena.add(sol, sol.target, ambiente, lanterna);
@@ -876,7 +876,9 @@ export default function libelula(ctx: Contexto): Fase {
       const cenaDoCeu = planoVisto === 'nave' || planoVisto === 'maquina';
       if (cenaDoCeu) lanterna.position.copy(c).addScaledVector(CIMA, 0.8);
       else lanterna.position.lerpVectors(c, visto.posicao, 0.35).addScaledVector(CIMA, 1.6);
-      lanterna.intensity = cenaDoCeu ? 3.4 : misturar(3, 1, luz);
+      // De frente, o rosto deles é o assunto: a luz da câmera sobe, mesmo na sombra dos prédios.
+      const rosto = Math.max(0, -Math.cos(tela.vista.volta)) * bicho.claro.value;
+      lanterna.intensity = cenaDoCeu ? 3.4 : misturar(3 + rosto * 5, 1 + rosto, luz);
       // Parada debaixo da nave-mãe, o sol está atrás dela.
       lente.atualizar(camera.three, planoVisto === 'nave' ? 0 : solEm(v3.copy(c)), dt);
       aquecerPlaca();
