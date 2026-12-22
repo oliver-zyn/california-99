@@ -154,7 +154,9 @@ export function criarFundo(fundo: Fundo, material: MeshLambertMaterial): Group {
     });
     grupo.add(new Mesh(malhaDaGrade(p, zs.length, andares, lado > 0), material));
   }
-  for (const m of grupo.children) m.receiveShadow = m.castShadow = true;
+  for (const m of grupo.children) m.receiveShadow = true;
+  // A sombra das paredes acabaria numa linha reta, na beira do quadro de sombra do sol: só o chão projeta.
+  grupo.children[0]!.castShadow = true;
   return grupo;
 }
 

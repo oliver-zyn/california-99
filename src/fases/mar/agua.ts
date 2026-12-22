@@ -90,7 +90,9 @@ export const agua = {
 
 /** O breu da boca e da fenda, de 0 a 1: lá dentro só chega um fio de luz, e a saída é o azul lá fora. */
 const BREU = /* glsl */ `
-  float breu(vec3 p) { return 1.0 - smoothstep(${(BAIA - 2).toFixed(1)}, ${(BAIA + 8).toFixed(1)}, p.z); }`;
+  float breu(vec3 p) { return 1.0 - smoothstep(${(BAIA - 2).toFixed(1)}, ${(BAIA + 8).toFixed(1)}, p.z); }
+  // Quanto a câmera já saiu para a água aberta: de lá a fenda é azul como o resto, não um buraco preto.
+  float deFora() { return smoothstep(${(BAIA + 8).toFixed(1)}, ${(BAIA + 26).toFixed(1)}, cameraPosition.z); }`;
 
 const DECLARA = /* glsl */ `
   ${BREU}
@@ -118,13 +120,13 @@ const DECLARA = /* glsl */ `
     vec3 p = cameraPosition + desdeACamera;
     // O que está muito fundo já não se vê.
     some = max(some, smoothstep(-48.0, -62.0, p.y));
-    return mix(filtrada, corDaAgua(desdeACamera / max(d, 0.001)) * (1.0 - 0.88 * breu(p)), some * imerso);
+    return mix(filtrada, corDaAgua(desdeACamera / max(d, 0.001)) * (1.0 - 0.88 * breu(p) * (1.0 - deFora())), some * imerso);
   }`;
 
-/** Na água aberta as paredes que seguram o jogador só aparecem de perto. Depois de `turvar`, no material do fundo. */
+/** Na água aberta as paredes que seguram o jogador só aparecem de perto, e o alto de todas se desfaz no azul. Depois de `turvar`, no material do fundo. */
 export const SOME_NO_AZUL = /* glsl */ `
-  float vazio = smoothstep(${(BAIA + 6).toFixed(1)}, ${(BAIA + 16).toFixed(1)}, noMundo.z) * smoothstep(${(NAUFRAGIO + 10).toFixed(1)}, ${(NAUFRAGIO - 6).toFixed(1)}, noMundo.z);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, corDaAgua(normalize(daCamera)), vazio * smoothstep(9.0, 20.0, length(daCamera)));`;
+  float vazio = max(deFora(), smoothstep(${(BAIA + 6).toFixed(1)}, ${(BAIA + 16).toFixed(1)}, noMundo.z)) * smoothstep(${(NAUFRAGIO + 10).toFixed(1)}, ${(NAUFRAGIO - 6).toFixed(1)}, noMundo.z);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, corDaAgua(normalize(daCamera)), max(vazio * smoothstep(9.0, 20.0, length(daCamera)), smoothstep(-17.0, -7.0, noMundo.y)));`;
 
 const uniformes = () => {
   agua.mapaDaRede.value ??= texturaDaRede();

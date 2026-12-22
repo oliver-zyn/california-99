@@ -525,7 +525,7 @@ export default function mar(ctx: Contexto): Fase {
     // Nem deitado na parede nem de pé como no chão: no meio, inclinado para dentro.
     normal.copy(s.normal).lerp(CIMA, 0.42).normalize();
     // O focinho vai levantado, com a barriga batendo na água.
-    const sobe = limitar(0.12 + balanco * 0.6 + s.vf * 1.35 + s.vh * 0.045, -0.8, 0.8);
+    const sobe = limitar(0.25 + balanco * 0.6 + s.vf * 1.35 + s.vh * 0.045, -0.8, 0.8);
     u.set(0, sobe, 1);
     u.addScaledVector(normal, -u.dot(normal)).normalize();
     v.crossVectors(normal, u).normalize();
@@ -731,8 +731,8 @@ export default function mar(ctx: Contexto): Fase {
     const lado = giroCurto(nadador.rumo, Math.atan2(cacador.posicao.x - p.x, cacador.posicao.z - p.z));
     return {
       volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : misturar(0.35, 0.72, aberta) * passeio,
-      distancia: (perigo || tonto ? 2.25 : misturar(1.9, 1.7, aberta)) + nadador.forca * 0.3 + nadador.embalo * 0.5,
-      altura: perigo ? 0.62 : 0.5,
+      distancia: (tonto ? 3 : perigo ? 2.25 : misturar(1.9, 1.7, aberta)) + nadador.forca * 0.3 + nadador.embalo * 0.5,
+      altura: tonto ? 1 : perigo ? 0.62 : 0.5,
       desvio: perigo ? 0.6 : 0.36,
       campo: 62 + nadador.forca * 6,
     };
@@ -769,11 +769,12 @@ export default function mar(ctx: Contexto): Fase {
    * fora do quadro. `giro` 0 é de lado; mais que isso, o focinho vem para a lente.
    */
   const PLANOS_DA_ONDA = [
-    { ate: 3.4, giro: 1.05, distancia: 5.6, altura: 0.5, desvio: 0.1, campo: 50 },
-    { ate: 6.6, giro: 1.3, distancia: 5.2, altura: 0.1, desvio: -0.1, campo: 50 },
-    { ate: 10, giro: 0.86, distancia: 6, altura: 1.9, desvio: 0, campo: 52 },
-    { ate: 13.4, giro: 1.36, distancia: 4.7, altura: -0.1, desvio: -0.1, campo: 54 },
-    { ate: Infinity, giro: 1.1, distancia: 6, altura: 0.6, desvio: 0, campo: 52 },
+    { ate: 3.4, giro: 1, distancia: 5.6, altura: 0.5, desvio: 0.1, campo: 50 },
+    { ate: 6.6, giro: 1.12, distancia: 4.4, altura: 0, desvio: -0.1, campo: 52 },
+    // Aberto: a onda inteira acima dele.
+    { ate: 10.2, giro: 0.95, distancia: 9.4, altura: 2.2, desvio: 0, campo: 50 },
+    { ate: 13.4, giro: 1.14, distancia: 4.7, altura: -0.1, desvio: -0.1, campo: 54 },
+    { ate: Infinity, giro: 0.78, distancia: 7, altura: 0.9, desvio: 0, campo: 52 },
   ] as const;
   let planoDaOnda = 0;
   /** Barbatana já fora da espuma e ainda atrás dele: não é hora de trocar de plano. */
@@ -788,7 +789,7 @@ export default function mar(ctx: Contexto): Fase {
       const k = degrau(0, 0.45, tempo);
       w.set(0, QUADRIL, 0).applyQuaternion(personagem.raiz.quaternion).add(visto);
       const longe = misturar(4.6, 3.1, k);
-      const a = misturar(0.95, 1.25, degrau(0, SALTO, tempo));
+      const a = misturar(0.8, 0.2, degrau(0.1, SALTO * 0.8, tempo));
       v.set(w.x - Math.cos(a) * longe, w.y - 0.7 * k, w.z + Math.sin(a) * longe);
       w.x += Math.sin(a) * 0.2;
       w.z += Math.cos(a) * 0.2;

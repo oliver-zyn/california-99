@@ -23,6 +23,7 @@ const CORPO_DO_TUBARAO = 1.7;
 const RAIO_DA_LENTE = 0.42;
 const MAIS_ALTO = -0.75;
 const PERTO_DEMAIS = 0.12;
+const LONGE_DA_PERNA = 0.85;
 
 /** Câmera que nada atrás do jogador. Encurta a distância quando há pedra no caminho. */
 export class Mergulhadora {
@@ -32,6 +33,10 @@ export class Mergulhadora {
   #rolagem = 0;
   /** Quanto da distância está livre, de 0 a 1. */
   #folga = 1;
+  /** Metros que a lente está saindo de cima das pernas dele. */
+  #aperto = 0;
+  /** Quanto a lente deu a volta para fugir da pedra. */
+  #contorno = 0;
   readonly posicao = new Vector3();
   readonly #olhar = new Vector3();
   /** Quanto a lente já saiu do caminho do tubarão. */
@@ -47,6 +52,31 @@ export class Mergulhadora {
     this.#subida = subida;
     this.#rolagem = 0;
     this.#folga = 1;
+    this.#aperto = this.#contorno = 0;
+  }
+
+  /** Onde a lente ficaria se nada atrapalhasse, `mais` radianos além da vista pedida. */
+  #lugar(mais: number, alvo: Vector3, p: Vector3): Vector3 {
+    const v = this.#vista;
+    const a = this.#rumo + Math.PI + v.volta + mais;
+    const plano = Math.cos(this.#subida * 0.8) * v.distancia;
+    p.set(alvo.x + Math.sin(a) * plano, alvo.y + v.altura - Math.sin(this.#subida * 0.8) * v.distancia, alvo.z + Math.cos(a) * plano);
+    p.y = Math.min(p.y, MAIS_ALTO);
+    return p;
+  }
+
+  /** Com pedra chegando atrás da lente, para que lado dar a volta antes de precisar encurtar. */
+  #desviar(alvo: Vector3): number {
+    // Na fenda não há para onde ir, e a parede rente é o quadro.
+    if (this.fundo.fecha(alvo.z) > 0) return 0;
+    const cabe = (mais: number) => this.fundo.alcance(alvo, this.#lugar(mais, alvo, prova), RAIO_DA_LENTE + 0.3);
+    let [melhor, quanto] = [0, cabe(0)];
+    if (quanto > 0.95) return 0;
+    for (const mais of this.#contorno < 0 ? [-0.6, 0.6, -1.2, 1.2] : [0.6, -0.6, 1.2, -1.2]) {
+      const k = cabe(mais);
+      if (k > quanto + 0.15) [melhor, quanto] = [mais, k];
+    }
+    return melhor;
   }
 
   mirar(camera: CameraJogo, alvo: Vector3, rumo: number, subida: number, rolagem: number, vista: Vista, dt: number, tubarao?: Eixo): void {
@@ -56,16 +86,26 @@ export class Mergulhadora {
     this.#subida = aproximar(this.#subida, subida, 3, dt);
     this.#rolagem = aproximar(this.#rolagem, rolagem, 4, dt);
 
-    const a = this.#rumo + Math.PI + v.volta;
-    const p = this.posicao;
-    const plano = Math.cos(this.#subida * 0.8) * v.distancia;
-    p.set(alvo.x + Math.sin(a) * plano, alvo.y + v.altura - Math.sin(this.#subida * 0.8) * v.distancia, alvo.z + Math.cos(a) * plano);
-    p.y = Math.min(p.y, MAIS_ALTO);
+    this.#contorno = aproximar(this.#contorno, this.#desviar(alvo), 3.5, dt);
+    const p = this.#lugar(this.#contorno, alvo, this.posicao);
     // Encurta na hora, estica devagar: nunca atravessa a pedra nem fica pulando.
     const livre = this.fundo.alcance(alvo, p, RAIO_DA_LENTE);
     this.#folga = livre < this.#folga ? livre : aproximar(this.#folga, livre, 2.2, dt);
     // Colada no jogador, a lente ainda cabe na bola livre em volta dele.
     p.lerpVectors(alvo, p, Math.max(this.#folga, PERTO_DEMAIS / p.distanceTo(alvo)));
+    // Encurtada, a lente iria parar entre as botas: sai para cima e para o lado das pernas esticadas.
+    const deitado = Math.cos(subida);
+    perna.set(-Math.sin(rumo) * deitado, -Math.sin(subida), -Math.cos(rumo) * deitado);
+    sai.copy(p).sub(alvo);
+    sai.addScaledVector(perna, -limitar(sai.dot(perna), 0, 1.25));
+    sai.y += 0.25;
+    const daPerna = sai.length();
+    this.#aperto = aproximar(this.#aperto, Math.max(0, LONGE_DA_PERNA - daPerna), 14, dt);
+    if (this.#aperto > 0.01) {
+      p.addScaledVector(sai, this.#aperto / Math.max(daPerna, 0.1));
+      p.y = Math.min(p.y, MAIS_ALTO);
+      p.lerpVectors(alvo, p, this.fundo.alcance(alvo, p, RAIO_DA_LENTE));
+    }
 
     // O tubarão que passa rente empurra a câmera para o lado, em vez de atravessá-la.
     sai.set(0, 0, 0);
@@ -93,6 +133,8 @@ export class Mergulhadora {
 }
 
 const sai = new Vector3();
+const perna = new Vector3();
+const prova = new Vector3();
 
 export interface Plano extends Vista {
   /** Só começa entre `de` e `ate`, em metros de percurso. */
