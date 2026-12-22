@@ -1,10 +1,11 @@
 import { type BufferGeometry, Color, Group, Mesh } from 'three';
-import { TAU } from '../../motor/contas';
+import { degrau, misturar, TAU } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { type Fachada, type Fachadas, MEDIDA } from './fachadas';
+import { SOL } from './materiais';
 import { Montagem } from './montagem';
 import { plantaDa, type Quadra } from './quadras';
-import { PAREDE } from './trajeto';
+import { PAREDE, TRECHOS } from './trajeto';
 
 /** O que cada rua mostra, na ordem do clipe. `redonda` põe torres de planta circular na mistura. */
 const CARAS: { estilos: readonly Fachada[]; tons: readonly string[]; redonda: number; fecho: Fachada; alto: [number, number] }[] = [
@@ -174,9 +175,17 @@ function prefeitura(o: Obra, q: Quadra): void {
   }
 }
 
+/** Quanto o material clareia uma parede que olha para `frente`, numa rua que vai para `rumo`. */
+function luzNaParede(frente: Quadra['frente'], rumo: number): number {
+  const lado = frente[1] === '+' ? 1 : -1;
+  const [x, z] = frente[0] === 'd' ? [Math.sin(rumo), Math.cos(rumo)] : [-Math.cos(rumo), Math.sin(rumo)];
+  return misturar(0.62, 1.62, degrau(-0.3, 0.5, lado * (x * SOL.x + z * SOL.z)));
+}
+
 /** Torre estreita, quase branca, que marca o fim de uma rua comprida. */
-function marco(o: Obra, q: Quadra, s: Sorteio): void {
-  const tom = new Color(1.5, 1.52, 1.55);
+function marco(o: Obra, q: Quadra, s: Sorteio, rumo: number): void {
+  // Brilha igual dos dois lados do sol: onde a parede fica na sombra, a tinta compensa.
+  const tom = new Color(1.5, 1.52, 1.55).multiplyScalar(1.62 / luzNaParede(q.frente, rumo));
   const [d, u] = [(q.d0 + q.d1) / 2, (q.u0 + q.u1) / 2];
   const alto = s.entre(84, 104);
   const mexe = [s.entre(0, TAU), 0] as const;
@@ -217,7 +226,7 @@ export function criarPredios(rua: number, fachadas: Fachadas, semente: number, o
   for (const q of plantaDa(rua).quadras) {
     if (q.fecho) {
       if (q.fecho === 'prefeitura') prefeitura(o, q);
-      else if (q.fecho === 'marco') marco(o, q, s);
+      else if (q.fecho === 'marco') marco(o, q, s, TRECHOS[rua]!.rumo);
       else predio(o, q, cara.fecho, s.entre(56, 84), cor(s, cara.tons), s, false, q.frente[0] === 'u');
       continue;
     }
@@ -229,7 +238,7 @@ export function criarPredios(rua: number, fachadas: Fachadas, semente: number, o
       const r: Rect = emU ? { d0: a, d1: b, u0: q.u0, u1: q.u1 } : { d0: q.d0, d1: q.d1, u0: a, u1: b };
       const daRua = emU && ondulado && Math.sign(q.u0 + q.u1) === ondulado.lado && b > ondulado.de && a < ondulado.ate;
       if (daRua) {
-        predio(o, r, 'vidro', 40, new Color('#c3d0f6'), s, false, true, 1);
+        predio(o, r, 'vidro', 40, new Color('#c3d0f6'), s, false, true, 0.7);
         continue;
       }
       const tomba = tombos.find(t => emU && t.lado === Math.sign(q.u0 + q.u1) && t.d >= a && t.d < b);

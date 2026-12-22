@@ -7,7 +7,7 @@ import { PAREDE } from './trajeto';
 export const QUEDA_DO_BLOCO = 0.95;
 /** Quando o ônibus quebra no meio, em segundos depois de aparecer, e metros entre o nariz dele e RAY. */
 export const QUEBRA_DO_ONIBUS = 3.7;
-const FOLGA_DO_ONIBUS = 2.3;
+const FOLGA_DO_ONIBUS = 1.9;
 
 export interface Abalo {
   readonly p: Perigo;

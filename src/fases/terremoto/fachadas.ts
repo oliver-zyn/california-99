@@ -21,7 +21,7 @@ export const MEDIDA: Record<Fachada, [number, number]> = {
   creme: [12, 14],
   preto: [14, 14],
   violeta: [10, 14],
-  ciano: [9, 9],
+  ciano: [5.4, 5.4],
   loja: [12, 4.6],
   lisa: [8, 8],
 };
@@ -140,7 +140,7 @@ const PINTURAS: Record<Fachada, (u: number, v: number) => Ponto> = {
   // Vidro violeta com montantes finos.
   violeta: janelas(5, 8, { vidro: [[0.24, 0.25, 0.42], [0.46, 0.49, 0.74]], moldura: [0.64, 0.67, 0.85], claro: 0.6, esquadria: 0.04, peitoril: 0.05, sombra: 0.15 }),
   // Vidro azul-acinzentado da torre que cai, com a grade clara e fina.
-  ciano: janelas(6, 6, { vidro: [[0.2, 0.27, 0.35], [0.42, 0.53, 0.62]], moldura: [0.74, 0.8, 0.88], claro: 0.9, esquadria: 0.018, peitoril: 0.02, sombra: 0.1, reflete: 1, grosso: 3 }),
+  ciano: janelas(6, 6, { vidro: [[0.14, 0.18, 0.27], [0.32, 0.38, 0.5]], moldura: [0.66, 0.72, 0.84], claro: 0.9, esquadria: 0.03, peitoril: 0.032, sombra: 0.1, reflete: 1, grosso: 3 }),
   // Térreo: vitrines entre colunas, rodapé e uma marquise.
   loja: (u, v) => {
     const x = u * 3;

@@ -133,7 +133,7 @@ const banca = () => mergeGeometries([
   pintada(new BoxGeometry(0.44, 0.05, 0.44).translate(0, 1.04, 0), '#a97d0c'),
 ]);
 
-const doMetal = (parado: boolean) => material({ vertexColors: true, reflete: 0.25, shininess: 60, specular: '#7a82a0', balanca: parado, boia: parado });
+const doMetal = (parado: boolean) => material({ vertexColors: true, reflete: 0.25, shininess: 60, specular: '#7a82a0', balanca: parado, boia: parado, some: parado });
 
 /** Cada peça parada na calçada balança com a própria fase, como os prédios. */
 function comFase(g: BufferGeometry, fase: number): BufferGeometry {

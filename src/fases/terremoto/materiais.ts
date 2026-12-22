@@ -63,15 +63,17 @@ interface Ajuste extends MeshPhongMaterialParameters {
   parede?: boolean;
   /** Parado no chão: sobe e desce com a onda da rua. */
   boia?: boolean;
+  /** Coisa fina na calçada: colada na lente, vira retícula e some em vez de tapar quem corre. */
+  some?: boolean;
   /** Concreto cru: manchas e poros que andam junto com o objeto. */
   aspero?: Texture;
 }
 
 /** Brilho duro da época, com o céu refletido na lataria e no vidro. */
-export function material({ reflete = 0, balanca = false, parede = false, boia = false, aspero, ...resto }: Ajuste): MeshPhongMaterial {
+export function material({ reflete = 0, balanca = false, parede = false, boia = false, some = false, aspero, ...resto }: Ajuste): MeshPhongMaterial {
   const m = new MeshPhongMaterial({ shininess: 30, specular: '#2a2e3c', ...resto });
   comum.nuvens.value ??= texturaDeNuvens();
-  m.customProgramCacheKey = () => `cidade ${reflete} ${balanca} ${parede} ${boia} ${!!aspero}`;
+  m.customProgramCacheKey = () => `cidade ${reflete} ${balanca} ${parede} ${boia} ${some} ${!!aspero}`;
   if (aspero) m.userData['texturas'] = [aspero];
   m.onBeforeCompile = p => {
     Object.assign(p.uniforms, comum);
@@ -85,7 +87,7 @@ export function material({ reflete = 0, balanca = false, parede = false, boia = 
         varying vec3 vNormalNoObjeto;
         uniform float tempo, forca;
         ${ONDA}
-        ${balanca ? 'attribute vec2 mexe;' : ''}`,
+        ${balanca ? 'attribute vec2 mexe;\nvarying vec2 vSolta;' : ''}`,
       )
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${balanca ? BALANCO : ''}\n${boia ? 'transformed.y += ondaEm((modelMatrix * vec4(position, 1.0)).xz, tempo, forca);' : ''}`)
       .replace(
@@ -110,6 +112,7 @@ export function material({ reflete = 0, balanca = false, parede = false, boia = 
       varying vec3 vNoObjeto;
       varying vec3 vNormalNoObjeto;
       uniform sampler2D nuvens;
+      ${balanca ? 'varying vec2 vSolta;' : ''}
       ${SOMBRA}
       ${aspero ? 'uniform sampler2D aspero;' : ''}`,
     );
@@ -121,22 +124,34 @@ export function material({ reflete = 0, balanca = false, parede = false, boia = 
         vec3 qual = abs(normalize(vNormalNoObjeto));
         vec2 folha = qual.y > max(qual.x, qual.z) ? vNoObjeto.xz : qual.x > qual.z ? vNoObjeto.zy : vNoObjeto.xy;
         vec4 poro = texture2D(aspero, folha * 0.45);
-        diffuseColor.rgb *= (0.62 + poro.g * 0.5) * (0.78 + texture2D(aspero, folha * 1.3).r * 0.4) * (1.0 - poro.b * 0.4);`,
+        diffuseColor.rgb *= (0.8 + poro.g * 0.28) * (0.92 + texture2D(aspero, folha * 1.3).r * 0.16) * (1.0 - poro.b * 0.3);`,
       );
     }
     p.fragmentShader = p.fragmentShader.replace(
       '#include <opaque_fragment>',
       parede
         ? `float aoSol = smoothstep(-0.3, 0.5, dot(normalize(vNormalDoMundo), vec3(${SOL.x.toFixed(4)}, 0.0, ${SOL.z.toFixed(4)})));
+          ${balanca ? 'outgoingLight *= 1.0 + 0.3 * vSolta.x + 0.16 * vSolta.y;' : ''}
           outgoingLight *= mix(0.62, 1.62, aoSol) * (1.0 - 0.42 * naSombra(vNoMundo.xz) * smoothstep(26.0, 4.0, vNoMundo.y));
           #include <opaque_fragment>`
         : 'outgoingLight *= 1.0 - 0.4 * naSombra(vNoMundo.xz);\n#include <opaque_fragment>',
     );
+    if (some) {
+      p.fragmentShader = p.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 grade = mod(gl_FragCoord.xy, 4.0);
+        float reticula = fract(dot(floor(grade), vec2(0.75487, 0.56984)));
+        if (smoothstep(1.7, 3.4, length(vNoMundo - cameraPosition)) <= reticula) discard;`,
+      );
+    }
     if (!reflete) return;
     p.fragmentShader = p.fragmentShader.replace(
       '#include <opaque_fragment>',
       `vec3 deOnde = normalize(vNoMundo - cameraPosition);
-      vec3 espelho = reflect(deOnde, normalize(vNormalDoMundo));
+      vec3 virada = normalize(vNormalDoMundo);
+      ${balanca ? 'virada = normalize(virada + vec3(-virada.z, 0.0, virada.x) * vSolta.y * 0.3 + vec3(0.0, vSolta.x * 0.34, 0.0));' : ''}
+      vec3 espelho = reflect(deOnde, virada);
       vec2 noCeu = vec2(atan(espelho.x, espelho.z) * 0.32, espelho.y * 0.42 + 0.1);
       vec4 nuvem = textureLod(nuvens, noCeu, 2.0);
       vec3 ceuVisto = mix(vec3(0.28, 0.31, 0.5), mix(vec3(0.5, 0.57, 0.86), vec3(0.93, 0.95, 1.0), smoothstep(0.38, 0.8, nuvem.r) * nuvem.g), smoothstep(-0.12, 0.3, espelho.y));
@@ -156,13 +171,15 @@ export function material({ reflete = 0, balanca = false, parede = false, boia = 
 const BALANCO = /* glsl */ `
   float alto = max(position.y, 0.0);
   float torto = sin(mexe.x * 7.0) * 0.045;
-  float vaivem = 0.06 * sin(tempo * 1.75 + mexe.x) + 0.022 * sin(tempo * 4.3 + mexe.x * 2.0);
+  float vaivem = 0.07 * sin(tempo * 1.75 + mexe.x) + 0.022 * sin(tempo * 4.3 + mexe.x * 2.0);
   transformed.x += (torto + vaivem) * forca * alto;
   transformed.z += 0.03 * sin(tempo * 1.4 + mexe.x * 3.0) * forca * alto;
+  vSolta = vec2(0.0, 0.0);
   if (mexe.y > 0.0) {
     float solta = smoothstep(1.0, 9.0, alto) * mexe.y;
     float ao = position.x * 0.42 + position.z * 0.42;
     transformed += objectNormal * solta * (sin(alto * 0.5 - tempo * 4.2 + ao * 0.5) * 0.75 + sin(ao - tempo * 2.7 + alto * 0.21) * 0.5);
+    vSolta = vec2(cos(alto * 0.5 - tempo * 4.2 + ao * 0.5), cos(ao - tempo * 2.7 + alto * 0.21)) * solta;
     transformed.y += solta * sin(ao * 0.9 + tempo * 3.1) * 0.42;
     transformed.xz += normalize(vec2(-objectNormal.z, objectNormal.x) + 0.0001) * solta * sin(alto * 0.62 + tempo * 2.6) * 0.38;
   }`;

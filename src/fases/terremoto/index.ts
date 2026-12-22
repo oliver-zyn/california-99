@@ -10,7 +10,7 @@ import { Perseguidora, type Vista } from '../floresta/camera';
 import { type Abalo, Abalos, ALTO_DA_TORRE } from './abalos';
 import { Chao, FUNDO_DA_RACHA, type Racha } from './chao';
 import { criarPredios, type Ondulado, type Tombado, type Tombo } from './cidade';
-import { abertura, caminhoLivre, corteEm, planoEm, vistaDeCostas, vistaDoPlano } from './camera';
+import { abertura, caminhoLivre, corteEm, entre, PARA_CIMA, planoEm, vistaDeCostas, vistaDoPlano } from './camera';
 import { Corredor, type Ordens, piso, PULO, TROTE } from './corredor';
 import { Destrocos, type Efeitos } from './destrocos';
 import { chamarOsQuatro, endireitar, passada, protegerACabeca } from './elenco';
@@ -328,8 +328,9 @@ export default function terremoto(ctx: Contexto): Fase {
       camera.tremer(dt * 1.3);
       const u = sorteio.entre(-PAREDE, PAREDE);
       for (const lado of [-1, 1]) {
-        poeira.soltar(ponto(FENDA + lado * fenda.meia, u, 0.1), 0, 2, 0, 2.2, 1.4, 0.34);
-        if (sorteio.chance(0.3)) entulho.soltar(ponto(FENDA + lado * (fenda.meia + 0.6), u, 0.3), 0, 1.5, 0, 1.5);
+        // Pouco pó: o que tem que aparecer é a rua se abrindo.
+        if (sorteio.chance(0.4)) poeira.soltar(ponto(FENDA + lado * fenda.meia, u, 0.1), 0, 1.4, 0, 1.8, 1.1, 0.24);
+        if (sorteio.chance(0.12)) entulho.soltar(ponto(FENDA + lado * (fenda.meia + 0.6), u, 0.3), 0, 1.5, 0, 1.5);
       }
     }
 
@@ -429,7 +430,9 @@ export default function terremoto(ctx: Contexto): Fase {
     // Logo depois da rosquinha a rua inteira aparece por um instante.
     const rosquinha = abalos.achar('rosca').p.s;
     const respiro = degrau(rosquinha, rosquinha + 4, quem.s) * degrau(rosquinha + 16, rosquinha + 9, quem.s);
-    const v = vistaDeCostas(corteEm(percurso, quem.s), Math.max(abre, respiro), corre);
+    const t = abalos.achar('torre').t;
+    const olhaParaCima = degrau(0, 0.6, t) * degrau(3.1, 2.4, t);
+    const v = entre(vistaDeCostas(corteEm(percurso, quem.s), Math.max(abre, respiro), corre), PARA_CIMA, olhaParaCima);
     if (alto) return { ...v, volta: misturar(v.volta, 0.1, alto), altura: misturar(v.altura, 6.4, alto), distancia: misturar(v.distancia, 6.2, alto), mira: misturar(v.mira, 0.2, alto), campo: misturar(v.campo, 62, alto) };
     return v;
   }
@@ -610,6 +613,8 @@ export default function terremoto(ctx: Contexto): Fase {
       const t = TRECHOS[rua]!;
       const d = s - t.de;
       const chega = rua > 0 ? degrau(TROCA.ate, TROCA.de, d) : 0;
+      // Num plano de frente ou de lado o corte já cai em quem entra.
+      const desliza = momento === 'corrida' && planoEm(percurso, quem.s) ? 0 : chega;
 
       // A câmera desliza de um corredor para o outro enquanto os dois correm juntos.
       noMundo(s, u, lugar);
@@ -620,9 +625,9 @@ export default function terremoto(ctx: Contexto): Fase {
       visto.set(lugar.x, y + ondaEm(lugar.x, lugar.z), lugar.z);
       p.raiz.position.copy(visto);
       p.raiz.rotation.y = lugar.rumo - Math.atan2(misturar(0, quem.vu, 0.8), Math.max(3, quem.v));
-      foco.copy(visto).lerp(v, chega);
+      foco.copy(visto).lerp(v, desliza);
       ctx.personagem.raiz.position.copy(foco);
-      olha.rumo = rumo + giroCurto(rumo, t.rumo) * (1 - chega);
+      olha.rumo = rumo + giroCurto(rumo, t.rumo) * (1 - desliza);
       endireitar();
       p.atualizar(dt);
       protegerACabeca(p, momento === 'corrida' && quem.rolando < 0 && !quem.noAr ? degrau(0, 0.5, susto) * 0.8 : 0);
@@ -651,7 +656,10 @@ export default function terremoto(ctx: Contexto): Fase {
       entulho.desenhar(alfa);
       visto.copy(foco);
       filmar(dt);
-      lanterna.intensity = aproximar(lanterna.intensity, abalos.porDentro ? 0.4 : 7, 9, dt);
+      // De perto ela estoura a pele; com o ônibus atrás, estoura a lataria.
+      const perto = limitar(camera.three.position.distanceTo(visto) * 1.45, 0, 7) * (rua === 2 ? 0.45 : 1);
+      const comOnibus = momento === 'corrida' && planoEm(percurso, quem.s)?.angulo === 'onibus';
+      lanterna.intensity = aproximar(lanterna.intensity, abalos.porDentro ? 0.4 : comOnibus ? 1.8 : perto, 9, dt);
       lanterna.position.copy(camera.three.position).lerp(visto, 0.35).y += 0.9;
       // Clarão da lava por baixo quando há uma racha aberta perto.
       const b = abertos.sort((m, n) => Math.abs(m.s - s) - Math.abs(n.s - s))[0]!;

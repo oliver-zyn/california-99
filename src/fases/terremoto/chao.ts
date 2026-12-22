@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  CylinderGeometry,
   DoubleSide,
   Group,
   type IUniform,
@@ -9,13 +10,15 @@ import {
   type Texture,
   Vector4,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { misturar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import type { Buraco } from './corredor';
 import { plantaDa, type Quadra } from './quadras';
 import { ONDA, onda } from './onda';
 import { SOMBRA } from './materiais';
-import { CALCADA, DENTE, MEIO_FIO, PAREDE, TRECHOS } from './trajeto';
+import { pintada } from './montagem';
+import { CALCADA, DENTE, dente, MEIO_FIO, PAREDE, TRECHOS } from './trajeto';
 
 export const RACHAS_POR_RUA = 4;
 /** Fundura das rachas pequenas, em metros. */
@@ -112,11 +115,11 @@ function comRachas(uniformes: Uniformes, pintar: string): MeshLambertMaterial {
       float quebra = smoothstep(1.5, 0.0, beira);
       // Rachadura velha com degrau: risco preto e, de um lado só, a sombra do piso que subiu.
       for (int i = 0; i < 3; i++) {
-        float longe = aqui.y - fendidas[i].x - dente(aqui.x, fendidas[i].y) * 1.7 - aqui.x * fendidas[i].z;
-        float risco = smoothstep(0.05, 0.02, abs(longe) - 0.02 * fino.r);
-        float degrau = smoothstep(0.0, 0.03, longe) * smoothstep(0.34, 0.05, longe);
-        float quina = smoothstep(0.0, -0.02, longe) * smoothstep(-0.12, -0.03, longe);
-        diffuseColor.rgb *= (1.0 - 0.8 * risco) * (1.0 - 0.42 * degrau) * (1.0 + 0.3 * quina);
+        float longe = aqui.y - fendidas[i].x - dente(aqui.x, fendidas[i].y) * 1.7 - aqui.x * fendidas[i].z - (texture2D(grao, aqui * vec2(0.11, 0.03)).g - 0.5) * 0.5;
+        float risco = smoothstep(0.022, 0.006, abs(longe) - 0.03 * largo.g * fino.g);
+        float degrau = smoothstep(0.0, 0.03, longe) * smoothstep(0.16, 0.02, longe);
+        float quina = smoothstep(0.0, -0.02, longe) * smoothstep(-0.05, -0.02, longe);
+        diffuseColor.rgb *= (1.0 - 0.8 * risco) * (1.0 - 0.34 * degrau) * (1.0 + 0.22 * quina);
       }
       diffuseColor.rgb *= 1.0 - 0.36 * naSombra(vMundo);
       diffuseColor.rgb *= 1.0 - quebra * 0.5 * smoothstep(0.35, 0.75, fino.g + quebra * 0.25) - 0.4 * smoothstep(0.09, 0.0, beira);`,
@@ -268,7 +271,7 @@ function paredes(uniforme: { value: Vector4 }, alcance: number, pedra: Texture, 
         `vec3 alto = texture2D(relevo, vMapUv).xyz * 2.0 - 1.0;
         float luzDeCima = 0.55 + 0.75 * alto.y + 0.35 * alto.x;
         float grande = step(20.0, racha.w);
-        diffuseColor.rgb *= mix(vec3(0.7, 0.58, 0.44), vec3(0.95, 0.8, 0.56), grande) * luzDeCima;
+        diffuseColor.rgb *= mix(vec3(0.4, 0.36, 0.33), vec3(0.95, 0.8, 0.56), grande) * luzDeCima;
         diffuseColor.rgb *= clamp(1.0 + vDobra * mix(0.5, 0.75, grande), 0.28, 1.75);
         // Por cima: a camada preta do asfalto e a base de concreto.
         float tremido = (alto.x + alto.y) * 0.03;
@@ -284,11 +287,26 @@ function paredes(uniforme: { value: Vector4 }, alcance: number, pedra: Texture, 
   return malha;
 }
 
+/** Canos partidos, conduítes e ferros da laje que sobram na parede de um lado da racha. */
+function canos(lado: -1 | 1, { fase, fundo }: Racha, alcance: number): BufferGeometry {
+  const s = new Sorteio(Math.round(Math.abs(fase) * 100) + lado + 5);
+  const partes: BufferGeometry[] = [];
+  const tubo = (u: number, y: number, raio: number, sai: number, torce: number, cor: string) => {
+    // Metade fica enterrada; a ponta solta cede um pouco para baixo.
+    const g = new CylinderGeometry(raio, raio, sai * 2, raio > 0.05 ? 12 : 5, 1, raio > 0.05).rotateX(Math.PI / 2 + lado * -0.16).rotateY(torce);
+    partes.push(pintada(g.translate(-u, y, dente(u, fase) + lado * 0.12), cor));
+  };
+  const grande = fundo > 20 ? 1.7 : 1;
+  for (let u = -alcance; u < alcance; u += s.entre(1.6, 3.4)) tubo(u, -s.entre(0.7, 2.6) * grande, s.entre(0.07, 0.19) * grande, s.entre(0.35, 0.8) * grande, s.entre(-0.35, 0.35), s.escolher(['#4b4f5c', '#5d3a2a', '#33363f', '#6b6f7c']));
+  for (let u = -alcance; u < alcance; u += s.entre(0.35, 0.9)) tubo(u, -s.entre(0.1, 0.2), 0.014 * grande, s.entre(0.14, 0.42), s.entre(-0.7, 0.7), '#2a1d19');
+  return mergeGeometries(partes);
+}
+
 /** O chão de uma rua: asfalto, calçadas e rachas que abrem. Fica no espaço do grupo da rua. */
 export class Chao extends Group {
   readonly rachas: Racha[] = [];
   readonly #uniformes: Uniformes;
-  readonly #abertas: { malha: Mesh; lava: Mesh; uniforme: { value: Vector4 } }[] = [];
+  readonly #abertas: { malha: Mesh; lava: Mesh; canos: Mesh[]; uniforme: { value: Vector4 } }[] = [];
 
   constructor(rua: number, texturas: { grao: Texture; pedra: Texture; relevo: Texture; lava: (fundo: number) => Mesh['material'] }, rachas: readonly Racha[]) {
     super();
@@ -337,8 +355,10 @@ export class Chao extends Group {
       const alcance = r.fundo > 20 ? 80 : PAREDE + 5;
       const malha = paredes(uniforme, alcance, texturas.pedra, texturas.relevo);
       const lava = new Mesh(new PlanoDeitado(alcance * 2, 1), texturas.lava(r.fundo));
-      this.#abertas.push({ malha, lava, uniforme });
-      this.add(malha, lava);
+      const ferro = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+      const pontas = ([-1, 1] as const).map(lado => new Mesh(canos(lado, r, Math.min(alcance, 16)), ferro));
+      this.#abertas.push({ malha, lava, canos: pontas, uniforme });
+      this.add(malha, lava, ...pontas);
     }
     this.atualizar();
   }
@@ -346,10 +366,15 @@ export class Chao extends Group {
   /** Leva as rachas para a placa de vídeo. */
   atualizar(): void {
     this.rachas.forEach((r, i) => {
-      const { malha, lava, uniforme } = this.#abertas[i]!;
+      const { malha, lava, canos, uniforme } = this.#abertas[i]!;
       uniforme.value.set(r.s, r.meia, r.fase, r.fundo);
       this.#uniformes.rachas.value[i]!.copy(uniforme.value);
       malha.visible = lava.visible = r.meia > 0.01;
+      canos.forEach((c, j) => {
+        c.position.z = r.s + (j ? 1 : -1) * r.meia;
+        // Com a racha ainda estreita, os canos de um lado furariam o outro.
+        c.visible = r.meia > 0.75;
+      });
       lava.position.set(0, -r.fundo + 0.4, r.s);
       lava.scale.z = r.meia * 2 + 3;
     });

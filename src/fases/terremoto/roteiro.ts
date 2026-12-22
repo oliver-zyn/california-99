@@ -129,11 +129,11 @@ export function sortearPercurso(semente: number): Percurso {
 
   // MILO: a cidade começa a cair.
   let l = lado();
-  carro(milo(22, 1), l * r.entre(1.5, 2.2), r.entre(-0.5, 0.5));
-  bloco(milo(36, 1), r.entre(-2, 2));
-  poste(milo(50, 1));
+  carro(milo(20, 1), l * r.entre(1.5, 2.2), r.entre(-0.5, 0.5));
+  poste(milo(33, 1));
+  // Daqui até a torre a rua fica livre: a câmera olha para cima e mostra a queda inteira.
   l = lado();
-  perigos.push({ tipo: 'torre', s: milo(71), u: 0, lado: l, gatilho: aviso(3.2), dura: 3.2 });
+  perigos.push({ tipo: 'torre', s: milo(73), u: 0, lado: l, gatilho: aviso(3.2), dura: 3.2 });
   perigos.push({ tipo: 'rosca', s: milo(94), u: 0, lado: l, gatilho: 30, dura: 0 });
   tombos.push({ s: milo(126), lado: lado() });
   bloco(milo(110, 1), r.entre(-2.8, -1));
@@ -144,7 +144,7 @@ export function sortearPercurso(semente: number): Percurso {
   // RAY: o ônibus vem por trás, quebra no meio e a metade de trás passa por ele de barriga para fora.
   l = lado();
   perigos.push({ tipo: 'onibus', s: ray(55), u: l * 2.6, lado: l, gatilho: 67, dura: 6.9 });
-  plano(ray(-3), ray(27), 'onibus', l);
+  plano(ray(-9), ray(27), 'onibus', l);
   cruza(ray(74));
   viga(ray(90, 1));
   l = lado();
@@ -154,7 +154,7 @@ export function sortearPercurso(semente: number): Percurso {
   plano(ray(121), ray(131), 'lado');
 
   // BUCK: o chão começa a abrir.
-  plano(buck(-5), buck(8), 'frente');
+  plano(buck(-9), buck(6), 'frente');
   racha(buck(26, 1), r.entre(2.2, 2.6));
   bloco(buck(41, 1), r.entre(-2.6, -1.2));
   bloco(buck(43, 1), r.entre(1.2, 2.6));
@@ -164,6 +164,7 @@ export function sortearPercurso(semente: number): Percurso {
   racha(buck(94, 1), r.entre(2.6, 3));
 
   // DUTCH: o prédio cai atrás dele e a rua acaba.
+  plano(dutch(-9), dutch(1), 'lado');
   perigos.push({ tipo: 'predio', s: dutch(11), u: 0, lado: lado(), gatilho: 14, dura: 0 });
   plano(dutch(13), dutch(29), 'frente');
   cruza(dutch(44));

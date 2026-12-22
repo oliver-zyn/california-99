@@ -33,7 +33,7 @@ const FORMAS: { meia: [number, number, number]; quantos: number; criar: () => Bu
   // Caixa comprida.
   { meia: [0.6, 0.27, 0.3], quantos: 1, criar: () => mergeGeometries([caco(1.2, 0.54, 0.6, 14, '#a2a6b3'), ferro(0.52, 0.1, 0.1, -0.3)]) },
   // Pedaço de fachada: moldura com o vão da janela.
-  { meia: [0.7, 0.1, 0.62], quantos: 0.7, criar: () => mergeGeometries([
+  { meia: [0.7, 0.1, 0.62], quantos: 0.4, criar: () => mergeGeometries([
     caco(1.4, 0.2, 0.3, 21, '#b0b3bf').translate(0, 0, 0.47), caco(1.4, 0.2, 0.3, 22, '#a6a9b6').translate(0, 0, -0.47),
     pintada(new BoxGeometry(0.24, 0.19, 0.7).translate(-0.4, 0, 0), '#aaadba'), pintada(new BoxGeometry(0.2, 0.19, 0.7).translate(0.36, 0, 0), '#9c9fae'),
     pintada(new BoxGeometry(0.6, 0.04, 0.68).translate(-0.02, 0, 0), '#1a2236'),

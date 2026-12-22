@@ -105,6 +105,38 @@ export class Destrocos extends Group {
     super();
     for (const a of abalos.todos) this.#montar(a);
     for (const t of tombados) this.#tombo(t);
+    TRECHOS.forEach((t, i) => t.rua.vira && this.#esquina(i));
+  }
+
+  /** Carros batidos e blocos do outro lado de uma esquina: a corrida vira antes, e a vista para na bagunça. */
+  #esquina(rua: number): void {
+    const s = new Sorteio(rua * 13 + 41);
+    const { rua: { comprimento, vira }, ate } = TRECHOS[rua]!;
+    const g = new Group();
+    const d = comprimento + PAREDE * 2;
+    const por_ = (o: Object3D, dd: number, u: number, y: number, giro: number) => {
+      naReta(rua, d + dd, u, lugar);
+      o.position.set(lugar.x, y, lugar.z);
+      o.rotation.set(0, lugar.rumo - giro, 0);
+      g.add(o);
+    };
+    const carros = [['perua', 3.4, -3.6, 1.2], ['fusca', 5.2, 1.4, -0.7], ['sedan', 9.5, -1.6, 0.5], ['kombi', 11, 4.2, 0.15]] as const;
+    for (const [modelo, dd, u, giro] of carros) por_(this.#garagem.criar(modelo, corDoCarro(modelo, s.valor())), dd, u * vira, 0, giro * vira);
+    for (const [dd, u, tamanho] of [[2.4, 4.4, 2.2], [3.2, -0.6, 1.5], [7, 4, 1.8]] as const) {
+      const altura = tamanho * s.entre(0.5, 0.62);
+      const pedra = bloco(tamanho, altura, tamanho * 0.72, rua * 10 + Math.round(dd), this.grao);
+      por_(pedra, dd, u * vira, altura / 2 - 0.05, s.entre(-1, 1));
+      pedra.rotateZ(s.entre(-0.2, 0.2));
+    }
+    this.add(g);
+    this.#tombos.push(() => {
+      const falta = this.distancia(ate);
+      g.visible = falta > -30 && falta < 120;
+      if (!g.visible) return;
+      naReta(rua, d + 4, 0, lugar);
+      g.position.y = ondaEm(lugar.x, lugar.z);
+      if (g.visible) g.position.y = ondaEm(lugar.x, lugar.z) * 0;
+    });
   }
 
   #peca(a: Abalo, objeto: Object3D | null, mover: Peca['mover']): void {

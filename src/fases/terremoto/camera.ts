@@ -13,10 +13,12 @@ const COSTAS: readonly Vista[] = [
   { volta: -0.36, distancia: 3.05, altura: 1.95, mira: 1.36, desvio: 0.45, campo: 57 },
   { volta: -0.16, distancia: 2.55, altura: 0.72, mira: 1.72, desvio: 0.45, campo: 60 },
 ];
+/** De baixo para cima, para ver a torre escorregar lá do alto. O chão da frente continua no quadro. */
+export const PARA_CIMA: Vista = { volta: 0.1, distancia: 3.1, altura: 0.82, mira: 2.15, desvio: 0.5, campo: 66 };
 /** Aberta o bastante para medir o pulo. */
 const ABERTA: Vista = { volta: 0.08, distancia: 3.9, altura: 2.25, mira: 1.05, desvio: 0.4, campo: 60 };
 
-const entre = (a: Vista, b: Vista, k: number): Vista => ({
+export const entre = (a: Vista, b: Vista, k: number): Vista => ({
   volta: misturar(a.volta, b.volta, k),
   distancia: misturar(a.distancia, b.distancia, k),
   altura: misturar(a.altura, b.altura, k),
@@ -52,7 +54,7 @@ export function vistaDoPlano({ de, ate, angulo, lado }: Plano, s: number): Vista
       return { volta: lado * misturar(2.7, 2.5, k), distancia: 3, altura: 0.32, mira: 1.25, desvio: 0.35, campo: 58 };
     case 'onibus':
       // Começa no peito de RAY e recua até o ônibus encher o quadro atrás dele.
-      return { volta: -lado * misturar(2.98, 2.72, k), distancia: misturar(2.5, 4.3, degrau(0.1, 0.55, k)), altura: misturar(1.45, 1.05, k), mira: misturar(1.4, 1.62, degrau(0.1, 0.6, k)), desvio: misturar(0.35, 0.1, k), campo: misturar(52, 62, k) };
+      return { volta: -lado * misturar(2.98, 2.72, k), distancia: misturar(2.3, 3.1, degrau(0.2, 0.6, k)), altura: misturar(1.45, 0.95, k), mira: misturar(1.4, 1.5, degrau(0.1, 0.6, k)), desvio: misturar(0.35, 0.5, k), campo: misturar(52, 57, k) };
   }
 }
 
