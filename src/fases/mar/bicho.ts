@@ -17,7 +17,7 @@ import { molhar } from './agua';
 import { duplicar } from './modelos';
 
 /** Altura das costas do tubarão, logo à frente da barbatana, onde RAY pisa. */
-export const COSTAS = { y: 0.62, z: 0.42 };
+export const COSTAS = { y: 0.575, z: 0.42 };
 
 /** Corpo do tubarão: 5 m, origem no meio, olhando para +Z. Ondula sozinho conforme nada. */
 export class CorpoDeTubarao {
