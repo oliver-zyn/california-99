@@ -33,6 +33,8 @@ const A = 2.39;
 /** Distância do eixo até a face da frente. */
 const R = 2.2;
 const GIRO = 0.5;
+/** Segundos de cada um na passagem da abertura: o primeiro ainda espera o prisma chegar. */
+const VEZ = { primeiro: 2.2, outros: 1.8 };
 const TITULO = 'PLAYER SELECT';
 const ALTURA_DO_TITULO = 72;
 
@@ -105,6 +107,8 @@ export class Selecao {
   #contagem = 0;
   #aceso = { lado: 0, tempo: 0 };
   #escolhido = false;
+  /** Segundos que faltam para a passagem ir para o próximo. Sem passagem, nulo. */
+  #vez: number | null = null;
 
   constructor(elenco: Elenco) {
     const sol = new DirectionalLight('#fff6ea', 2.5);
@@ -153,8 +157,10 @@ export class Selecao {
     return ORDEM[this.indice]!;
   }
 
-  iniciar(quem: Escolha = this.atual): void {
-    this.indice = ORDEM.indexOf(quem);
+  /** `passar` mostra um por um antes de parar nos quatro juntos. */
+  iniciar(passar = false): void {
+    if (passar) this.indice = ORDEM.indexOf(GENTE[0]!);
+    this.#vez = passar ? VEZ.primeiro : null;
     this.#face = 0;
     this.#angulo = this.#de = 0;
     for (const { grupo } of this.#opcoes) grupo.removeFromParent();
@@ -165,9 +171,26 @@ export class Selecao {
     this.#escolhido = false;
   }
 
+  /** Conta o tempo da passagem. Devolve se virou agora. */
+  passar(dt: number): boolean {
+    if (this.#vez === null || (this.#vez -= dt) > 0) return false;
+    this.#virar(1);
+    this.#vez = this.atual === 'elenco' ? null : VEZ.outros;
+    return true;
+  }
+
+  /** O jogador mexeu: fica em quem está na tela. */
+  pararDePassar(): void {
+    this.#vez = null;
+  }
+
   /** Vira o prisma: -1 é o de trás, 1 é o próximo. */
   virar(lado: -1 | 1): void {
-    if (this.#escolhido) return;
+    this.pararDePassar();
+    if (!this.#escolhido) this.#virar(lado);
+  }
+
+  #virar(lado: -1 | 1): void {
     this.#de = this.#prisma.rotation.y;
     this.#angulo -= (lado * Math.PI) / 2;
     const saindo = this.#opcoes[this.indice]!.grupo;
@@ -183,6 +206,7 @@ export class Selecao {
   }
 
   confirmar(): void {
+    this.pararDePassar();
     this.#escolhido = true;
     for (const p of this.#opcoes[this.indice]!.gente) p.tocar('vitoria', { transicao: 0.12 });
     this.#tempo = 10;

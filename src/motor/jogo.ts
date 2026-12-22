@@ -86,6 +86,8 @@ export class Jogo {
   /** Fase aberta direto pelo endereço: não conta para a partida guardada. Deixa de valer ao entrar nos menus. */
   #avulsa: boolean;
   #indo = false;
+  /** A seleção já passou pelos quatro nesta visita. */
+  #apresentados = false;
   /** A fase andou no último passo: só então há movimento para suavizar entre dois passos. */
   #andou = false;
   /** Tampa preta ou branca da troca de tela: 0 a 1. */
@@ -126,6 +128,8 @@ export class Jogo {
       if (this.telaAtual === 'fase' && !this.#indo && !this.pausado && !this.entrada.piloto) this.pausar(true);
     };
     addEventListener('blur', largar);
+    // Na passagem da seleção, qualquer tecla vale, até as que o jogo não usa.
+    addEventListener('keydown', () => this.telaAtual === 'selecao' && this.#selecao.pararDePassar());
     document.addEventListener('visibilitychange', () => document.hidden && largar());
   }
 
@@ -228,7 +232,9 @@ export class Jogo {
         this.#dizer('California 99. Aperte Enter para jogar.');
       }
     } else if (tela === 'selecao') {
-      this.#selecao.iniciar();
+      // Só na primeira vez: quem volta já conhece os quatro e acha a escolha onde deixou.
+      this.#selecao.iniciar(!this.#apresentados && !this.parametros.quieto);
+      this.#apresentados = true;
       this.#tela.porBotoes([
         { rotulo: 'Personagem anterior', x: 90, y: 880, l: 180, a: 150, aoClicar: virar(-1) },
         { rotulo: 'Próximo personagem', x: 1170, y: 880, l: 180, a: 150, aoClicar: virar(1) },
@@ -283,6 +289,10 @@ export class Jogo {
   #virar(lado: -1 | 1): void {
     if (this.telaAtual !== 'selecao' || this.#indo) return;
     this.#selecao.virar(lado);
+    this.#virou();
+  }
+
+  #virou(): void {
     this.#som.tocar('zunido', { volume: 0.7 });
     this.#dizerPersonagem();
   }
@@ -454,6 +464,7 @@ export class Jogo {
     const x = this.#toque(entrada.mover.x, dt);
     if (this.telaAtual === 'selecao') {
       if (x) this.#virar(x > 0 ? 1 : -1);
+      else if (!this.#indo && this.#selecao.passar(dt)) this.#virou();
       if (entrada.apertou('pausar')) {
         this.#som.tocar('voltar');
         void this.#trocar(() => this.#irPara('titulo'), '#2b34a2');

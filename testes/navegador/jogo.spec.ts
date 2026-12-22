@@ -461,6 +461,22 @@ test('em 640 × 480, o player fica no canto da seleção e nada é escrito embai
   expect(pintados.embaixo).toBe(0);
 });
 
+test('a seleção passa pelos quatro ao abrir, e qualquer tecla para em quem está na tela', async ({ jogo: p }) => {
+  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  await p.goto('/?semente=3');
+  await naTela(p, 'subida');
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  await expect(voz(p)).toContainText('RAY');
+  await expect(voz(p)).toContainText('BUCK');
+  // Uma tecla que o jogo não usa também vale.
+  await apertar(p, 'KeyZ');
+  await p.waitForTimeout(2600);
+  await expect(voz(p)).toContainText('BUCK');
+});
+
 test('perder o foco ao sair da fase não deixa a pausa presa no menu', async ({ jogo: p }) => {
   await p.goto('/?fase=exemplo&quieto=1');
   await naTela(p, 'fase');
