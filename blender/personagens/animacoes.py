@@ -613,13 +613,13 @@ def tocar_bateria():
         prato = np.exp(-((u - .82) / .10) ** 2)
         toque = np.exp(-((u - .875) / .028) ** 2)
         # As mãos ficam cada uma do seu lado: cruzadas, a baqueta de uma atravessava o braço da outra.
-        alto = np.array([-.09, 1.12, .40]) * (1 - prato) + np.array([-.40, 1.42, .34]) * prato
-        baixo = np.array([-.08, 1.03, .47]) * (1 - prato) + np.array([-.38, 1.20, .47]) * prato
+        alto = np.array([-.19, 1.04, .42]) * (1 - prato) + np.array([-.40, 1.42, .34]) * prato
+        baixo = np.array([-.17, 1.00, .47]) * (1 - prato) + np.array([-.38, 1.20, .47]) * prato
         k = chimbal * (1 - prato) + toque * prato
         c["mD"] = alto * (1 - k) + baixo * k
-        c["vD"] = np.concatenate([np.array([.25, .55 - .66 * k, .8]), [.75, -.65, -.1]])
-        c["mE"] = np.array([.30, 1.06, .32]) * (1 - caixa) + np.array([.30, 1.00, .42]) * caixa
-        c["vE"] = np.concatenate([np.array([-.10, .60 - .48 * caixa, .8]), [-.55, -.8, -.1]])
+        c["vD"] = np.concatenate([np.array([.02 + .30 * k, .55 - .62 * k, .8]), [.75, -.65, -.1]])
+        c["mE"] = np.array([.30, 1.03, .34]) * (1 - caixa) + np.array([.30, 1.00, .42]) * caixa
+        c["vE"] = np.concatenate([np.array([.12 - .22 * caixa, .60 - .48 * caixa, .8]), [-.55, -.8, -.1]])
         c["q"] += [0, .010 * b, 0]
         c["qr"] += [3 * b, 4 * seno(f), 3 * seno(f, 1, .5)]
         c["pt"] += [5 * b, -10 * prato + 4 * seno(f, 2), 4 * seno(f, 2) - 5 * prato]
