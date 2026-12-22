@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Sorteio } from '../../motor/sorteio';
-import { chaoDoCabo } from './cabo';
+import { chaoDoCabo, xDoCabo } from './cabo';
 
 function corpo(): BufferGeometry {
   const pinta = (g: BufferGeometry, cor: [number, number, number]) => {
@@ -66,7 +66,7 @@ export class Gaivotas extends Group {
         tronco.castShadow = true;
         raiz.add(tronco, ...asas);
         raiz.scale.setScalar(1.5);
-        raiz.position.set(0, chaoDoCabo.altura(0, z), z);
+        raiz.position.set(xDoCabo(z), chaoDoCabo.altura(0, z), z);
         raiz.rotation.y = s.entre(-2, 2);
         this.#aves.push({ raiz, asas, z, voo: -1, lado: s.chance(0.5) ? 1 : -1, fase: s.entre(0, 6) });
         this.add(raiz);

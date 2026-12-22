@@ -54,7 +54,7 @@ export class Faiscas extends LineSegments<BufferGeometry, LineBasicMaterial> {
       for (let e = 0; e < 3; e++) {
         p[k + e]! += v[k + e]! * dt;
         pontos[i * 6 + e] = p[k + e]!;
-        pontos[i * 6 + 3 + e] = p[k + e]! - v[k + e]! * 0.018;
+        pontos[i * 6 + 3 + e] = p[k + e]! - v[k + e]! * 0.011;
       }
       cores.set([t * 1.6, t * 1.15, t * t * 0.7, t, t * 0.45, 0], i * 6);
     }
