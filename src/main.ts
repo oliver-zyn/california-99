@@ -1,13 +1,16 @@
 import './motor/cores';
 import { Jogo } from './motor/jogo';
 import { Tela } from './motor/tela';
+import { type IdPersonagem, PERSONAGENS } from './motor/tipos';
 
 function lerEndereco() {
   const busca = new URLSearchParams(location.search);
+  const personagem = busca.get('personagem') ?? '';
   const semente = Number.parseInt(busca.get('semente') ?? '', 10);
   return {
     fase: busca.get('fase') ?? undefined,
     semente: Number.isFinite(semente) ? semente : undefined,
+    personagem: Object.hasOwn(PERSONAGENS, personagem) ? (personagem as IdPersonagem) : undefined,
     quieto: busca.get('quieto') === '1',
   };
 }

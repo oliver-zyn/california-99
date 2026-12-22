@@ -31,6 +31,8 @@ export interface Parametros {
   /** Abre direto nesta fase, sem menus. */
   fase?: string;
   semente?: number;
+  /** Joga com este personagem quando a fase abre direto. */
+  personagem?: IdPersonagem;
   /** Sem música, efeitos nem abertura. */
   quieto: boolean;
 }
@@ -138,7 +140,7 @@ export class Jogo {
       await espera();
     }
     if (direto) {
-      this.#escolhido = direto.personagem;
+      this.#escolhido = this.parametros.personagem ?? direto.personagem;
       await this.#abrirFase(direto);
       return;
     }

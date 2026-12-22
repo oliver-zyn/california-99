@@ -360,16 +360,18 @@ const passada = (k: number): Pose => ({
   canela_D: [52 * k, 0, 0],
   pe_E: [24 * k, 0, 0],
 });
-const correr = (nome: string, tempo: number, k: number) => {
+const correr = (nome: string, tempo: number, k: number, velocidade: number) => {
   const a = passada(k);
   const meio: Pose = { ...a, coxa_E: [-12, 0, 0], canela_E: [92 * k, 0, 0], coxa_D: [2, 0, 0], canela_D: [12, 0, 0] };
-  return clipe(nome, [
+  const pronto = clipe(nome, [
     { t: 0, pose: a, y: 0.02 },
     { t: tempo * 0.25, pose: meio, y: -0.03 },
     { t: tempo * 0.5, pose: espelhar(a), y: 0.02 },
     { t: tempo * 0.75, pose: espelhar(meio), y: -0.03 },
     { t: tempo, pose: a, y: 0.02 },
   ]);
+  pronto.userData = { repete: true, velocidade };
+  return pronto;
 };
 
 let clipes: AnimationClip[] | null = null;
@@ -429,9 +431,9 @@ export function animacoesDoBoneco(): AnimationClip[] {
   clipes = [
     vaivem('parado', 1.3, solto, { ...solto, peito: [-3, 0, 0], braco_E: [5, 0, 11], braco_D: [5, 0, -11] }, 0, -0.004),
     vaivem('olhar_em_volta', 1.2, { ...solto, cabeca: [0, 50, 0] }, { ...solto, cabeca: [0, -50, 0] }),
-    correr('andar', 1.1, 0.45),
-    correr('correr', 0.68, 0.9),
-    correr('correr_rapido', 0.54, 1.12),
+    correr('andar', 1.1, 0.45, 1.05),
+    correr('correr', 0.68, 0.9, 6.2),
+    correr('correr_rapido', 0.54, 1.12, 9.3),
     vaivem('pular', 0.3, { ...passada(0.7), braco_E: [-120, 0, 20], braco_D: [-100, 0, -20] }, passada(0.8)),
     vaivem('ar', 0.4, cair, { ...cair, coxa_E: [-30, 0, 18] }),
     vaivem('queda_livre', 0.35, cair, { ...cair, braco_E: [-70, 0, 98], braco_D: [-60, 0, -98], canela_E: [66, 0, 0] }),

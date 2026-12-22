@@ -19,6 +19,7 @@ npm run dev        # abre em http://localhost:5173
 | `npm test` | testes rápidos, com um robô que joga cada fase sem navegador |
 | `npm run test:e2e` | o jogo inteiro no Chrome (rode `npm run build` antes) |
 | `npm run tipos` | checagem de tipos |
+| `node --test blender/personagens/conferir.mjs` | modelos e animações contra o combinado |
 
 ## Controles
 
@@ -82,7 +83,7 @@ Um `miniatura.webp` quadrado na pasta aparece na árvore do carregamento.
 | `painel` | `linhas`, `instrumento`, `localizar`, `bonus`, `aviso`, `cabecas`; pontos, tempo e vida se desenham sozinhos |
 | `placar` | `somar`, `estrela`, `ferir`, `curar`, `devolverTempo` |
 | `som` | `tocar('estrela')`, `continuo('vento')`, `receita(nome, …)` para ensinar um efeito novo |
-| `personagem` | o escolhido no menu: `tocar`, `misturar`, `osso`, `girarOsso` |
+| `personagem` | o escolhido no menu: `tocar`, `misturar`, `acompanhar`, `notas`, `osso`, `girarOsso` |
 | `semente`, `sorteio` | acaso que se repete; não use `Math.random` |
 | `congelar(s)` | segura o jogo um instante, para dar peso a uma batida |
 | `concluir()`, `falhar()` | passa de fase ou acaba o jogo; tombo com volta é da fase |
@@ -95,6 +96,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 - **Movimento.** `passo` tem sempre 1/60 s. Guarde a posição anterior e desenhe entre as duas com `alfa`.
 - **Cores.** A luz é calculada nos valores da tela, como nas placas da época: a cor que você escreve é a que aparece. Use `luzAmbiente` e `Sol`, de `src/motor/luz.ts`; força 1 dá a cor exata do material.
 - **Texturas por código.** Use `pintarTextura`, não canvas: o robô roda no Node, sem navegador.
+- **Passo.** Chame `personagem.acompanhar(velocidade)` em cada passo de quem anda ou corre: o ritmo da animação segue os metros por segundo e o pé não escorrega. As outras notas de cada clipe (`assento`, `volante`, `parede`) saem de `personagem.notas(nome)` e estão em [blender/personagens](blender/personagens/README.md).
 - **Prancha.** Nas animações `prancha_*` o personagem viaja para +Z com o corpo de lado. Prenda a prancha no osso `encaixe_pes`, com o comprimento em Z e o topo em Y = 0.
 - **Câmera.** `camera.mirar` persegue com atraso. Em velocidade alta, suavize ângulo e distância na fase e use `taxa: Infinity`, como em `src/fases/neve/camera.ts`.
 
@@ -102,7 +104,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 
 O robô de `testes/fases.test.ts` joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar ou ficar parada.
 
-No navegador, `?fase=neve&semente=1&quieto=1` abre direto na fase, sem música nem abertura. Em desenvolvimento, `window.__jogo` tem `estado()`, `parar(true)`, `avancar(60)`, `piloto(true)` e `capturar()`.
+No navegador, `?fase=neve&semente=1&quieto=1` abre direto na fase, sem música nem abertura; `&personagem=milo` troca quem joga. Em desenvolvimento, `window.__jogo` tem `estado()`, `parar(true)`, `avancar(60)`, `piloto(true)` e `capturar()`.
 
 ## Créditos
 

@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run tipos
       - run: npm test
+      - run: node --test blender/personagens/conferir.mjs
       - run: npm run build
 
   navegador:

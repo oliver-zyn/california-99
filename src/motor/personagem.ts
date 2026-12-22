@@ -17,6 +17,15 @@ export interface Corpo {
   animacoes: AnimationClip[];
 }
 
+/** Notas que vêm com cada clipe. A lista completa está em `blender/personagens/README.md`. */
+export interface NotasDoClipe {
+  /** Emenda em si mesmo. */
+  repete?: boolean;
+  /** Metros por segundo em que o pé não escorrega. */
+  velocidade?: number;
+  [nota: string]: unknown;
+}
+
 const q1 = new Quaternion();
 const q2 = new Quaternion();
 const q3 = new Quaternion();
@@ -59,13 +68,32 @@ export class Personagem {
     return this.#acoes.has(animacao);
   }
 
-  /** Troca a animação. Pedir a que já está tocando não recomeça. */
+  /** O que o clipe diz de si: `velocidade`, `assento`, `volante`, `parede`… */
+  notas(animacao: string): NotasDoClipe {
+    return this.#acoes.get(animacao)?.getClip().userData ?? {};
+  }
+
+  /**
+   * Acerta o passo à velocidade em que o personagem anda, em m/s, para o pé não escorregar.
+   * Chame a cada passo; só mexe nos clipes que têm a nota `velocidade`.
+   */
+  acompanhar(velocidade: number): void {
+    for (const nome of this.#pesos.keys()) {
+      const propria = this.notas(nome).velocidade;
+      if (propria) this.#acoes.get(nome)!.timeScale = velocidade / propria;
+    }
+  }
+
+  /**
+   * Troca a animação. Pedir a que já está tocando não recomeça. Sem `umaVez`, vale o que o
+   * clipe diz: `pular`, `levantar` e outros tocam uma vez e param no fim.
+   */
   tocar(
     nome: string,
     {
       transicao = 0.2,
       velocidade = 1,
-      umaVez = false,
+      umaVez = this.notas(nome).repete === false,
       aoFim,
     }: { transicao?: number; velocidade?: number; umaVez?: boolean; aoFim?: () => void } = {},
   ): void {

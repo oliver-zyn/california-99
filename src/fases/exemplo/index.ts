@@ -47,6 +47,7 @@ export default function exemplo(ctx: Contexto): Fase {
       velocidade = misturar(velocidade, 7 + entrada.mover.y * 3, dt * 4);
       agora.x = limitar(agora.x - entrada.mover.x * 5 * dt, -8, 8);
       agora.z += velocidade * dt;
+      personagem.acompanhar(velocidade);
       estrela.rotation.y += dt * 3;
       if (estrela.visible && agora.distanceTo(estrela.position) < 1.6) {
         estrela.visible = false;
