@@ -153,6 +153,17 @@ export class Selecao {
     this.#cena.add(this.#prisma);
   }
 
+  /** Desenha cada opção uma vez no carregamento: na passagem, ninguém chega travando o quadro. */
+  preparar(renderer: WebGLRenderer, g: CanvasRenderingContext2D): void {
+    for (this.indice = ORDEM.length - 1; ; this.indice--) {
+      this.iniciar();
+      this.#tempo = 10;
+      this.desenhar(renderer, g, 1, 0);
+      if (!this.indice) break;
+    }
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  }
+
   get atual(): Escolha {
     return ORDEM[this.indice]!;
   }

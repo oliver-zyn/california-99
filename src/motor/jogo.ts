@@ -152,6 +152,7 @@ export class Jogo {
         () => this.#subida!.preparar(renderer),
         () => (this.#titulo = new Titulo()),
         () => (this.#selecao = new Selecao(this.#elenco)),
+        () => this.#selecao.preparar(renderer, this.#tela.g),
       );
     }
     for (const [i, etapa] of etapas.entries()) {
