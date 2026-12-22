@@ -317,8 +317,11 @@ export class Relevo {
 
   /** Para que lado o chão aponta, medido no tamanho da prancha. */
   normal(x: number, z: number, alvo = new Vector3(), braco = 0.7): Vector3 {
-    // Na beira da fenda vale a neve de trás, não a parede: a prancha sai reta e não perde o embalo.
+    // Na beira da rampa e da fenda vale a neve de trás, não a parede: a prancha sai reta e não perde o embalo.
     for (const f of FENDAS) if (z > f.z - 2.6 && z < f.z + 4) z = f.z - 2.6;
+    for (const r of this.rampas) {
+      if (z > r.z - 2.6 && z < r.z + 2.4 && Math.abs(this.uEm(x, z) - r.u) < r.largura / 2 + 0.8) z = r.z - 2.6;
+    }
     return alvo
       .set(
         this.altura(x - braco, z) - this.altura(x + braco, z),

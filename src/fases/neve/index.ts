@@ -93,6 +93,8 @@ export default function neve(ctx: Contexto): Fase {
   let momento: Momento = 'abertura';
   let tempo = 0;
   let protegido = 0;
+  /** Do piloto: para que lado ele gira neste salto. */
+  let ladoDoGiro = 0;
   let parado = 0;
   let acabou = false;
   let solAqui = 1;
@@ -795,9 +797,15 @@ export default function neve(ctx: Contexto): Fase {
       const u = frente > 60 && frente < PENHASCO - 60 ? corredorEm(frente, semente, relevo.larguraEm(frente)) : 0;
       const rumo = Math.atan2(relevo.centroEm(frente) + u - p.x, frente - p.z);
       if (prancha.noAr) {
-        const gira = prancha.tempoAteOChao() > 0.8;
-        return { x: gira ? 1 : 0, acao: gira && prancha.tempoNoAr > 0.3 };
+        // No ar o lado também empurra: gira para onde fica o corredor.
+        const chegando = prancha.tempoAteOChao();
+        const gira = chegando > 0.8;
+        const z = p.z + prancha.velocidade.z * chegando;
+        const sobra = p.x + prancha.velocidade.x * chegando - relevo.centroEm(z) - corredorEm(z, semente, relevo.larguraEm(z));
+        if (gira) ladoDoGiro ||= Math.sign(sobra) || 1;
+        return { x: gira ? ladoDoGiro : 0, acao: gira && prancha.tempoNoAr > 0.3 };
       }
+      ladoDoGiro = 0;
       const erro = giroCurto(prancha.rumo, rumo);
       // Pula de vez em quando, para o robô também passar pelos pousos.
       const pular = Math.floor(p.z / 40) % 4 === 1 && p.z % 40 < 14;

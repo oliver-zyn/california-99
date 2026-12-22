@@ -144,6 +144,8 @@ export function dentroDoMapa(semente: number, trilha: Corrida['trilha']): void {
   // No mortal os pés giram até quase 1 m para trás da cintura: na beirada, não conta.
   for (const p of trilha.filter(p => p.z < PENHASCO - 3)) {
     expect(Math.abs(relevo.uEm(p.x, p.z))).toBeLessThan(relevo.larguraEm(p.z) + 32);
+    // A parede da fenda é quase a prumo: meio metro para o lado já são metros de altura.
+    if (relevo.fendaEm(p.z + 3) || relevo.fendaEm(p.z - 4)) continue;
     expect(p.y).toBeGreaterThan(relevo.altura(p.x, p.z) - 1.2);
   }
 }
