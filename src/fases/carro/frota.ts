@@ -67,8 +67,11 @@ export class Frota extends Group {
       const detalhe = modelo?.getObjectByName(`${tipo}_detalhe`) as Mesh | undefined;
       const notas = (pintada?.userData ?? {}) as { eixos?: number[]; raio?: number; bitola?: number };
       const caixa = () => new BoxGeometry(largura, altura - 0.3, comprimento).translate(0, altura / 2 + 0.15, 0);
+      const pintura = criar(pintada?.geometry ?? caixa(), tinta, n);
+      // A cor por carro muda o programa da placa: já nasce com ela, para não compilar no meio da corrida.
+      pintura.setColorAt(0, cor.set('#ffffff'));
       this.#pecas.set(tipo, {
-        pintura: criar(pintada?.geometry ?? caixa(), tinta, n),
+        pintura,
         detalhe: detalhe ? criar(detalhe.geometry, cores, n) : null,
         eixos: notas.eixos ?? [-comprimento * 0.3, comprimento * 0.3],
         raio: notas.raio ?? 0.33,

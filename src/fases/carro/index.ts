@@ -517,9 +517,7 @@ export default function fase(ctx: Contexto): Fase {
         camera.tremer(leve ? 0.06 : 0.16);
         entrada.vibrar(leve ? 0.2 : 0.45, 0.08);
       };
-      conversivel.corpo.add(rebatedor);
-      rebatedor.position.set(0.1, 1.75, 1.2);
-      cena.add(conversivel, frota, cenario, faiscas, poeira, espuma, personagem.raiz);
+      cena.add(conversivel, rebatedor, frota, cenario, faiscas, poeira, espuma, personagem.raiz);
       faiscas.gravidade = -12;
       poeira.gravidade = 0.5;
       poeira.arrasto = 2;
@@ -580,6 +578,8 @@ export default function fase(ctx: Contexto): Fase {
       conversivel.visible = personagem.raiz.visible = !pisca;
       visto.copy(conversivel.position);
       sentar(dt);
+      // Fora do carro: se piscasse com ele, mudaria o número de luzes e todos os materiais recompilariam.
+      conversivel.corpo.localToWorld(rebatedor.position.set(0.1, 1.75, 1.2));
       faiscas.atualizar(dt);
       poeira.atualizar(dt);
       espuma.atualizar(dt);
