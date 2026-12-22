@@ -333,7 +333,7 @@ export default function neve(ctx: Contexto): Fase {
   /** Guarda por onde voltar: sempre o corredor livre, mesmo de quem está na encosta. */
   function voltarEm(z: number): void {
     seguro.z = foraDaFenda(Math.max(5, z));
-    seguro.u = seguro.z > 55 ? corredorEm(seguro.z, semente, relevo.larguraEm(seguro.z)) : 0;
+    seguro.u = degrau(8, 40, seguro.z) * corredorEm(seguro.z, semente, relevo.larguraEm(seguro.z));
   }
 
   function pegarEstrelas(): void {

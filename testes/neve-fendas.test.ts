@@ -1,6 +1,9 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { corredorEm, sortearPercurso } from '../src/fases/neve/percurso';
 import { FENDAS, Relevo } from '../src/fases/neve/relevo';
 import { Prancha } from '../src/fases/neve/prancha';
+import { limitar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
 import { correr, type Corrida } from './robo';
 
@@ -49,6 +52,27 @@ describe('descida fora da pista', () => {
     });
     expect(fim).toBe('concluir');
     expect(quedas).toEqual([...new Set(quedas)]);
+  });
+});
+
+describe('volta depois do tombo', () => {
+  it.each([5, 8, 12])('põe quem bateu no começo do primeiro bosque no corredor livre, e não no meio da pista (semente %i)', async semente => {
+    const relevo = new Relevo(semente);
+    const alvo = sortearPercurso(relevo, semente).obstaculos.find(o => o.z > 61 && o.z < 71 && Math.abs(relevo.uEm(o.x, o.z)) < 9)!;
+    const voltas: { z: number; desvio: number }[] = [];
+    let anterior = 0;
+    let vida = 1;
+    await correr('neve', semente, (_, { fase, personagem, placar }) => {
+      const { x, z } = personagem.raiz.position;
+      if (anterior - z > 5 && z > 40) voltas.push({ z, desvio: Math.abs(relevo.uEm(x, z) - corredorEm(z, semente, relevo.larguraEm(z))) });
+      anterior = z;
+      vida = placar.vida;
+      const frente = new Vector3(0, 0, 1).applyQuaternion(personagem.raiz.quaternion);
+      const rumo = Math.atan2(frente.x, frente.z);
+      return z < alvo.z && vida === 1 ? { x: limitar((rumo - Math.atan2(alvo.x - x, alvo.z - z)) * 3, -1, 1) } : fase.piloto();
+    });
+    expect(voltas.length).toBeGreaterThan(0);
+    for (const v of voltas) expect(v.desvio, `voltou em z ${v.z.toFixed(0)}`).toBeLessThan(1);
   });
 });
 
