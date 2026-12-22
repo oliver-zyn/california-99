@@ -7,12 +7,12 @@ import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import { Malha } from '../../motor/painel/instrumentos';
 import type { Contexto, Fase } from '../../motor/tipos';
-import { Perseguidora, type Vista, vistaDaDescida } from './camera';
-import { desfazer, materialDaMontanha, SOL, SOL_DO_VALE } from './materiais';
-import { criarArcos, criarBalizas, criarCordilheira, criarPedras, criarPinheiros, criarTerreno } from './montanha';
-import { corredorEm, criarColisores, type Percurso, sortearPercurso } from './percurso';
+import { Perseguidora, type Plano, planoEm, type Vista, vistaDaDescida } from './camera';
+import { desfazer, materialDaMontanha, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
+import { criarArcos, criarBalizas, criarCordilheira, criarMorros, criarPedras, criarPinheiros, criarTerreno } from './montanha';
+import { corredorEm, criarColisores, type Obstaculo, type Percurso, sortearPercurso } from './percurso';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from './prancha';
-import { CRISTA, PENHASCO, Relevo, TUNEL } from './relevo';
+import { CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from './relevo';
 import {
   ALTURA_DA_ESCOTILHA,
   criarCarreta,
@@ -35,6 +35,9 @@ const POUSO = PENHASCO + 118;
 const ABERTURA = 3.6;
 const BATIDA_FORTE = 6.5;
 const RAIO_DO_CORPO = 0.42;
+const FORCA_DO_SOL = 0.92;
+/** De lado o sol pega a pista de raspão: mais forte, para a neve ficar branca e a encosta estourar. */
+const FORCA_DE_LADO = 1.22;
 
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
@@ -43,13 +46,13 @@ const ESQUERDA = new Vector3(1, 0, 0);
 /** Cores de cada trecho: do azul-noite do topo ao azul vivo da crista e ao breu do vale. */
 const TRECHOS: [z: number, topo: string, horizonte: string, nevoa: string, cobertura: number][] = [
   [0, '#141d5c', '#4a55a8', '#28315f', 0.62],
-  [230, '#0f1950', '#2b3c86', '#1d2752', 0.45],
-  [760, '#0e1b56', '#2f4796', '#202c5c', 0.4],
-  [980, '#1f3f9e', '#6f92dc', '#3a5296', 0.52],
-  [1120, '#234aae', '#7fa2e6', '#44619f', 0.55],
-  [1400, '#1c3a92', '#4d70bd', '#30488c', 0.45],
-  [1500, '#101f56', '#26397a', '#18224c', 0.3],
-  [1540, '#03040c', '#0a1130', '#05070f', 0.2],
+  [150, '#0f1950', '#2b3c86', '#1d2752', 0.45],
+  [620, '#0e1b56', '#2f4796', '#202c5c', 0.4],
+  [690, '#1f3f9e', '#6f92dc', '#3a5296', 0.52],
+  [780, '#234aae', '#7fa2e6', '#44619f', 0.55],
+  [1040, '#1c3a92', '#4d70bd', '#30488c', 0.45],
+  [1120, '#101f56', '#26397a', '#18224c', 0.3],
+  [1175, '#03040c', '#0a1130', '#05070f', 0.2],
 ];
 
 /** Descida de prancha do topo ao túnel: pista, penhasco, teto da carreta. */
@@ -60,11 +63,17 @@ export default function neve(ctx: Contexto): Fase {
   const topo = relevo.altura(0, 0);
   const vale = relevo.altura(0, PENHASCO + 60);
   let percurso: Percurso;
+  /** Pedras por faixa de 8 m da descida. */
+  const pedras = new Map<number, Obstaculo[]>();
+  let plano: Plano | null = null;
 
   const tela = new Perseguidora();
   const malha = new Malha((x, z) => alturaVista(x, z));
-  const sol = new Sol({ direcao: SOL, sombra: 80, forca: 0.92, cor: '#fff4e2' });
-  const solDoVale = new Sol({ direcao: SOL_DO_VALE, sombra: 80, forca: 0.92, cor: '#fff4e2' });
+  // Um de cada vez aceso: a troca acontece num corte de câmera.
+  const [solDeLado, solDaCrista, solDoVale] = ([SOL_DE_LADO, SOL, SOL_DO_VALE] as const).map(
+    direcao => new Sol({ direcao, sombra: 80, forca: FORCA_DO_SOL, cor: '#fff4e2' }),
+  ) as [Sol, Sol, Sol];
+  let sol = solDeLado;
   const ambiente = luzAmbiente('#5a6494', 0.3);
   const nevoa = new Fog('#28315f', 60, 1100);
   const flocos = new Flocos();
@@ -96,6 +105,7 @@ export default function neve(ctx: Contexto): Fase {
   const teto = { s: 0, vs: 0, a: 0, va: 0, h: 0, vh: 0, giro: 0, vgiro: 0, carga: 0, escotilha: 0, tropeco: 0 };
   let carretaZ = 0;
   let entrouNoTunel = 0;
+  let atoDaQueda = -1;
 
   const q = new Quaternion();
   const v = new Vector3();
@@ -165,7 +175,7 @@ export default function neve(ctx: Contexto): Fase {
   function recomecar(): void {
     const { z, u } = seguro;
     const x = relevo.centroEm(z) + u;
-    prancha.por(x, z, rumoDaPista(z), 9);
+    prancha.por(x, z, rumoDaPista(z), 12);
     momento = 'descida';
     tempo = 0;
     protegido = 2.2;
@@ -175,7 +185,8 @@ export default function neve(ctx: Contexto): Fase {
     posar(1);
     guardar();
     guardar();
-    tela.cortar(prancha.rumo);
+    plano = null;
+    tela.cortar(prancha.rumo, vistaDaDescida(12, false, 0));
     camera.cortar();
   }
 
@@ -282,6 +293,21 @@ export default function neve(ctx: Contexto): Fase {
     }
   }
 
+  /** Quem chega sem embalo não alcança a outra beira. */
+  function cairNaFenda(): boolean {
+    const p = prancha.posicao;
+    const fenda = relevo.fendaEm(p.z);
+    if (!fenda || p.y > fenda.beira - 2.6) return false;
+    cair(true);
+    return true;
+  }
+
+  /** Lugar de voltar: nunca dentro da fenda nem sem pista para tomar embalo antes dela. */
+  function foraDaFenda(z: number): number {
+    const fenda = FENDAS.find(f => z > f.z - 34 && z < f.z + f.vao + 7);
+    return fenda ? fenda.z + fenda.vao + 7 : z;
+  }
+
   function pegarEstrelas(): void {
     for (const e of estrelas) {
       if (!e.visible) continue;
@@ -301,6 +327,7 @@ export default function neve(ctx: Contexto): Fase {
     const { posicao: p, noAr } = prancha;
     pegarEstrelas();
     if (p.z > PENHASCO + 0.5) return despencar();
+    if (cairNaFenda()) return;
     baterEmPedra();
     if (momento !== 'descida') return;
 
@@ -323,8 +350,8 @@ export default function neve(ctx: Contexto): Fase {
       rastro.marcar(p, prancha.rumo, 0.1 + freando * 0.22, limitar(0.1 + raspa * 0.2, 0, 0.3), (x, z) => relevo.altura(x, z));
       if (protegido < 0 && Math.abs(relevo.uEm(p.x, p.z)) < relevo.larguraEm(p.z)) {
         // Volta sempre ao corredor livre, uns metros antes de onde estiver.
-        seguro.z = Math.max(5, p.z - 16);
-        seguro.u = seguro.z > 75 ? corredorEm(seguro.z, semente, relevo.larguraEm(seguro.z)) : 0;
+        seguro.z = foraDaFenda(Math.max(5, p.z - 16));
+        seguro.u = seguro.z > 55 ? corredorEm(seguro.z, semente, relevo.larguraEm(seguro.z)) : 0;
       }
     }
     // Preso atrás de uma pedra: volta sozinho.
@@ -341,6 +368,7 @@ export default function neve(ctx: Contexto): Fase {
   function despencar(): void {
     momento = 'queda';
     tempo = 0;
+    acender(solDoVale);
     carreta.visible = true;
     // O túnel e o vale têm outra luz: a troca acontece enquanto a câmera olha para o céu.
     encontrarCarreta();
@@ -353,11 +381,6 @@ export default function neve(ctx: Contexto): Fase {
   }
 
   function passoDaQueda(dt: number): void {
-    if (tempo > 0.75 && sol.visible) {
-      sol.visible = false;
-      solDoVale.visible = true;
-      lente.visible = false;
-    }
     const resta = tempoAteAltura(chaoDoTanque);
     // Quem cai sempre acerta o tanque: a queda é prêmio, não castigo.
     prancha.velocidade.z = (POUSO - prancha.posicao.z) / Math.max(resta, dt);
@@ -512,6 +535,14 @@ export default function neve(ctx: Contexto): Fase {
     ]);
   }
 
+  function acender(qual: Sol): void {
+    if (sol === qual) return;
+    sol.visible = false;
+    qual.visible = true;
+    sol = qual;
+    (ceu.material.uniforms['sol']!.value as Vector3).copy(qual.direcao);
+  }
+
   function pintarAmbiente(dt: number): void {
     const z = visto.z;
     let i = 0;
@@ -526,18 +557,18 @@ export default function neve(ctx: Contexto): Fase {
     nevoa.color.copy(cor.set(nevoa0)).lerp(cor2.set(nevoa1), t);
     const breu = degrau(PENHASCO + 4, PENHASCO + 40, z);
     u['forcaDoSol']!.value = 1 - breu;
-    cordilheira.material.uniforms['claro']!.value = misturar(0.6 + 0.4 * degrau(700, 1000, z), 0.1, breu);
+    cordilheira.material.uniforms['claro']!.value = misturar(1, 0.12, breu);
+    cordilheira.material.uniforms['noite']!.value = 1 - degrau(TROCA_DO_SOL, CRISTA - 30, z);
     ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
 
     // A luz do jogador é a do lugar onde ele está; o cenário desfaz isso no material.
     const noTunel = degrau(TUNEL - 6, TUNEL + 6, z);
-    const claro = momento === 'teto' || momento === 'queda' ? 1 : relevo.luzDoSol(visto.x, visto.y + 1, z, SOL);
+    const claro = momento === 'teto' || momento === 'queda' ? 1 : relevo.luzDoSol(visto.x, visto.y + 1, z, sol.direcao);
     solAqui = aproximar(solAqui, claro, 9, dt);
     const forca = Math.max(0.06, solAqui);
-    sol.intensity = 0.92 * Math.PI * forca;
-    solDoVale.intensity = 0.92 * Math.PI * misturar(1, 0.3, noTunel);
+    sol.intensity = (sol === solDeLado ? FORCA_DE_LADO : FORCA_DO_SOL) * Math.PI * (sol === solDoVale ? misturar(1, 0.3, noTunel) : forca);
     solDoVale.color.set('#fff4e2').lerp(cor.set('#ff9a3c'), noTunel);
-    desfazer.value = sol.visible ? 1 / forca : 1;
+    desfazer.value = sol === solDoVale ? 1 : 1 / forca;
   }
 
   function filmarAbertura(dt: number): void {
@@ -557,40 +588,66 @@ export default function neve(ctx: Contexto): Fase {
       alvo.set(alvo.x - 0.3, alvo.y - 0.2, alvo.z);
       camera.mirar({ posicao: v, olhar: alvo, campo: 46, taxa: Infinity }, dt);
     } else {
-      tela.mirar(camera, p, rumoVisto, vistaDaDescida(4, false, 0), { chao: relevo.altura.bind(relevo) }, dt);
+      tela.mirar(camera, p, rumoVisto, vistaDaDescida(4, false, 0), { chao: chaoDaCamera }, dt);
     }
   }
 
   function filmar(dt: number): void {
+    if (momento === 'descida' || momento === 'tombo') acender(visto.z > TROCA_DO_SOL + 12 ? solDaCrista : solDeLado);
     const { rapidez, noAr, tempoNoAr } = prancha;
-    const chao = (x: number, z: number) => relevo.altura(x, z);
     if (momento === 'abertura') return filmarAbertura(dt);
     if (momento === 'teto') {
       const noTunel = degrau(TUNEL - 30, TUNEL + 5, visto.z);
-      const vista: Vista = { volta: 0.2, distancia: 3.9, altura: 1.5 - noTunel * 0.2, mira: 0.72, desvio: 0.95, campo: 62 };
+      const vista: Vista = { volta: 0, distancia: 3.15, altura: 0.95 + noTunel * 0.25, mira: 0.72, desvio: 0.5, campo: 62 };
       return tela.mirar(camera, visto, 0, vista, { taxa: 4 }, dt);
     }
     if (momento === 'queda') {
-      // Primeiro o céu por baixo da prancha; depois, de cima, a estrada chegando.
+      // Na beira, de lado e de perto; depois de cima, com a estrada crescendo em diagonal; no fim, atrás dele.
       const resta = tempoAteAltura(chaoDoTanque);
-      const vista: Vista =
-        tempo < 1
-          ? { volta: 1.1, distancia: 4.6, altura: -1.6, mira: 0.9, desvio: 0.9, campo: 62 }
-          : resta > 0.9
-            ? { volta: 0.75, distancia: 4.4, altura: 3.6, mira: 0.2, desvio: 0.5, campo: 74 }
-            : { volta: 0.2, distancia: 4.4, altura: 2.4, mira: 0.5, desvio: 0.9, campo: 68 };
+      const ato = tempo < 0.65 ? 0 : resta > 0.75 ? 1 : 2;
+      const vista: Vista = [
+        { volta: 1.25, distancia: 3, altura: 0.5, mira: 0.9, desvio: 0.5, campo: 60 },
+        { volta: -0.85 - 0.12 * tempo, distancia: 1.75, altura: 2.9, mira: 0.7, desvio: 0.35, campo: 60 },
+        { volta: 0, distancia: 3.3, altura: 1.9, mira: 0.5, desvio: 0.5, campo: 66 },
+      ][ato]!;
+      if (ato !== atoDaQueda) {
+        atoDaQueda = ato;
+        tela.cortar(0, vista);
+        camera.cortar();
+      }
       return tela.mirar(camera, visto, 0, vista, { taxa: 3.2 }, dt);
     }
-    const vista = vistaDaDescida(rapidez, noAr, tempoNoAr);
+    const chegando = noAr ? prancha.tempoAteOChao() : 0;
+    const novo = momento === 'descida' && protegido < 0.4 ? planoEm(visto.z, noAr, tempoNoAr, chegando) : null;
+    const base = vistaDaDescida(rapidez, noAr, tempoNoAr, inclinado);
     // A vista passeia devagar de um lado para o outro: a prancha e a pose aparecem de lado.
-    vista.volta = 0.1 + 0.34 * Math.sin(visto.z / 120 + 0.8);
-    // O salto da crista é filmado de lado e de baixo, contra o céu.
-    if (noAr && visto.z > CRISTA && visto.z < CRISTA + 110 && tempoNoAr > 0.15 && prancha.tempoAteOChao() > 0.75) {
-      Object.assign(vista, { volta: 0.95, distancia: 5.4, altura: -0.9, mira: 1, desvio: 0.8, campo: 60 });
+    base.volta = 0.12 + 0.26 * Math.sin(visto.z / 80 + 0.8);
+    const vista = novo?.vista ?? base;
+    if (novo !== plano) {
+      plano = novo;
+      tela.cortar(prancha.rumo, vista);
+      camera.cortar();
     }
     const treme = limitar((rapidez - 20) / 14, 0, 1) * 0.035;
     if (!noAr && treme) camera.tremer(treme * dt * 12);
-    tela.mirar(camera, visto, prancha.rumo, vista, { rolagem: -inclinado * 0.085, chao, velocidadeY: prancha.velocidade.y }, dt);
+    tela.mirar(
+      camera,
+      visto,
+      prancha.rumo,
+      vista,
+      { rolagem: plano ? 0 : -inclinado * 0.11, chao: chaoDaCamera, velocidadeY: prancha.velocidade.y, folga: plano?.folga },
+      dt,
+    );
+  }
+
+  /** A neve com as pedras em cima: a câmera passa por cima delas, nunca por dentro. */
+  function chaoDaCamera(x: number, z: number): number {
+    let y = relevo.altura(x, z);
+    for (const o of pedras.get(Math.floor(z / 8)) ?? []) {
+      const perto = 1 - ((x - o.x) ** 2 + (z - o.z) ** 2) / (o.raio + 0.25) ** 2;
+      if (perto > 0) y = Math.max(y, o.y + o.altura * Math.sqrt(perto));
+    }
+    return y;
   }
 
   return {
@@ -600,23 +657,30 @@ export default function neve(ctx: Contexto): Fase {
         await new Promise<void>(r => setTimeout(r, 0));
       };
       percurso = sortearPercurso(relevo, semente);
+      for (const o of percurso.obstaculos) {
+        if (o.tipo !== 'pedra') continue;
+        for (let n = Math.floor((o.z - o.raio) / 8); n <= Math.floor((o.z + o.raio) / 8); n++) {
+          pedras.set(n, [...(pedras.get(n) ?? []), o]);
+        }
+      }
       await pausa(0.15);
       const material = materialDaMontanha();
-      cena.add(criarTerreno(relevo, material));
+      cena.add(criarTerreno(relevo, material), criarMorros(relevo, material));
       await pausa(0.5);
       cena.add(criarPedras(relevo, percurso, material));
       await pausa(0.7);
       cena.add(criarPinheiros(relevo, percurso), criarBalizas(relevo, semente), criarArcos(relevo, material));
       await pausa(0.8);
       criarColisores(ctx.fisica.mundo, ctx.fisica.RAPIER, relevo, percurso);
-      ceu = criarCeu({ topo: '#141d5c', horizonte: '#4a55a8', sombraDaNuvem: '#6f7fc4', sol: SOL, repeticao: 2 });
+      ceu = criarCeu({ topo: '#141d5c', horizonte: '#4a55a8', sombraDaNuvem: '#6f7fc4', sol: SOL_DE_LADO, repeticao: 2 });
       cordilheira = criarCordilheira();
       carreta = criarCarreta();
       carreta.visible = false;
       rastro = new Rastro();
       cena.add(ceu, cordilheira, criarVale(relevo, material), carreta, rastro);
-      cena.add(sol, sol.target, solDoVale, solDoVale.target, ambiente, flocos, borrifo, lente);
-      solDoVale.visible = false;
+      for (const s of [solDeLado, solDaCrista, solDoVale]) cena.add(s, s.target);
+      cena.add(ambiente, flocos, borrifo, lente);
+      solDaCrista.visible = solDoVale.visible = false;
       cena.fog = nevoa;
       for (const lugar of percurso.estrelas) {
         const e = criarEstrela();
@@ -638,7 +702,7 @@ export default function neve(ctx: Contexto): Fase {
       guardar();
       guardar();
       visto.copy(agora.posicao);
-      solAqui = relevo.luzDoSol(visto.x, visto.y + 1, visto.z, SOL);
+      solAqui = relevo.luzDoSol(visto.x, visto.y + 1, visto.z, SOL_DE_LADO);
       tela.cortar(prancha.rumo);
       momento = ctx.quieto ? 'descida' : 'abertura';
       painel.localizar(LONGITUDE, LATITUDE, malha);
@@ -698,12 +762,12 @@ export default function neve(ctx: Contexto): Fase {
       filmar(dt);
 
       const c = camera.three.position;
-      cordilheira.position.set(c.x, c.y - 60, c.z);
+      cordilheira.position.set(c.x, c.y - 20, c.z);
       const { rumo } = prancha;
       v.set(visto.x + Math.sin(rumo) * 22, visto.y, visto.z + Math.cos(rumo) * 22);
-      (sol.visible ? sol : solDoVale).seguir(v);
+      sol.seguir(v);
       Object.assign(malha.olho, { x: visto.x, y: visto.y + 1, z: visto.z, rumo: momento === 'teto' ? 0 : rumo });
-      if (sol.visible) lente.atualizar(camera.three, relevo.luzDoSol(c.x, c.y, c.z, SOL), dt);
+      if (sol === solDaCrista) lente.atualizar(camera.three, relevo.luzDoSol(c.x, c.y, c.z, SOL), dt);
       else lente.visible = false;
     },
 

@@ -1,14 +1,14 @@
 import { Vector3 } from 'three';
-import { degrau, limitar } from '../../motor/contas';
+import { degrau, limitar, misturar } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 
 /** Marcos da descida, em metros a partir do topo. */
-export const PENHASCO = 1500;
+export const PENHASCO = 1140;
 /** Altura da queda até o vale. */
 export const QUEDA = 135;
 export const TUNEL = PENHASCO + 330;
 export const FUNDO = TUNEL + 130;
-const COMECO = -40;
+const COMECO = -60;
 
 const LINHA = 1.25;
 export const LINHAS = Math.round((FUNDO - COMECO) / LINHA) + 1;
@@ -49,11 +49,57 @@ export interface Rampa {
 }
 
 /** Trechos em que a pista muda de cara. */
-export const ARCOS = [335, 1262];
+export const ARCOS = [122, 688];
 /** Do meio da pista até o meio da pedra do arco. */
-export const ARCO = { meiaLargura: 22, altura: 17, voltas: 44, lados: 22 };
-export const CRISTA = 1085;
-const DEGRAUS: [z: number, altura: number][] = [[690, 4.5], [838, 6]];
+export const ARCO = { meiaLargura: 21, altura: 16, voltas: 44, lados: 22 };
+export const CRISTA = 765;
+/** Aqui o sol passa de lado para a frente: é a sombra do segundo arco, que esconde a troca. */
+export const TROCA_DO_SOL = ARCOS[1]! - 30;
+const DEGRAUS: [z: number, altura: number][] = [[372, 4], [618, 4.5]];
+
+export interface Fenda {
+  /** Onde o chão acaba. */
+  z: number;
+  /** Metros até a outra beira. */
+  vao: number;
+}
+/** Fendas de lado a lado: a pista sobe até a beira e quem vem embalado passa voando. */
+export const FENDAS: readonly Fenda[] = [{ z: 300, vao: 15 }, { z: 1006, vao: 17 }];
+const FUNDURA = 38;
+/** Subida que antecede a fenda, em metros. */
+const LANCE = 17;
+
+/**
+ * O vale ao longo da descida: metade da largura da pista e altura das encostas de cada lado. O sol da
+ * primeira metade vem da esquerda, então encosta alta desse lado é sombra atravessada na pista.
+ */
+const VALE: readonly (readonly [z: number, largura: number, esquerda: number, direita: number])[] = [
+  [-60, 18, 0.5, 0.3],
+  [50, 17, 0.3, 0.75],
+  [122, 14, 1, 1],
+  [185, 13, 0.3, 1.25],
+  [250, 15, 0.75, 0.9],
+  [300, 17, 0.4, 0.7],
+  [370, 15, 0.3, 1.2],
+  [425, 11.5, 1.7, 1.3],
+  [500, 11.5, 1.5, 1.5],
+  [545, 16, 0.25, 0.8],
+  [640, 16, 0.3, 0.9],
+  [690, 13, 0.9, 1],
+  [765, 24, 0.12, 0.12],
+  [870, 20, 0.35, 0.3],
+  [945, 15, 0.3, 1],
+  [1006, 18, 0.5, 0.5],
+  [1070, 18, 0.7, 0.4],
+  [1140, 27, 0.45, 0.45],
+];
+
+function noVale(z: number, coluna: 1 | 2 | 3): number {
+  let i = 0;
+  while (i + 2 < VALE.length && VALE[i + 1]![0] < z) i++;
+  const [a, b] = [VALE[i]!, VALE[i + 1]!];
+  return misturar(a[coluna], b[coluna], degrau(a[0], b[0], z));
+}
 
 /**
  * Montanha da fase: uma calha larga que serpenteia para +Z. Tudo é medido em `u` (metros do
@@ -73,11 +119,11 @@ export class Relevo {
     this.#semente = semente;
     const s = new Sorteio(semente * 31 + 5);
     this.#fases = Array.from({ length: 4 }, () => s.entre(0, Math.PI * 2));
-    for (const [z, solta] of [[205, 25], [470, 25], [590, 20], [950, 20], [1375, 15]] as const) {
+    for (const [z, solta] of [[226, 10], [552, 12], [934, 10]] as const) {
       this.rampas.push({
         z: z + s.entre(-solta, solta) * 0.5,
-        u: s.entre(-10, 10),
-        largura: s.entre(9, 12),
+        u: s.entre(-5, 5),
+        largura: s.entre(9, 11),
         comprimento: s.entre(13, 17),
         altura: s.entre(2, 2.9),
       });
@@ -91,7 +137,7 @@ export class Relevo {
       y -= this.#ladeira(z) * LINHA;
     }
     for (let j = 0; j < LINHAS; j++) {
-      for (let i = 0; i < COLUNAS; i++) this.alturas[j * COLUNAS + i] = this.#desenhar(lateral[i]!, this.zDe(j), j);
+      for (let i = 0; i < COLUNAS; i++) this.alturas[j * COLUNAS + i] = this.#desenhar(lateral[i]!, this.zDe(j));
     }
   }
 
@@ -115,6 +161,12 @@ export class Relevo {
     const c = z - CRISTA;
     d += -0.5 * degrau(-44, -22, c) * (1 - degrau(-3, 0, c));
     d += 0.62 * degrau(0, 5, c) * (1 - degrau(46, 78, c));
+    for (const f of FENDAS) {
+      // Embalo na chegada, plano no lance; do outro lado a pista cai mais, para o pouso ser macio.
+      d += 0.1 * degrau(f.z - 70, f.z - 45, z) * (1 - degrau(f.z - LANCE - 4, f.z - LANCE + 4, z));
+      d -= 0.16 * degrau(f.z - LANCE - 4, f.z - LANCE + 4, z) * (1 - degrau(f.z - 2, f.z, z));
+      d += 0.16 * degrau(f.z, f.z + 6, z) * (1 - degrau(f.z + 34, f.z + 56, z));
+    }
     // Embalo reto antes do penhasco.
     d += 0.06 * degrau(PENHASCO - 70, PENHASCO - 40, z);
     return d;
@@ -122,54 +174,84 @@ export class Relevo {
 
   #centro(z: number): number {
     const [a, b, c] = this.#fases as [number, number, number, number];
-    const curvas = 30 * Math.sin(z / 88 + a) + 13 * Math.sin(z / 41 + b) + 7 * Math.sin(z / 23 + c) * 0.5;
-    const abre = degrau(20, 150, z);
+    const curvas = 26 * Math.sin(z / 84 + a) + 11 * Math.sin(z / 41 + b) + 3 * Math.sin(z / 23 + c);
+    const abre = degrau(20, 130, z);
     const naCrista = 1 - 0.55 * degrau(CRISTA - 130, CRISTA - 60, z) * (1 - degrau(CRISTA + 60, CRISTA + 130, z));
-    return curvas * abre * naCrista * (1 - degrau(PENHASCO - 210, PENHASCO - 70, z));
+    return curvas * abre * naCrista * (1 - degrau(PENHASCO - 190, PENHASCO - 50, z));
   }
 
   /** Metade da largura da parte lisa da pista. */
   larguraEm(z: number): number {
     if (z > PENHASCO) return 26;
-    let w = 25 + 7 * Math.sin(z / 97 + this.#fases[3]!);
-    for (const arco of ARCOS) w -= (w - 13) * Math.exp(-(((z - arco) / 26) ** 2));
-    w += (34 - w) * degrau(PENHASCO - 120, PENHASCO - 30, z);
-    return w;
+    return noVale(z, 1) + 1.5 * Math.sin(z / 37 + this.#fases[3]!);
   }
 
-  #desenhar(u: number, z: number, linha: number): number {
+  /** Onde a fenda `f` começa e acaba na altura `u` da pista. */
+  beiras(f: Fenda, u: number): [de: number, ate: number] {
+    const torta = 0.6 + degrau(14, 30, Math.abs(u)) * 5;
+    return [f.z + torta * (0.4 + ruido(u / 6, f.z, this.#semente + 11)), f.z + f.vao + torta * 1.6 * ruido(u / 7, f.z + 9, this.#semente + 12)];
+  }
+
+  /** A fenda por baixo de `z`, com a altura em que a neve passaria sem ela. */
+  fendaEm(z: number): (Fenda & { beira: number }) | null {
+    const f = FENDAS.find(f => z > f.z - 1 && z < f.z + f.vao + 1);
+    return f ? { ...f, beira: this.#perfilEm(f.z + f.vao) } : null;
+  }
+
+  #perfilEm(z: number): number {
+    // Antes do topo a montanha continua subindo.
+    if (z < COMECO) return this.#perfil[0]! + (COMECO - z) * 0.34;
+    const f = limitar((z - COMECO) / LINHA, 0, LINHAS - 1.001);
+    const j = Math.floor(f);
+    return misturar(this.#perfil[j]!, this.#perfil[j + 1]!, f - j);
+  }
+
+  /** Encosta a `fora` metros da pista: calha, morro redondo e, longe, mais morros. */
+  #encosta(u: number, z: number, fora: number): number {
+    const semente = this.#semente;
+    const x = this.#centro(z) + u;
+    const fator = noVale(z, u > 0 ? 2 : 3) * (0.85 + 0.3 * ruido(z / 60 + Math.sign(u) * 40, 3.3, semente + 3));
+    const parede = fora < 14 ? 0.045 * fora * fora : 8.82 + 1.26 * (fora - 14);
+    // Quanto mais baixa a encosta, mais cedo ela vira o topo arredondado do morro.
+    const teto = 7 + 34 * fator;
+    let h = teto * (1 - Math.exp((-parede * (0.35 + 0.65 * fator)) / teto));
+    const longe = degrau(18, 90, fora);
+    h += longe * (26 * ruido(x / 95, z / 95, semente + 2) + 12 * ruido(x / 47, z / 47, semente + 5));
+    h += degrau(120, 420, fora) * (20 + 60 * ruido(x / 260, z / 260, semente + 13));
+    h += ruido(x / 21, z / 21, semente + 4) * Math.min(fora, 24) * 0.11;
+    // A rocha exposta das encostas altas é quebrada; a neve é lisa.
+    h += fractal(x / 17, z / 17, 3, semente + 14) * Math.min(fora, 20) * 0.22 * limitar(fator - 0.75, 0, 0.8);
+    return h;
+  }
+
+  #desenhar(u: number, z: number): number {
     const semente = this.#semente;
     const lado = Math.abs(u);
     if (z > PENHASCO) return this.#desenharVale(u, z);
 
     const largura = this.larguraEm(z);
-    let h = this.#perfil[linha]! + 0.0022 * Math.min(lado, largura) ** 2;
+    let h = this.#perfilEm(z) + 0.0045 * Math.min(lado, largura) ** 2;
     const curvatura = (this.#centro(z + 12) - 2 * this.#centro(z) + this.#centro(z - 12)) / 144;
-    h -= limitar(curvatura * 16, -0.22, 0.22) * limitar(u, -largura, largura);
-    h += ruido(u / 34 + 9, z / 30, semente) * 1.1 * degrau(10, 60, z);
+    h -= limitar(curvatura * 16, -0.24, 0.24) * limitar(u, -largura, largura);
+    h += ruido(u / 26 + 9, z / 27, semente) * 1.15 * degrau(10, 60, z);
     h += ruido(u / 9, z / 11, semente + 1) * 0.14;
-
-    // Encosta: começa curva como uma calha e vira morro com pedra.
     const fora = lado - largura;
-    if (fora > 0) {
-      const parede = fora < 16 ? 0.036 * fora * fora : 9.2 + 1.15 * (fora - 16) - 0.0052 * (fora - 16) ** 2;
-      const x = this.#centro(z) + u;
-      const caroco = fractal(x / 42, z / 42, 4, semente + 2);
-      const morro = 0.78 + 0.36 * ruido(z / 110 + Math.sign(u) * 40, 3.3, semente + 3);
-      h += parede * morro + caroco * Math.min(fora, 40) * 0.34;
-      h += Math.max(0, ruido(x / 15, z / 15, semente + 4)) * Math.min(fora, 14) * 0.18;
-      // A crista fica aberta dos lados, para o céu aparecer.
-      const aberto = Math.exp(-(((z - CRISTA - 6) / 60) ** 2));
-      h -= parede * morro * 0.8 * aberto;
-    }
+    if (fora > 0) h += this.#encosta(u, z, fora);
+
     for (const r of this.rampas) {
       const t = (z - (r.z - r.comprimento)) / r.comprimento;
       if (t <= 0 || z > r.z) continue;
       const beira = 1 - degrau(r.largura / 2 - 0.6, r.largura / 2 + 1.6, Math.abs(u - r.u));
       h += r.altura * t ** 1.9 * beira;
     }
-    // A última coluna mergulha: de longe a borda do terreno vira crista de morro.
-    if (lado > MEIA_LARGURA - 1) h -= 90;
+    for (const f of FENDAS) {
+      const t = (z - (f.z - LANCE)) / LANCE;
+      if (t <= 0 || z > f.z + f.vao + 8) continue;
+      const alcance = 1 - degrau(26, 62, fora);
+      if (t <= 1) h += 3 * t ** 1.9 * (1 - degrau(0, 10, fora));
+      const [de, ate] = this.beiras(f, u);
+      h -= FUNDURA * degrau(0, 3.2, Math.min(z - de, ate - z)) * alcance;
+    }
     return h;
   }
 
@@ -179,14 +261,27 @@ export class Relevo {
     const base = this.#perfil[LINHAS - 1]! - QUEDA;
     let h = base;
     const fora = Math.max(0, lado - 9);
-    h += Math.min(fora, 26) * 0.02 + fractal(u / 26, z / 26, 4, semente + 6) * Math.min(fora, 20) * 0.14;
-    const encosta = Math.max(0, fora - 26);
-    h += (encosta * 0.95 - 0.004 * encosta ** 2) * (0.75 + 0.35 * ruido(z / 80, Math.sign(u) * 9, semente + 7));
+    // Neve aberta em volta da estrada e, longe, morros.
+    h += Math.min(fora, 40) * 0.03 + ruido(u / 30, z / 30, semente + 6) * Math.min(fora, 30) * 0.09;
+    const encosta = Math.max(0, fora - 34);
+    h += 46 * (1 - Math.exp(-(encosta ** 1.5) / 420)) * (0.8 + 0.5 * ruido(z / 90, Math.sign(u) * 9, semente + 7));
+    h += degrau(60, 200, fora) * 40 * ruido(u / 120, z / 120, semente + 15);
     // Ao pé do penhasco e em volta do túnel a rocha sobe.
     h += 26 * (1 - degrau(PENHASCO, PENHASCO + 22, z)) * degrau(10, 40, lado);
     const muro = degrau(TUNEL + 3, TUNEL + 12, z - 5 * ruido(u / 13, 4.4, semente + 8) * degrau(9, 16, lado));
-    h += muro * (62 + 20 * fractal(u / 30, z / 30, 4, semente + 9)) * (1 - 0.8 * degrau(48, 98, lado));
+    h += muro * (62 + 20 * fractal(u / 30, z / 30, 4, semente + 9)) * (1 - 0.6 * degrau(48, 130, lado));
     return h;
+  }
+
+  /** Meio da pista em qualquer `z`, também além das pontas da malha. */
+  centroLivre(z: number): number {
+    return this.#centro(z);
+  }
+
+  /** Altura em qualquer lugar, também fora da malha da pista: é a dos morros em volta. */
+  alturaLivre(x: number, z: number): number {
+    const u = x - this.#centro(z);
+    return Math.abs(u) < MEIA_LARGURA - 1 && z > COMECO && z < FUNDO ? this.altura(x, z) : this.#desenhar(u, z);
   }
 
   centroEm(z: number): number {
@@ -220,6 +315,8 @@ export class Relevo {
 
   /** Para que lado o chão aponta, medido no tamanho da prancha. */
   normal(x: number, z: number, alvo = new Vector3(), braco = 0.7): Vector3 {
+    // Na beira da fenda vale a neve de trás, não a parede: a prancha sai reta e não perde o embalo.
+    for (const f of FENDAS) if (z > f.z - 2.6 && z < f.z + 4) z = f.z - 2.6;
     return alvo
       .set(
         this.altura(x - braco, z) - this.altura(x + braco, z),
@@ -234,10 +331,10 @@ export class Relevo {
     const plano = Math.hypot(sol.x, sol.z);
     const [dx, dy, dz] = [sol.x / plano, sol.y / plano, sol.z / plano];
     let luz = 1;
-    for (let d = 2.5; d < 150; d *= 1.16) {
+    for (let d = 2.5; d < 130; d *= 1.17) {
       const pz = z + dz * d;
       if (pz > FUNDO) break;
-      const falta = this.altura(x + dx * d, pz) - (y + dy * d + 0.25);
+      const falta = this.alturaLivre(x + dx * d, pz) - (y + dy * d + 0.25);
       // A penumbra abre com a distância.
       if (falta > -0.05 * d) luz = Math.min(luz, limitar(0.5 - falta / (0.1 * d), 0, 1));
       if (luz === 0) return 0;
