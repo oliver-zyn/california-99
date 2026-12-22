@@ -108,7 +108,7 @@ export const TOMADAS: readonly Tomada[] = [
   {
     // Do chão, vendo-o passar de lado até a porta. Só depois de onde nascem os barris.
     nome: 'castelo', dura: 1.4, livre: 3,
-    comeca: ({ visto, sala }, antes) => sala === 'castelo' && passou(antes.x, visto.x, BARRIL.de - 0.6),
+    comeca: ({ visto, sala }, antes) => sala === 'castelo' && visto.z > 144.8 && passou(antes.x, visto.x, BARRIL.de - 0.6),
     mirar({ visto }, t, posicao, olhar) {
       // Corre junto, à esquerda dele e um pouco atrás: a direita do comando não vira esquerda na tela.
       posicao.set(Math.min(visto.x - 0.7 - t * 0.5, 37.3), 0.45 + t * 0.15, Math.max(visto.z - 3.3, 143.2));

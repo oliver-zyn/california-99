@@ -91,6 +91,13 @@ describe('tomadas do estúdio', () => {
     expect(quadros).toBeGreaterThan(12);
   });
 
+  it('rente à parede do castelo não há espaço para a lente, e a tomada nem começa', () => {
+    const filmagem = new Filmagem();
+    filmagem.parar(new Vector3(29, 0, 142.5));
+    const cena: Cena = { jogador: new Corredor(new Mundo()), visto: new Vector3(29.5, 0, 142.5), sala: 'castelo', perigo: Infinity };
+    expect(filmagem.filmar(new CameraJogo(), cena, PASSO)).toBe(false);
+  });
+
   it('quem chega perto da lente encerra a tomada, e a próxima não começa logo em seguida', () => {
     const jogador = new Corredor(new Mundo());
     const camera = new CameraJogo();
@@ -141,8 +148,6 @@ describe('a fase inteira vista pela câmera', () => {
 
 describe('abertura e fim do estúdio', () => {
   it('a abertura não gasta o relógio, e pular começa a corrida antes', async () => {
-    const placar = new Placar();
-    placar.devolverTempo(2 - placar.tempo);
     const primeiro = { livre: 0, pulando: 0 };
     for (const como of ['livre', 'pulando'] as const) {
       const avisos = await correr('estudio', 1, (passo, { placar: p }) => {
