@@ -1,5 +1,5 @@
 import { Fog, Quaternion, Vector3 } from 'three';
-import { TAU, limitar } from '../../motor/contas';
+import { aproximar, limitar, TAU } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
 import { Discos } from '../../motor/efeitos/particulas';
@@ -22,6 +22,8 @@ import { Cruzamentos } from './transito';
 
 type Momento = 'abertura' | 'corrida' | 'atropelado' | 'final';
 
+/** O toldo sai 1,25 m da fachada; o resto é o corpo. */
+const FORA_DO_TOLDO = PAREDE + 1.75;
 const LONGITUDE = -118.33;
 const LATITUDE = 34.1;
 const ABERTURA = 3.4;
@@ -213,6 +215,8 @@ export default function calcada(ctx: Contexto): Fase {
     );
     const p = jogador.posicao;
     p.x = limitar(p.x, LADO_DIREITO, LADO_ESQUERDO);
+    // No ar a cabeça chega à altura dos toldos: quem pula rente às lojas é levado para fora deles.
+    if (jogador.noAr && p.y > 0.25) p.x = aproximar(p.x, Math.max(p.x, FORA_DO_TOLDO), 14, dt);
     p.z = Math.max(p.z, COMECO - 6);
     gente.passo(dt, relogio, jogador, apertou);
     p.x = limitar(p.x, LADO_DIREITO, LADO_ESQUERDO);

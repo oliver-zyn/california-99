@@ -270,5 +270,3 @@ export class Equipe {
     }
   }
 }
-
-export const meioDaSala = (id: IdSala): [number, number] => [(SALAS[id].x0 + SALAS[id].x1) / 2, (SALAS[id].z0 + SALAS[id].z1) / 2];

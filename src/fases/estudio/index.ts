@@ -19,6 +19,8 @@ import { Piloto } from './piloto';
 
 type Momento = 'abertura' | 'corrida' | 'expulso' | 'final';
 
+/** Metros do trilho de onde se recomeça no pátio, que é comprido. */
+const VOLTAS = [80, 128] as const;
 const LONGITUDE = -118.34;
 const LATITUDE = 34.08;
 const COMECO = 6;
@@ -55,7 +57,7 @@ export default function estudio(ctx: Contexto): Fase {
   let tempo = 0;
   let relogio = 0;
   let sala: IdSala = 'patio';
-  /** Metros do trilho já andados, e os da última porta. */
+  /** Metros do trilho já andados, e os do ponto de onde se recomeça. */
   let s = 0;
   let porta = 0;
   let combo = 0;
@@ -177,7 +179,7 @@ export default function estudio(ctx: Contexto): Fase {
     return vivo;
   }
 
-  /** Seguraram tempo demais: rua. Volta para a última porta com menos vida. */
+  /** Seguraram tempo demais: rua. Volta para o último ponto com menos vida. */
   function expulsar(): void {
     momento = 'expulso';
     tempo = 0;
@@ -274,6 +276,7 @@ export default function estudio(ctx: Contexto): Fase {
         som.tocar('confirmar');
       }
     }
+    for (const volta of VOLTAS) if (s > volta) porta = Math.max(porta, volta);
     if (Math.hypot(p.x - CHEGADA.x, p.z - CHEGADA.z) < CHEGADA.raio) terminar();
   }
 
