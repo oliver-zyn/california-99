@@ -7,6 +7,7 @@ import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import { ALTURA, Esfera, LARGURA } from '../../motor/painel/instrumentos';
+import { PASSO } from '../../motor/laco';
 import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { criarDesfiladeiro, criarNuvens, Ruas } from './ambiente';
@@ -93,9 +94,10 @@ export default function libelula(ctx: Contexto): Fase {
   const bracos = new Mola(60, 11);
   const gestos = new Gestos();
   const passouPor = new Set<object>();
-  const antes = { posicao: new Vector3(), giro: new Quaternion() };
+  const antes = { posicao: new Vector3(), giro: new Quaternion(), s: 0, guinada: 0, rolagem: 0 };
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
-  const visto = { posicao: new Vector3(), giro: new Quaternion() };
+  /** O que se desenha: entre o passo anterior e o atual, inclusive os relógios. */
+  const visto = { posicao: new Vector3(), giro: new Quaternion(), s: 0, guinada: 0, rolagem: 0, tempo: 0, relogio: 0 };
   const inicioDeBuck = new Vector3();
   const lugarDaMaquina = new Vector3();
   const q = new Quaternion();
@@ -127,6 +129,9 @@ export default function libelula(ctx: Contexto): Fase {
   function guardar(): void {
     antes.posicao.copy(agora.posicao);
     antes.giro.copy(agora.giro);
+    antes.s = voo.s;
+    antes.guinada = voo.guinada;
+    antes.rolagem = voo.rolagem;
   }
 
   /** Quanto falta até a coisa mais próxima, com os voadores que se mexem. */
@@ -391,7 +396,7 @@ export default function libelula(ctx: Contexto): Fase {
       return { corta: false, taxa: 6 };
     }
     const c = CENAS[i]!;
-    const k = (voo.s - c.s0) / (c.s1 - c.s0);
+    const k = (visto.s - c.s0) / (c.s1 - c.s0);
     if (c.vista === 'recuo') {
       if (k > 0.8) return { corta: false, taxa: 5 };
       Object.assign(vista, { volta: 3.02, distancia: 4.3, altura: 1.6, mira: 0.45, desvio: 0.2, campo: 56, gira: 0.7 });
@@ -407,14 +412,14 @@ export default function libelula(ctx: Contexto): Fase {
 
   function filmar(dt: number): void {
     const { posicao } = visto;
-    const rumo = trajeto.rumo(voo.s) + voo.guinada * 0.5;
-    const livre = (p: Vector3) => livreEm(p, voo.s - 5, fora);
+    const rumo = trajeto.rumo(visto.s) + visto.guinada * 0.5;
+    const livre = (p: Vector3) => livreEm(p, visto.s - 5, fora);
     if (momento === 'abertura') return filmarAbertura(dt, rumo);
     if (momento === 'despedida') return filmarDespedida(dt, rumo);
     const c = CENAS[4]!;
-    if (voo.s > c.s0 && voo.s < MAQUINA - 14 && momento === 'voo') {
+    if (visto.s > c.s0 && visto.s < MAQUINA - 14 && momento === 'voo') {
       // MILO de perto, com a libélula chegando por trás dele.
-      const k = (voo.s - c.s0) / (MAQUINA - 14 - c.s0);
+      const k = (visto.s - c.s0) / (MAQUINA - 14 - c.s0);
       maquina.updateMatrixWorld();
       v.set(4.2 - k * 6, 1.7 - k * 0.6, 10.4 + k * 0.8).applyMatrix4(maquina.matrixWorld);
       w.set(0.2, 2.35, 0).applyMatrix4(maquina.matrixWorld);
@@ -430,16 +435,16 @@ export default function libelula(ctx: Contexto): Fase {
     const { corta, taxa } = escolherVista();
     if (corta) tela.cortar(rumo, vista);
     if (voo.acelerando > 0.4) camera.tremer(dt * 0.35);
-    tela.mirar(camera, posicao, rumo, voo.rolagem, vista, { taxa, livre }, dt);
+    tela.mirar(camera, posicao, rumo, visto.rolagem, vista, { taxa, livre }, dt);
   }
 
   function filmarAbertura(dt: number, rumo: number): void {
     const { posicao } = visto;
     const em = (lado: number, alto: number, frente: number, alvo: Vector3) =>
       alvo.set(posicao.x + Math.cos(rumo) * lado + Math.sin(rumo) * frente, posicao.y + alto, posicao.z - Math.sin(rumo) * lado + Math.cos(rumo) * frente);
-    if (tempo < ENCAIXE + 0.35) {
+    if (visto.tempo < ENCAIXE + 0.35) {
       // De frente e de baixo: a cabeça verde no pé da tela e RAY caindo contra o céu, até a garupa.
-      const k = degrau(0.6, ENCAIXE, tempo);
+      const k = degrau(0.6, ENCAIXE, visto.tempo);
       em(misturar(2.6, 2.1, k), misturar(-0.7, 0.75, k), misturar(5.4, 4.3, k), v);
       em(misturar(0.4, 0, k), misturar(3.9, 0.5, k), -0.4, w);
       camera.mirar({ posicao: v, olhar: w, campo: misturar(66, 54, k), rolagem: 0.07 * (1 - k), taxa: Infinity }, dt);
@@ -447,13 +452,13 @@ export default function libelula(ctx: Contexto): Fase {
       return;
     }
     Object.assign(vista, DE_COSTAS);
-    tela.mirar(camera, posicao, rumo, voo.rolagem, vista, { taxa: 2.6 }, dt);
+    tela.mirar(camera, posicao, rumo, visto.rolagem, vista, { taxa: 2.6 }, dt);
   }
 
   function filmarDespedida(dt: number, rumo: number): void {
-    if (tempo < 3.3) {
+    if (visto.tempo < 3.3) {
       Object.assign(vista, { volta: 1.75, distancia: 5.4, altura: 0.8, mira: 0.45, desvio: 0.5, campo: 58, gira: 0.4 });
-      return tela.mirar(camera, visto.posicao, rumo, voo.rolagem, vista, { taxa: 3.2 }, dt);
+      return tela.mirar(camera, visto.posicao, rumo, visto.rolagem, vista, { taxa: 3.2 }, dt);
     }
     // Olha para baixo e acompanha RAY sumindo nas nuvens.
     v.copy(visto.posicao).addScaledVector(CIMA, 2.6);
@@ -475,12 +480,12 @@ export default function libelula(ctx: Contexto): Fase {
     sentar(ray, LUGAR.ray);
     if (personagem !== dutch && personagem !== ray) personagem.raiz.position.copy(visto.posicao);
     const deLado = Math.abs(voo.tombo);
-    const t = tempo;
+    const t = visto.tempo;
 
     if (momento === 'abertura' && t < ENCAIXE) {
       // Cai do carro da fase anterior dando mortais.
       const falta = 1 - t / ENCAIXE;
-      v.set(0, falta * 10 + 7 * falta * (1 - falta), -falta * 3).applyAxisAngle(CIMA, trajeto.rumo(voo.s));
+      v.set(0, falta * 10 + 7 * falta * (1 - falta), -falta * 3).applyAxisAngle(CIMA, trajeto.rumo(visto.s));
       ray.raiz.position.add(v);
       const gira = -TAU * 2 * falta;
       q.setFromAxisAngle(ESQUERDA, gira);
@@ -499,7 +504,7 @@ export default function libelula(ctx: Contexto): Fase {
       ray.raiz.position.add(v);
       const solto = Math.max(0, t - 2.9);
       if (solto > 0) {
-        const rumo = trajeto.rumo(voo.s);
+        const rumo = trajeto.rumo(visto.s);
         v.set(Math.cos(rumo) * 3.4 * solto - Math.sin(rumo) * 5 * solto, 2.6 * solto - 7.5 * solto * solto, -Math.sin(rumo) * 3.4 * solto - Math.cos(rumo) * 5 * solto);
         ray.raiz.position.add(v);
         q.setFromAxisAngle(ESQUERDA, -solto * 1.1);
@@ -520,7 +525,7 @@ export default function libelula(ctx: Contexto): Fase {
       gestos.girar(ray, 'braco_D', FRENTE, -abre * 0.95);
       gestos.girar(ray, 'antebraco_E', FRENTE, abre * 0.35);
       gestos.girar(ray, 'antebraco_D', FRENTE, -abre * 0.35);
-      gestos.girar(ray, 'cabeca', CIMA, Math.sin(relogio * 0.7) * 0.35);
+      gestos.girar(ray, 'cabeca', CIMA, Math.sin(visto.relogio * 0.7) * 0.35);
     }
     // Os dois jogam o corpo contra a curva e olham para onde vão.
     const inclina = limitar(-voo.vu / 21, -1, 1);
@@ -529,16 +534,16 @@ export default function libelula(ctx: Contexto): Fase {
       gestos.girar(quem, 'coluna', FRENTE, -inclina * 0.16 - voo.tombo * 0.12);
       gestos.girar(quem, 'pescoco', CIMA, -inclina * 0.3);
     }
-    gestos.girar(dutch, 'cabeca', FRENTE, -voo.rolagem * 0.28);
+    gestos.girar(dutch, 'cabeca', FRENTE, -visto.rolagem * 0.28);
     gestos.girar(dutch, 'cabeca', ESQUERDA, -0.22);
   }
 
   function moverCoadjuvantes(dt: number): void {
     maquina.girar(dt);
+    maquina.position.copy(lugarDaMaquina).addScaledVector(CIMA, Math.sin(visto.relogio * 0.9) * 0.6);
     maquina.updateMatrixWorld();
     milo.raiz.position.copy(ASSENTO_DA_MAQUINA).setY(ASSENTO_DA_MAQUINA.y - 0.44).applyMatrix4(maquina.matrixWorld);
     milo.raiz.quaternion.copy(maquina.quaternion);
-    maquina.position.copy(lugarDaMaquina).addScaledVector(CIMA, Math.sin(relogio * 0.9) * 0.6);
 
     buck.raiz.visible = quedaDeBuck >= 0 && quedaDeBuck < 7;
     if (buck.raiz.visible) {
@@ -553,21 +558,21 @@ export default function libelula(ctx: Contexto): Fase {
     }
 
     // O helicóptero cruza entre as torres azuis enquanto a câmera olha para trás.
-    const kh = voo.s - CENAS[1]!.s0;
+    const kh = visto.s - CENAS[1]!.s0;
     helicoptero.visible = kh > -150 && kh < 220;
     if (helicoptero.visible) {
       helicoptero.girar(dt);
       const s = CENAS[1]!.s0 - 30 + kh * 0.62;
-      trajeto.ponto(s, misturar(-17, 15, limitar((kh + 40) / 200, 0, 1)), 7 + Math.sin(relogio) * 1.2, helicoptero.position);
+      trajeto.ponto(s, misturar(-17, 15, limitar((kh + 40) / 200, 0, 1)), 7 + Math.sin(visto.relogio) * 1.2, helicoptero.position);
       helicoptero.rotation.set(0.1, trajeto.rumo(s) + 0.5, -0.12);
     }
-    const kj = relogio - inicioDosJatos;
+    const kj = visto.relogio - inicioDosJatos;
     jatos.visible = inicioDosJatos > 0 && kj < 16;
     if (jatos.visible) {
       trajeto.ponto(1990, 520 - kj * 78, 84, jatos.position);
       jatos.rotation.set(0, trajeto.rumo(1990) - Math.PI / 2 + 0.25, 0);
-    } else if (voo.s > 1800 && inicioDosJatos < 0) inicioDosJatos = relogio;
-    const ka = voo.s - 1560;
+    } else if (visto.s > 1800 && inicioDosJatos < 0) inicioDosJatos = visto.relogio;
+    const ka = visto.s - 1560;
     avioes.visible = ka > -260 && ka < 420;
     if (avioes.visible) {
       trajeto.ponto(1760 - ka * 0.35, 34 - ka * 0.03, 26, avioes.position);
@@ -575,9 +580,9 @@ export default function libelula(ctx: Contexto): Fase {
     }
     for (let i = 0; i < 3; i++) {
       const s = [1610, 1890, 2160][i]!;
-      const longe = s - voo.s;
-      trajeto.ponto(s + longe * 0.12, Math.sin(i * 2.4 + relogio * 0.13) * 20 + (i - 1) * 9, 12 + i * 4 + Math.max(0, 40 - Math.abs(longe)) * 0.35, v);
-      passaros.por(i, v, trajeto.rumo(s) + Math.PI * 0.8 + Math.sin(relogio * 0.2 + i));
+      const longe = s - visto.s;
+      trajeto.ponto(s + longe * 0.12, Math.sin(i * 2.4 + visto.relogio * 0.13) * 20 + (i - 1) * 9, 12 + i * 4 + Math.max(0, 40 - Math.abs(longe)) * 0.35, v);
+      passaros.por(i, v, trajeto.rumo(s) + Math.PI * 0.8 + Math.sin(visto.relogio * 0.2 + i));
     }
     passaros.atualizar(dt);
   }
@@ -719,14 +724,17 @@ export default function libelula(ctx: Contexto): Fase {
     desenhar(alfa, dt) {
       visto.posicao.lerpVectors(antes.posicao, agora.posicao, alfa);
       visto.giro.slerpQuaternions(antes.giro, agora.giro, alfa);
+      for (const k of ['s', 'guinada', 'rolagem'] as const) visto[k] = misturar(antes[k], voo[k], alfa);
+      visto.tempo = Math.max(0, tempo - (1 - alfa) * PASSO);
+      visto.relogio = Math.max(0, relogio - (1 - alfa) * PASSO);
       montaria.position.copy(visto.posicao);
       montaria.quaternion.copy(visto.giro);
       luz = aproximar(luz, solEm(v3.copy(visto.posicao).addScaledVector(CIMA, 0.6)), 9, dt);
       bicho.atualizar(dt, { vu: voo.vu, vv: voo.vv, acelerando: voo.acelerando, forca: forcaDasAsas, luz });
       animarElenco(dt);
       moverCoadjuvantes(dt);
-      voadores.atualizar(relogio);
-      ruas.atualizar(relogio);
+      voadores.atualizar(visto.relogio);
+      ruas.atualizar(visto.relogio);
       fiapos.atualizar(dt);
       // Acabou de voltar de uma batida: pisca enquanto está protegido.
       montaria.visible = !(momento === 'voo' && protegido > 0.3 && naCena() < 0 && Math.floor(protegido * 12) % 3 === 2);
@@ -736,9 +744,9 @@ export default function libelula(ctx: Contexto): Fase {
       const c = camera.three.position;
       bicho.ordenarAsas(camera.three);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0006;
-      const noCeu = degrau(CEU - 40, CEU + 260, voo.s);
+      const noCeu = degrau(CEU - 40, CEU + 260, visto.s);
       ambiente.intensity = Math.PI * misturar(0.76, 0.66, noCeu);
-      const rumo = trajeto.rumo(voo.s);
+      const rumo = trajeto.rumo(visto.s);
       const olhaParaTras = Math.abs(giroCurto(Math.atan2(visto.posicao.x - c.x, visto.posicao.z - c.z), rumo)) > 1.6 ? -1 : 1;
       v.set(visto.posicao.x + Math.sin(rumo) * 48 * olhaParaTras, visto.posicao.y, visto.posicao.z + Math.cos(rumo) * 48 * olhaParaTras);
       sol.seguir(v);
