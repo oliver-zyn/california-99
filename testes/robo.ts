@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Group, type Object3D, Scene, type Vector3 } from 'three';
 import { expect } from 'vitest';
 import { PENHASCO, Relevo } from '../src/fases/neve/relevo';
 import { CameraJogo } from '../src/motor/camera';
@@ -92,6 +92,28 @@ export function semTravar(trilha: Corrida['trilha']): void {
     const [a, b] = [trilha[i - 60]!, trilha[i]!];
     expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(1);
   }
+}
+
+/**
+ * Quantas vezes algo em cena não começou o passo de onde o anterior o deixou. Entre dois passos a fase desenha no meio
+ * do caminho: quem para de receber passo e guarda o ponto antigo fica tremendo entre os dois num monitor rápido.
+ */
+export function vigiarTremida(): { olhar(partida: Partida): void; tremidas: number } {
+  const vistos = new Map<Object3D, Vector3>();
+  return {
+    tremidas: 0,
+    olhar({ fase, cena }) {
+      fase.desenhar(0, 0);
+      for (const [o, onde] of vistos) {
+        const d = o.visible ? o.position.distanceTo(onde) : 0;
+        // Mais que isso é alguém posto em outro lugar, de propósito.
+        if (d > 0.002 && d < 0.3) this.tremidas++;
+      }
+      vistos.clear();
+      fase.desenhar(1, 0);
+      for (const o of cena.children) if (o.visible && o instanceof Group) vistos.set(o, o.position.clone());
+    },
+  };
 }
 
 /** Na descida da neve: nunca longe da pista nem por baixo da montanha. */

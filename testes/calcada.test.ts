@@ -6,7 +6,7 @@ import { CRUZAMENTOS, FIM, LADO_DIREITO, LADO_ESQUERDO, paredesDaRua, RUA, sorte
 import { type Avisos, Multidao, type Pessoa } from '../src/fases/calcada/multidao';
 import { Mundo } from '../src/fases/calcada/mundo';
 import { PASSO } from '../src/motor/laco';
-import { correr, semTravar } from './robo';
+import { correr, semTravar, vigiarTremida } from './robo';
 
 const mudo: Avisos = { esbarrou() {}, agarrou() {}, soltou() {}, derrubou() {}, saltou() {}, quicou() {} };
 
@@ -32,6 +32,12 @@ describe('corrida na calçada', () => {
     const { placar, segundos } = await correr('calcada', semente, (_, { personagem }) => ({ y: personagem.raiz.position.z < parada ? 1 : 0 }));
     expect(placar.tempo).toBeLessThan(300 - segundos - 1);
     expect(placar.vida).toBe(1);
+  });
+
+  it('ninguém treme entre um passo e outro, do começo ao quadro final', async () => {
+    const vigia = vigiarTremida();
+    await correr('calcada', 1, (_, partida) => (vigia.olhar(partida), partida.fase.piloto()));
+    expect(vigia.tremidas).toBe(0);
   });
 
   it('o mapa muda com a semente e guarda sempre de 3 a 6 estrelas', () => {

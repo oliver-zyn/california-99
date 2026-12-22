@@ -238,6 +238,15 @@ export class Equipe {
     }
   }
 
+  /** Um passo em que ninguém persegue: quem corria para e olha. */
+  assistir(): void {
+    for (const p of this.ativas) {
+      p.antes.copy(p.posicao);
+      p.rumoAntes = p.rumo;
+      if (p.persegue) p.tocar('parado');
+    }
+  }
+
   /** O jogador voltou para uma porta: quem estava em cima dele volta para o lugar. */
   recuar(s: number): void {
     this.#segurando = null;

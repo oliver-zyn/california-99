@@ -137,10 +137,6 @@ export class Multidao {
     }
   }
 
-  get presoPor(): Pessoa | null {
-    return this.#segurando;
-  }
-
   passo(dt: number, tempo: number, jogador: Corredor, apertou: boolean): void {
     const { posicao: j } = jogador;
     this.ativas.length = 0;

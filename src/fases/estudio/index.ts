@@ -424,6 +424,7 @@ export default function estudio(ctx: Contexto): Fase {
       } else if (momento === 'corrida') passoDaCorrida(dt);
       else if (momento === 'expulso') {
         jogador.passo(dt, ORDEM_VAZIA, tela.rumo);
+        equipe.assistir();
         if (tempo > 1.5) voltar();
       } else {
         // Anda até parar na frente do quadro.
@@ -431,6 +432,7 @@ export default function estudio(ctx: Contexto): Fase {
         const rumo = Math.atan2(PARADA.x - jogador.posicao.x, PARADA.z - jogador.posicao.z);
         jogador.passo(dt, { ...ORDEM_VAZIA, y: falta > 0.35 && tempo < 2 ? 0.45 : 0 }, falta > 0.35 ? rumo : 0);
         if (falta <= 0.35 || tempo >= 2) jogador.rumo *= Math.exp(-6 * dt);
+        equipe.assistir();
         if (tempo > 3.6) ctx.concluir();
       }
 

@@ -367,6 +367,7 @@ export default function calcada(ctx: Contexto): Fase {
       if (momento === 'abertura') {
         jogador.passo(dt, { x: 0, y: 0.5, pular: false, segurandoPulo: false, empurrar: false, disparar: false }, 0);
         gente.passo(dt, relogio, jogador, false);
+        transito.passo(relogio, jogador, () => undefined);
         const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
         if (tempo > ABERTURA || pular) {
           momento = 'corrida';
@@ -383,6 +384,7 @@ export default function calcada(ctx: Contexto): Fase {
       } else {
         jogador.passo(dt, { x: 0, y: tempo < 0.8 ? 0.6 : 0, pular: false, segurandoPulo: false, empurrar: false, disparar: false }, 0);
         gente.passo(dt, relogio, jogador, false);
+        transito.passo(relogio, jogador, () => undefined);
         if (tempo > 2.8) ctx.concluir();
       }
 

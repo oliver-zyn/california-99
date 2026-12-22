@@ -4,7 +4,7 @@ import { Mundo } from '../src/fases/calcada/mundo';
 import { BARRIL, CANCELA, CHEGADA, type IdSala, PORTAS, SALAS, salaEm, sortearMapa, Trilho } from '../src/fases/estudio/mapa';
 import { abertura, type AvisosDoCenario, Mecanismos } from '../src/fases/estudio/mecanismos';
 import { PASSO } from '../src/motor/laco';
-import { correr, semTravar } from './robo';
+import { correr, semTravar, vigiarTremida } from './robo';
 
 const mudo: AvisosDoCenario = { laser() {}, barril() {}, grade() {} };
 
@@ -51,6 +51,16 @@ describe('invasão do estúdio', () => {
     expect(placar.vida).toBeLessThan(1);
     const recuou = trilha.some((p, i) => i > 0 && trilha[i - 1]!.z - p.z > 5);
     expect(recuou).toBe(true);
+  });
+
+  it('ninguém treme quando a corrida para: nem no quadro final, nem ao ser posto para fora', async () => {
+    const final = vigiarTremida();
+    await correr('estudio', 1, (_, partida) => (final.olhar(partida), partida.fase.piloto()));
+    expect(final.tremidas).toBe(0);
+    const fora = vigiarTremida();
+    const { placar } = await correr('estudio', 1, (passo, partida) => (fora.olhar(partida), { y: 1, pular: pulaSemOlhar(passo) }));
+    expect(placar.vida).toBeLessThan(1);
+    expect(fora.tremidas).toBe(0);
   });
 });
 
