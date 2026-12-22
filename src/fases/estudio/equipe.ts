@@ -5,7 +5,7 @@ import { type Corredor, RAIO } from '../calcada/corredor';
 import type { Gentes } from '../calcada/gente';
 import { Pessoa, POR_CIMA } from '../calcada/multidao';
 import type { Mundo } from '../calcada/mundo';
-import { type Alguem, type IdSala, PORTAS, SALAS, salaEm, type Trilho } from './mapa';
+import { type Alguem, type IdSala, PORTAS, salaEm, type Trilho } from './mapa';
 
 const ALCANCE = 0.92;
 const APERTOS = 4;
