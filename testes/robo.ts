@@ -69,7 +69,18 @@ export async function correr(
   const avisos: string[] = [];
   const contexto: Contexto = {
     cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
-    painel: { ...PAINEL_NULO, aviso: texto => void avisos.push(texto), localizar: (_, __, qual) => void (instrumento = qual) },
+    // Anota e repassa: há teste que espia o `PAINEL_NULO`.
+    painel: {
+      ...PAINEL_NULO,
+      aviso(...a) {
+        avisos.push(a[0]);
+        PAINEL_NULO.aviso(...a);
+      },
+      localizar(...a) {
+        instrumento = a[2];
+        PAINEL_NULO.localizar(...a);
+      },
+    },
     som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: true,
     ...opcoes,
     congelar() {},
