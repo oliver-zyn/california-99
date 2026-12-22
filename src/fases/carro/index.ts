@@ -1,5 +1,6 @@
 import { PointLight, Quaternion, Vector3 } from 'three';
 import { degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { noDesenho } from '../../motor/laco';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
 import { Velocimetro } from '../../motor/painel/instrumentos';
@@ -69,8 +70,8 @@ export default function fase(ctx: Contexto): Fase {
   let rajada = 0;
   const seguro = { s: 8 };
 
-  const antes = { posicao: new Vector3(), giro: new Quaternion() };
-  const agora = { posicao: new Vector3(), giro: new Quaternion() };
+  const antes = { posicao: new Vector3(), giro: new Quaternion(), rumo: 0 };
+  const agora = { posicao: new Vector3(), giro: new Quaternion(), rumo: 0 };
   const visto = new Vector3();
   /** Giro que o clipe deu aos ossos que a fase vira por conta própria. */
   const soltos = new Map(['coluna', 'cabeca'].map(nome => [nome, personagem.osso(nome)?.quaternion.clone() ?? new Quaternion()]));
@@ -210,6 +211,8 @@ export default function fase(ctx: Contexto): Fase {
   function guardar(dt = 0): void {
     antes.posicao.copy(agora.posicao);
     antes.giro.copy(agora.giro);
+    antes.rumo = agora.rumo;
+    agora.rumo = carro.rumo;
     agora.posicao.copy(carro.posicao);
     agora.giro.copy(carro.giro);
     conversivel.guardar(carro);
@@ -455,14 +458,16 @@ export default function fase(ctx: Contexto): Fase {
   }
 
   /** Do alto da torre até o rosto de quem dirige, sem corte: despenca sobre o capô e entra pelo para-brisa. */
-  function filmarAbertura(dt: number): void {
-    if (tempo > MERGULHO.sai) return tela.mirar(camera, visto, carro, vistaDeCorrida(carro), 9, dt);
-    const [s, c] = [Math.sin(carro.rumo), Math.cos(carro.rumo)];
+  function filmarAbertura(alfa: number, dt: number): void {
+    const t = noDesenho(tempo, alfa);
+    if (t > MERGULHO.sai) return tela.mirar(camera, visto, carro, vistaDeCorrida(carro), 9, dt, -Infinity, conversivel.rapidez);
+    const rumo = antes.rumo + giroCurto(antes.rumo, agora.rumo) * alfa;
+    const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
     const lugar = (aFrente: number, esquerda: number, alto: number, alvo: Vector3) =>
       alvo.set(visto.x + s * aFrente + c * esquerda, visto.y + alto, visto.z + c * aFrente - s * esquerda);
-    const cai = limitar(tempo / MERGULHO.chega, 0, 1);
+    const cai = limitar(t / MERGULHO.chega, 0, 1);
     const alto = 128 * (1 - degrau(-0.35, 1, cai)) ** 1.25 / (1 - degrau(-0.35, 1, 0)) ** 1.25;
-    const entra = degrau(MERGULHO.chega - 0.75, MERGULHO.sai - 0.25, tempo);
+    const entra = degrau(MERGULHO.chega - 0.75, MERGULHO.sai - 0.25, t);
     lugar(misturar(5.4, 0.76, entra), misturar(6 * (1 - cai), 0.24, entra), alto + misturar(2.5, 1.24, entra), v);
     lugar(misturar(-2 * (1 - cai), 0, entra), 0, 0.7, w);
     personagem.posicaoDoOsso('cabeca', rosto);
@@ -471,20 +476,20 @@ export default function fase(ctx: Contexto): Fase {
     camera.mirar({ posicao: v, olhar: w, campo: misturar(50, 44, entra), rolagem: 0.16 * (1 - cai) ** 2, taxa: Infinity }, dt);
   }
 
-  function filmar(dt: number): void {
-    if (momento === 'abertura') return filmarAbertura(dt);
+  function filmar(alfa: number, dt: number): void {
+    if (momento === 'abertura') return filmarAbertura(alfa, dt);
     if (momento === 'voo') {
       // A câmera vai junto por cima do vale, com a cidade na frente.
       const vista = { volta: 0.2, distancia: 4.7, altura: 1.6, mira: 1.55, adiante: 0, desvio: 0.3, campo: 54 };
-      return tela.mirar(camera, visto, carro, vista, 2.4, dt);
+      return tela.mirar(camera, visto, carro, vista, 2.4, dt, -Infinity, conversivel.rapidez);
     }
     const { vista, taxa, corte, piso } = planos.escolher(carro, dt);
-    if (momento === 'trombada') return tela.mirar(camera, visto, carro, { ...vistaDeCorrida(carro), distancia: 7.5, altura: 3, campo: 56 }, 4, dt);
+    if (momento === 'trombada') return tela.mirar(camera, visto, carro, { ...vistaDeCorrida(carro), distancia: 7.5, altura: 3, campo: 56 }, 4, dt, -Infinity, conversivel.rapidez);
     if (corte) {
       tela.cortar(carro, corte);
       camera.cortar();
     }
-    tela.mirar(camera, visto, carro, vista, taxa, dt, piso);
+    tela.mirar(camera, visto, carro, vista, taxa, dt, piso, conversivel.rapidez);
   }
 
   /** Põe o motorista no banco, com o corpo acompanhando a curva. */
@@ -502,7 +507,7 @@ export default function fase(ctx: Contexto): Fase {
       const osso = personagem.osso(nome);
       if (osso) giro.copy(osso.quaternion);
     }
-    const vira = carro.volante;
+    const vira = conversivel.volante;
     personagem.girarOsso('coluna', v.set(0, 0, 1), vira * 0.09);
     personagem.girarOsso('cabeca', v.set(0, 1, 0), -vira * 0.32);
     if (carro.noAr) personagem.girarOsso('coluna', v.set(1, 0, 0), -0.06);
@@ -599,9 +604,10 @@ export default function fase(ctx: Contexto): Fase {
       faiscas.atualizar(dt);
       poeira.atualizar(dt);
       espuma.atualizar(dt);
-      filmar(dt);
+      filmar(alfa, dt);
       // Na abertura só acende no rosto depois que o capô saiu do quadro: antes ela estoura na pintura.
-      rebatedor.intensity = momento === 'abertura' && tempo < MERGULHO.sai ? misturar(0.3, 3.4, degrau(3.2, 3.8, tempo)) : momento === 'voo' ? 2.6 : 0.8;
+      const t = noDesenho(tempo, alfa);
+      rebatedor.intensity = momento === 'abertura' && t < MERGULHO.sai ? misturar(0.3, 3.4, degrau(3.2, 3.8, t)) : momento === 'voo' ? 2.6 : 0.8;
       const atraso = (1 - alfa) / 60;
       frota.desenhar(alfa, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);

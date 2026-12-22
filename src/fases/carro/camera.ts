@@ -194,8 +194,8 @@ export class Perseguidora {
     if (vista) Object.assign(this.#vista, vista);
   }
 
-  /** `alvo` é a posição desenhada do carro neste quadro; abaixo de `piso` a câmera não desce. */
-  mirar(camera: CameraJogo, alvo: Vector3, carro: Carro, vista: Vista, taxa: number, dt: number, piso = -Infinity): void {
+  /** `alvo` e `rapidez` são os do carro desenhado neste quadro; abaixo de `piso` a câmera não desce. */
+  mirar(camera: CameraJogo, alvo: Vector3, carro: Carro, vista: Vista, taxa: number, dt: number, piso = -Infinity, rapidez = carro.rapidez): void {
     const v = this.#vista;
     for (const k of Object.keys(v) as (keyof Vista)[]) v[k] = aproximar(v[k], vista[k], taxa, dt);
     // Fica entre o bico e a viagem: na derrapagem a lateral do carro aparece.
@@ -209,8 +209,8 @@ export class Perseguidora {
     this.#rola = aproximar(this.#rola, carro.noAr ? 0 : 0.105 * Math.tanh((carro.guinada * carro.rapidez) / 8), 3.6, dt);
     // Arrancada afasta a câmera; freada aproxima.
     if (dt > 0) {
-      const empurra = limitar((carro.rapidez - this.#antes) / dt / 30, -1, 1);
-      this.#antes = carro.rapidez;
+      const empurra = limitar((rapidez - this.#antes) / dt / 30, -1, 1);
+      this.#antes = rapidez;
       this.#puxa = aproximar(this.#puxa, empurra * 0.45, 3.2, dt);
     }
 

@@ -1,5 +1,6 @@
 import { Fog, Quaternion, Vector3 } from 'three';
 import { TAU, degrau, limitar } from '../../motor/contas';
+import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
@@ -352,12 +353,13 @@ export default function estudio(ctx: Contexto): Fase {
     return 4;
   }
 
-  function filmar(dt: number): void {
+  function filmar(alfa: number, dt: number): void {
+    const relogioDoPlano = noDesenho(tempo, alfa);
     if (momento === 'abertura') {
       planoDoTrecho(s, plano);
-      if (tempo < 1.6) {
+      if (relogioDoPlano < 1.6) {
         // De frente e do chão, recuando mais devagar do que ele chega.
-        const t = tempo / 1.6;
+        const t = relogioDoPlano / 1.6;
         v.set(0.95 + t * 0.2, 0.34 + t * 0.2, COMECO + 4.7 + t * 1.7);
         w.set(visto.x + 0.1, 1.2, visto.z);
         camera.mirar({ posicao: v, olhar: w, campo: 50, taxa: Infinity }, dt);
@@ -366,8 +368,8 @@ export default function estudio(ctx: Contexto): Fase {
       return;
     }
     if (momento === 'final') {
-      const t = limitar(tempo / (FINAL - 1), 0, 1);
-      if (tempo < 0.9) {
+      const t = limitar(relogioDoPlano / (FINAL - 1), 0, 1);
+      if (relogioDoPlano < 0.9) {
         // Ainda atrás da equipe, com a câmera de cinema cortada pela borda.
         v.set(CAVALETE.x - 3.1, 1.35, CAVALETE.z - 8.2);
         w.set(CAVALETE.x - 0.9, 1.45, CAVALETE.z - 1);
@@ -520,7 +522,7 @@ export default function estudio(ctx: Contexto): Fase {
       batalhar();
       ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
       ceu.visible = sala === 'patio' || visto.x > SALAS.espaco.x1 - 5;
-      filmar(dt);
+      filmar(alfa, dt);
       const olho = camera.three.position;
       v.set(visto.x + Math.sin(tela.rumo) * 14, 0, visto.z + Math.cos(tela.rumo) * 14);
       luzes.atualizar(v, s, olho, tela.rumo, cenario.nave, relogio, dt);
