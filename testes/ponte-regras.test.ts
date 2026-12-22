@@ -60,6 +60,23 @@ it('a névoa por distância entra mesmo no shader do Three.js', () => {
   expect(programa.fragmentShader).not.toContain('#include <fog_fragment>');
 });
 
+it('o ar violeta e o rebote frio entram no shader do aço, e só nele', () => {
+  const fragmento = (dados: Record<string, boolean>) => {
+    const malha = new Mesh(undefined, Object.assign(new MeshLambertMaterial(), { userData: dados }));
+    enevoar(new Scene().add(malha));
+    const programa = { fragmentShader: ShaderLib.lambert.fragmentShader, vertexShader: '', uniforms: {} };
+    malha.material.onBeforeCompile(programa as never, null as unknown as WebGLRenderer);
+    return { texto: programa.fragmentShader, chave: malha.material.customProgramCacheKey() };
+  };
+  const aco = fragmento({ ar: true, rebote: true });
+  const resto = fragmento({});
+  for (const trecho of ['totalEmissiveRadiance += (diffuseColor.rgb', 'smoothstep(70.0, 360.0, vFogDepth)']) {
+    expect(aco.texto).toContain(trecho);
+    expect(resto.texto).not.toContain(trecho);
+  }
+  expect(aco.chave).not.toBe(resto.chave);
+});
+
 it.each([7, 10])('o nível e o texto mandam para o lado que livra, e a tempo (semente %i)', async semente => {
   const { obstaculos, rajadas } = sortearPercurso(semente);
   const placas = obstaculos.filter(o => o.tipo === 'placa');
