@@ -11,6 +11,17 @@ export interface ComandosDeVoo {
   acelerar: boolean;
 }
 
+/** O vão por onde dá para voar: o meio e quanto cabe para cada lado, em metros. O vento segura até `SOBRA` além disso. */
+export interface Vao {
+  u: number;
+  v: number;
+  largura: number;
+  folga: number;
+}
+export const SOBRA = 5;
+/** Quando o vão se fecha sobre a libélula, ela é levada para dentro: no máximo, tantos metros por metro de avanço. */
+const CARONA = 0.55;
+
 /** Pontos do corpo que batem: x para a esquerda, y para cima, z para a frente. Os de `asa` só raspam. */
 export const CORPO: readonly { p: Vector3; raio: number; asa: boolean }[] = [
   { p: new Vector3(0, -0.08, 0.68), raio: 0.58, asa: false },
@@ -27,6 +38,12 @@ const PARA_O_LADO = 21;
 const PARA_CIMA = 16;
 /** Pressa da velocidade em chegar ao que o comando pede, por segundo. */
 const RESPOSTA = 5.2;
+
+/** Anda sem passar do limite e, se já está fora dele, volta sem tranco. */
+function conter(onde: number, velocidade: number, meio: number, limite: number, carona: number, dt: number): number {
+  const passo = Math.max(Math.abs(velocidade), carona) * dt;
+  return onde + limitar(limitar(onde + velocidade * dt, meio - limite, meio + limite) - onde, -passo, passo);
+}
 
 /** Voo da libélula ao longo do trajeto. O corpo vira na hora; a velocidade chega logo depois. */
 export class Voo {
@@ -51,8 +68,8 @@ export class Voo {
     Object.assign(this, { s, u, v, vs, vu: 0, vv: 0, rolagem: 0, arfagem: 0, guinada: 0, tombo: 0, acelerando: 0 });
   }
 
-  /** `aperto` estreita o corredor, em metros para cada lado. */
-  passo(dt: number, c: ComandosDeVoo, aperto = 0): void {
+  /** Sem `vao`, vale o corredor inteiro do trajeto. */
+  passo(dt: number, c: ComandosDeVoo, vao?: Readonly<Vao>): void {
     const { t } = this;
     if (Math.abs(c.x) > 0.3 && Math.abs(this.tombo) < 0.5) this.#lado = Math.sign(c.x);
     this.tombo = aproximar(this.tombo, c.tombar ? this.#lado : 0, c.tombar ? 9 : 6.5, dt);
@@ -60,21 +77,21 @@ export class Voo {
     const deLado = Math.abs(this.tombo);
 
     const aberto = degrau(1450, 1800, this.s);
-    const cruzeiro = misturar(29, 35, aberto) + this.acelerando * misturar(13, 17, aberto);
+    const cruzeiro = misturar(33, 40, aberto) + this.acelerando * misturar(13, 17, aberto);
     this.vs = aproximar(this.vs, cruzeiro, this.vs < cruzeiro ? 1.9 : 1.1, dt);
     this.vu = aproximar(this.vu, -c.x * PARA_O_LADO * (1 - deLado * 0.4), RESPOSTA, dt);
     this.vv = aproximar(this.vv, c.y * PARA_CIMA * (1 - deLado * 0.3), RESPOSTA, dt);
 
     // Vento que devolve ao corredor: mola macia, nunca uma parede.
-    const [largura, folga] = [t.largura(this.s) - aperto, t.folga(this.s)];
-    const foraU = Math.abs(this.u) - largura;
-    const foraV = Math.abs(this.v) - folga;
-    if (foraU > 0) this.vu -= Math.sign(this.u) * Math.min(foraU, 6) * 26 * dt + this.vu * Math.min(1, foraU * 3 * dt);
-    if (foraV > 0) this.vv -= Math.sign(this.v) * Math.min(foraV, 6) * 26 * dt + this.vv * Math.min(1, foraV * 3 * dt);
+    const { u, v, largura, folga } = vao ?? { u: 0, v: 0, largura: t.largura(this.s), folga: t.folga(this.s) };
+    const foraU = Math.abs(this.u - u) - largura;
+    const foraV = Math.abs(this.v - v) - folga;
+    if (foraU > 0) this.vu -= Math.sign(this.u - u) * Math.min(foraU, 6) * 26 * dt + this.vu * Math.min(1, foraU * 3 * dt);
+    if (foraV > 0) this.vv -= Math.sign(this.v - v) * Math.min(foraV, 6) * 26 * dt + this.vv * Math.min(1, foraV * 3 * dt);
 
     this.s += (this.vs * dt) / Math.max(0.4, 1 - t.curva(this.s) * this.u);
-    this.u = limitar(this.u + this.vu * dt, -largura - 5, largura + 5);
-    this.v = limitar(this.v + this.vv * dt, -folga - 5, folga + 5);
+    this.u = conter(this.u, this.vu, u, largura + SOBRA, this.vs * CARONA, dt);
+    this.v = conter(this.v, this.vv, v, folga + SOBRA, this.vs * CARONA, dt);
 
     const frente = Math.max(Math.abs(this.vs), 12);
     const alvo = misturar(limitar(c.x * 0.62 - (this.vu / PARA_O_LADO) * 0.28, -0.95, 0.95), this.#lado * TOMBADO, deLado);

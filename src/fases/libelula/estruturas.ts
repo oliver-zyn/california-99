@@ -3,7 +3,7 @@ import { type Pedreiro, retangulo } from './pedreiro';
 import { type Estrutura, LARGURA_DA_COLUNATA, medidasDaColunata, medidasDoGuindaste, MEIO_VAO, PONTOS_DO_ARCO, pontasDoTubo, topoDoAndaime } from './percurso';
 import type { Trajeto } from './trajeto';
 
-const VERDE = '#8fe01e';
+const VERDE = '#a6f51c';
 const LARANJA = '#c8401c';
 const AZUL = '#3a4470';
 
