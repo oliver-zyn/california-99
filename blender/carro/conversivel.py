@@ -6,7 +6,7 @@ from lataria import Forma, barriga, cilindro_do_eixo, cortada, juntar, prisma, u
 
 EIXO = 1.375
 BITOLA = 1.56
-RAIO = 0.335
+RAIO = 0.355
 DE, ATE = -2.35, 2.35
 MEIA_TEXTURA = 1.0
 
@@ -14,7 +14,7 @@ FORMA = Forma(
     largura=[(DE, .82), (-2.05, .885), (-1.375, .93), (-.55, .893), (.35, .885), (1.375, .915), (2.0, .885), (ATE, .82)],
     topo=[(DE, .865), (-2.2, .885), (-1.45, .925), (-.9, .93), (.6, .955), (.95, .95), (1.6, .915), (2.15, .85), (ATE, .80)],
     ombro=[(DE, .80), (-2.05, .825), (-1.35, .868), (-.65, .80), (.2, .80), (.9, .825), (1.5, .83), (2.1, .785), (ATE, .745)],
-    fundo=[(DE, .36), (-2.0, .27), (-1.2, .2), (1.2, .2), (2.0, .235), (ATE, .29)],
+    fundo=[(DE, .40), (-2.0, .29), (-1.2, .2), (1.2, .2), (2.0, .235), (ATE, .29)],
     chanfro=.05,
 )
 
@@ -35,7 +35,7 @@ def pintura():
     X, Z = np.meshgrid(x, z)
     a = np.abs(X)
     px = np.empty((alt, larg, 3))
-    px[:] = (.020, .022, .34)
+    px[:] = (.010, .006, .245)
     faixa = ((a > .105) & (a < .275)) | ((a > .305) & (a < .325))
     px[faixa] = (.95, .955, .985)
 
@@ -65,7 +65,7 @@ def carroceria(mats):
     cortes = [prisma(contorno, baixo, .27, 1.3, "couro")]
     for z in (-EIXO, EIXO):
         for lado in (1, -1):
-            cortes.append(cilindro_do_eixo(z, RAIO + .035, .405, lado * .56, lado * 1.2))
+            cortes.append(cilindro_do_eixo(z, RAIO + .012, .415, lado * .56, lado * 1.2))
     ob = cortada("lataria", casca, cortes, mats)
     uv_de_cima(ob, MEIA_TEXTURA, DE, ATE)
     barriga(ob)
@@ -79,7 +79,7 @@ def paralamas():
         caminho = []
         for g in np.linspace(-28, 208, 40):
             a = np.radians(g)
-            y, z = RAIO + .035 + .41 * np.sin(a), z0 + .41 * np.cos(a)
+            y, z = RAIO + .012 + .42 * np.sin(a), z0 + .42 * np.cos(a)
             meia = FORMA.meia_secao(z, 8)
             lado = meia[len(meia) // 3:]
             x = np.interp(-y, -lado[:, 1], lado[:, 0])
@@ -203,7 +203,7 @@ def grelhas():
             z = 1.02 + k * .105
             y = float(FORMA.topo(z)) + .008
             pecas.append(m.caixa(.115, .030, .086, lado * .19, y, z, "cromo", .010).girar("x", 0))
-            pecas.append(m.caixa(.092, .010, .058, lado * .19, y + .0125, z, "cinza", .004))
+            pecas.append(m.caixa(.098, .010, .066, lado * .19, y + .0125, z, "escuro", .004))
         pecas.append(m.caixa(.135, .022, .45, lado * .19, float(FORMA.topo(1.18)) - .001, 1.178, "escuro", .008).girar("x", 0))
     return pecas
 
@@ -302,30 +302,26 @@ def assoalho():
 
 
 def roda():
-    """Pneu largo e roda de cinco raios. Eixo em X, face para +X."""
-    r = RAIO
-    pneu = [(.215, .105), (.24, .118), (.29, .120), (.318, .108), (r - .003, .085), (r, .05), (r, -.05), (r - .003, -.085), (.318, -.108), (.29, -.120), (.24, -.118), (.215, -.105)]
-    perfil = []
-    for k, p in enumerate(pneu):
-        perfil.append(p)
-        if k in (5, 6):
-            continue
-    pecas = [m.torno(perfil[::-1], "pneu", 40, 50)]
-    for x in (-.05, -.017, .017, .05):
-        pecas.append(m.torno([(r + .0005, x + .005), (r + .0005, x - .005)][::-1], "preto", 40, 50))
-    pecas.append(m.torno([(.236, .1195), (.236, .1215), (.246, .1215), (.246, .1195)][::-1], "branco", 40))
-    aro = [(.218, .108), (.224, .114), (.216, .116), (.204, .100), (.198, .04), (.196, -.10)]
-    pecas.append(m.torno(aro, "cromo", 40, 40))
-    pecas.append(m.torno([(0, .012), (.197, .012)][::-1], "escuro", 32))
+    """Pneu largo e roda de cinco raios. Eixo em X, face para +X. O `torno` olha para fora quando o perfil vai de +X para -X."""
+    r, m0 = RAIO, .135
+    pneu = [(.222, m0 - .018), (.25, m0 - .003), (.30, m0), (r - .022, m0 - .010), (r - .004, m0 - .032), (r, m0 - .06)]
+    pecas = [m.torno(pneu + [(a, -x) for a, x in pneu[::-1]], "pneu", 44, 50)]
+    for x in (-.055, -.019, .019, .055):
+        pecas.append(m.torno([(r + .0006, x + .005), (r + .0006, x - .005)], "preto", 44, 50))
+    pecas.append(m.torno([(.240, m0 - .004), (.243, m0 - .001), (.251, m0 + .0008), (.256, m0 - .002)], "branco", 44))
+    # Aro: a aba de fora, o tambor que se vê por dentro e, por trás, a chapa escura que fecha o miolo.
+    pecas.append(m.torno([(.198, m0 - .05), (.206, m0 - .022), (.216, m0 - .006), (.226, m0 - .010), (.228, m0 - .02)], "cromo", 44, 40))
+    pecas.append(m.torno([(.196, .0), (.198, m0 - .05)], "cinza", 44, 40))
+    pecas.append(m.torno([(0, .012), (.200, .012)], "escuro", 32))
+    pecas.append(m.torno([(.226, -m0 + .02), (.20, -m0 + .035), (.196, -.02), (.15, -.02), (.15, -.075), (.13, -.09), (0, -.09)], "escuro", 32, 30))
+    fora = m0 - .12
     for k in range(5):
         a = k * 72
-        braco = m.grade([[(.030, y0, -w), (.030, y0, w), (x, y0, w * .72), (x, y0, -w * .72)] for y0, w, x in ((.03, .046, .086), (.10, .037, .080), (.17, .044, .088), (.203, .060, .098))],
+        braco = m.grade([[(.030, y0, -w), (.030, y0, w), (x + fora, y0, w * .72), (x + fora, y0, -w * .72)] for y0, w, x in ((.03, .046, .086), (.10, .037, .080), (.17, .044, .088), (.206, .060, .096))],
                         "aluminio", True, (True, True), 30)
         pecas.append(braco.girar("x", a))
-        pecas.append(bola(.010, .088, .058, 0, "cromo", 8).girar("x", a + 36))
-    pecas.append(m.torno([(0, .106), (.022, .104), (.036, .094), (.044, .074), (.046, .03)], "cromo", 20))
-    # Tambor e disco por dentro, vistos de baixo.
-    pecas.append(m.torno([(.0, -.075), (.13, -.075), (.15, -.06), (.15, .0)][::-1], "cinza", 24))
+        pecas.append(bola(.010, .088 + fora, .058, 0, "cromo", 8).girar("x", a + 36))
+    pecas.append(m.torno([(0, .106 + fora), (.022, .104 + fora), (.036, .094 + fora), (.044, .074 + fora), (.046, .03)], "cromo", 20))
     return pecas
 
 
