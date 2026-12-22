@@ -49,7 +49,7 @@ export default function floresta(ctx: Contexto): Fase {
   const escalada = new Escalada(mapa, sorteio);
   const tela = new Perseguidora();
   const radar = new RadarDaMata();
-  const cenario = new Cenario(mapa, personagem);
+  const cenario = new Cenario(mapa, personagem, escalada);
   const estrelas = mapa.estrelas.map(lugar => {
     const e = criarEstrela();
     e.position.copy(lugar);
