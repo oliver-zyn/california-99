@@ -67,6 +67,32 @@ export class Borrifo extends Discos {
     }
   }
 
+  /** Pó baixo e contínuo que sai da cauda de quem segue reto. */
+  po(cauda: Vector3, velocidade: Vector3, rapidez: number, emissao: { posicao: Vector3; velocidade: Vector3 }): void {
+    const s = this.sorteio;
+    const { posicao: p, velocidade: v } = emissao;
+    const forca = limitar((rapidez - 5) / 18, 0, 1);
+    const quantos = Math.floor(forca * 7 + s.valor());
+    for (let i = 0; i < quantos; i++) {
+      const lado = s.entre(-1, 1);
+      // Um palmo atrás da cauda, para a nuvem não cobrir a tábua.
+      p.copy(cauda).addScaledVector(velocidade, -s.entre(0.2, 0.5) / Math.max(rapidez, 1));
+      p.x += lado * 0.15;
+      p.y += 0.04;
+      v.copy(velocidade).multiplyScalar(s.entre(0.3, 0.6));
+      v.x += lado * s.entre(0.5, 1.8);
+      v.y += s.entre(0.3, 1) + forca * 1.7 * s.valor() ** 2;
+      const nuvem = s.chance(0.3);
+      this.emitir({
+        ...emissao,
+        espalhar: 0.5,
+        vida: nuvem ? 0.55 : s.entre(0.3, 0.7),
+        tamanho: nuvem ? s.entre(0.18, 0.36) : 0.018 + 0.045 * s.valor() ** 2.4,
+        alfa: nuvem ? 0.22 : 0.95,
+      });
+    }
+  }
+
   /** Estouro para todos os lados: pulo, pouso e tombo. */
   estourar(pe: Vector3, velocidade: Vector3, quantos: number, forca: number, emissao: { posicao: Vector3; velocidade: Vector3 }): void {
     const s = this.sorteio;
