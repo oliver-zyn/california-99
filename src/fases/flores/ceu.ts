@@ -65,19 +65,19 @@ export function sortearCeu(semente: number): Ceu {
   const p = new Vector2();
   const ordem: Tipo[] = ['passaros', 'aviao', 'dirigivel'];
   let n = s.inteiro(0, 2);
-  for (let y = TOPO - 190; y > 210; y -= s.entre(64, 84)) {
+  for (let y = TOPO - 170; y > 200; y -= s.entre(48, 62)) {
     const tipo = ordem[n++ % 3]!;
     livre(y, semente, p);
     // Do lado oposto ao caminho livre, passando pelo meio do poço.
     const para = Math.atan2(-p.x, -p.y) + s.entre(-0.5, 0.5);
-    const longe = tipo === 'dirigivel' ? 21 : s.entre(12, 16);
+    const longe = tipo === 'dirigivel' ? 17 : tipo === 'aviao' ? s.entre(12.5, 15) : s.entre(9.5, 13);
     const [x, z] = [p.x + Math.sin(para) * longe, p.y + Math.cos(para) * longe];
     const rumo = tipo === 'dirigivel' ? para + Math.PI / 2 + s.entre(-0.25, 0.25) : para + (s.chance(0.5) ? 1 : -1) * Math.PI * 0.5 + s.entre(-0.3, 0.3);
     perigos.push({ tipo, x, y, z, rumo });
     // Um segundo bando fecha o outro lado de vez em quando.
     if (tipo === 'passaros') {
-      const a = para + (s.chance(0.5) ? 2.2 : -2.2);
-      perigos.push({ tipo, x: p.x + Math.sin(a) * 15, y: y - 12, z: p.y + Math.cos(a) * 15, rumo: a + 1.4 });
+      const a = para + (s.chance(0.5) ? 1.9 : -1.9);
+      perigos.push({ tipo, x: p.x + Math.sin(a) * 12, y: y - 12, z: p.y + Math.cos(a) * 12, rumo: a + 1.4 });
     }
   }
   const estrelas = [1180, 790, 420].map(y => {
@@ -120,7 +120,7 @@ export function criarDirigivel(): Group {
     const k = 0.7 + 0.1 * (1 - gomo * gomo) + 0.05 * fractal(u * 8, v * 8, 3, 5, 8) - costura - anel;
     return [k * 0.96, k * 0.98, k * 1.06];
   });
-  const casco = new Mesh(new LatheGeometry(perfil, 48).rotateX(-Math.PI / 2), new MeshPhongMaterial({ map: gomos, shininess: 26, specular: '#6a7090' }));
+  const casco = new Mesh(new LatheGeometry(perfil, 48).rotateX(-Math.PI / 2), new MeshPhongMaterial({ map: gomos, shininess: 26, specular: '#6a7090', emissive: '#26337a' }));
   g.add(casco);
   // O painel acompanha a barriga e os lados: quem cai vê de cima, quem olha de baixo também.
   const cartaz = pintarTextura(512, 128, (u, v) => {

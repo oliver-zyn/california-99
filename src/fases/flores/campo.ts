@@ -37,7 +37,7 @@ const uniformes = {
   florada: { value: new Vector3(0, 0, -30) },
   toques: { value: Array.from({ length: TOQUES }, () => new Vector4(0, 0, 0.001, 0)) },
   /** Quanto a mata escurece o chão dela. */
-  breu: { value: 0.55 } as IUniform<number>,
+  breu: { value: 0.3 } as IUniform<number>,
   mata: { value: new Vector4(MATA.x, MATA.z, MATA.meiaX, MATA.meiaZ) },
   verde: { value: null } as IUniform<unknown>,
   florido: { value: null } as IUniform<unknown>,
@@ -61,7 +61,7 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms): void {
       attribute vec4 centro;
       uniform float tempo;
       uniform vec4 toques[${TOQUES}];
-      varying float vSombra;
+      varying float vSombra, vPetala;
       ${COMUM}`,
     )
     .replace(
@@ -72,8 +72,11 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms): void {
       // A florada abre em onda, a partir de onde ele cai. Cada flor tem a sua pressa.
       float sorte = fract(sin(dot(pe, vec2(12.9898, 78.233))) * 43758.5453);
       float aberta = smoothstep(0.0, 9.0, florada.z - distance(pe, florada.xy) - sorte * 7.0);
+      // No fim do alcance ela murcha: canteiro nenhum aparece de repente.
+      aberta *= 1.0 - smoothstep(86.0, 106.0, distance(cameraPosition, vec3(pe.x, 0.0, pe.y)));
       float some = mix(1.0, step(sorte, 0.62), naMata(pe));
-      transformed = mix(transformed, centro.xyz + (transformed - centro.xyz) * aberta * some, centro.w);
+      // De longe a flor cresce: do tamanho certo, sumiria entre as folhas.
+      transformed = mix(transformed, centro.xyz + (transformed - centro.xyz) * aberta * some * (1.0 + 2.4 * smoothstep(5.0, 45.0, cameraPosition.y)), centro.w);
       float alto = transformed.y;
       // Lufadas largas que correm pelo campo e um tremor de cada planta.
       float lufada = 0.5 + 0.5 * sin(pe.x * 0.21 + pe.y * 0.33 - tempo * 1.9 + sin(pe.y * 0.11) * 2.0);
@@ -91,11 +94,14 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms): void {
       vec3 mexe = vec3(anda.x, 0.0, anda.y);
       transformed += mexe * mat3(instanceMatrix);
       transformed.y = alto * (1.0 - baixa * 0.72) - dot(anda, anda) * 0.6;
-      vSombra = 1.0 - naMata(pe) * breu;`,
+      vSombra = 1.0 - naMata(pe) * breu;
+      vPetala = centro.w;`,
     );
   p.fragmentShader = p.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vSombra;')
+    .replace('#include <common>', '#include <common>\nvarying float vSombra, vPetala;')
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vSombra;')
+    // A pétala é fina: a luz passa por ela e nem o miolo fica escuro.
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vPetala * mix(0.34, 0.2, 1.0 - vSombra);')
     // Os dois lados da pétala e da folha recebem a mesma luz: elas deixam o sol passar.
     .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
 }
@@ -131,16 +137,17 @@ function vestirChao(p: WebGLProgramParametersWithUniforms): void {
       float d = distance(cameraPosition, vec3(vChao.x, 0.0, vChao.y));
       float flor = smoothstep(0.0, 12.0, florada.z - distance(vChao, florada.xy));
       // O grão tem sempre o mesmo tamanho na tela: conforme ele cai, uma escala dá lugar à outra.
-      float nivel = max(0.0, log2(max(d, 1.0) / 30.0));
+      float nivel = max(0.0, log2(max(d, 1.0) / mix(30.0, 9.0, flor)));
       float n0 = floor(nivel);
       vec3 cor = mix(relva(vChao, n0, flor), relva(vChao, n0 + 1.0, flor), smoothstep(0.25, 1.0, nivel - n0));
+      cor += vec3(1.3, 0.36, 0.0) * max(0.0, cor.r - cor.g) * flor;
       float grande = manchas(vChao / 170.0) * 0.6 + manchas(vChao / 47.0) * 0.4;
       cor *= 0.62 + 0.85 * grande;
       cor = mix(cor, cor * vec3(1.25, 1.12, 0.6), smoothstep(0.5, 0.8, manchas(vChao / 330.0 + 7.0)) * 0.7);
       float m = naMata(vChao);
       vec3 copa = vec3(0.02, 0.075, 0.03) * (0.4 + 1.6 * manchas(vChao / 4.5));
       cor = mix(cor, copa, m * smoothstep(24.0, 70.0, d));
-      cor *= 1.0 - m * breu;
+      cor *= (1.0 - m * breu) * mix(0.32, 1.0, smoothstep(5.0, 16.0, d));
       diffuseColor.rgb = cor * 1.25;`,
     );
 }

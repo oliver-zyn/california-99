@@ -212,7 +212,7 @@ export function comSumico<T extends MeshPhongMaterial | MeshLambertMaterial>(mat
 
 export function criarMata(mata: Mata, foco: IUniform<Vector3>): Group {
   const grupo = new Group();
-  const material = comSumico(new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, shininess: 34, specular: '#1c3a20' }), foco);
+  const material = comSumico(new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, shininess: 34, specular: '#10210f' }), foco);
   const m = new Matrix4();
   const q = new Quaternion();
   const cima = new Vector3(0, 1, 0);

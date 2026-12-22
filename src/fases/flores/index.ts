@@ -1,7 +1,6 @@
 import { AdditiveBlending, Color, Fog, type Group, PointLight, Quaternion, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
-import { Discos } from '../../motor/efeitos/particulas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
@@ -12,6 +11,7 @@ import { Campo, dentroDaMata } from './campo';
 import { ALCANCE_DO_BANDO, criarAviao, criarDirigivel, DIRIGIVEL, livre, Nuvens, Passaros, type Perigo, RAIO_DO_POCO, Riscos, sortearCeu, TOPO } from './ceu';
 import { RadarDoCampo } from './instrumento';
 import { BORDA, caminho, criarMata, FIM, sortearMata } from './mata';
+import { Petalas } from './petalas';
 
 type Momento = 'abertura' | 'queda' | 'pouso' | 'corrida' | 'fim' | 'desmaio';
 
@@ -27,7 +27,7 @@ const FREADA = 31;
 const MERGULHO = 62;
 const PARA_O_LADO = 17;
 /** Altura em que o campo começa a florir. */
-const FLORADA = 95;
+const FLORADA = 120;
 /** Quadril acima da origem do personagem, de barriga para baixo. */
 const QUADRIL = 0.97;
 const DEITADO = 1.5;
@@ -49,8 +49,8 @@ export default function flores(ctx: Contexto): Fase {
   const tela = new Perseguidora();
   const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.95, cor: '#fff1dd' });
   const ambiente = luzAmbiente('#8f98d8', 0.4);
-  const lanterna = new PointLight('#d8e2ff', 0, 7, 1.2);
-  const petalas = new Discos(260, '#ff5a0c');
+  const lanterna = new PointLight('#e4e6ff', 0, 11, 1.1);
+  const petalas = new Petalas(220);
   const riscos = new Riscos();
   const nevoa = new Fog(CEU, 700, 4200);
   const foco = { value: new Vector3(0, 1, 0) };
@@ -62,6 +62,8 @@ export default function flores(ctx: Contexto): Fase {
   let ceu: Ceu;
   let nuvens: Nuvens;
   let passaros: Passaros;
+  /** De onde ele cai. */
+  let partida: Group;
   let ultima: ReturnType<typeof criarEstrela>;
   let brilho: Sprite;
   let sons: Record<'vento' | 'terra', ReturnType<typeof som.continuo>>;
@@ -251,7 +253,7 @@ export default function flores(ctx: Contexto): Fase {
   function passoDoPouso(dt: number): void {
     const { dura, de } = pouso;
     const t = tempo / dura;
-    campo.uniformes.florada.value.set(pouso.x, pouso.z, t < 1 ? misturar(-8, 110, t ** 1.4) : 110 + (tempo - dura) * 190);
+    campo.uniformes.florada.value.set(pouso.x, pouso.z, t < 1 ? misturar(0, 150, t ** 0.8) : 150 + (tempo - dura) * 190);
     if (t < 1) {
       const lado = degrau(0, 1, t);
       posicao.set(misturar(de.x, pouso.x, lado), pouso.alto * (1 - t) ** 1.25, misturar(de.z, pouso.z, lado));
@@ -274,7 +276,7 @@ export default function flores(ctx: Contexto): Fase {
         const a = sorteio.entre(0, TAU);
         v.set(posicao.x + Math.sin(a) * 0.5, 0.5, posicao.z + Math.cos(a) * 0.9);
         w.set(Math.sin(a) * 2.4, sorteio.entre(1.5, 5), Math.cos(a) * 2.4);
-        petalas.emitir({ posicao: v, velocidade: w, vida: 1.8, tamanho: 0.055 });
+        petalas.emitir(v, w, 2.6);
       }
     }
     const caiu = tempo - dura;
@@ -387,7 +389,7 @@ export default function flores(ctx: Contexto): Fase {
     for (let i = 0; i < quantas; i++) {
       v.set(posicao.x + sorteio.entre(-0.4, 0.4), sorteio.entre(0.25, 0.6), posicao.z + sorteio.entre(-0.4, 0.4));
       w.set(vel.x * 0.5, sorteio.entre(0.8, 2.6), vel.z * 0.5);
-      petalas.emitir({ posicao: v, velocidade: w, vida: 1.1, tamanho: 0.045 });
+      petalas.emitir(v, w, 1.4);
     }
   }
 
@@ -526,7 +528,7 @@ export default function flores(ctx: Contexto): Fase {
       if (caiu < DEITADO) {
         // De cima, girando devagar: sobe para mostrar o campo que se abre e desce até o rosto.
         const t = limitar(tempo / dura, 0, 1);
-        const alto = misturar(4.9, 12, degrau(0, 0.5, t)) - 9.3 * degrau(0.55, 1, t) - 0.55 * limitar(caiu / DEITADO, 0, 1);
+        const alto = misturar(4.9, 11, degrau(0, 0.5, t)) - 8.3 * degrau(0.55, 1, t) - 0.55 * limitar(caiu / DEITADO, 0, 1);
         const a = Math.PI + 1.9 * degrau(0, 1, tempo / (dura + DEITADO));
         v.set(x + Math.sin(a) * alto * 0.2, Math.max(y - QUADRIL * degrau(0.7, 1, t) + alto, 1.2), z + Math.cos(a) * alto * 0.2);
         w.set(x, Math.max(y - QUADRIL * degrau(0.7, 1, t), 0.2), z);
@@ -542,7 +544,7 @@ export default function flores(ctx: Contexto): Fase {
     if (momento === 'fim') {
       const u = mata.ultima;
       const a = Math.atan2(u.x - x, u.z - z);
-      v.set(x - Math.sin(a) * 1.9 + Math.cos(a) * 0.45, 1.75, z - Math.cos(a) * 1.9 - Math.sin(a) * 0.45);
+      v.set(x - Math.sin(a) * 2 - Math.cos(a) * 0.65, 1.7, z - Math.cos(a) * 2 + Math.sin(a) * 0.65);
       w.set(u.x + Math.cos(a) * 0.3, u.altura, u.z - Math.sin(a) * 0.3);
       return camera.mirar({ posicao: v, olhar: w, campo: 54 - tempo * 4, taxa: 5 }, dt);
     }
@@ -555,11 +557,12 @@ export default function flores(ctx: Contexto): Fase {
     sombra = aproximar(sombra, noChao ? dentroDaMata(camera.three.position.x, camera.three.position.z, 6) : 0, 1.6, dt);
     const baixo = degrau(260, 30, posicao.y);
     nevoa.color.copy(corDoCeu).lerp(corDoBreu, sombra);
-    nevoa.near = misturar(misturar(700, 60, baixo), 7, sombra);
-    nevoa.far = misturar(misturar(4200, 900, baixo), 62, sombra);
-    sol.intensity = Math.PI * misturar(0.95, 0.42, sombra);
-    ambiente.intensity = Math.PI * misturar(0.4, 0.3, sombra);
-    lanterna.intensity = 3.2 * sombra;
+    nevoa.near = misturar(misturar(90, 60, baixo), 9, sombra);
+    nevoa.far = misturar(misturar(2500, 900, baixo), 80, sombra);
+    sol.intensity = Math.PI * misturar(0.95, 0.5, sombra);
+    ambiente.intensity = Math.PI * misturar(0.4, 0.36, sombra);
+    ceu.material.uniforms['cobertura']!.value = 0.3 * baixo;
+    lanterna.intensity = momento === 'abertura' ? 6 : 5 * sombra;
     lanterna.position.copy(camera.three.position).lerp(v.copy(visto).setY(visto.y + 1.4), 0.35);
     lanterna.position.y += 0.7;
   }
@@ -590,6 +593,9 @@ export default function flores(ctx: Contexto): Fase {
         }
         veiculos.push(veiculo);
       }
+      partida = modelos.dirigivel.clone();
+      partida.visible = false;
+      cena.add(partida);
       await pausa(0.85);
       for (const lugar of ceuSorteado.estrelas) {
         const e = criarEstrela();
@@ -615,7 +621,6 @@ export default function flores(ctx: Contexto): Fase {
       cena.add(sol, sol.target, ambiente, lanterna, petalas, riscos);
       cena.fog = nevoa;
       cena.add(personagem.raiz);
-      petalas.gravidade = -2.2;
       sons = { vento: som.continuo('vento'), terra: som.continuo('motor') };
       progresso(1);
     },
@@ -624,6 +629,9 @@ export default function flores(ctx: Contexto): Fase {
       livre(TOPO, semente, p2);
       posicao.set(p2.x, TOPO, p2.y);
       momento = ctx.quieto ? 'queda' : 'abertura';
+      partida.position.set(p2.x + 9, TOPO + 24, p2.y + 9);
+      partida.rotation.set(0, -0.75, 0);
+      partida.visible = !ctx.quieto;
       posar();
       Object.assign(antes, { posicao: agora.posicao.clone(), giro: agora.giro.clone() });
       visto.copy(agora.posicao);
@@ -642,6 +650,7 @@ export default function flores(ctx: Contexto): Fase {
         if (tempo > ABERTURA || (tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao')))) {
           momento = 'queda';
           tempo = 0;
+          partida.visible = false;
           painel.aviso('DODGE!', 1.6);
           painel.cabecas(null);
           camera.cortar();
@@ -669,7 +678,9 @@ export default function flores(ctx: Contexto): Fase {
       posar();
       rastrear();
       linhas();
-      for (const e of [...estrelasDoCeu, ...estrelasDoChao, ultima]) e.rotation.y += dt * 2.6;
+      for (const e of [...estrelasDoCeu, ...estrelasDoChao]) e.rotation.y += dt * 2.6;
+      if (momento === 'fim') ultima.rotation.y += giroCurto(ultima.rotation.y, rumo) * (1 - Math.exp(-6 * dt));
+      else ultima.rotation.y += dt * 2.6;
       const noCeu = momento === 'queda' || momento === 'abertura' || (momento === 'pouso' && tempo < pouso.dura);
       sons.vento.ajustar(noCeu ? 0.25 + desce / 160 : 0.06 + 0.05 * sombra, noCeu ? 0.7 + desce / 90 : 0.55);
       const falta = Math.hypot(posicao.x - mata.ultima.x, posicao.z - mata.ultima.z);
@@ -692,7 +703,7 @@ export default function flores(ctx: Contexto): Fase {
       personagem.atualizar(dt);
       if (momento === 'fim') {
         const k = degrau(0.05, 0.5, tempo);
-        personagem.girarOsso('braco_D', ESQUERDA, -1.35 * k);
+        personagem.girarOsso('braco_D', ESQUERDA, -1 * k);
       }
 
       const y = visto.y;
