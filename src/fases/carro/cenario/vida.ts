@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { aproximar, limitar } from '../../../motor/contas';
 import { Sorteio } from '../../../motor/sorteio';
 import { type Carro, CARRO } from '../carro';
-import { CANCELAS, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, naRua, PARQUE, type Percurso, RIO, ROSQUINHA, SAIDA, SALTO } from '../percurso';
+import { CANCELAS, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, naRua, PARQUE, type Percurso, ROSQUINHA, SAIDA, SALTO, SEM_SAIDA } from '../percurso';
 import { TRAVESSA, type Transito } from '../transito';
 import type { Materiais } from './materiais';
 
@@ -79,7 +79,7 @@ export class Quebraveis extends Group {
     }
     // Cones que fecham a obra do salto e a chegada à rua sem saída.
     for (let i = 0; i < 9; i++) por('tambor', 1446 + i * 5.6, (i % 2 ? 1 : -1) * 6.4);
-    for (const u of [-9.5, -8, 8, 9.5]) por('tambor', RIO - 31, u);
+    for (const u of [-9.5, -8, 8, 9.5]) por('tambor', SEM_SAIDA - 3, u);
     for (let i = 0; i < 6; i++) por('banco', PARQUE + 34 + i * 9, (i % 2 ? 1 : -1) * 9.4);
 
     const material = new MeshLambertMaterial({ vertexColors: true });
@@ -101,9 +101,9 @@ export class Quebraveis extends Group {
     const cavaletes = this.#criar('cavalete', tabua, m0.listras, 5);
     for (let i = 0; i < 5; i++) {
       const u = (i - 2) * 2.75;
-      pista.ponto(RIO - 28, u, v);
-      cavaletes.setMatrixAt(i, m.compose(v, q.setFromEuler(e.set(0, pista.rumo(RIO - 28), 0)), um));
-      this.#inteiras.push({ tipo: 'cavalete', i, s: RIO - 28, u, raio: 1.3 });
+      pista.ponto(SEM_SAIDA, u, v);
+      cavaletes.setMatrixAt(i, m.compose(v, q.setFromEuler(e.set(0, pista.rumo(SEM_SAIDA), 0)), um));
+      this.#inteiras.push({ tipo: 'cavalete', i, s: SEM_SAIDA, u, raio: 1.3 });
     }
 
     // Cancelas do pedágio: um braço por faixa, preso no pilar.

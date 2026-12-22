@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
-import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, PEDRAS_DO_LEITO, Percurso, RIO, SALTO, VIGA_DA_RUA } from '../src/fases/carro/percurso';
+import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
 import { Piloto } from '../src/fases/carro/piloto';
 import { Transito } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
@@ -23,6 +23,8 @@ interface Quadro {
   /** Quanto a câmera olha para onde o carro aponta, de -1 a 1. */
   aFavor: number;
   olha: Vector3;
+  /** Altura da lente no mundo. */
+  alto: number;
 }
 
 /** A corrida do piloto como a fase a filma, sem abertura nem fim. */
@@ -49,7 +51,7 @@ function filmar(semente: number): Quadro[] {
     tela.mirar(camera, carro.posicao, carro, vista, taxa, 1 / 60, piso);
     const olha = camera.three.getWorldDirection(new Vector3());
     quadros.push({
-      t: i / 60, s: carro.lugar.s, plano: planos.atual, corte: !!corte, olha,
+      t: i / 60, s: carro.lugar.s, plano: planos.atual, corte: !!corte, olha, alto: camera.three.position.y,
       onde: camera.three.position.clone().sub(carro.posicao).applyQuaternion(q.copy(carro.giro).invert()),
       solta: camera.three.position.clone().sub(carro.posicao),
       aFavor: (olha.x * Math.sin(carro.rumo) + olha.z * Math.cos(carro.rumo)) / Math.hypot(olha.x, olha.z),
@@ -68,7 +70,7 @@ describe('carro: planos de câmera', () => {
       const onde = `${q.plano} em s=${q.s.toFixed(0)}`;
       // Contra o rumo, a direita do volante viraria a esquerda da tela.
       expect(q.aFavor, onde).toBeGreaterThan(0.3);
-      const dentro = Math.abs(q.onde.x) < CARRO.meiaLargura + 0.1 && Math.abs(q.onde.z) < CARRO.meioComprimento + 0.1 && q.onde.y > 0.1 && q.onde.y < 1.4;
+      const dentro = Math.abs(q.onde.x) < CARRO.meiaLargura + 0.1 && Math.abs(q.onde.z) < CARRO.meioComprimento + 0.1 && q.onde.y > -0.2 && q.onde.y < 1.4;
       expect(dentro, `lente dentro do carro: ${onde}`).toBe(false);
       if (!i || q.corte) return;
       // Batida empurra o carro de uma vez; fora isso a câmera desliza.
@@ -76,6 +78,19 @@ describe('carro: planos de câmera', () => {
       expect(q.solta.distanceTo(antes.solta), `tranco: ${onde}`).toBeLessThan(0.45);
       expect(q.olha.angleTo(antes.olha), `giro: ${onde}`).toBeLessThan(0.09);
     });
+  });
+
+  it('no plano rente à roda, nada que quebra passa pela lente', () => {
+    // Os cavaletes ficam para trás antes do corte.
+    for (const semente of [1, 7]) for (const q of filmar(semente)) if (q.plano === 'roda') expect(q.s).toBeGreaterThan(SEM_SAIDA + 5);
+  });
+
+  it('a água só engole a lente no corte para o fundo', () => {
+    const quadros = filmar(7);
+    const cai = quadros.filter(q => q.plano === 'agua');
+    expect(cai.length).toBeGreaterThan(50);
+    for (const q of cai) expect(q.alto).toBeGreaterThan(NIVEL_DO_RIO + 0.2);
+    expect(quadros.find(q => q.plano === 'fundo')!.alto).toBeLessThan(NIVEL_DO_RIO);
   });
 
   it('volta à câmera de corrida quando o jogador volta para a pista', () => {

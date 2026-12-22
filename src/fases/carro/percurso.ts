@@ -48,6 +48,9 @@ const QUEDA_POR_QUADRA = (RUA_ALTA - RUA_BAIXA) / QUADRAS_EM_LADEIRA;
 /** Esquina de 90 graus no pé das ladeiras, de frente para o paredão. */
 export const ESQUINA = { de: CRUZAMENTOS[5]! + CRUZAMENTO + 3, ate: CRUZAMENTOS[5]! + CRUZAMENTO + 44, raio: 26 };
 
+/** Cavaletes que fecham a rua do parque, logo depois da esquina. */
+export const SEM_SAIDA = PARQUE + 3;
+
 /** Pedras no leito do rio, no caminho do carro. */
 export const PEDRAS_DO_LEITO = [{ s: RIO + 80, u: 3, raio: 1.6 }, { s: RIO + 107, u: -3.2, raio: 1.8 }] as const;
 
