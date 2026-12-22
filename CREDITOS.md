@@ -19,6 +19,14 @@ Todo material de terceiros usado no projeto, com autor, link e licença.
 
 Roupas, cabelos, chapéu, calçados, tatuagens, texturas e as outras 20 animações foram feitos para este projeto.
 
+## Mar
+
+| Material | Autor | Onde é usado | Licença |
+| --- | --- | --- | --- |
+| [MakeHuman](https://github.com/makehumancommunity/makehuman): malha base hm08 e formas femininas | Data Collection AB, Joel Palmius, Jonas Hauquier e comunidade MakeHuman | rosto, braços e tronco das sereias e corpo do mergulhador, modificados | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+O tubarão, a cauda, o corpete e o cabelo das sereias, o escafandro e todas as texturas foram feitos para este projeto.
+
 ## Floresta e mina
 
 Texturas do [Poly Haven](https://polyhaven.com), com cor e recorte modificados.
