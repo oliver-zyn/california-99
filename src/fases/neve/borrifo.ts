@@ -73,10 +73,12 @@ export class Borrifo extends Discos {
     const { posicao: p, velocidade: v } = emissao;
     const forca = limitar((rapidez - 5) / 18, 0, 1);
     const quantos = Math.floor(forca * 7 + s.valor());
+    // `rapidez` já vem descontada da curva: a distância sai da velocidade inteira.
+    const inteira = Math.max(velocidade.length(), 1);
     for (let i = 0; i < quantos; i++) {
       const lado = s.entre(-1, 1);
       // Um palmo atrás da cauda, para a nuvem não cobrir a tábua.
-      p.copy(cauda).addScaledVector(velocidade, -s.entre(0.2, 0.5) / Math.max(rapidez, 1));
+      p.copy(cauda).addScaledVector(velocidade, -s.entre(0.2, 0.5) / inteira);
       p.x += lado * 0.15;
       p.y += 0.04;
       v.copy(velocidade).multiplyScalar(s.entre(0.3, 0.6));
