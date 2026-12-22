@@ -154,8 +154,8 @@ function geometriaDoDisco(): BufferGeometry {
   // Perfil repetido nas quinas: o Lathe daria normal macia onde o clipe tem aresta.
   const pontos = PRATO.flatMap(([r, y], i) => (i > 3 && i < PRATO.length - 1 ? [new Vector2(r, y), new Vector2(r + 1e-4, y + 1e-4)] : [new Vector2(r, y)]));
   const casco = new LatheGeometry(pontos, 72);
-  const claro = new Color('#8b919e');
-  const escuro = new Color('#33363f');
+  const claro = new Color('#565b68');
+  const escuro = new Color('#1f2129');
   const cor = new Color();
   const partes = [pintada(casco, (x, y, z) => {
     const r = Math.hypot(x, z);
@@ -237,8 +237,7 @@ function materialDoFacho(): ShaderMaterial {
 }
 
 /** Dirigível cinza-azulado de gomos, com gôndola, motores e leme. Bico em +Z. */
-function criarDirigivel(panorama: DataTexture): BufferGeometry {
-  void panorama;
+function criarDirigivel(): BufferGeometry {
   const { meio, raio } = DIRIGIVEL;
   const perfil: Vector2[] = [];
   for (let i = 0; i <= 44; i++) {
@@ -300,7 +299,7 @@ export class Voadores extends Group {
       this.#juntar(malha);
     }
     const dirigiveis = voadores.filter(o => o.tipo === 'dirigivel');
-    const frota = new InstancedMesh(criarDirigivel(panorama), lustroso(panorama, 0.1, 30), dirigiveis.length);
+    const frota = new InstancedMesh(criarDirigivel(), lustroso(panorama, 0.1, 30), dirigiveis.length);
     dirigiveis.forEach((o, k) => {
       ponto(o.s, o.u, o.v, lugar);
       frota.setMatrixAt(k, m4.compose(lugar, q4.setFromAxisAngle(um.set(0, 1, 0), rumo(o.s) + o.giro), new Vector3().setScalar(o.tamanho)));
@@ -308,7 +307,7 @@ export class Voadores extends Group {
     this.#juntar(frota);
     const quantos = voadores.filter(o => o.tipo === 'disco').length;
     this.#discos = [
-      new InstancedMesh(geometriaDoDisco(), lustroso(panorama, 0.2, 70), quantos),
+      new InstancedMesh(geometriaDoDisco(), lustroso(panorama, 0.08, 46), quantos),
       new InstancedMesh(geometriaDasLuzes(), materialDasLuzes(this.#tempo), quantos),
       new InstancedMesh(new PlaneGeometry(1, 1), materialDoFacho(), quantos),
     ];

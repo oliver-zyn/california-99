@@ -169,7 +169,8 @@ export default function libelula(ctx: Contexto): Fase {
     const nu = pior.x * Math.cos(rumo) - pior.z * Math.sin(rumo);
     const forca = voo.bater(ns, nu, pior.y, -fundo);
     if (protegido > 0) return;
-    if (forca > BATIDA_FORTE && ns < -0.5) return rodopiar();
+    // Devagar contra a parede também rodopia: senão ficaria grudada nela.
+    if (ns < -0.5 && (forca > BATIDA_FORTE || voo.vs < 9)) return rodopiar();
     if (forca < 1.5 && raspou > 0) return;
     if (raspou <= 0) {
       som.tocar(deAsa ? 'raspao' : 'batida', { volume: 0.5, tom: 1.2 });
@@ -187,7 +188,7 @@ export default function libelula(ctx: Contexto): Fase {
   function rodopiar(): void {
     momento = 'rodopio';
     tempo = 0;
-    voo.vs = -17;
+    voo.vs = -36;
     voo.vu *= 0.3;
     voo.vv = 3;
     som.tocar('batida');
@@ -225,6 +226,8 @@ export default function libelula(ctx: Contexto): Fase {
     momento = 'voo';
     tempo = 0;
     protegido = 1.6;
+    // De volta diante do mesmo vão: avisa de novo.
+    avisouTombo = Math.min(avisouTombo, voo.s);
   }
 
   function soltarFiapos(quantos: number, forca: number): void {
@@ -296,7 +299,7 @@ export default function libelula(ctx: Contexto): Fase {
     if (voo.s > NAVE_MAE + 6 && quedaDeBuck < 0) {
       quedaDeBuck = 0;
       const { u, v: alto } = rota(percurso.passagens, voo.s + 60);
-      trajeto.ponto(voo.s + 62, u + 7, alto + 17, inicioDeBuck);
+      trajeto.ponto(voo.s + 46, u + 5, alto + 6, inicioDeBuck);
       som.tocar('zunido', { volume: 0.6, tom: 0.8 });
     }
   }
@@ -413,9 +416,9 @@ export default function libelula(ctx: Contexto): Fase {
       // MILO de perto, com a libélula chegando por trás dele.
       const k = (voo.s - c.s0) / (MAQUINA - 14 - c.s0);
       maquina.updateMatrixWorld();
-      v.set(1.5 - k * 2.4, 1.75 - k * 0.5, 4.1 + k * 0.7).applyMatrix4(maquina.matrixWorld);
-      w.set(0.25, 1.25, 1).applyMatrix4(maquina.matrixWorld);
-      camera.mirar({ posicao: v, olhar: w, campo: 56, rolagem: 0.05 - k * 0.12, taxa: Infinity }, dt);
+      v.set(3.4 - k * 5.2, 1.9 - k * 0.6, 7.6 + k * 0.8).applyMatrix4(maquina.matrixWorld);
+      w.set(0.2, 2.35, 0).applyMatrix4(maquina.matrixWorld);
+      camera.mirar({ posicao: v, olhar: w, campo: 48, rolagem: 0.05 - k * 0.12, taxa: Infinity }, dt);
       dePerfil = 1;
       return;
     }
@@ -434,17 +437,17 @@ export default function libelula(ctx: Contexto): Fase {
     const { posicao } = visto;
     const em = (lado: number, alto: number, frente: number, alvo: Vector3) =>
       alvo.set(posicao.x + Math.cos(rumo) * lado + Math.sin(rumo) * frente, posicao.y + alto, posicao.z - Math.sin(rumo) * lado + Math.cos(rumo) * frente);
-    if (tempo < 1.9) {
-      // De baixo e de trás: DUTCH no canto da tela e RAY caindo contra o céu.
-      em(1.9, -0.35 + tempo * 0.15, -4.4, v);
-      em(-0.9, 2.6 - tempo * 0.45, 3, w);
-      camera.mirar({ posicao: v, olhar: w, campo: 64, rolagem: -0.08, taxa: Infinity }, dt);
-      tela.cortar(rumo, { ...DE_COSTAS, volta: -0.4, distancia: 5.2, altura: 1.1 });
+    if (tempo < ENCAIXE + 0.35) {
+      // De frente e de baixo: a cabeça verde no pé da tela e RAY caindo contra o céu, até a garupa.
+      const k = degrau(0.6, ENCAIXE, tempo);
+      em(misturar(2.6, 2.1, k), misturar(-0.7, 0.75, k), misturar(5.4, 4.3, k), v);
+      em(misturar(0.4, 0, k), misturar(3.9, 0.5, k), -0.4, w);
+      camera.mirar({ posicao: v, olhar: w, campo: misturar(66, 54, k), rolagem: 0.07 * (1 - k), taxa: Infinity }, dt);
+      tela.cortar(rumo, { ...DE_COSTAS, volta: 2.6, distancia: 4.8, altura: 0.75, mira: 0.45, desvio: 0 });
       return;
     }
-    const k = tempo - 1.9;
-    Object.assign(vista, DE_COSTAS, { volta: -0.45 + k * 0.14, distancia: 5.1, altura: 1 + k * 0.15 });
-    tela.mirar(camera, posicao, rumo, voo.rolagem, vista, { taxa: 3 }, dt);
+    Object.assign(vista, DE_COSTAS);
+    tela.mirar(camera, posicao, rumo, voo.rolagem, vista, { taxa: 2.6 }, dt);
   }
 
   function filmarDespedida(dt: number, rumo: number): void {
@@ -457,8 +460,8 @@ export default function libelula(ctx: Contexto): Fase {
     v.x -= Math.sin(rumo) * 5.2;
     v.z -= Math.cos(rumo) * 5.2;
     w.copy(ray.raiz.position);
-    w.lerp(visto.posicao, 0.3);
-    camera.mirar({ posicao: v, olhar: w, campo: 64, taxa: 4 }, dt);
+    w.lerp(visto.posicao, 0.12);
+    camera.mirar({ posicao: v, olhar: w, campo: 44, taxa: 4 }, dt);
   }
 
   /** Senta alguém no lombo, no lugar e no giro da libélula. */
@@ -477,7 +480,7 @@ export default function libelula(ctx: Contexto): Fase {
     if (momento === 'abertura' && t < ENCAIXE) {
       // Cai do carro da fase anterior dando mortais.
       const falta = 1 - t / ENCAIXE;
-      v.set(0, falta * 17 + 14 * falta * (1 - falta), falta * 5).applyAxisAngle(CIMA, trajeto.rumo(voo.s));
+      v.set(0, falta * 10 + 7 * falta * (1 - falta), -falta * 3).applyAxisAngle(CIMA, trajeto.rumo(voo.s));
       ray.raiz.position.add(v);
       const gira = -TAU * 2 * falta;
       q.setFromAxisAngle(ESQUERDA, gira);
@@ -543,9 +546,9 @@ export default function libelula(ctx: Contexto): Fase {
       const t = quedaDeBuck;
       const rumo = trajeto.rumo(NAVE_MAE + 60);
       buck.raiz.position.copy(inicioDeBuck);
-      buck.raiz.position.x += Math.sin(rumo) * 13 * t - Math.cos(rumo) * 3.4 * t;
-      buck.raiz.position.z += Math.cos(rumo) * 13 * t + Math.sin(rumo) * 3.4 * t;
-      buck.raiz.position.y += 3 * t - 4.1 * t * t;
+      buck.raiz.position.x += Math.sin(rumo) * 20 * t - Math.cos(rumo) * 0.9 * t;
+      buck.raiz.position.z += Math.cos(rumo) * 20 * t + Math.sin(rumo) * 0.9 * t;
+      buck.raiz.position.y += 2.4 * t - 2.5 * t * t;
       buck.raiz.quaternion.setFromAxisAngle(CIMA, rumo + 2.4 + t * 0.6).multiply(q.setFromAxisAngle(ESQUERDA, -t * 2.9));
     }
 

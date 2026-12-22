@@ -186,6 +186,11 @@ function sumirNoAlto(material: MeshLambertMaterial): MeshLambertMaterial {
   return material;
 }
 
+const sorte = (i: number, j: number, k: number) => {
+  const n = Math.sin(i * 41.3 + j * 289.1 + k * 73.7) * 43758.5453;
+  return n - Math.floor(n);
+};
+
 const MEIA_RUA = 13;
 const CARROS = 70;
 
@@ -228,12 +233,30 @@ export class Ruas extends Group {
       this.add(malha);
     };
     fita(-MEIA_RUA, MEIA_RUA, 0.06, 64, sumirNoAlto(new MeshLambertMaterial({ map: asfalto, side: DoubleSide })));
-    const quarteirao = pintarTextura(512, 512, (u, v) => {
+    // Quarteirões vistos do alto: calçada, lotes com telhado e sombra, praças e estacionamentos.
+    const quarteirao = pintarTextura(1024, 1024, (u, v) => {
       const [x, y] = [(u * 4) % 1, (v * 4) % 1];
-      const rua = Math.min(x, 1 - x, y, 1 - y) < 0.09;
-      const k = 0.5 + fractal(u * 16, v * 16, 4, 61, 16) * 0.35;
-      const verde = degrau(0.05, 0.25, fractal(u * 12, v * 12, 3, 19, 12));
-      return rua ? [0.27, 0.28, 0.34] : [misturar(k, 0.24, verde) * 0.92, misturar(k, 0.4, verde) * 0.95, misturar(k, 0.24, verde) * 1.1];
+      const beira = Math.min(x, 1 - x, y, 1 - y);
+      const [i, j] = [Math.floor(u * 4), Math.floor(v * 4)];
+      if (beira < 0.085) {
+        const meio = Math.min(Math.abs(x - 0.5), Math.abs(y - 0.5)) < 0.4 && beira < 0.004;
+        return meio ? [0.8, 0.78, 0.6] : [0.27, 0.28, 0.34];
+      }
+      if (beira < 0.105) return [0.5, 0.51, 0.57];
+      const [nx, ny] = [2 + Math.floor(sorte(i, j, 1) * 3), 2 + Math.floor(sorte(i, j, 2) * 2)];
+      const [a, b] = [((x - 0.105) / 0.79) * nx, ((y - 0.105) / 0.79) * ny];
+      const [li, lj] = [i * 8 + Math.floor(a), j * 8 + Math.floor(b)];
+      const [p, q] = [a % 1, b % 1];
+      const tipo = sorte(li, lj, 3);
+      const grao = fractal(u * 40, v * 40, 3, 61, 40);
+      if (tipo > 0.8) return [0.2 + grao * 0.12, 0.36 + grao * 0.16, 0.2 + grao * 0.08];
+      const dentro = Math.min(p, 1 - p, q, 1 - q);
+      if (dentro < 0.05) return [0.33, 0.34, 0.41];
+      // Sombra do próprio prédio nos dois lados de dentro da mureta.
+      const sombra = p < 0.11 || q < 0.11 ? 0.72 : 1;
+      const caixa = Math.abs(p - 0.3 - sorte(li, lj, 5) * 0.4) < 0.1 && Math.abs(q - 0.3 - sorte(li, lj, 6) * 0.4) < 0.13 ? 1.18 : 1;
+      const tom = (0.36 + sorte(li, lj, 4) * 0.26 + grao * 0.06) * sombra * caixa;
+      return tipo > 0.62 ? [tom * 0.92, tom * 0.74, tom * 0.7] : [tom * 0.94, tom * 0.96, tom * 1.08];
     });
     const chao = new Mesh(new PlaneGeometry(5200, 5200).rotateX(-Math.PI / 2), sumirNoAlto(new MeshLambertMaterial({ map: quarteirao })));
     quarteirao.repeat.set(15, 15);
@@ -330,7 +353,7 @@ export function criarNuvens(t: Trajeto, semente: number): InstancedMesh<PlaneGeo
       void main() {
         vec4 t = texture2D(mapa, vUv);
         vec3 cor = mix(escuro, claro, clamp(t.r * 0.6 + vLuz * 0.6, 0.0, 1.0));
-        gl_FragColor = vec4(mix(cor, ceu, vLonge * 0.65), t.a * vAlfa * 0.46);
+        gl_FragColor = vec4(mix(cor, ceu, vLonge * 0.65), t.a * vAlfa * 0.36);
       }`,
   });
   const malha = new InstancedMesh(new PlaneGeometry(1, 1), material, nuvens.length * TUFOS);
