@@ -31,6 +31,19 @@ describe('queda pelo poço', () => {
     }
   });
 
+  it('ninguém desce ileso sem se mexer, nem colado na parede', () => {
+    const batidas: number[] = [];
+    for (const semente of sementes) {
+      const { perigos } = sortearDescida(semente);
+      for (let i = 0; i < 9; i++) {
+        const [x, z] = i < 8 ? [Math.sin((i * Math.PI) / 4) * RAIO_LIVRE, Math.cos((i * Math.PI) / 4) * RAIO_LIVRE] : [0, 0];
+        batidas.push(perigos.filter(o => ateBater(o, x, o.y, z, fora) < 0).length);
+      }
+    }
+    expect(batidas.filter(n => n === 0).length / batidas.length).toBeLessThan(0.1);
+    expect(batidas.reduce((a, b) => a + b) / batidas.length).toBeGreaterThan(1.5);
+  });
+
   it('há mais de um segundo entre um perigo e o outro', () => {
     for (const semente of sementes) {
       const alturas = sortearDescida(semente).perigos.map(o => o.y);

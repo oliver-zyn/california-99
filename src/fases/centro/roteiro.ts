@@ -65,6 +65,24 @@ export function sortearDescida(semente: number): Descida {
   };
   const noTrecho = (alto: number): readonly Tipo[] =>
     alto > CRISTAIS ? ['pedra', 'carro', 'arco', 'pedra', 'arco'] : alto > GARGANTA ? ['cristal', 'cristal', 'arco', 'cristal', 'pedra'] : ['brasa', 'arco', 'brasa', 'pedra'];
+  const novo = (tipo: Tipo, y: number, fundo: number): Perigo[] => {
+    if (tipo === 'pedra') return [{ tipo, y, ...noPoco(5.4), raio: r.entre(1.6, 2.6) }];
+    if (tipo === 'brasa') return [{ tipo, y, ...noPoco(5.6), raio: r.entre(1.2, 1.9) }];
+    if (tipo === 'arco') return [{ tipo, y, angulo: r.entre(0, Math.PI), desvio: r.entre(-5, 5), raio: r.entre(0.95, 1.4) }];
+    if (tipo === 'carro') return [{ tipo, y, ...noPoco(5), cor: r.valor() }];
+    const a = r.entre(0, TAU);
+    const um: Perigo = { tipo, y, angulo: a, alcance: r.entre(-1.6, 1.4) };
+    return fundo > 0.45 ? [um, { tipo, y: y - 5, angulo: a + r.entre(1.7, 2.6), alcance: r.entre(0.6, 2) }] : [um];
+  };
+  // Há quantos metros cada canto do poço não leva nada: ninguém desce ileso parado, nem colado na parede.
+  const cantos = [0, 3, RAIO_LIVRE].flatMap(d => Array.from({ length: d ? 12 : 1 }, (_, i) => ({ x: Math.sin((i / 12) * TAU) * d, z: Math.cos((i / 12) * TAU) * d, vale: 1 + d, desde: ALTO })));
+  const pontaria = (tipo: Tipo, y: number, fundo: number): Perigo[] => {
+    const pega = (o: readonly Perigo[]) => cantos.filter(c => o.some(p => ateBater(p, c.x, p.y, c.z, saida) < 0));
+    const peso = (o: readonly Perigo[]) => pega(o).reduce((soma, c) => soma + (c.desde - y) ** 3 * c.vale, 0);
+    const melhor = Array.from({ length: 24 }, () => novo(tipo, y, fundo)).reduce((a, b) => (peso(b) > peso(a) ? b : a));
+    for (const c of pega(melhor)) c.desde = y;
+    return melhor;
+  };
   let y: number = VAOS[0].ate;
   let antes: Tipo | null = null;
   for (let i = 0; y > BOCA + 42; i++) {
@@ -80,14 +98,7 @@ export function sortearDescida(semente: number): Descida {
     // Três iguais seguidos cansam: do mesmo só até dois.
     if (tipo === antes) tipo = r.escolher(tipos);
     antes = tipo;
-    if (tipo === 'pedra') perigos.push({ tipo, y, ...noPoco(4.6), raio: r.entre(1.5, 2.5) });
-    else if (tipo === 'brasa') perigos.push({ tipo, y, ...noPoco(4.4), raio: r.entre(1.1, 1.7) });
-    else if (tipo === 'arco') perigos.push({ tipo, y, angulo: r.entre(0, Math.PI), desvio: r.entre(-3, 3), raio: r.entre(0.95, 1.4) });
-    else if (tipo === 'cristal') {
-      const a = r.entre(0, TAU);
-      perigos.push({ tipo, y, angulo: a, alcance: r.entre(-1.6, 1.4) });
-      if (fundo > 0.45) perigos.push({ tipo, y: y - 5, angulo: a + r.entre(1.7, 2.6), alcance: r.entre(0.6, 2) });
-    } else perigos.push({ tipo, y, ...noPoco(4), cor: r.valor() });
+    perigos.push(...pontaria(tipo, y, fundo));
     y -= r.entre(35, 41) - fundo * 6;
   }
   const estrelas = [0.18, 0.36, 0.52, 0.7, 0.86].map(k => {
