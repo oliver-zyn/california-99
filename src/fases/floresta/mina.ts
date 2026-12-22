@@ -106,7 +106,7 @@ function assar(g: BufferGeometry, lampadas: readonly Lampada[]): BufferGeometry 
 }
 
 /** Quanto uma lâmpada ilumina a `d` metros. */
-const forcaA = (d: number) => (3.6 / (1 + (d / 2.2) ** 2)) * (1 - degrau(8, 14, d));
+const forcaA = (d: number) => (6.4 / (1 + (d / 1.7) ** 2.3)) * (1 - degrau(7, 12, d));
 
 /** Caixa no lugar e no giro dados, com o veio da madeira ao longo do lado mais comprido. */
 function caixa(m: Molde, centro: Vector3, giro: Quaternion, [l, a, c]: [number, number, number], cor: [number, number, number] = [1, 1, 1], veio = 0.55): void {
@@ -432,7 +432,7 @@ function criarLampadas(lampadas: readonly Lampada[]): (Mesh | Points)[] {
   pontos.setAttribute('position', new BufferAttribute(new Float32Array(lampadas.flatMap(l => v.copy(l.posicao).toArray())), 3));
   const brilho = new Points(
     pontos,
-    new PointsMaterial({ map: pintarHalo(), color: '#ffb85c', size: 2.6, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }),
+    new PointsMaterial({ map: pintarHalo(), color: '#ffb052', size: 3.4, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }),
   );
   brilho.frustumCulled = false;
   return [

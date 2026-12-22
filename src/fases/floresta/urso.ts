@@ -1,11 +1,11 @@
 import { giroCurto } from '../../motor/contas';
 import type { Andarilho } from './andar';
-import { type Mapa, URSO, ehMuro, ehTora } from './mapa';
+import { CACADOR, type Mapa, URSO, ehMuro, ehTora } from './mapa';
 
 export type EstadoDoUrso = 'pastando' | 'erguendo' | 'correndo' | 'avisando' | 'bote' | 'parando' | 'desistiu';
 
 const VELOCIDADE = 8.7;
-const RAIO = 0.75;
+const RAIO = 0.95;
 /** Segundos de aviso: em pé antes da corrida e recuando antes do bote. */
 export const ERGUER = 1.7;
 export const AVISO_DO_BOTE = 0.6;
@@ -58,18 +58,19 @@ export class Urso {
         // De longe corre um pouco mais: a perseguição nunca esfria.
         querida = VELOCIDADE + Math.min(3, Math.max(0, d - 9) * 0.35);
         vira = 3.1;
-        if (d < 3.7 && alvo.firme && alvo.protegido <= 0) this.mudar('avisando');
+        if (d < 4.4 && alvo.firme && alvo.protegido <= 0) this.mudar('avisando');
         else if (d < 3) querida = alvo.rapidez * 0.8;
         break;
       case 'avisando':
-        querida = 7;
+        // De frente, finca as patas e espera; por trás, continua correndo.
+        querida = alvo.velocidade.x * dx + alvo.velocidade.z * dz < 0 ? 1.5 : 7;
         vira = 3.6;
         if (this.tempo > AVISO_DO_BOTE) this.mudar('bote');
         break;
       case 'bote':
         querida = 12;
         vira = 0.5;
-        if (!this.#acertou && d < 1.55 && alvo.protegido <= 0 && alvo.estado !== 'rolando') {
+        if (!this.#acertou && d < 1.8 && alvo.protegido <= 0 && alvo.estado !== 'rolando') {
           this.#acertou = true;
           this.aoAcertar(dx / d, dz / d);
           this.mudar('erguendo');
@@ -96,8 +97,13 @@ export class Urso {
       this.x += (ex / longe) * falta;
       this.z += (ez / longe) * falta;
     }
-    // Não entra nos trilhos nem na mina.
-    this.z = Math.min(this.z, 166);
+    // Não pisa em quem está caído.
+    if (this.estado !== 'bote' && d < 1.7) {
+      this.x -= (dx / d) * (1.7 - d) * Math.min(1, 8 * dt);
+      this.z -= (dz / d) * (1.7 - d) * Math.min(1, 8 * dt);
+    }
+    // Dali em diante quem manda é o caçador.
+    this.z = Math.min(this.z, CACADOR.z - 12);
     this.y += (this.mapa.altura(this.x, this.z) - this.y) * (1 - Math.exp(-14 * dt));
   }
 }

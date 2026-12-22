@@ -1,6 +1,6 @@
-"""Lenhador e moradora, com o corpo, as roupas e o esqueleto dos personagens do jogo.
+"""Lenhador, caçador e moradora, com o corpo, as roupas e o esqueleto dos personagens do jogo.
 
-    blender --background --factory-startup --python blender/floresta/gente.py [-- lenhador moradora]
+    blender --background --factory-startup --python blender/floresta/gente.py [-- lenhador cacador moradora]
 """
 import sys
 from pathlib import Path
@@ -135,6 +135,55 @@ def bone(c, tecido, aba_cor):
     return p
 
 
+def colete(laranja, manga):
+    """Colete de caça laranja, com costura, bolsos e a correia do cano, por cima da camisa xadrez."""
+    def pintar(c, mapa, ombro):
+        p = mapa["p"]
+        x, y, z = np.moveaxis(p, -1, 0)
+        img = manga(c, mapa, ombro)
+        pano = np.ones(p.shape) * laranja * (0.80 + 0.30 * ruido(p * [1, 0.4, 1], 24, 4))[..., None]
+        pano *= (0.92 + 0.16 * ruido(p, 300, 2))[..., None]
+        # Gomos do acolchoado.
+        pano *= (1 - 0.34 * rampa(np.abs((y / 0.082) % 1 - 0.5), 0.40, 0.49))[..., None]
+        pano = misturar(pano, laranja * 0.25, rampa(np.abs(x), 0.0045, 0.0025) * (z > 0))
+        bolso = np.maximum(np.abs(np.abs(x) - 0.085) - 0.048, np.abs(y - 1.17) - 0.045)
+        pano = misturar(pano, laranja * 0.35, rampa(np.abs(bolso), 0.0040, 0.0020) * (z > 0))
+        correia = np.abs(x * 0.80 + (y - 1.28) * 0.60)
+        pano = misturar(pano, cor("#3a2413"), rampa(correia, 0.021, 0.018))
+        pano = misturar(pano, cor("#17130f"), rampa(y, 1.075, 1.070))
+        pano = pano * (0.30 + 0.70 * np.clip(mapa["ao"], 0, 1))[..., None]
+        k = rampa(mapa["braco"], 0.50, 0.44)[..., None]
+        return img * (1 - k) + pano * k
+    return pintar
+
+
+def camuflado(c, mapa, _cintura, _barra):
+    p = mapa["p"] * [1, 0.75, 1]
+    img = np.ones(p.shape) * cor("#4a5232")
+    for tom, freq, semente, corte in (("#20261a", 13, 5, 0.56), ("#6e6a48", 16, 11, 0.62), ("#2f2a1c", 19, 17, 0.64)):
+        img = misturar(img, cor(tom), rampa(ruido(p, freq, semente), corte, corte + 0.02))
+    img = img * (0.8 + 0.35 * ruido(mapa["p"] * [1, 0.35, 1], 28, 4))[..., None]
+    return img * (0.35 + 0.65 * np.clip(mapa["ao"], 0, 1))[..., None] if "ao" in mapa else img
+
+
+def cacador():
+    c = co.Corpo({"universal-male-young-averagemuscle-averageweight": 1.0, "universal-male-young-maxmuscle-minweight": 0.1,
+                  "universal-male-young-averagemuscle-minweight": 0.0, "torso-vshape-incr": 0.1, "stomach-tone-incr": 0.0,
+                  "head-square": 0.9})
+    tom, pelo = cor("#d3a78a"), cor("#4a3524")
+    pele = co.pele(c, 1.0, None, pintor_pele(tom, pelo, pelo, 0.35, 0.95, []))
+    pele = so_faces(pele, (pele.v[:, 1] > c.jt["neck"][1] - 0.075) & (np.abs(pele.v[:, 0]) < 0.115)
+                    | (np.abs(pele.v[:, 0]) > np.abs(c.jt["l-hand"][0]) - 0.05))
+    ponta = lambda a: c.olho[1] + np.interp(a, *co.CONTORNO) - 0.006  # noqa: E731
+    cab = co.cabelo(c, 32, 7, ponta, lambda a, t: 0.005 * (1 - rampa(t, 0.8, 1)) + 0.0012, pelo * 1.2, cor("#7a5a3c"), pelo * 0.6)
+    manga = xadrez(cor("#b32638"), cor("#f2dcd8"), cor("#5c1420"), 0.036)
+    pano = camisa(c, 1.0, c.jt["neck"][1] + 0.006, 0.020, colete(cor("#ff4f12"), manga), dobra=0.008)
+    calca = ro.calca(c, 1.045, 0.040, lambda y: np.interp(y, [.03, .3, .55, .85], [.118, .108, .106, .112]), 0.022, dobra=0.015,
+                     pintar=camuflado, semente=5)
+    botas = ro.calcados(c, 0.235, (cor("#1d1a18"), cor("#38322c"), cor("#2a2622")), ro.pintar_bota, res=(256, 128))
+    return [pele, co.olhos(c, cor("#3a4a3a")), cab, bone(c, cor("#5b4a24"), cor("#463818")), pano, calca, botas]
+
+
 def lenhador():
     c = co.Corpo({"universal-male-young-averagemuscle-averageweight": 0.8, "universal-male-young-maxmuscle-minweight": 0.3,
                   "universal-male-young-averagemuscle-minweight": 0.0, "torso-vshape-incr": 0.25, "stomach-tone-incr": 0.0,
@@ -256,7 +305,7 @@ def moradora():
     return [pele, co.olhos(c, cor("#4f5a3a")), cab, coque, saia(c, 1.045, 0.50, preto, cor("#34313c")), sapatos]
 
 
-GENTE = {"lenhador": lenhador, "moradora": moradora}
+GENTE = {"lenhador": lenhador, "cacador": cacador, "moradora": moradora}
 
 if __name__ == "__main__":
     pedidos = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(GENTE)

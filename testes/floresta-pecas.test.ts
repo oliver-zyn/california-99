@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Andarilho } from '../src/fases/floresta/andar';
-import { type Batida, Carrinho, type ComandosDoCarrinho } from '../src/fases/floresta/carrinho';
-import { Escalada, VOLTA } from '../src/fases/floresta/escalada';
+import { Cacador, MIRA } from '../src/fases/floresta/cacador';
+import { type Batida, CAIXA, Carrinho, type ComandosDoCarrinho } from '../src/fases/floresta/carrinho';
+import { CORTE, Escalada, TOPO, VOLTA, raioDaGigante } from '../src/fases/floresta/escalada';
 import { AVISO, Turma } from '../src/fases/floresta/lenhadores';
-import { BOCA, LONGE, MATA, Mapa, maisPerto } from '../src/fases/floresta/mapa';
+import { BOCA, CACADOR, LONGE, MATA, Mapa, URSO, maisPerto } from '../src/fases/floresta/mapa';
+import { NO_CARRINHO, type PlanoDaMina, planoDaMina, seguirNaMina } from '../src/fases/floresta/planos';
 import { AVISO_DO_BOTE, ERGUER, Urso } from '../src/fases/floresta/urso';
 import { giroCurto } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
@@ -27,7 +29,7 @@ describe('a pé', () => {
     const { gigante, saida } = mapa;
     const casos = [
       { x: 0, z: 0, para: -1, de: -7, ate: 1 },
-      { x: mapa.centro(150), z: 150, para: 1, de: 149, ate: BOCA - 3 },
+      { x: mapa.centro(BOCA - 20), z: BOCA - 20, para: 1, de: BOCA - 21, ate: BOCA - 3 },
       { x: mapa.centro(saida.z + 15), z: saida.z + 15, para: -1, de: saida.z + 3, ate: saida.z + 16 },
       { x: gigante.x + 5, z: gigante.z, para: 1, de: gigante.z - 1, ate: gigante.z + 17 },
       { x: gigante.x - 5, z: gigante.z, para: 1, de: gigante.z - 1, ate: gigante.z + 17 },
@@ -185,7 +187,7 @@ describe('quem ataca avisa antes', () => {
   it.each(SEMENTES)('o urso se ergue antes de correr e recua antes do bote, na semente %i', semente => {
     const mapa = new Mapa(semente);
     const urso = new Urso(mapa);
-    const alvo = parado(mapa, mapa.centro(97), 97);
+    const alvo = parado(mapa, mapa.centro(URSO.gatilho + 1), URSO.gatilho + 1);
     let t = 0;
     const historia: { estado: string; t: number }[] = [];
     urso.aoMudar = estado => historia.push({ estado, t });
@@ -239,6 +241,116 @@ describe('quem ataca avisa antes', () => {
     expect(acertos.length).toBeLessThanOrEqual(avisos.length);
   });
 
+  it.each(SEMENTES)('o caçador aponta antes de atirar, na semente %i', semente => {
+    const mapa = new Mapa(semente);
+    const cacador = new Cacador(mapa);
+    const alvo = parado(mapa, mapa.centro(CACADOR.gatilho + 2), CACADOR.gatilho + 2);
+    let [t, mirou, tiros] = [0, Infinity, 0];
+    cacador.aoMudar = estado => {
+      if (estado === 'mirando') mirou = t;
+    };
+    cacador.aoAtirar = acertou => {
+      tiros++;
+      expect(acertou).toBe(true);
+      expect(t - mirou).toBeGreaterThanOrEqual(MIRA - 0.02);
+    };
+    for (; t < 12; t += PASSO) cacador.passo(PASSO, alvo);
+    expect(tiros).toBeGreaterThan(1);
+  });
+
+  it('quem recua para longe do caçador não leva tiro, e na volta ele aponta de novo', () => {
+    const mapa = new Mapa(1);
+    const cacador = new Cacador(mapa);
+    const alvo = parado(mapa, mapa.centro(CACADOR.gatilho + 1), CACADOR.gatilho + 1);
+    let [t, tiros, mirou, avisos] = [0, 0, Infinity, 0];
+    cacador.aoMudar = estado => {
+      if (estado === 'mirando') [mirou, avisos] = [t, avisos + 1];
+    };
+    cacador.aoAtirar = () => {
+      tiros++;
+      expect(t - mirou).toBeGreaterThanOrEqual(MIRA - 0.02);
+    };
+    const esperar = (segundos: number) => {
+      for (const fim = t + segundos; t < fim; t += PASSO) cacador.passo(PASSO, alvo);
+    };
+    esperar(0.5);
+    alvo.por(mapa.centro(20), 20, 0);
+    esperar(8);
+    expect(tiros).toBe(0);
+    expect(avisos).toBe(1);
+    expect(cacador.ameaca).toBe(false);
+    alvo.por(mapa.centro(CACADOR.z - 6), CACADOR.z - 6, 0);
+    esperar(MIRA - 0.1);
+    expect(cacador.ameaca).toBe(true);
+    expect(tiros).toBe(0);
+    esperar(0.3);
+    expect(tiros).toBe(1);
+    expect(avisos).toBe(2);
+  });
+
+  it('tronco entre os dois segura o tiro', () => {
+    const mapa = new Mapa(1);
+    const cacador = new Cacador(mapa);
+    const alvo = parado(mapa, mapa.centro(CACADOR.gatilho + 2), CACADOR.gatilho + 2);
+    const z = CACADOR.z - 6;
+    const tronco = { x: mapa.centro(z), z, raio: 2, topo: Infinity };
+    const { perto } = mapa;
+    vi.spyOn(mapa, 'perto').mockImplementation(function* (x, zz) {
+      yield* perto.call(mapa, x, zz);
+      yield tronco;
+    });
+    const tiros: boolean[] = [];
+    cacador.aoAtirar = acertou => tiros.push(acertou);
+    for (let t = 0; t < 5; t += PASSO) cacador.passo(PASSO, alvo);
+    expect(tiros).toContain(false);
+    expect(tiros).not.toContain(true);
+  });
+
+  it('rolar escapa do tiro e o salto em cima do caçador o derruba', () => {
+    const mapa = new Mapa(1);
+    const encontro = (estado: 'solto' | 'rolando', noAr: boolean, longe: number) => {
+      const cacador = new Cacador(mapa);
+      const alvo = parado(mapa, mapa.centro(CACADOR.z), CACADOR.z - longe);
+      alvo.estado = estado;
+      vi.spyOn(alvo, 'noAr', 'get').mockReturnValue(noAr);
+      const tiros: boolean[] = [];
+      cacador.aoAtirar = acertou => tiros.push(acertou);
+      for (let t = 0; t < 4 && !tiros.length; t += PASSO) cacador.passo(PASSO, alvo);
+      return { tiros, estado: cacador.estado };
+    };
+    expect(encontro('solto', false, 5).tiros).toEqual([true]);
+    expect(encontro('rolando', false, 5).tiros).toEqual([false]);
+    expect(encontro('solto', true, 1.6)).toEqual({ tiros: [], estado: 'caido' });
+    // De longe, ou sem sair do chão, não é chute.
+    expect(encontro('solto', true, 5).tiros).toEqual([true]);
+    expect(encontro('solto', false, 1.6).tiros).toEqual([true]);
+  });
+
+  it.each(SEMENTES)('a roda dá tempo de pular antes de fechar e solta quem subiu, na semente %i', semente => {
+    const mapa = new Mapa(semente);
+    const turma = new Turma(mapa, new Sorteio(semente));
+    const z = mapa.gigante.z - 7;
+    const alvo = parado(mapa, mapa.centro(z), z);
+    const cortes: number[] = [];
+    let t = 0;
+    turma.aoFechar = () => cortes.push(t);
+    turma.cercar(alvo.posicao.x, z);
+    for (; t < 9; t += PASSO) {
+      turma.passo(PASSO, alvo);
+      if (t < 2.5) continue;
+      // Fechada de verdade: nenhum vão maior que um terço da volta.
+      const voltas = turma.todos.map(l => Math.atan2(l.x - alvo.posicao.x, l.z - alvo.posicao.z)).sort((a, b) => a - b);
+      const vaos = voltas.map((a, i) => (voltas[(i + 1) % voltas.length]! - a + Math.PI * 2) % (Math.PI * 2));
+      expect(Math.max(...vaos)).toBeLessThan(2.1);
+    }
+    expect(cortes[0]).toBeGreaterThan(3);
+    expect(cortes[1]! - cortes[0]!).toBeGreaterThan(3);
+    turma.rodear();
+    const antes = cortes.length;
+    for (let i = 0; i < 60 * 8; i++) turma.passo(PASSO, alvo);
+    expect(cortes.length).toBe(antes);
+  });
+
   it.each(SEMENTES)('na beirada do tronco nenhum galho alcança, na semente %i', semente => {
     const mapa = new Mapa(semente);
     for (const lado of [-1, 1]) {
@@ -247,12 +359,59 @@ describe('quem ataca avisa antes', () => {
       escalada.aoAvisar = () => galhos++;
       escalada.aoAcertar = () => acertos++;
       for (let t = 0; t < 30; t += PASSO) {
-        [escalada.h, escalada.a] = [20, lado * VOLTA];
+        [escalada.h, escalada.a] = [15, lado * VOLTA];
         escalada.passo(PASSO, { x: 0, y: 0, pular: false });
       }
       expect(galhos).toBeGreaterThan(8);
       expect(acertos).toBe(0);
     }
+  });
+});
+
+describe('cortes de câmera', () => {
+  it.each(SEMENTES)('na mina, nenhum corte cai a menos de 16 m de um perigo, na semente %i', semente => {
+    const { trilho } = new Mapa(semente);
+    const planos = new Set<string>();
+    for (let s = 0.5; s < trilho.fim; s += 0.5) {
+      const plano = planoDaMina(trilho, s);
+      planos.add(plano);
+      if (plano === planoDaMina(trilho, s - 0.5)) continue;
+      for (const p of [...trilho.perigos.map(p => p.s), trilho.vao]) expect(p > s ? p - s : Infinity).toBeGreaterThan(16);
+      // Quem corta muito não deixa ninguém entender onde está.
+      expect(planoDaMina(trilho, s + 10)).toBe(plano);
+    }
+    expect(planos.size).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each(SEMENTES)('de onde quer que se volte ao trilho, nenhum plano dura menos de 12 m, na semente %i', semente => {
+    const { trilho } = new Mapa(semente);
+    for (let volta = 0; volta < trilho.fim - 20; volta += 0.5) {
+      let plano: PlanoDaMina = 'mina';
+      let desde = -Infinity;
+      for (let s = volta; s < trilho.fim; s += 0.25) {
+        const novo = seguirNaMina(trilho, s, plano);
+        if (novo === plano) continue;
+        if (plano !== 'mina') expect(s - desde, `${plano} depois de voltar em ${volta}`).toBeGreaterThanOrEqual(11.75);
+        [plano, desde] = [novo, s];
+      }
+    }
+  });
+
+  it('no plano rente a tábua de trás do carrinho não tapa quem joga', () => {
+    const { de } = NO_CARRINHO.rente;
+    const [cabeca, tras] = [{ y: CAIXA.piso + 1.6, z: 0.74 }, -CAIXA.comprimento / 2];
+    const y = de[1] + ((cabeca.y - de[1]) * (tras - de[2])) / (cabeca.z - de[2]);
+    expect(y).toBeGreaterThan(CAIXA.piso + CAIXA.altura + 0.1);
+  });
+
+  it('na subida só corta de volta para cima depois de escorregar bastante', () => {
+    const e = new Escalada(new Mapa(1), new Sorteio(1));
+    const em = (h: number) => {
+      e.h = h;
+      e.passo(PASSO, { x: 0, y: 0, pular: false });
+      return e.acima;
+    };
+    expect([CORTE - 0.5, CORTE + 0.1, CORTE - 2.6, CORTE - 4].map(em)).toEqual([false, true, true, false]);
   });
 });
 
@@ -275,6 +434,27 @@ describe('escalada', () => {
     }
     expect(acertos.length).toBeGreaterThan(0);
     for (const a of acertos) expect(avisos.some(v => a - v > 1.2 && a - v < 2.6)).toBe(true);
+  });
+
+  it.each(SEMENTES)('sempre sobra um lado livre do galho e do toco, na semente %i', semente => {
+    let galhos = 0;
+    for (let h0 = CORTE + 1; h0 < TOPO - 6; h0 += 0.35) {
+      for (const a0 of [-0.6, 0, 0.6]) {
+        const e = new Escalada(new Mapa(semente), new Sorteio(semente + Math.round(h0 * 10)));
+        for (let t = 0; t < 2 && !e.quedas.length; t += PASSO) {
+          [e.h, e.a] = [h0, a0];
+          e.passo(PASSO, PARADO);
+        }
+        const [queda] = e.quedas;
+        if (!queda) continue;
+        galhos++;
+        const largura = 0.7 / (raioDaGigante(e.h) + 0.4);
+        const barram = [queda, ...e.tocos.filter(t => t.h > e.h - 0.5 && t.h < e.h + 4)];
+        const livre = Array.from({ length: 51 }, (_, i) => VOLTA * (i / 25 - 1)).some(a => barram.every(b => Math.abs(b.a - a) > largura));
+        expect(livre).toBe(true);
+      }
+    }
+    expect(galhos).toBeGreaterThan(60);
   });
 
   it('o toco barra a cabeça de quem sobe e apoia o pé de quem desce', () => {
