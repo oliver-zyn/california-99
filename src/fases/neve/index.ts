@@ -575,7 +575,7 @@ export default function neve(ctx: Contexto): Fase {
     const noTunel = degrau(TUNEL - 6, TUNEL + 6, z);
     const claro = momento === 'teto' || momento === 'queda' ? 1 : relevo.luzDoSol(visto.x, visto.y + 1, z, sol.direcao);
     solAqui = aproximar(solAqui, claro, 9, dt);
-    const forca = Math.max(0.06, solAqui);
+    const forca = Math.max(0.14, solAqui);
     sol.intensity = (sol === solDeLado ? FORCA_DE_LADO : FORCA_DO_SOL) * Math.PI * (sol === solDoVale ? misturar(1, 0.3, noTunel) : forca);
     solDoVale.color.set('#fff4e2').lerp(cor.set('#ff9a3c'), noTunel);
     // O sulco não recebe luz: escurece junto com o lugar.

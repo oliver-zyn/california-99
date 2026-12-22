@@ -171,6 +171,12 @@ export function materialDaMontanha(): MeshLambertMaterial {
         grumo += vec3(solta.r - 0.5, 0.0, solta.g - 0.5) * 0.8 * (1.0 - smoothstep(10.0, 45.0, longe));
         vec3 comRuga = normalize(nM + mix(grumo, ruga, rochosa));
         normal = normalize((viewMatrix * vec4(comRuga, 0.0)).xyz);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `
+        // Na sombra só a neve recebe a claridade do céu: pedra e jogador ficam recortados nela.
+        totalEmissiveRadiance += vec3(0.017, 0.022, 0.046) * (1.0 - rochosa) * (1.0 - vSol) * (0.4 + 0.6 * nM.y);`,
       );
   });
 }
