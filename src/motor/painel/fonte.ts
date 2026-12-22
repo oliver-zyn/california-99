@@ -220,6 +220,10 @@ function pintar(texto: string, estilo: Pintura): HTMLCanvasElement {
   return final;
 }
 
+/** Largura que o texto ocupa na tela, com a inclinação da letra. */
+export const larguraInclinada = (texto: string, altura: number): number =>
+  larguraDoTexto(texto, altura) + altura * INCLINACAO;
+
 /**
  * Desenha com o topo da letra em `y`. Textos repetidos saem de imagens guardadas, feitas no
  * tamanho real da tela mesmo quando o contexto está escalado. Número é montado com as imagens dos
@@ -233,7 +237,7 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
   const escala = (Math.hypot(c, d) || 1) / (estilo.ampliado ?? 1);
   // A folga evita que a letra ampliada oscile entre dois tamanhos quando o normal dela cai em meio pixel.
   const pixels = Math.max(4, Math.round(estilo.altura * escala + 1e-6));
-  const largura = (larguraDoTexto(texto, pixels) + pixels * INCLINACAO) / escala;
+  const largura = larguraInclinada(texto, pixels) / escala;
   const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
   const completo = {
     altura: pixels,

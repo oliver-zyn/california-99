@@ -201,8 +201,9 @@ export function desenharCarregando(g: CanvasRenderingContext2D, parte: number, d
       aceso ? 'rgba(215,240,90,.95)' : undefined,
     );
   }
-  if (destaque && acharFase(destaque)) {
-    escrever(g, destaque, 1346, 300, { ...TITULO, altura: 40, alinhar: 'direita' });
+  const nome = destaque ? acharFase(destaque)?.nome : undefined;
+  if (nome) {
+    escrever(g, nome, 1346, 300, { ...TITULO, altura: 40, alinhar: 'direita' });
   }
 }
 
