@@ -188,9 +188,8 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   }
 
   for (const e of estruturas) colidir(e, t, solidos);
-  const caminho = (k: number) => rota(passagens, k);
   const predios = levantarPredios(t, s, solidos);
-  const voadores = soltarVoadores(s, caminho);
+  const voadores = soltarVoadores(s, passagens);
   for (const o of voadores) {
     // Balão e disco balançam: a fase confere a posição deles na hora. O dirigível fica parado.
     if (o.tipo !== 'dirigivel') continue;
@@ -201,7 +200,7 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   }
 
   const estrelas = [190, 590, 698, 1050, 1342, 1720].map((k, i) => {
-    const { u, v } = caminho(k);
+    const { u, v } = rota(passagens, k);
     // A quinta e a sexta pedem um desvio.
     const desvio = i > 3 ? 6 : 0;
     return { s: k, u: u > 0 ? u - desvio : u + desvio, v: v + desvio * 0.3 };
@@ -217,6 +216,12 @@ export function rota(passagens: readonly Passagem[], s: number): { u: number; v:
   const k = degrau(a.s, b.s, s);
   const tombo = a.tombo && b.tombo ? a.tombo : 0;
   return { u: misturar(a.u, b.u, k), v: misturar(a.v, b.v, k), tombo };
+}
+
+/** Meio da nave-mãe: por baixo do caminho, com a cúpula fora do alcance de quem passa. */
+export function naveMae(passagens: readonly Passagem[]): { u: number; v: number } {
+  const { u, v } = rota(passagens, NAVE_MAE);
+  return { u: u * 0.4, v: v - 22 };
 }
 
 /** Quanto dá para sair do caminho nas cenas, na cidade e no céu: quem não vê a frente não alcança nada. */
@@ -434,7 +439,9 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
       let largura = s.entre(24, 46);
       let fundo = s.entre(24, 38);
       let forma: Predio['forma'] = s.escolher(['caixa', 'caixa', 'degraus', 'degraus', 'chanfrado', 'redondo', 'inclinado'] as const);
-      let estilo = s.escolher(ESTILOS.filter(e => e !== ultimo && e !== penultimo));
+      // Nem igual ao marco que vem logo depois.
+      const seguinte = marcos.find(m => m.s > k && m.s < k + 130)?.estilo;
+      let estilo = s.escolher(ESTILOS.filter(e => e !== ultimo && e !== penultimo && e !== seguinte));
       let altura = s.chance(0.22) ? s.entre(48, 74) : s.entre(98, 235);
       const marco = marcos.find(m => m.s > k && m.s - m.largura / 2 - 14 < k + largura);
       let centro = 0;
@@ -485,17 +492,19 @@ function levantarPredios(t: Trajeto, s: Sorteio, solidos: Solidos): Predio[] {
     }
   }
   // Telhados por baixo do voo, depois que o corredor abre para o céu.
+  let telhado: Estilo = 'liso';
   for (let j = CEU + 70; j < 2120; j += s.entre(30, 44)) {
     const altura = limitar(t.altura(j) - 62 - s.entre(0, 50), 30, 118);
     predios.push({
       s: j, u: s.entre(-16, 16), largura: s.entre(20, 32), fundo: s.entre(20, 34), altura,
-      forma: s.escolher(['caixa', 'degraus', 'chanfrado'] as const), estilo: s.escolher(ESTILOS), giro: s.entre(-0.4, 0.4), longe: true, sorte: s.valor(),
+      forma: s.escolher(['caixa', 'degraus', 'chanfrado'] as const), estilo: (telhado = s.escolher(ESTILOS.filter(e => e !== telhado))), giro: s.entre(-0.4, 0.4), longe: true, sorte: s.valor(),
     });
   }
   return predios;
 }
 
-function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: number }): Voador[] {
+function soltarVoadores(s: Sorteio, passagens: readonly Passagem[]): Voador[] {
+  const caminho = (k: number) => rota(passagens, k);
   const voadores: Voador[] = [];
   const emCena = (k: number, folga: number) => CENAS.some(c => k > c.s0 - folga && k < c.s1 + folga);
   /** Perto do caminho, mas com folga: `alcance` é o tamanho do voador. */
@@ -536,8 +545,7 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
     }
   };
 
-  const mae = caminho(NAVE_MAE);
-  voadores.push({ tipo: 'disco', s: NAVE_MAE, u: mae.u * 0.4, v: mae.v - 22, raio: 24, sorte: 0.3 });
+  voadores.push({ tipo: 'disco', s: NAVE_MAE, ...naveMae(passagens), raio: 24, sorte: 0.3 });
   // Ao lado da cena do dirigível e atrás do salto: sempre no mesmo lugar, para a câmera achar.
   // Paralelo ao caminho, que ali serpenteia: assim o bico e a cauda não entram no vão.
   const inclina = Math.atan2(caminho(1915).u - caminho(1865).u, 50);

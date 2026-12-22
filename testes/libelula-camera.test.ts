@@ -1,7 +1,9 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CameraDeVoo, DE_COSTAS } from '../src/fases/libelula/camera';
 import { sortearPercurso } from '../src/fases/libelula/percurso';
 import { CEU, Trajeto } from '../src/fases/libelula/trajeto';
+import { CameraJogo } from '../src/motor/camera';
 import { PASSO } from '../src/motor/laco';
 import { espiarCamera } from './libelula-apoio';
 import { correr } from './robo';
@@ -9,6 +11,21 @@ import { correr } from './robo';
 afterEach(() => vi.restoreAllMocks());
 
 describe('câmera da libélula', () => {
+  it('depois do corte, com parede atrás, o primeiro quadro já nasce na frente da parede', () => {
+    const [tela, camera] = [new CameraDeVoo(), new CameraJogo()];
+    const alvo = new Vector3(0, 50, 0);
+    // Parede a 2 m das costas de quem voa para +Z.
+    const livre = (p: Vector3) => p.z + 2;
+    const quadro = () => {
+      tela.mirar(camera, alvo, 0, 0, DE_COSTAS, { livre }, PASSO);
+      return camera.three.position.z;
+    };
+    tela.cortar(0);
+    const primeiro = quadro();
+    expect(livre(camera.three.position)).toBeGreaterThan(0.5);
+    for (let i = 0; i < 30; i++) expect(quadro()).toBeCloseTo(primeiro, 2);
+  });
+
   it.each([1, 7, 12])('semente %i: cada corte dura, nada pula por um quadro e a lente não entra em parede', async semente => {
     const camera = espiarCamera();
     const { solidos } = sortearPercurso(new Trajeto(semente), semente);

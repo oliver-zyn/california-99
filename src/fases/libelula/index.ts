@@ -19,7 +19,7 @@ import { construir } from './estruturas';
 import { comReflexo, materialDaFachada, materialDoAco, pintarPanorama, SOL } from './fachadas';
 import { Libelula } from './libelula';
 import { Pedreiro } from './pedreiro';
-import { type Estilo, type Percurso, rota, sortearPercurso, vaoEm, type Voador } from './percurso';
+import { type Estilo, type Percurso, naveMae, rota, sortearPercurso, vaoEm, type Voador } from './percurso';
 import { levantar } from './predios';
 import { distancia, type Solido } from './solidos';
 import { SombraDaCidade } from './sombra';
@@ -303,7 +303,7 @@ export default function libelula(ctx: Contexto): Fase {
   function seguirCamera(): void {
     const { cena, plano } = planoEm(voo.s);
     const vista = CENAS[cena]?.planos[plano]?.de;
-    const deFrente = vista ? Math.cos(vista.volta) < -0.3 : cena < 0 && entrada.segurando('acao');
+    const deFrente = vista ? Math.cos(vista.volta) < -0.3 : cena < 0 && Math.cos(tela.vista.volta) < -0.3;
     if (Math.abs(entrada.mover.x) < 0.25) ladoDaTela = deFrente ? -1 : 1;
     if (cena === cenaJogada) return;
     // A câmera voltou para trás: diz logo para onde ir.
@@ -477,7 +477,7 @@ export default function libelula(ctx: Contexto): Fase {
     const { cena, plano, k } = momento === 'voo' ? planoEm(visto.s) : { cena: -1, plano: -1, k: 0 };
     if (cena === CENA_DA_NAVE) {
       planoVisto = 'nave';
-      return filmarNave(k, dt);
+      return filmarNave(dt);
     }
     if (cena === CENA_DA_MAQUINA) {
       planoVisto = 'maquina';
@@ -499,12 +499,18 @@ export default function libelula(ctx: Contexto): Fase {
     tela.mirar(camera, posicao, rumo, visto.rolagem, vista, { taxa: p ? 30 : 3.4, livre }, dt);
   }
 
-  /** Começa na altura da cúpula e desce até a barriga da nave-mãe; dali, parada, vê BUCK despencar até encher a lente. */
-  function filmarNave(k: number, dt: number): void {
-    const { u, v: alto } = rota(percurso.passagens, NAVE_MAE);
-    const desce = degrau(0.04, 0.42, k);
-    trajeto.ponto(NAVE_MAE - 50, u * 0.4 + 7, alto - misturar(8, 25, desce), tripe);
-    trajeto.ponto(NAVE_MAE, u * 0.4, alto - 13, w);
+  /** A câmera da nave-mãe começa na altura da cúpula e desce até a barriga. BUCK cai na direção dela: vem antes dele. */
+  function porTripe(): void {
+    const { s0, s1 } = CENAS[CENA_DA_NAVE]!;
+    const { u, v: meio } = naveMae(percurso.passagens);
+    trajeto.ponto(NAVE_MAE - 50, u + 7, meio + misturar(9, -8, degrau(0.04, 0.42, (visto.s - s0) / (s1 - s0))), tripe);
+  }
+
+  /** Já embaixo da nave, parada, vê BUCK despencar até encher a lente. */
+  function filmarNave(dt: number): void {
+    porTripe();
+    const { u, v: meio } = naveMae(percurso.passagens);
+    trajeto.ponto(NAVE_MAE, u, meio + 4, w);
     const caiu = quedaDeBuck < 0 ? 0 : visto.relogio - quedaDeBuck;
     camera.mirar({ posicao: tripe, olhar: w, campo: 52, rolagem: -0.09 + caiu * 0.05, taxa: Infinity }, dt);
   }
@@ -642,10 +648,11 @@ export default function libelula(ctx: Contexto): Fase {
     if (buck.raiz.visible) {
       // Salta do alto da nave e cresce num passo só até encher a lente; fica um instante e mergulha por baixo dela.
       const k = Math.min(caiu / QUEDA_DE_BUCK, 1);
-      const { u, v: alto } = rota(percurso.passagens, NAVE_MAE);
-      trajeto.ponto(NAVE_MAE, u * 0.4 + 2, alto + 3, v).sub(tripe);
+      porTripe();
+      const { u, v: meio } = naveMae(percurso.passagens);
+      trajeto.ponto(NAVE_MAE, u + 2, meio + 20, v).sub(tripe);
       const comeco = v.length();
-      trajeto.ponto(NAVE_MAE, u * 0.4 - 6, alto - 13, w).sub(tripe).normalize();
+      trajeto.ponto(NAVE_MAE, u - 6, meio + 4, w).sub(tripe).normalize();
       v.divideScalar(comeco).lerp(w, degrau(0.1, 1, k)).normalize();
       const depois = Math.max(0, caiu - QUEDA_DE_BUCK);
       const longe = comeco * (2 / comeco) ** k - Math.min(depois, 0.5) * 0.8;

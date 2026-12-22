@@ -1,5 +1,6 @@
-import { type DataTexture, type Material, type Mesh, MeshPhongMaterial, ShaderLib, Vector3 } from 'three';
+import { type DataTexture, type Material, type Mesh, MeshLambertMaterial, MeshPhongMaterial, ShaderLib, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { Ruas } from '../src/fases/libelula/ambiente';
 import { escurecer } from '../src/fases/libelula/elenco';
 import { materialDaFachada, materialDoAco, SOL } from '../src/fases/libelula/fachadas';
 import { Libelula } from '../src/fases/libelula/libelula';
@@ -54,6 +55,16 @@ describe('luz nos programas da placa', () => {
     expect(compilar(materialDoAco(sombra), 'phong')).toContain('float claro = solNaCidade(');
   });
 
+  it('o chão da avenida e dos quarteirões também', () => {
+    const chaos: string[] = [];
+    new Ruas(new Trajeto(1), sombra).traverse(o => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshLambertMaterial && m.customProgramCacheKey() === 'libelula-chao') chaos.push(compilar(m, 'lambert'));
+    });
+    expect(chaos.length).toBeGreaterThan(1);
+    for (const f of chaos) expect(f).toContain('directDiffuse * solNaCidade(vMundo');
+  });
+
   it('a silhueta escurece a casca da libélula e as roupas de quem monta', () => {
     const bicho = new Libelula(semPanorama);
     const cascas: string[] = [];
@@ -85,5 +96,24 @@ describe('luz nos programas da placa', () => {
     devolver();
     expect(materiais()).toEqual(originais);
     expect(soltas).toBe(new Set(copias).size);
+  });
+});
+
+describe('fachadas', () => {
+  it('na avenida e nos telhados, dois prédios seguidos não têm a mesma fachada', () => {
+    const iguais: string[] = [];
+    for (let semente = 1; semente <= 20; semente++) {
+      const { predios } = sortearPercurso(new Trajeto(semente), semente);
+      const frente = (lado: number) => predios.filter(p => !p.longe && Math.sign(p.u) === lado);
+      const telhados = predios.filter(p => p.longe && Math.abs(p.u) <= 16);
+      for (const fila of [frente(1), frente(-1), telhados]) {
+        expect(new Set(fila.map(p => p.estilo)).size).toBeGreaterThan(4);
+        fila.forEach((p, i) => {
+          // As três torres azuis do clipe são iguais de propósito.
+          if (i && p.estilo === fila[i - 1]!.estilo && p.estilo !== 'persianas') iguais.push(`semente ${semente} s ${Math.round(p.s)} ${p.estilo}`);
+        });
+      }
+    }
+    expect(iguais).toEqual([]);
   });
 });
