@@ -16,7 +16,7 @@ export interface Plano {
   campo: number;
 }
 
-export const CORRENDO: Plano = { distancia: 2.45, altura: 1.66, mira: 1.3, desvio: 0.3, volta: 0, campo: 56 };
+export const CORRENDO: Plano = { distancia: 2.25, altura: 1.62, mira: 1.32, desvio: 0.3, volta: 0, campo: 56 };
 
 /** Câmera de perto, atrás de quem corre. Encosta no jogador quando uma parede entraria na frente. */
 export class AtrasDoOmbro {

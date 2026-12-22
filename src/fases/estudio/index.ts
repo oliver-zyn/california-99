@@ -304,7 +304,7 @@ export default function estudio(ctx: Contexto): Fase {
   }
 
   function escolherPlano(): number {
-    Object.assign(plano, CORRENDO, { distancia: 2.6 });
+    Object.assign(plano, CORRENDO);
     if (jogador.estado === 'preso') {
       Object.assign(plano, { distancia: 2.7, altura: 1.5, mira: 1.2, volta: 0.75, desvio: 0 });
       return 3.4;
@@ -315,8 +315,8 @@ export default function estudio(ctx: Contexto): Fase {
       Object.assign(plano, { distancia: 3.4, altura: 0.5, mira: 1.5, campo: 66 });
       return 6;
     }
-    if (noAr) Object.assign(plano, { distancia: 3.3, campo: 60 });
-    if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: 3.1, campo: 64 });
+    if (noAr) Object.assign(plano, { distancia: 2.9, campo: 59 });
+    if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: 2.6, campo: 59 });
     return 4;
   }
 

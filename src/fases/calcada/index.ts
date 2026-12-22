@@ -281,8 +281,8 @@ export default function calcada(ctx: Contexto): Fase {
       Object.assign(plano, { distancia: 3.3, altura: 0.35, mira: 1.7, campo: 66 });
       return 6;
     }
-    if (noAr) Object.assign(plano, { distancia: 3.3, campo: 60 });
-    if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: 3.15, campo: 64 });
+    if (noAr) Object.assign(plano, { distancia: 2.9, campo: 59 });
+    if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: 2.6, campo: 59 });
     return 4;
   }
 
