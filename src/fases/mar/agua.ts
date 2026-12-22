@@ -174,9 +174,9 @@ export const GRADE = 'fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(
 /**
  * Pele e bicho debaixo d'água. A luz azul que vem de todo lado de cima desenha o corpo, e a cor
  * quente da pele vira ciano, como no clipe. Na fenda sobra só o contorno. Quem encosta na lente some em `some` metros:
- * é a última defesa, porque a câmera e os bichos já se desviam um do outro.
+ * é a última defesa, porque a câmera e os bichos já se desviam um do outro. `seco` escurece o corpo fora d'água.
  */
-export function molharVivo<T extends Material>(material: T, forca = 1, some = 0.7): T {
+export function molharVivo<T extends Material>(material: T, forca = 1, some = 0.7, seco = 1): T {
   return molhar(material, p => {
     p.fragmentShader = p.fragmentShader
       .replace(
@@ -194,10 +194,10 @@ export function molharVivo<T extends Material>(material: T, forca = 1, some = 0.
       vec3 cheia = ${forca.toFixed(2)} * diffuseColor.rgb * vec3(0.42, 0.86, 0.98) * (ceuAzul * ceuAzul * 0.75 + beira * 0.5 * ceuAzul) * (1.0 - 0.72 * escuro);
       // Contraluz: a fresta à frente e o alto acendem só a beira do corpo.
       vec3 contorno = vec3(0.34, 0.80, 0.92) * (diffuseColor.rgb + 0.04) * escuro * (pow(beira, 1.2) * ceuAzul * 3.4 + pow(max(paraCima.y, 0.0), 3.0) * 1.1);
-      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + contorno + ${(forca * 0.22).toFixed(3)} * alto * beira * ceuAzul * (1.0 - 0.7 * escuro), imerso);
+      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + contorno + ${(forca * 0.22).toFixed(3)} * alto * beira * ceuAzul * (1.0 - 0.7 * escuro), imerso) * mix(${seco.toFixed(2)}, 1.0, imerso);
       #include <opaque_fragment>`,
     );
-  }, `${forca} ${some}`, 0.12);
+  }, `${forca} ${some} ${seco}`, 0.12);
 }
 
 const NO_MUNDO = /* glsl */ `

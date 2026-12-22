@@ -286,7 +286,7 @@ export function criarFolhas(fundo: Fundo): InstancedMesh {
       )
       // A folha é fina: a luz de cima passa por ela.
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * 0.34;\n#include <opaque_fragment>');
-  });
+  }, '', 0.24);
   const s = new Sorteio(fundo.semente * 11 + 3);
   const lugares: Matrix4[] = [];
   const cores: number[] = [];
