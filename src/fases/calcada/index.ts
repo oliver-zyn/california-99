@@ -51,13 +51,13 @@ export default function calcada(ctx: Contexto): Fase {
   const rua = new Rua();
   const radar = new RadarDaRua();
   const tela = new AtrasDoOmbro();
-  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.86, cor: '#ffd2a0' });
+  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.86, cor: '#ffdab4' });
   const poeira = new Discos(240, '#e8dcc8');
   const faiscas = new Discos(160, '#ffd23a', true);
   const reflexos = new Reflexos(SOL);
   const filmagem = new Filmagem();
   /** Rebatimento curto: solta o personagem do fundo sem clarear a rua. */
-  const rebatedor = new PointLight('#ffd0b0', 0, 4.5, 1.2);
+  const rebatedor = new PointLight('#f2e0dc', 0, 4.5, 1.2);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   let ceu: Ceu;
   let mapa: Mapa;
@@ -315,8 +315,16 @@ export default function calcada(ctx: Contexto): Fase {
     }
     const fechado = PASSAGENS.some(z => p.z > z - 13 && p.z < z + 1);
     Object.assign(plano, fechado || jogador.rapidez > 7.6 ? ABERTO : PERTO);
-    // No meio da rua a câmera sobe acima dos carros, que passam entre ela e ele.
-    if (CRUZAMENTOS.some(c => Math.abs(p.z - 1 - c) < RUA / 2 + 0.5)) Object.assign(plano, ABERTO, { distancia: 2.5, altura: 2.25 });
+    if (CRUZAMENTOS.some(c => Math.abs(p.z - 1 - c) < RUA / 2 + 0.5)) {
+      Object.assign(plano, ABERTO, { distancia: 2.4, altura: 1.95 });
+      // Um carro vai passar às costas dele: a câmera encosta, para ficar na frente do carro.
+      const atras = transito.carros.filter(c => c.z < p.z - 1.1 && c.z > p.z - 5 && Math.abs(c.x - p.x) < 13).map(c => p.z - c.z - 1.4);
+      if (atras.length) {
+        plano.distancia = limitar(Math.min(...atras), 1.05, 2.4);
+        plano.altura = 1.6;
+        return 7;
+      }
+    }
     if (noAr) Object.assign(plano, { distancia: 2.7, altura: 1.75, campo: 61 });
     return noAr ? 5 : 2.6;
   }
@@ -334,12 +342,8 @@ export default function calcada(ctx: Contexto): Fase {
       return;
     }
     if (momento === 'final') {
-      // Recua com ele e desce: ele, as letras acesas e a fileira de preto.
-      const t = limitar(tempo / 2.6, 0, 1);
-      const k = t * t * (3 - 2 * t);
-      v.set(0.7 + k * 0.5, 1.2 - k * 0.5, visto.z + 2.6 + k * 0.75);
-      w.set(visto.x * 0.6 - k * 0.35, visto.y * 0.6 + 1.4 + k * 0.35, visto.z);
-      camera.mirar({ posicao: v, olhar: w, campo: 50 + k * 6, taxa: Infinity }, dt);
+      filmagem.fechar(tempo / 2.6);
+      filmagem.enquadrar(camera, visto, dt);
       return;
     }
     if (momento === 'atropelado') {
@@ -465,9 +469,10 @@ export default function calcada(ctx: Contexto): Fase {
       v.set(visto.x + 1, 0, visto.z + 14);
       sol.seguir(v);
       const c = camera.three.position;
-      const k = Math.min(0.65, 1.3 / Math.max(0.1, Math.hypot(c.x - visto.x, c.z - visto.z)));
+      const longe = Math.max(0.1, Math.hypot(c.x - visto.x, c.z - visto.z));
+      const k = Math.min(0.65, 1.3 / longe);
       rebatedor.position.set(visto.x + (c.x - visto.x) * k - 0.5, visto.y + 1.9, visto.z + (c.z - visto.z) * k);
-      rebatedor.intensity = filmagem.tomada && filmagem.tomada !== 'salto' ? 1.7 : 2.6;
+      rebatedor.intensity = filmagem.tomada && filmagem.tomada !== 'salto' ? 2.2 : 2.6 * limitar(longe / 1.5, 0.35, 1);
       esconderDaFrente(gente.ativas);
       reflexos.atualizar(camera.three, rua.solVisivel(camera.three.position), dt);
     },

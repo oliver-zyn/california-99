@@ -7,6 +7,7 @@ import { Montagem } from '../src/fases/calcada/kit';
 import { CRUZAMENTOS, DEPOIS_DO_TRECHO, FIM, LADO_DIREITO, LADO_ESQUERDO, paredesDaRua, RUA, sortearMapa, TRECHOS } from '../src/fases/calcada/mapa';
 import { type Avisos, Multidao, type Pessoa } from '../src/fases/calcada/multidao';
 import { Mundo } from '../src/fases/calcada/mundo';
+import { CameraJogo } from '../src/motor/camera';
 import { PASSO } from '../src/motor/laco';
 import { correr, semTravar, vigiarTremida } from './robo';
 
@@ -155,6 +156,28 @@ describe('tomadas da câmera', () => {
       expect(f.comandar(soltar)).toBeCloseTo(-soltar);
       expect(f.comandar(1)).toBe(-1);
     }
+  });
+
+  it('a última tomada segue sem salto depois da estrela, até a pose do fim', () => {
+    const f = new Filmagem();
+    const camera = new CameraJogo();
+    const c = new Corredor(new Mundo());
+    const ultimo = TRECHOS.at(-1)!;
+    c.por(0.6, 0, ultimo.de + 0.1, 0);
+    let antes: Vector3 | null = null;
+    let quadros = 0;
+    for (let i = 0; i < 300; i++) {
+      const correndo = c.posicao.z < FIM - 1;
+      c.passo(PASSO, { ...PARADO, y: correndo ? 1 : 0 }, 0);
+      if (correndo) f.passo(PASSO, c, []);
+      else f.fechar(quadros++ / 150);
+      if (!f.enquadrar(camera, c.posicao, PASSO)) continue;
+      const agora = camera.three.position.clone();
+      if (antes) expect(agora.distanceTo(antes)).toBeLessThan(0.16);
+      antes = agora;
+    }
+    expect(quadros).toBeGreaterThan(150);
+    expect(antes!.z - c.posicao.z).toBeCloseTo(3.35, 2);
   });
 
   it('nenhum obstáculo sorteado cai onde a câmera anda na frente dele', () => {

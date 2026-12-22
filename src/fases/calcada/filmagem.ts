@@ -12,6 +12,7 @@ const FOLGA = 0.8;
 /** Metros do começo do trecho em que a tomada ainda pode abrir. */
 const ENTRADA = 4;
 const DEMAIS = 5;
+const FIM_DA_TOMADA = new Vector3();
 
 type Tomada = Trecho['tomada'] | 'salto';
 
@@ -56,6 +57,7 @@ export class Filmagem {
   /** Sinal do comando de lado: de frente, a direita da tela é a esquerda dele. */
   #sinal = 1;
   #segurando = 0;
+  #fecho = 0;
   readonly #olho = new Vector3();
   readonly #olhar = new Vector3();
 
@@ -79,6 +81,13 @@ export class Filmagem {
 
   largar(): void {
     this.tomada = this.#trecho = null;
+  }
+
+  /** Depois da última estrela: de 0 a 1, a câmera recua e desce até a pose do fim. */
+  fechar(t: number): void {
+    this.tomada = 'final';
+    const k = limitar(t, 0, 1);
+    this.#fecho = k * k * (3 - 2 * k);
   }
 
   passo(dt: number, j: Corredor, pessoas: readonly Pessoa[]): void {
@@ -139,7 +148,9 @@ export class Filmagem {
       const perto = limitar((visto.z - FIM + 8) / 9, 0, 1);
       this.#olho.set(1.25 - perto * 0.55, 0.8 + perto * 0.4, visto.z + 5.2 - perto * 2.6);
       this.#olhar.set(this.#x * 0.6 - 0.5 * (1 - perto), this.#y * 0.6 + 1.75 - perto * 0.35, visto.z);
-      campo = 50;
+      campo = 50 + this.#fecho * 6;
+      this.#olho.lerp(FIM_DA_TOMADA.set(1.2, 0.7, visto.z + 3.35), this.#fecho);
+      this.#olhar.lerp(FIM_DA_TOMADA.set(this.#x * 0.6 - 0.35, this.#y * 0.6 + 1.75, visto.z), this.#fecho);
     } else {
       const [a, b] = POSES[tomada];
       const { de, ate } = this.#trecho ?? { de: 0, ate: 1 };

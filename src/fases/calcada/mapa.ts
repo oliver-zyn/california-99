@@ -240,6 +240,7 @@ export function sortearMapa(semente: number): Mapa {
   for (let i = 0; i < 5; i++) {
     mapa.gente.push({ papel: 'fila', x: -2.3 + i * VAO_DA_FILA, z: MARCOS.onibus + s.entre(-0.12, 0.12), sentido: 1, rapidez: 0.85 });
   }
+  mapa.gente.push({ papel: 'parado', x: 2.2, z: MARCOS.caminhao + 0.8, sentido: 1, rapidez: 0, modelo: 'moca_vestido' });
   por('banca', 1.6, MARCOS.banca);
   por('caixote', 1.5, MARCOS.banca - 2.25);
   mapa.estrelas.push({ x: 1.6, y: 3.75, z: MARCOS.banca });

@@ -110,6 +110,7 @@ export class Rua {
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');
     Object.assign(m('estrela'), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, shininess: 60 });
+    m('estrela').color.setScalar(1.35);
     m('estrela').specular.set('#3a2a24');
     for (const nome of ['vitrine', 'letreiro_luz']) {
       const { map, side } = m(nome);
