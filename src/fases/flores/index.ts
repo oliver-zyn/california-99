@@ -293,6 +293,17 @@ export default function flores(ctx: Contexto): Fase {
     camera.cortar();
   }
 
+  function cair(dt: number): void {
+    if (!noAr) return;
+    vertical -= 15 * dt;
+    posicao.y += vertical * dt;
+    if (posicao.y > 0) return;
+    posicao.y = 0;
+    noAr = false;
+    som.tocar('pouso', { volume: 0.35 });
+    espalhar(8);
+  }
+
   function passoDaCorrida(dt: number): void {
     protegido -= dt;
     trope += dt;
@@ -317,16 +328,7 @@ export default function flores(ctx: Contexto): Fase {
       vertical = 5.4;
       som.tocar('pulo', { volume: 0.7 });
     }
-    if (noAr) {
-      vertical -= 15 * dt;
-      posicao.y += vertical * dt;
-      if (posicao.y <= 0) {
-        posicao.y = 0;
-        noAr = false;
-        som.tocar('pouso', { volume: 0.35 });
-        espalhar(8);
-      }
-    }
+    cair(dt);
     posicao.x += vel.x * dt;
     posicao.z += vel.z * dt;
     for (const a of mata.arvores) {
@@ -671,6 +673,7 @@ export default function flores(ctx: Contexto): Fase {
       else if (momento === 'fim') {
         vel.multiplyScalar(Math.exp(-7 * dt));
         posicao.addScaledVector(vel, dt);
+        cair(dt);
         rumo += giroCurto(rumo, Math.atan2(mata.ultima.x - posicao.x, mata.ultima.z - posicao.z)) * (1 - Math.exp(-8 * dt));
         camera.tremer(dt * 1.9);
         if (tempo > 2.4) {

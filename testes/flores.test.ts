@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { dentroDaMata } from '../src/fases/flores/campo';
 import { DIRIGIVEL, livre, sortearCeu } from '../src/fases/flores/ceu';
 import { BORDA, caminho, FIM, sortearMata } from '../src/fases/flores/mata';
+import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
 import { correr } from './robo';
 
@@ -65,4 +66,57 @@ it('quem não desvia se machuca na queda, mas sempre chega ao campo', async () =
     // Quem não encosta em nada chega à estrela já recuperado do pouso.
     expect(placar.vida).toBeLessThan(0.9);
   }
+}, 60_000);
+
+it('sem vida, a queda acaba o jogo', async () => {
+  const placar = new Placar();
+  placar.vida = 0.05;
+  const { fim, segundos } = await correr('flores', 3, () => ({}), { placar });
+  expect(fim).toBe('falhar');
+  expect(placar.vida).toBe(0);
+  expect(segundos).toBeLessThan(40);
+}, 60_000);
+
+it('o pouso cansa, mas não acaba com quem está quase sem vida', async () => {
+  const placar = new Placar();
+  let noChao = 0;
+  const { fim } = await correr('flores', 1, (passo, { fase, personagem }) => {
+    const { y } = personagem.raiz.position;
+    if (y > 125) placar.vida = 0.1;
+    if (!noChao && passo > 60 && y === 0) noChao = placar.vida;
+    return fase.piloto();
+  }, { placar });
+  expect(noChao).toBeCloseTo(0.1);
+  expect(fim).toBe('concluir');
+}, 60_000);
+
+it('o espinheiro derruba e tira vida', async () => {
+  const placar = new Placar();
+  const [espinho] = sortearMata(1).espinheiros;
+  let perda = 0;
+  let antes = 1;
+  await correr('flores', 1, (_, { fase, personagem }) => {
+    const { x, y, z } = personagem.raiz.position;
+    if (y === 0 && z > 5 && antes - placar.vida > 0.01) {
+      perda = antes - placar.vida;
+      placar.tempo = 0;
+    }
+    antes = placar.vida;
+    if (y > 0 || z > espinho!.z) return fase.piloto();
+    const d = Math.hypot(espinho!.x - x, espinho!.z - z);
+    return { x: (x - espinho!.x) / d, y: (espinho!.z - z) / d };
+  }, { placar });
+  expect(perda).toBeCloseTo(0.08, 1);
+}, 60_000);
+
+it('quem pula na última estrela cai no chão antes do fim', async () => {
+  const { ultima } = sortearMata(1);
+  const { fim, trilha } = await correr('flores', 1, (_, { fase, personagem }) => {
+    const { x, z } = personagem.raiz.position;
+    const falta = Math.hypot(ultima.x - x, ultima.z - z);
+    return falta > 1.8 && falta < 4.5 ? { ...fase.piloto(), pular: true } : fase.piloto();
+  });
+  expect(fim).toBe('concluir');
+  expect(Math.max(...trilha.slice(-30).map(p => p.y))).toBeGreaterThan(0.3);
+  expect(trilha.at(-1)!.y).toBe(0);
 }, 60_000);

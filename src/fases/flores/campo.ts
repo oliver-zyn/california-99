@@ -30,7 +30,7 @@ const TOQUES = 5;
 /** Elipse da mata no chão: meio e meias-medidas. */
 export const MATA = { x: 0, z: 196, meiaX: 82, meiaZ: 104 };
 
-const uniformes = {
+const criarUniformes = () => ({
   tempo: { value: 0 } as IUniform<number>,
   /** Centro (x, z) e raio da florada, em metros. */
   florada: { value: new Vector3(0, 0, -30) },
@@ -40,7 +40,8 @@ const uniformes = {
   mata: { value: new Vector4(MATA.x, MATA.z, MATA.meiaX, MATA.meiaZ) },
   verde: { value: null } as IUniform<unknown>,
   florido: { value: null } as IUniform<unknown>,
-};
+});
+type Uniformes = ReturnType<typeof criarUniformes>;
 
 const COMUM = /* glsl */ `
   uniform vec3 florada;
@@ -51,7 +52,7 @@ const COMUM = /* glsl */ `
     return 1.0 - smoothstep(0.86, 1.06, length((p - mata.xy) / mata.zw));
   }`;
 
-function vestirPlantas(p: WebGLProgramParametersWithUniforms): void {
+function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes): void {
   Object.assign(p.uniforms, uniformes);
   p.vertexShader = p.vertexShader
     .replace(
@@ -107,7 +108,7 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms): void {
     .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
 }
 
-function vestirChao(p: WebGLProgramParametersWithUniforms): void {
+function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes): void {
   Object.assign(p.uniforms, uniformes);
   p.vertexShader = p.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec2 vChao;')
@@ -159,12 +160,12 @@ export class Campo extends Group {
   readonly #frustum = new Frustum();
   readonly #m = new Matrix4();
   readonly #esfera = new Sphere(new Vector3(), LADO * 0.75);
-  readonly uniformes = uniformes;
+  readonly uniformes = criarUniformes();
 
   constructor() {
     super();
     const plantas = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
-    plantas.onBeforeCompile = vestirPlantas;
+    plantas.onBeforeCompile = p => vestirPlantas(p, this.uniformes);
     for (const nivel of [0, 1, 2] as Detalhe[]) {
       const malhas = Array.from({ length: VARIANTES }, (_, variante) => {
         const malha = new InstancedMesh(criarCanteiro(variante + 1, LADO, nivel), plantas, VAGAS[nivel]);
@@ -181,27 +182,24 @@ export class Campo extends Group {
     const chao = new MeshLambertMaterial();
     const verde = pintarDeCima(1024, 12, false);
     const florido = pintarDeCima(1024, 12, true);
-    uniformes.verde.value = verde;
-    uniformes.florido.value = florido;
+    this.uniformes.verde.value = verde;
+    this.uniformes.florido.value = florido;
     chao.userData['texturas'] = [verde, florido];
-    chao.onBeforeCompile = vestirChao;
+    chao.onBeforeCompile = p => vestirChao(p, this.uniformes);
     const plano = new Mesh(new PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), chao);
     plano.receiveShadow = true;
     plano.frustumCulled = false;
     this.add(plano);
-    uniformes.tempo.value = 0;
-    uniformes.florada.value.set(0, 0, -30);
-    for (const t of uniformes.toques.value) t.set(0, 0, 0.001, 0);
   }
 
   /** Deita as flores em volta de um ponto do corpo. `forca` 0 solta. */
   tocar(i: number, x: number, z: number, raio: number, forca: number): void {
-    uniformes.toques.value[i]!.set(x, z, raio, forca);
+    this.uniformes.toques.value[i]!.set(x, z, raio, forca);
   }
 
   /** Escolhe os canteiros à vista. Chame depois de mover a câmera. */
   atualizar(camera: PerspectiveCamera, dt: number): void {
-    uniformes.tempo.value += dt;
+    this.uniformes.tempo.value += dt;
     const usados = this.#niveis.map(() => [0, 0]);
     const olho = camera.position;
     if (olho.y < ALCANCE[2]) {
