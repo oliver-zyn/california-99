@@ -11,6 +11,7 @@ import {
   MeshLambertMaterial,
   Quaternion,
   Vector3,
+  type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { TAU, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
@@ -48,41 +49,147 @@ function fita(tiras: number, partes: number, largura: number): BufferGeometry {
   return g;
 }
 
-/** As lâminas afinam e somem entre a lente e o jogador, e também coladas na lente: nenhuma o esconde. */
-const ABRE = /* glsl */ `
-  vec3 ateEle = quem - cameraPosition;
-  float noCaminho = clamp(dot(daCamera, ateEle) / max(dot(ateEle, ateEle), 0.01), 0.0, 1.0);
-  diffuseColor.a *= smoothstep(0.7, 1.9, length(vViewPosition)) * smoothstep(0.75, 1.35, length(daCamera - ateEle * noCaminho));
-  #include <alphatest_fragment>`;
+/**
+ * Quem está rente à lente ou entre ela e o jogador some inteiro, aos poucos. Recortar só o pedaço perto deixaria tocos de
+ * topo reto no meio da água. `perto` é a distância da planta à linha entre a câmera e o jogador.
+ */
+const SOME_INTEIRA = /* glsl */ `
+  uniform vec3 quem;
+  varying float vInteira;
+  float daLinha(vec3 p) {
+    vec3 ate = quem - cameraPosition;
+    vec3 d = p - cameraPosition;
+    return length(d - ate * clamp(dot(d, ate) / max(dot(ate, ate), 0.01), 0.0, 1.0));
+  }`;
+const MOSTRA = 'vInteira = smoothstep(1.2, 2.5, perto - instanceMatrix[0][0] * 0.35);\n if (vInteira <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
 
 /** Balanço de planta presa no chão: a ponta vai mais longe e atrasa em relação à base. */
 const BALANCO = /* glsl */ `
-  float alto = instanceMatrix[1][1];
-  vec3 raizDaPlanta = instanceMatrix[3].xyz;
-  float fase = raizDaPlanta.x * 0.21 + raizDaPlanta.z * 0.17;
-  float h = position.y;
-  float dobra = h * h * alto;
-  // A corrente deita todas para o mesmo lado; a base cede pouco e a ponta chega por último.
-  vec2 vai = vec2(0.93, 0.36) * (0.16 * h + 0.50 * h * h) * alto * inclina * (0.85 + 0.3 * fract(fase * 3.7));
-  vai += vec2(0.93, 0.36) * sin(tempo * 0.62 + fase - h * 2.8) * dobra * 0.07;
-  vai += vec2(-0.36, 0.93) * sin(tempo * 0.47 + fase * 1.7 - h * 3.4) * dobra * 0.05;`;
+  uniform float tempo, inclina;
+  vec2 pende(float h, vec3 raiz, float alto) {
+    float fase = raiz.x * 0.21 + raiz.z * 0.17;
+    float dobra = h * h * alto;
+    // A corrente deita todas para o mesmo lado, umas mais que as outras; a base cede pouco e a ponta chega por último.
+    vec2 vai = vec2(0.93, 0.36) * (0.10 * h + 0.50 * h * h) * alto * inclina * (0.45 + 0.9 * fract(fase * 3.7));
+    vai += vec2(0.93, 0.36) * sin(tempo * 0.62 + fase - h * 2.8) * dobra * 0.07;
+    vai += vec2(-0.36, 0.93) * sin(tempo * 0.47 + fase * 1.7 - h * 3.4) * dobra * 0.05;
+    return vai;
+  }`;
 
-function materialDePlanta(textura: ReturnType<typeof pintarTextura>, inclina: number, corte = 0.4): MeshLambertMaterial {
-  return molhar(new MeshLambertMaterial({ map: textura, alphaTest: corte, alphaToCoverage: true, side: DoubleSide }), p => {
+function some(p: WebGLProgramParametersWithUniforms): void {
+  p.fragmentShader = p.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vInteira;')
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = vInteira;');
+}
+
+function materialDePlanta(inclina: number): MeshLambertMaterial {
+  return molhar(new MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true, side: DoubleSide }), p => {
     p.uniforms['inclina'] = { value: inclina };
     p.vertexShader = p.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float tempo, inclina;')
+      .replace('#include <common>', `#include <common>\n${BALANCO}\n${SOME_INTEIRA}`)
       .replace(
         '#include <project_vertex>',
-        `${BALANCO}
+        `vec3 raiz = instanceMatrix[3].xyz;
+        float alto = instanceMatrix[1][1];
+        vec2 vai = pende(position.y, raiz, alto);
         vec4 noLugar = instanceMatrix * vec4(transformed, 1.0);
         noLugar.xz += vai;
         noLugar.y -= dot(vai, vai) / max(alto, 0.5) * 0.45;
         vec4 mvPosition = modelViewMatrix * noLugar;
-        gl_Position = projectionMatrix * mvPosition;`,
+        gl_Position = projectionMatrix * mvPosition;
+        float naAltura = clamp((min(cameraPosition.y, quem.y) - raiz.y) / alto, 0.0, 1.0);
+        vec2 aoLado = pende(naAltura, raiz, alto);
+        float perto = daLinha(raiz + vec3(aoLado.x, naAltura * alto, aoLado.y));
+        ${MOSTRA}`,
       );
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 quem;').replace('#include <alphatest_fragment>', ABRE);
+    some(p);
   });
+}
+
+/** Junta tiras que afinam até a ponta. Cada ponto traz o meio, para que lado a tira se abre e a meia largura. */
+class Tiras {
+  readonly #p: number[] = [];
+  readonly #n: number[] = [];
+  readonly #c: number[] = [];
+  readonly #indices: number[] = [];
+
+  tira(pontos: readonly { em: Vector3; abre: Vector3; meia: number }[], normal: Vector3, luz: (t: number) => number): void {
+    const base = this.#p.length / 3;
+    const fim = pontos.length - 1;
+    pontos.forEach(({ em, abre, meia }, i) => {
+      for (const l of i === fim ? [0] : [-1, 1]) {
+        this.#p.push(em.x + abre.x * meia * l, em.y + abre.y * meia * l, em.z + abre.z * meia * l);
+        this.#n.push(normal.x + abre.x * l * 0.35, normal.y, normal.z + abre.z * l * 0.35);
+        const k = luz(i / fim);
+        this.#c.push(0.17 * k, 0.42 * k, 0.26 * k);
+      }
+      const k = base + i * 2;
+      if (i < fim - 1) this.#indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      else if (i < fim) this.#indices.push(k, k + 1, k + 2);
+    });
+  }
+
+  entregar(): BufferGeometry {
+    const g = new BufferGeometry();
+    for (const [nome, dados] of [['position', this.#p], ['normal', this.#n], ['color', this.#c]] as const) {
+      g.setAttribute(nome, new BufferAttribute(new Float32Array(dados), 3));
+    }
+    g.setIndex(this.#indices);
+    return g;
+  }
+}
+
+/** Metros de altura para os quais as folhas do ramo foram desenhadas. */
+const ALTO_DO_RAMO = 10;
+
+/** Ramo de alga de altura 1: talo ondulado e folhas compridas que sobem dos lados e acabam em ponta. */
+function criarRamo(semente: number, folhas: number): BufferGeometry {
+  const s = new Sorteio(semente);
+  const tiras = new Tiras();
+  const [f1, f2, curva] = [s.valor() * TAU, s.valor() * TAU, s.entre(0.28, 0.5)];
+  const talo = (y: number) => new Vector3(Math.sin(y * 5.2 + f1) * curva * y, y, Math.sin(y * 4.1 + f2) * curva * y);
+  const nos = Array.from({ length: 15 }, (_, i) => i / 14);
+  // Duas tiras em cruz: o talo tem espessura de qualquer lado.
+  for (const abre of [new Vector3(1, 0, 0), new Vector3(0, 0, 1)]) {
+    tiras.tira(nos.map(y => ({ em: talo(y), abre, meia: 0.05 * (1 - y * 0.75) })), new Vector3(0, 0.8, 0), y => 0.45 + 0.4 * y);
+  }
+  const [dir, abre, em] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < folhas; i++) {
+    const y = misturar(0.05, 0.96, (i + s.entre(0, 0.7)) / folhas);
+    // Folhas alternadas em volta do talo, menores na ponta.
+    const a = i * 2.4 + s.entre(-0.5, 0.5);
+    const longa = s.entre(0.75, 1.25) * (1 - 0.45 * y);
+    const sobe = (s.entre(0.8, 1.9) * (1 - 0.3 * y)) / ALTO_DO_RAMO;
+    const [larga, torce, claro] = [s.entre(0.055, 0.1), s.entre(-0.5, 0.5), s.entre(0.6, 1.3)];
+    dir.set(Math.sin(a), 0, Math.cos(a));
+    abre.set(Math.cos(a + torce), 0.03, -Math.sin(a + torce));
+    const pontos = [0, 0.22, 0.48, 0.76, 1].map(t => {
+      // Sai de lado, sobe junto do talo e a ponta torna a cair para fora.
+      em.copy(talo(y)).addScaledVector(dir, longa * (0.75 * t ** 0.7 + 0.25 * t * t));
+      em.addScaledVector(abre, Math.sin(t * 3 + f1 + i) * 0.1 * t);
+      em.y += sobe * (t - 0.28 * t * t);
+      return { em: em.clone(), abre: abre.clone(), meia: larga * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88) ** 0.8) };
+    });
+    tiras.tira(pontos, new Vector3(dir.x * 0.4, 0.75, dir.z * 0.4), t => claro * (0.6 + 0.35 * y + 0.35 * t));
+  }
+  return tiras.entregar();
+}
+
+/** Tufo de capim de altura 1: lâminas finas que saem do mesmo pé e se abrem. */
+function criarTufo(semente: number, laminas: number): BufferGeometry {
+  const s = new Sorteio(semente);
+  const tiras = new Tiras();
+  for (let i = 0; i < laminas; i++) {
+    const a = (i / laminas) * TAU + s.entre(-0.4, 0.4);
+    const [alto, abre, sai, claro] = [s.entre(0.45, 1), s.entre(0.15, 0.6), s.entre(0, 0.22), s.entre(0.6, 1.3)];
+    const lado = new Vector3(Math.cos(a), 0, -Math.sin(a));
+    const pontos = [0, 0.5, 1].map(t => {
+      const r = sai + abre * t * t;
+      return { em: new Vector3(Math.sin(a) * r, alto * t * (1 - 0.18 * t * abre), Math.cos(a) * r), abre: lado, meia: 0.034 * (1 - 0.35 * t) };
+    });
+    tiras.tira(pontos, new Vector3(Math.sin(a) * 0.3, 0.85, Math.cos(a) * 0.3), t => claro * (0.45 + 0.75 * t));
+  }
+  return tiras.entregar();
 }
 
 function plantar(
@@ -107,96 +214,51 @@ function plantar(
 
 type Planta = Parameters<typeof plantar>[2][number];
 
-/** Lâminas compridas que se sobrepõem, cada uma com a sua curva. A transparência cai macia na beira. */
-function pintarLaminas(largura: number, quantas: number, grosso: [number, number], semente: number) {
-  const s = new Sorteio(semente);
-  const laminas = Array.from({ length: quantas }, (_, i) => ({
-    meio: (i + s.entre(0.2, 0.8)) / quantas, topo: s.entre(0.55, 0.99), torto: s.entre(-0.10, 0.10), onda: s.entre(0.006, 0.022),
-    ritmo: s.entre(4, 9), fase: s.valor() * TAU, grosso: s.entre(...grosso), luz: s.entre(0.45, 1.15),
-  }));
-  return pintarTextura(largura, 512, (u, v) => {
-    let [a, luz] = [0, 0.6];
-    for (const l of laminas) {
-      if (v >= l.topo) continue;
-      const t = v / l.topo;
-      const x = l.meio + l.torto * v * v + Math.sin(v * l.ritmo + l.fase) * l.onda;
-      const largo = l.grosso * Math.min(1, 0.35 + t * 3) * (1 - t ** 3 * 0.92);
-      const d = Math.abs(u - x) / largo;
-      if (d >= 1.5) continue;
-      const forma = limitar((1.5 - d) * 1.6, 0, 1);
-      if (forma < a) continue;
-      a = forma;
-      luz = l.luz * (0.55 + 0.5 * v + 0.25 * limitar(1 - d * 3, 0, 1)) * (0.88 + 0.24 * ruido(u * 40, v * 30, semente));
-    }
-    // Presas no chão e soltas no alto.
-    return [0.16 * luz, 0.38 * luz, 0.24 * luz, a * limitar((1 - v) * 20, 0, 1)];
-  });
+const [RAMOS, TUFOS] = [4, 3];
+
+/** O ponto mais baixo do chão em volta de `x` e `z`: planta fincada ali não mostra a base nem na encosta. */
+function pe(fundo: Fundo, x: number, z: number, raio: number): number {
+  let y = fundo.altura(x, z);
+  for (let i = 0; i < 6; i++) y = Math.min(y, fundo.altura(x + Math.sin(i * 1.05) * raio, z + Math.cos(i * 1.05) * raio));
+  return y;
 }
 
-const pintarCapim = () => {
-  const s = new Sorteio(19);
-  const folhas = Array.from({ length: 17 }, () => ({
-    meio: s.entre(0.1, 0.9), topo: s.entre(0.35, 0.98), torto: s.entre(-0.24, 0.24), grosso: s.entre(0.010, 0.020), luz: s.entre(0.55, 1.2),
-  }));
-  return pintarTextura(256, 128, (u, v) => {
-    let luz = 0;
-    for (const f of folhas) {
-      if (v >= f.topo) continue;
-      const d = Math.abs(u - f.meio - f.torto * v * v);
-      if (d < f.grosso * (1.1 - v / f.topo) + 0.0035) luz = f.luz * (0.5 + 0.75 * v);
-    }
-    return [0.20 * (luz || 0.7), 0.42 * (luz || 0.7), 0.30 * (luz || 0.7), luz ? 1 : 0];
-  });
-};
-
-/** Cortinas de algas ao fundo, touceiras soltas mais à frente e capim no chão. */
+/** Touceiras de ramos dos dois lados, mais juntas longe do caminho, e capim no chão. */
 export function criarAlgas(fundo: Fundo): Group {
   const grupo = new Group();
   const s = new Sorteio(fundo.semente * 7 + 1);
-  const cortinas: Planta[] = [];
-  const fios: Planta[] = [];
+  const ramos: Planta[] = [];
   const capim: Planta[] = [];
-  const por = (lista: Planta[], x: number, z: number, alto: number, largo: number, giro: number, tom: number) => {
-    const y = fundo.altura(x, z) - 0.4;
-    // Na boca e na mata a ponta não chega à superfície.
-    lista.push({ x, y, z, giro, alto: Math.min(alto, -8 - y), largo, tom });
-  };
-  /** Camadas de cortina dos dois lados, cada vez mais densas longe do caminho. */
-  const cortina = (de: number, ate: number, quantas: number, alto: [number, number], folga: number) => {
-    for (let i = 0; i < quantas; i++) {
-      const z = s.entre(de, ate);
-      const lado = i % 2 ? 1 : -1;
-      const largo = fundo.meiaLargura(z);
-      const x = fundo.centro(z) + lado * misturar(largo * 0.4, largo + 1, s.valor() ** 0.7);
-      if (Math.abs(x - fundo.caminho(z)) < folga) continue;
-      por(cortinas, x, z, s.entre(...alto), s.entre(2.6, 4.2), s.entre(-0.55, 0.55), s.entre(0.5, 1.05));
-    }
-  };
+  /** `quantas` touceiras entre `de` e `ate`, a mais de `folga` metros do caminho. */
   const touceira = (de: number, ate: number, quantas: number, alto: [number, number], folga: number) => {
     for (let i = 0; i < quantas; i++) {
-      const meio = fundo.semear(s, de, ate, 0);
-      if (Math.abs(meio.x - fundo.caminho(meio.z)) < folga) continue;
+      const zz = misturar(de, ate, (i + s.valor()) / quantas);
+      const lado = i % 2 ? 1 : -1;
+      const largo = fundo.meiaLargura(zz);
+      const xx = fundo.centro(zz) + lado * misturar(largo * 0.2, largo, s.valor() ** 0.8);
       for (let k = s.inteiro(2, 4); k > 0; k--) {
-        por(fios, meio.x + s.entre(-1.2, 1.2), meio.z + s.entre(-1.2, 1.2), s.entre(...alto), s.entre(0.5, 0.95), s.valor() * TAU, s.entre(0.7, 1.3));
+        const [x, z] = [xx + s.entre(-1.7, 1.7), zz + s.entre(-1.7, 1.7)];
+        if (Math.abs(x - fundo.caminho(z)) < folga) continue;
+        const y = pe(fundo, x, z, 0.3) - 0.3;
+        // Na boca e na mata a ponta não chega à superfície.
+        ramos.push({ x, y, z, giro: s.valor() * TAU, alto: Math.min(s.entre(...alto), -8 - y), largo: s.entre(0.8, 1.35), tom: s.entre(0.55, 1.2) });
       }
     }
   };
-  cortina(-4, FENDA, 18, [8, 13], 7);
-  cortina(NAUFRAGIO + 8, FLORESTA, 40, [9, 15], 9);
-  cortina(FLORESTA, FIM + 2, 110, [12, 20], 5.5);
-  touceira(-10, FENDA, 9, [5, 9], 4.5);
-  touceira(NAUFRAGIO + 6, FLORESTA, 16, [6, 12], 4);
-  touceira(FLORESTA, FIM - 40, 16, [8, 15], 3.4);
+  touceira(-10, FENDA, 9, [6, 11], 4.5);
+  touceira(NAUFRAGIO + 6, FLORESTA, 20, [7, 13], 4.5);
+  touceira(FLORESTA, FIM - 40, 16, [10, 18], 3.6);
   // No fim abre uma clareira: é ali que se monta no tubarão.
-  touceira(FIM - 40, FIM - 4, 9, [7, 12], 7);
+  touceira(FIM - 40, FIM + 2, 40, [10, 18], 7);
   for (let i = 0; i < 2400; i++) {
     const l = s.chance(0.25) ? fundo.semear(s, -14, BAIA - 2, 1) : fundo.semear(s, NAUFRAGIO, FIM, 1);
     if (ruido(l.x / 7, l.z / 7, fundo.semente + 70) < 0) continue;
-    capim.push({ ...l, y: l.y - 0.08, alto: s.entre(0.4, 1.25), largo: s.entre(0.4, 0.9), tom: s.entre(0.6, 1.3) });
+    const largo = s.entre(0.45, 0.95);
+    capim.push({ ...l, y: pe(fundo, l.x, l.z, largo * 0.25) - 0.05, alto: s.entre(0.35, 1.1), largo, tom: s.entre(0.6, 1.3) });
   }
-  grupo.add(plantar(fita(1, 16, 1), materialDePlanta(pintarLaminas(512, 26, [0.008, 0.021], 5), 1), cortinas));
-  grupo.add(plantar(fita(2, 16, 1), materialDePlanta(pintarLaminas(128, 6, [0.03, 0.075], 11), 1), fios));
-  grupo.add(plantar(fita(3, 3, 0.9), materialDePlanta(pintarCapim(), 0.6), capim));
+  const [dosRamos, doCapim] = [materialDePlanta(0.85), materialDePlanta(0.5)];
+  for (let i = 0; i < RAMOS; i++) grupo.add(plantar(criarRamo(31 + i * 7, 26), dosRamos, ramos.filter((_, k) => k % RAMOS === i)));
+  for (let i = 0; i < TUFOS; i++) grupo.add(plantar(criarTufo(5 + i * 3, 10), doCapim, capim.filter((_, k) => k % TUFOS === i)));
   return grupo;
 }
 
@@ -212,7 +274,15 @@ export function criarFiapos(fundo: Fundo, quantos = 64): InstancedMesh {
   });
   const material = molhar(new MeshLambertMaterial({ map: mapa, alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide }), p => {
     p.vertexShader = p.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float tempo;')
+      .replace('#include <common>', `#include <common>\nuniform float tempo;\n${SOME_INTEIRA}`)
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec3 raiz = instanceMatrix[3].xyz;
+        vec3 eixo = instanceMatrix[1].xyz;
+        float perto = daLinha(raiz + eixo * clamp(dot(cameraPosition - raiz, eixo) / dot(eixo, eixo), 0.0, 1.0));
+        ${MOSTRA}`,
+      )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -220,7 +290,9 @@ export function criarFiapos(fundo: Fundo, quantos = 64): InstancedMesh {
         transformed.x += sin(position.y * 4.0 + tempo * 0.8 + f) * 0.22;
         transformed.z += (position.y - 0.5) * (position.y - 0.5) * 0.5 + sin(position.y * 3.0 - tempo * 0.6 + f) * 0.12;`,
       );
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 quem;').replace('#include <alphatest_fragment>', ABRE);
+    p.fragmentShader = p.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vInteira;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= vInteira;');
   });
   const malha = new InstancedMesh(fita(1, 10, 1), material, quantos);
   const q = new Quaternion();
