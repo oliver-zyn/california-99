@@ -637,8 +637,12 @@ export default function floresta(ctx: Contexto): Fase {
       posarAPe();
       carrinho.por(0, 0);
       porCarrinho();
-      guardar();
-      guardar();
+      const vivos = { urso, turma, escalada, carrinho };
+      // Duas vezes: a tela de abertura já desenha, e o desenho mistura a posição de antes com a de agora.
+      for (let i = 0; i < 2; i++) {
+        guardar();
+        cenario.passo(0, vivos);
+      }
       visto.copy(agora.posicao);
       tela.cortar(agora.posicao, 0, VISTA.trilha);
       momento = ctx.quieto ? 'mata' : 'abertura';
