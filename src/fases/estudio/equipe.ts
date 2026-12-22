@@ -306,10 +306,10 @@ export class Equipe {
   /** Tira do desenho quem está atrás da câmera e quem ficaria com a lente dentro do corpo. */
   enquadrar(camera: PerspectiveCamera): void {
     camera.getWorldDirection(olhar);
-    for (const { figura } of this.ativas) {
+    for (const { figura, persegue } of this.ativas) {
       const { x, z } = figura.raiz.position;
       const [dx, dz] = [x - camera.position.x, z - camera.position.z];
-      if (dx * olhar.x + dz * olhar.z < -1.5 || Math.hypot(dx, dz) < 0.5) figura.raiz.visible = false;
+      if (dx * olhar.x + dz * olhar.z < -1.5 || Math.hypot(dx, dz) < (persegue ? 1.25 : 0.6)) figura.raiz.visible = false;
     }
   }
 }

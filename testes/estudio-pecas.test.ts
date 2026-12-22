@@ -1,7 +1,6 @@
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Corredor, PARADO } from '../src/fases/calcada/corredor';
-
 import { Mundo } from '../src/fases/calcada/mundo';
 import { Elenco } from '../src/fases/estudio/elenco';
 import { Equipe } from '../src/fases/estudio/equipe';

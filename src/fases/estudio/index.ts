@@ -28,7 +28,7 @@ const LATITUDE = 34.08;
 const COMECO = 2;
 const ABERTURA = 3;
 /** Onde ele para no fim: entre o quadro e o esboço, sem tapar nenhum dos dois. */
-const PARADA = { x: CAVALETE.x - 1.15, z: CAVALETE.z - 2.1 } as const;
+const PARADA = { x: CAVALETE.x - 1.45, z: CAVALETE.z - 1.95 } as const;
 /** Para onde ele olha parado: de lado para a câmera, de frente para o quadro. */
 const RUMO_FINAL = 0.72;
 const FINAL = 5.2;
@@ -362,11 +362,11 @@ export default function estudio(ctx: Contexto): Fase {
     if (momento === 'abertura') {
       planoDoTrecho(s, plano);
       if (tempo < 1.6) {
-        // Do chão, com ele passando rente à lente.
+        // De frente e do chão, recuando mais devagar do que ele chega.
         const t = tempo / 1.6;
-        v.set(visto.x + 0.85 - t * 0.35, 0.32 + t * 0.7, visto.z - 2.5 + t * 0.35);
-        w.set(visto.x + 0.1, 1.3, visto.z + 1);
-        camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: Infinity }, dt);
+        v.set(0.95 + t * 0.2, 0.34 + t * 0.2, COMECO + 4.7 + t * 1.7);
+        w.set(visto.x + 0.1, 1.2, visto.z);
+        camera.mirar({ posicao: v, olhar: w, campo: 50, taxa: Infinity }, dt);
         tela.cortar(0, visto, { ...plano, distancia: 2.2 });
       } else tela.mirar(camera, visto, 0, plano, mundo, dt, 2);
       return;
@@ -377,21 +377,26 @@ export default function estudio(ctx: Contexto): Fase {
         // Ainda atrás da equipe, com a câmera de cinema cortada pela borda.
         v.set(CAVALETE.x - 3.1, 1.35, CAVALETE.z - 8.2);
         w.set(CAVALETE.x - 0.9, 1.45, CAVALETE.z - 1);
-        camera.mirar({ posicao: v, olhar: w, campo: 44, taxa: tempo < 0.05 ? Infinity : 5 }, dt);
+        camera.mirar({ posicao: v, olhar: w, campo: 44, taxa: 5 }, dt);
         return;
       }
-      v.set(CAVALETE.x - 2.1 + t * 0.35, 1.25 + t * 0.1, CAVALETE.z - 5.9 + t * 0.7);
-      w.set(CAVALETE.x - 0.35, 1.42, CAVALETE.z - 0.6);
+      v.set(CAVALETE.x - 1.15 + t * 0.2, 1.25 + t * 0.1, CAVALETE.z - 6.1 + t * 0.8);
+      w.set(CAVALETE.x - 0.45, 1.42, CAVALETE.z - 0.6);
       camera.mirar({ posicao: v, olhar: w, campo: 46, taxa: Infinity }, dt);
       return;
     }
     const taxa = momento === 'expulso' ? 3 : escolherPlano();
     const rumo = trilho.rumo(s + 0.5);
-    tela.mirar(camera, visto, rumo, plano, mundo, dt, taxa, 3);
+    // A câmera atrasa. Quem salta ou corta de lado sairia do quadro se ela não mirasse um pouco adiante.
+    const { velocidade } = jogador;
+    const [dx, dz] = [Math.cos(tela.rumo), -Math.sin(tela.rumo)];
+    const deLado = (velocidade.x * dx + velocidade.z * dz) * 0.06;
+    const alvo = v.set(visto.x + dx * deLado, Math.max(0, visto.y + velocidade.y * 0.09), visto.z + dz * deLado);
+    tela.mirar(camera, alvo, rumo, plano, mundo, dt, taxa, 3);
     if (momento !== 'corrida') return;
     if (filmagem.filmar(camera, { jogador, visto, sala, perigo: perigoAdiante() }, dt) !== 'volta') return;
-    tela.cortar(tela.rumo, visto, plano);
-    tela.mirar(camera, visto, rumo, plano, mundo, 0, taxa, 3);
+    tela.cortar(tela.rumo, alvo, plano);
+    tela.mirar(camera, alvo, rumo, plano, mundo, 0, taxa, 3);
   }
 
   return {

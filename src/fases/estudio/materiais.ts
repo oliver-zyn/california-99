@@ -35,7 +35,7 @@ export function vestirEstudio(daRua: ReadonlyMap<string, Material>, doEstudio: R
   };
   const vertexColors = true;
   // Pano pintado: a luz do palco só reforça o que já brilha.
-  novo('nebulosa', new MeshPhongMaterial({ map: mapa('nebulosa'), vertexColors, emissive: '#c4bcc0', emissiveMap: mapa('nebulosa'), specular: '#000000' }));
+  novo('nebulosa', new MeshPhongMaterial({ map: mapa('nebulosa'), vertexColors, emissive: '#fff4ec', emissiveIntensity: 1.5, emissiveMap: mapa('nebulosa'), specular: '#000000' }));
   novo('jato', new MeshBasicMaterial({ map: mapa('jato'), vertexColors, blending: AdditiveBlending, transparent: true, depthWrite: false }));
   novo('placa_luz', new MeshBasicMaterial({ map: mapa('placa_luz'), vertexColors }));
   novo('placa', new MeshPhongMaterial({ map: mapa('placa'), vertexColors, specular: '#242424', shininess: 24 }));

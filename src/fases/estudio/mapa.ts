@@ -222,6 +222,8 @@ export function sortearMapa(semente: number): Mapa {
 
   // ------------------------------------------------ pátio
   for (const lado of [-1, 1]) por('patio', 'pilar', lado * 4.5, 24, [0.95, 0.95, 4]);
+  por('patio', 'van', 3.6, -7.4, [0.98, 2.45, 1.95], -0.08, { tinta: '#d8d4c8' });
+  por('patio', 'carro_2', -3.5, -5.6, [0.92, 2.3, 1.2], 0.1, { tinta: '#c8202a' });
   por('patio', 'guarita', 4.75, CANCELA + 2.2, [1.2, 1.4, 3.2]);
   m.solidos.push({ x: 0, z: CANCELA, hx: 5, hz: 0.09, topo: 1.02, base: 0.6 });
   por('patio', 'moto', 3.3, 38.4, [0.45, 1.05, 1.1], 0.5);
@@ -335,6 +337,9 @@ export function sortearMapa(semente: number): Mapa {
   equipar('cozinha', 'bandeira', -20.9, 141.4, -26, 143);
   equipar('cozinha', 'escada', -28.6, 138, -25, 142);
   figurar('cozinha', 'moca_mochila', -27.8, 142.6, -23, 139, 'cruzado');
+  equipar('cozinha', 'refletor_grande', -27.3, 147.3, -24, 141);
+  sentar('cozinha', 'tecnico', -29.4, 146.8, -24, 143);
+  figurar('cozinha', 'rapaz', -22.4, 140.2, -25, 144, 'cruzado');
   m.vaivens.push({ peca: 'carrinho', sala: 'cozinha', de: [-31.6, 129.7], ate: [-24, 129.7], hx: 0.85, hz: 0.5, topo: 1.0, base: 0, periodo: 7, fase: s.valor() * 7 });
   m.gente.push({ papel: 'pega', modelo: 'cozinheiro', sala: 'cozinha', x: -25.4 + s.entre(-0.6, 0.6), z: 134.2, rumo: COSTAS });
   m.estrelas.push({ x: -30.8, y: 3.0, z: 132.6 });
@@ -375,8 +380,8 @@ export function sortearMapa(semente: number): Mapa {
   // ------------------------------------------------ ateliê
   por('atelie', 'cavalete_mona', CAVALETE.x, CAVALETE.z, [1.0, 0.7, 2.4], 0.1);
   por('atelie', 'cavalete_esboco', CAVALETE.x - 2.2, CAVALETE.z + 0.25, [0.9, 0.7, 2.4], -0.16);
-  por('atelie', 'helice', 42.6, 169.4, [1.95, 1.95, 0.5]);
-  figurar('atelie', 'mestre', CAVALETE.x + 1.75, CAVALETE.z - 0.5, CAVALETE.x - 0.6, CAVALETE.z - 2.6, 'prancheta');
+  por('atelie', 'helice', 41.8, 170.9, [1.95, 1.95, 0.5]);
+  figurar('atelie', 'mestre', CAVALETE.x + 1.35, CAVALETE.z - 0.95, CAVALETE.x - 0.6, CAVALETE.z - 2.6, 'prancheta');
   equipar('atelie', 'camera_tripe', 32.6, 166.4, 37, 173, { escala: 1.35 });
   figurar('atelie', 'tecnico', 32, 165.1, 33, 167, 'filma');
   equipar('atelie', 'refletor_grande', 31.6, 168.8, 37, 173);
@@ -385,7 +390,7 @@ export function sortearMapa(semente: number): Mapa {
   figurar('atelie', 'executivo', 31, 157.4, 35, 165, 'cruzado');
   sentar('atelie', 'senhor', 39.6, 163.8, 38, 172);
   equipar('atelie', 'refletor_grande', 40.6, 160.6, 37, 170);
-  por('atelie', 'mesa_de_tintas', 41.4, 173.6, [1.2, 0.55, 0.85], 0.1);
+  por('atelie', 'mesa_de_tintas', 43.8, 173.7, [1.2, 0.55, 0.85], 0.1);
   por('atelie', 'busto', 33.2, 173.4, [0.4, 0.4, 1.7], -0.5);
   por('atelie', 'busto', 45.8, 160, [0.4, 0.4, 1.7], 1.5);
   equipar('atelie', 'escada', 45, 156.4, 40, 160);

@@ -33,21 +33,21 @@ export const FOCOS: readonly Foco[] = [
   // cozinha
   { de: [-20.9, 6.6, 119.6], ate: [-29.4, 0.9, 128.4], cor: '#fff2d4', forca: 1.35, abre: 0.62, ar: 0.35 },
   { de: [-24.6, 6.4, 127], ate: [-31, 2.2, 136], cor: '#ffe49a', forca: 0.95, abre: 0.6 },
-  { de: [-21, 6, 138.4], ate: [-25.6, 0.6, 147], cor: '#e4eeff', forca: 0.95, abre: 0.55, ar: 0.4 },
+  { de: [-21, 6, 138.4], ate: [-25.6, 0.6, 147], cor: '#e4eeff', forca: 1.15, abre: 0.55, ar: 0.4 },
   { de: [-15, 5.2, 149.6], ate: [-21.4, 0, 146.4], cor: '#ffb478', forca: 0.7, abre: 0.5 },
   // castelo
-  { de: [-6.6, 7.6, 150.2], ate: [-10.8, 0, 146], cor: '#d4deff', forca: 1.2, abre: 0.42, ar: 0.7 },
-  { de: [0.6, 7.6, 143], ate: [-1.4, 0, 147.4], cor: '#ffdcb0', forca: 0.8, abre: 0.4, ar: 0.4 },
-  { de: [11.4, 7.6, 150], ate: [7, 0, 145.8], cor: '#c4d0ff', forca: 1.0, abre: 0.4, ar: 0.6 },
-  { de: [13.4, 6, 142.6], ate: [12, 0, 148], cor: '#ffb070', forca: 0.4, abre: 0.4 },
-  { de: [22.6, 7.6, 143], ate: [18, 0, 147], cor: '#e4eaff', forca: 1.25, abre: 0.42, ar: 0.7 },
-  { de: [31, 7.6, 150.4], ate: [26.6, 0, 146], cor: '#ffdcb0', forca: 0.8, abre: 0.4, ar: 0.4 },
-  { de: [38.6, 7, 145], ate: [33.4, 0, 149.4], cor: '#d4deff', forca: 1.1, abre: 0.42, ar: 0.6 },
-  { de: [40, 7.4, 158], ate: [34.6, 0, 160.4], cor: '#b8c0ff', forca: 0.5, abre: 0.4 },
+  { de: [-6.6, 7.6, 150.2], ate: [-10.8, 0, 146], cor: '#d4deff', forca: 1.9, abre: 0.5, ar: 0.7 },
+  { de: [-3.4, 6.6, 143.4], ate: [0, 2.2, 151.8], cor: '#ffdcb0', forca: 1.7, abre: 0.52, ar: 0.3 },
+  { de: [11.4, 7.6, 150], ate: [7, 0, 145.8], cor: '#c4d0ff', forca: 1.7, abre: 0.48, ar: 0.6 },
+  { de: [9.4, 6.4, 149.6], ate: [13.6, 2, 141.3], cor: '#ffb070', forca: 1.2, abre: 0.5 },
+  { de: [22.6, 7.6, 143], ate: [18, 0, 147], cor: '#e4eaff', forca: 1.9, abre: 0.5, ar: 0.7 },
+  { de: [22.4, 6.6, 144], ate: [26.4, 2.2, 151.8], cor: '#ffdcb0', forca: 1.6, abre: 0.52, ar: 0.3 },
+  { de: [38.6, 7, 145], ate: [33.4, 0, 149.4], cor: '#d4deff', forca: 1.7, abre: 0.48, ar: 0.6 },
+  { de: [40, 7.4, 158], ate: [34.6, 0, 160.4], cor: '#b8c0ff', forca: 0.9, abre: 0.46 },
   // ateliê
   { de: [38.6, 7.6, 165.4], ate: [36.7, 1.1, 172.8], cor: '#ffe6bc', forca: 1.2, abre: 0.4, ar: 0.4 },
-  { de: [36.6, 5.8, 160.4], ate: [29, 2.8, 166], cor: '#eceade', forca: 1.05, abre: 0.6 },
-  { de: [31, 8, 173.6], ate: [36.4, 0, 166.4], cor: '#d4d4ff', forca: 0.62, abre: 0.46, ar: 0.3 },
+  { de: [36.6, 5.8, 160.4], ate: [29, 2.8, 166], cor: '#eceade', forca: 1.8, abre: 0.66 },
+  { de: [31, 8, 173.6], ate: [36.4, 0, 166.4], cor: '#d4d4ff', forca: 1.15, abre: 0.52, ar: 0.3 },
 ];
 
 interface Ponto {
@@ -64,15 +64,15 @@ export const PONTOS: readonly Ponto[] = [
   { em: [-4.2, 3.6, 43], cor: '#ff2a14', forca: 9, alcance: 7 },
   { em: [-4.2, 3.6, 74], cor: '#ff2a14', forca: 9, alcance: 7, vida: 'pisca' },
   { em: [-4.2, 4, 101], cor: '#ff2a14', forca: 11, alcance: 8 },
-  { em: [-17.6, 3, 95.4], cor: '#30ff70', forca: 9, alcance: 6.5 },
+  { em: [-23.8, 3, 94.6], cor: '#30ff70', forca: 9, alcance: 6.5 },
   { em: [-31.6, 4, 104], cor: '#ff3626', forca: 10, alcance: 8 },
   { em: [0, 1.4, 0], cor: '#30ff70', forca: 8, alcance: 5.5, vida: 'nave' },
   { em: [-26, 3.2, 142], cor: '#ffb060', forca: 5, alcance: 7 },
-  { em: [-14, 3.3, 142.2], cor: '#ff7a1e', forca: 13, alcance: 8, vida: 'fogo' },
-  { em: [-1.4, 3.3, 150.8], cor: '#ff7a1e', forca: 13, alcance: 8, vida: 'fogo' },
-  { em: [9.4, 3.3, 142.2], cor: '#ff7a1e', forca: 13, alcance: 8, vida: 'fogo' },
-  { em: [25.6, 3.3, 150.8], cor: '#ff7a1e', forca: 13, alcance: 8, vida: 'fogo' },
-  { em: [36, 3.3, 142.2], cor: '#ff7a1e', forca: 13, alcance: 8, vida: 'fogo' },
+  { em: [-14, 3.3, 142.2], cor: '#ff7a1e', forca: 20, alcance: 9, vida: 'fogo' },
+  { em: [-1.4, 3.3, 150.8], cor: '#ff7a1e', forca: 20, alcance: 9, vida: 'fogo' },
+  { em: [9.4, 3.3, 142.2], cor: '#ff7a1e', forca: 20, alcance: 9, vida: 'fogo' },
+  { em: [25.6, 3.3, 150.8], cor: '#ff7a1e', forca: 20, alcance: 9, vida: 'fogo' },
+  { em: [36, 3.3, 142.2], cor: '#ff7a1e', forca: 20, alcance: 9, vida: 'fogo' },
   { em: [38, 7.4, 173.6], cor: '#ff3a16', forca: 8, alcance: 6 },
   { em: [32, 7.4, 173.6], cor: '#ff3a16', forca: 8, alcance: 6 },
   { em: [43.4, 2.6, 172], cor: '#ff9a40', forca: 7, alcance: 6, vida: 'fogo' },
@@ -93,11 +93,11 @@ export interface Clima {
 }
 
 export const CLIMAS: Record<IdSala, Clima> = {
-  patio: { ambiente: '#7480a8', forcaAmbiente: 0.36, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.44, 0.86, 0.34], contorno: '#c0ccf0', forcaContorno: 0.12, rosto: 0.2 },
-  espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.16, rosto: 0.2 },
+  patio: { ambiente: '#7c88b0', forcaAmbiente: 0.46, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.3, 0.88, 0.3], contorno: '#c0ccf0', forcaContorno: 0.14, rosto: 0.22 },
+  espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.2, rosto: 0.42 },
   cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.16, rosto: 0.22 },
-  castelo: { ambiente: '#586088', forcaAmbiente: 0.12, chave: '#8c9ce0', forcaChave: 0.05, direcao: [-0.55, 0.75, -0.3], contorno: '#b0bcff', forcaContorno: 0.2, rosto: 0.24 },
-  atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.16, rosto: 0.24 },
+  castelo: { ambiente: '#586088', forcaAmbiente: 0.17, chave: '#8c9ce0', forcaChave: 0.05, direcao: [-0.55, 0.75, -0.3], contorno: '#b0bcff', forcaContorno: 0.22, rosto: 0.4 },
+  atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.18, rosto: 0.34 },
 };
 
 const ORDEM: readonly IdSala[] = ['patio', 'espaco', 'cozinha', 'castelo', 'atelie'];

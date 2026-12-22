@@ -12,8 +12,9 @@ const TRECHOS: readonly (readonly [ate: number, plano: Partial<Plano>])[] = [
   [40, { altura: 1.3, mira: 1.24, desvio: 0.05 }],
   [56, { distancia: 1.75, altura: 0.85, mira: 1.22 }],
   [70, { altura: 1.7, volta: -0.3, desvio: 0.3 }],
-  [82, { distancia: 1.45, altura: 1.45, mira: 1.26, desvio: 0.3 }],
-  [97, { distancia: 1.8, altura: 0.8, volta: 0.3, mira: 1.25 }],
+  // Alta até passar da barreira de obra: a câmera vem atrás e cruza por cima dela.
+  [88, { distancia: 1.55, altura: 1.5, mira: 1.26, desvio: 0.3 }],
+  [99, { distancia: 1.8, altura: 0.8, volta: 0.3, mira: 1.25 }],
   [113, { altura: 1.55, volta: -0.12, desvio: 0.34 }],
   [128, { altura: 1.42, desvio: 0.3 }],
   [142, { distancia: 1.7, altura: 1.05, mira: 1.3, volta: 0.18 }],
@@ -71,9 +72,9 @@ export const TOMADAS: readonly Tomada[] = [
     nome: 'porta', dura: 0.75, livre: 3,
     comeca: ({ visto, sala }, antes) => sala === 'espaco' && visto.x > -8 && passou(-antes.x, -visto.x, 5.6),
     mirar({ visto }, t, posicao, olhar) {
-      posicao.set(-2.9 - t * 0.7, 1.12, 106.7);
-      olhar.set(visto.x - 2, 1.3, visto.z - 0.3);
-      return 50;
+      posicao.set(-3.1 - t * 2.6, 1, 106.6);
+      olhar.set(visto.x - 2, 1.3, visto.z - 0.2);
+      return 46;
     },
   },
   {
@@ -100,7 +101,7 @@ export const TOMADAS: readonly Tomada[] = [
     nome: 'porta do ateliê', dura: 0.75, livre: 3,
     comeca: ({ visto, sala }, antes) => sala === 'atelie' && visto.z < 155 && passou(antes.z, visto.z, 152.7),
     mirar({ visto }, t, posicao, olhar) {
-      posicao.set(33.2, 0.7 + t * 0.15, 150.4 + t * 0.6);
+      posicao.set(33.4, 0.7 + t * 0.15, 150.2 + t * 2.4);
       olhar.set(visto.x + 0.5, 1.45, visto.z + 2);
       return 52;
     },

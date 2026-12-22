@@ -145,7 +145,7 @@ export class Estudio {
     for (const l of m.lasers) {
       const largura = l.z1 - l.z0;
       const nucleo = new Mesh(new BoxGeometry(0.035, 0.035, largura), this.#materiais.get('raio'));
-      const plano = new PlaneGeometry(largura, 0.62);
+      const plano = new PlaneGeometry(largura, 0.4);
       pintar(plano, '#ff2a1c');
       esticarHalo(plano);
       const halo = new Mesh(plano, this.#materiais.get('halo'));
@@ -337,9 +337,9 @@ export class Estudio {
   }
 
   #enfeitarEspaco(m: Montagem): void {
-    m.por('nave', -17.4, 1.5, 96.2, 0.9, 1.15);
-    m.por('nave', -28.8, 2.1, 95.6, -0.5, 1.25);
-    m.por('nave', -23.4, 3.9, 101.6, 2.4, 0.9);
+    m.por('nave', -23.4, 1.5, 93.8, 0.5, 1.2);
+    m.por('nave', -30.6, 2.6, 99.6, -0.9, 1.2);
+    m.por('nave', -20, 4.3, 103.6, 2.2, 0.95);
     m.por('planeta', -30, 6, 106.8, 0.4, 0.6);
     m.por('planeta', -10, 6.4, 94.4, 1, 0.5);
     m.por('verso', -5.4, 0, 97.4, -QUARTO);
@@ -347,7 +347,7 @@ export class Estudio {
     m.por('claquete', -11.75, 1.06, 101.55, -0.88);
     for (const [x, z, g] of [[-10.6, 103, QUARTO], [-15, 102.4, 0.6], [-25.6, 111, 0.1]] as const) m.por('cabos', x, 0.012, z, g);
     m.por('carretel', -8.6, 0.012, 103);
-    for (const [x, y, z] of [[-17.9, 2.9, 95.4], [-28.4, 3.6, 94.6]] as const) for (const g of [0, QUARTO]) this.#halo('espaco', x, y, z, 3, '#17803c', g);
+    for (const [x, y, z] of [[-23.9, 3, 92.9], [-29.8, 4.1, 99]] as const) for (const g of [0, QUARTO]) this.#halo('espaco', x, y, z, 3, '#17803c', g);
   }
 
   // ---------------------------------------------------------------- cozinha

@@ -31,11 +31,11 @@ def nebulosa():
     # O pano é quatro vezes mais largo que alto: o ruído acompanha, para a nuvem não sair esticada.
     p = lambda e, s: ruido(np.stack([np.cos(u * 2 * np.pi) * e, np.sin(u * 2 * np.pi) * e, v * e * 1.57], -1), 1, s)  # noqa: E731
     fbm = p(3, 1) * .5 + p(8, 2) * .28 + p(19, 3) * .15 + p(44, 4) * .07
-    poeira = rampa(fbm, .43, .70) ** 1.3
-    img = np.ones((*u.shape, 3)) * cor("#040307") + poeira[..., None] * cor("#54280f")
+    poeira = rampa(fbm, .36, .72) ** 1.2
+    img = np.ones((*u.shape, 3)) * cor("#040307") + poeira[..., None] * cor("#4a240e")
     img += (rampa(p(5, 7), .52, .78) * poeira)[..., None] * cor("#33380e") * .7
-    img += (rampa(p(4, 9), .56, .8) * rampa(v, .1, .5))[..., None] * cor("#1a1238") * .8
-    miudas = pontos(u, v, 9000, 1, .45, .85) * (.16 + .84 * poeira) + pontos(u, v, 520, 2, .8, 1.5)
+    img += (rampa(p(4, 9), .56, .8) * rampa(v, .1, .5))[..., None] * cor("#120d26") * .7
+    miudas = pontos(u, v, 6500, 1, .7, 1.25) * (.25 + .75 * poeira) + pontos(u, v, 700, 2, 1.2, 2.1)
     quente = misturar(np.ones((*u.shape, 3)) * cor("#dfe0ff"), cor("#ffab5a"), rampa(p(60, 5), .35, .6))
     return np.clip(img + miudas[..., None] * quente, 0, 1)
 
@@ -55,7 +55,7 @@ def jato():
     fora = misturar(np.ones((*u.shape, 3)) * cor("#c81420"), cor("#4a22b4"), lado)
     dentro = misturar(np.ones((*u.shape, 3)) * cor("#ffc8c0"), cor("#d8ccff"), lado)
     e = pontos(u, v, 90, 6, .8, 2.0) * borda * rampa(d, 1.1, .5)
-    return np.clip(corpo[..., None] * fora + miolo[..., None] * dentro * .8 + e[..., None] * .8, 0, 1)
+    return np.clip(corpo[..., None] * fora * 1.25 + miolo[..., None] * dentro * 1.1 + e[..., None] * .8, 0, 1)
 
 
 def casco():
