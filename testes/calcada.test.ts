@@ -5,7 +5,7 @@ import { CORRER, Corredor, type Ordem, PARADO, RAIO } from '../src/fases/calcada
 import { Filmagem, LIMITES } from '../src/fases/calcada/filmagem';
 import { Gentes } from '../src/fases/calcada/gente';
 import { Montagem } from '../src/fases/calcada/kit';
-import { CRUZAMENTOS, DEPOIS_DO_TRECHO, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, paredesDaRua, RUA, sortearMapa, TRECHOS } from '../src/fases/calcada/mapa';
+import { COLADO, CRUZAMENTOS, DEPOIS_DO_TRECHO, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, paredesDaRua, RUA, sortearMapa, TRECHOS } from '../src/fases/calcada/mapa';
 import { type Avisos, Multidao, type Pessoa } from '../src/fases/calcada/multidao';
 import { Mundo } from '../src/fases/calcada/mundo';
 import { criarPoses } from '../src/fases/calcada/poses';
@@ -202,17 +202,39 @@ describe('tomadas da câmera', () => {
     }
   });
 
-  it('o salto sobre os agentes é filmado, e não protege quem pula baixo', () => {
+  it.each([
+    ['alto, no meio da calçada, é filmado', 0, true, true],
+    ['alto, rente às lojas, fica na câmera das costas', -1.4, true, false],
+    ['baixo não é filmado', 0, false, false],
+  ])('o salto sobre os agentes %s, e nunca protege', (_, x, segurandoPulo, filmado) => {
     const f = new Filmagem();
     const c = new Corredor(new Mundo());
-    c.por(0, 0, MARCOS.agentes - 2.5, 0);
+    c.por(x, 0, MARCOS.agentes - 2.5, 0);
     c.velocidade.z = CORRER;
-    for (let i = 0; i < 8; i++) {
-      c.passo(PASSO, { ...PARADO, y: 1, pular: i === 0 }, 0);
+    let abriu = false;
+    for (let i = 0; i < 50; i++) {
+      c.passo(PASSO, { ...PARADO, y: 1, pular: i === 0, segurandoPulo }, 0);
       f.passo(PASSO, c, []);
+      abriu ||= f.tomada === 'salto';
+      expect(c.protegido).toBe(0);
     }
-    expect(f.tomada).toBe('salto');
-    expect(c.protegido).toBe(0);
+    expect(abriu).toBe(filmado);
+  });
+
+  it('no trecho colado não há nada do lado das lojas, que ele tapa', () => {
+    for (let semente = 1; semente <= 40; semente++) {
+      const { solidos, gente } = sortearMapa(semente);
+      const dentro = (z: number) => z > COLADO[0] && z < COLADO[1];
+      expect([...solidos, ...gente].filter(o => o.x < 0 && dentro(o.z)), `semente ${semente}`).toEqual([]);
+    }
+  });
+
+  it('a placa amarela fica no caminho, longe o bastante dos agentes para desviar e ainda pular', () => {
+    const { lugares } = sortearMapa(3);
+    const placa = lugares.find(l => l.peca === 'cavalete' && Math.abs(l.z - MARCOS.agentes) < 8)!;
+    expect(Math.floor(placa.sorte * 3)).toBe(0);
+    expect(Math.abs(placa.x)).toBeLessThan(1);
+    expect(MARCOS.agentes - placa.z).toBeGreaterThan(CORRER * 0.8);
   });
 
   it('nenhum obstáculo sorteado cai onde a câmera anda na frente dele', () => {
