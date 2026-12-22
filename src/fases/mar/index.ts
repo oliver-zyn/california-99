@@ -806,10 +806,10 @@ export default function mar(ctx: Contexto): Fase {
     return {
       volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.95, -1.15, 1.15) : misturar(0.35, 0.72, aberta) * passeio,
       distancia: (tonto ? 2.5 : perigo ? 1.75 : misturar(1.2, 1.1, aberta)) + nadador.forca * 0.2 + nadador.embalo * 0.4,
-      altura: tonto ? 0.9 : perigo ? 0.66 : 0.6,
+      altura: tonto ? 0.9 : 0.74,
       desvio: perigo ? 0.5 : 0.26,
       campo: 60 + nadador.forca * 6,
-      adiante: tonto ? 0 : 0.5,
+      adiante: tonto ? 0 : 0.62,
     };
   }
 
