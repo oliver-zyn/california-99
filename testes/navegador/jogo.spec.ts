@@ -65,20 +65,26 @@ async function ligarControle(p: Page) {
   };
 }
 
-/** O cubo do painel aparece no quadro? A banda dele é filmada numa imagem de 288 pixels, a única desse tamanho. */
-const temCubo = (p: Page) =>
-  p.evaluate(() => {
+/** Desenha quadros de 240 Hz e diz em quais o cubo do painel foi filmado: a imagem dele é a única de 288 pixels. */
+const cuboEmCadaQuadro = (p: Page, quantos: number) =>
+  p.evaluate(quantos => {
     const gl = document.querySelector<HTMLCanvasElement>('#jogo canvas')!.getContext('webgl2')!;
     const original = gl.viewport.bind(gl);
     let filmou = false;
+    const vistos: boolean[] = [];
     gl.viewport = (x, y, l, a) => {
       filmou ||= l === 288 && a === 288;
       original(x, y, l, a);
     };
-    window.__jogo!.jogo.laco.quadro(1 / 240);
+    for (let i = 0; i < quantos; i++) {
+      filmou = false;
+      window.__jogo!.jogo.laco.quadro(1 / 240);
+      vistos.push(filmou);
+    }
     gl.viewport = original;
-    return filmou;
-  });
+    return vistos;
+  }, quantos);
+const temCubo = async (p: Page) => (await cuboEmCadaQuadro(p, 1))[0]!;
 
 const voz = (p: Page) => p.getByRole('status').first();
 const quem = (p: Page) => p.evaluate(() => window.__jogo!.jogo.personagem!.id);
@@ -275,6 +281,32 @@ test('terminar a última fase guarda o recorde, encerra a partida e só devolve 
   await apertar(p, 'Enter');
   await comecouAFase(p);
   expect(await temCubo(p)).toBe(true);
+});
+
+test('a 240 Hz, o ponteiro e o cubo do painel andam em todo quadro', async ({ jogo: p }) => {
+  await p.goto('/?fase=carro&semente=3&quieto=1');
+  await comecouAFase(p);
+  const ponteiro = await p.evaluate(async () => {
+    const { Velocimetro } = (await import('/src/motor/painel/instrumentos.ts' as string)) as typeof import('../../src/motor/painel/instrumentos');
+    const j = window.__jogo!;
+    j.piloto(true);
+    // O velocímetro entra depois do mapa.
+    j.avancar(400);
+    j.jogo.laco.zerar();
+    const visto: number[] = [];
+    const { desenhar } = Velocimetro.prototype;
+    Velocimetro.prototype.desenhar = function (g) {
+      visto.push(this.velocidade);
+      desenhar.call(this, g);
+    };
+    for (let i = 0; i < 12; i++) j.jogo.laco.quadro(1 / 240);
+    Velocimetro.prototype.desenhar = desenhar;
+    // Os três primeiros são antes do primeiro passo.
+    return visto.slice(3);
+  });
+  expect(ponteiro).toHaveLength(9);
+  expect(new Set(ponteiro).size).toBe(9);
+  expect(await cuboEmCadaQuadro(p, 8)).toEqual(Array(8).fill(true));
 });
 
 test('na neve, a seta vira a prancha', async ({ jogo: p }) => {

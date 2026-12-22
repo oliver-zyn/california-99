@@ -224,7 +224,7 @@ describe('painel num monitor de 240 Hz', () => {
   });
 
   /** Os valores com que o instrumento foi desenhado em cada quarto de passo. */
-  const espiar = <T extends Radar | Esfera>(instrumento: T, ler: (i: T) => number, passo: () => void) => {
+  const espiar = <T extends Instrumento>(instrumento: T, ler: (i: T) => number, passo: () => void) => {
     const { painel } = criar();
     const visto: number[] = [];
     const desenhar = instrumento.desenhar.bind(instrumento);
@@ -256,6 +256,83 @@ describe('painel num monitor de 240 Hz', () => {
     espiar(radar, r => vistos.push([r.contatos[0]!.x, (r as RadarDaRua).paredes[0]![0], r.contatos.at(-1)!.x]), () => Object.assign(radar, lista));
     expect(vistos.slice(-4)).toEqual([[4, 4, 30], [3.75, 3.75, 30], [3.5, 3.5, 30], [3.25, 3.25, 30]]);
     expect(radar.contatos).toBe(lista.contatos);
+  });
+
+  it('quem sai do alcance não empresta o lugar para o vizinho', () => {
+    const [a, b, c] = [0, 1.5, 3].map(x => ({ x, z: 5, raio: 0.55, tipo: 'pessoa' as const }));
+    const radar = Object.assign(new Radar(), { contatos: [a!, b!, c!] });
+    const vistos: number[][] = [];
+    const ler = (r: Radar) => vistos.push(r.contatos.map(p => p.x));
+    // `a` saiu, `b` ficou parado, `c` andou, e entrou alguém ao lado dele.
+    espiar(radar, ler, () => (radar.contatos = [{ ...b! }, { ...c!, x: 3.4 }, { ...c!, x: 4.2 }]));
+    [[1.5, 3, 4.2], [1.5, 3.1, 4.2], [1.5, 3.2, 4.2], [1.5, 3.3, 4.2]].forEach((x, i) => x.forEach((v, k) => expect(vistos.at(i - 4)![k]).toBeCloseTo(v)));
+  });
+
+  it('numa curva fechada cada ponto do radar continua sendo ele mesmo', () => {
+    const roda = (graus: number) => Array.from({ length: 30 }, (_, i) => {
+      const rumo = ((i * 5 - graus) * Math.PI) / 180;
+      return { x: Math.sin(rumo) * 14, z: Math.cos(rumo) * 14, raio: 1, tipo: 'pessoa' as const };
+    });
+    const radar = Object.assign(new Radar(), { rumo: 350, contatos: roda(0) });
+    const antes = radar.contatos;
+    const vistos: Radar['contatos'][] = [];
+    // Quatro graus: o vizinho de trás chega mais perto que o próprio ponto. O primeiro da lista saiu.
+    espiar(radar, r => vistos.push(r.contatos), () => Object.assign(radar, { rumo: 354, contatos: roda(4).slice(1) }));
+    vistos.at(-4)!.forEach((p, i) => {
+      expect(p.x).toBeCloseTo(antes[i + 1]!.x);
+      expect(p.z).toBeCloseTo(antes[i + 1]!.z);
+    });
+  });
+
+  it('o radar anda também quando a fase refaz a mesma lista', () => {
+    const contatos = [{ x: 2, z: 5, raio: 1 }];
+    const radar = Object.assign(new Radar(), { contatos });
+    const visto = espiar(radar, r => r.contatos[0]!.x, () => {
+      contatos.length = 0;
+      contatos.push({ x: 3, z: 5, raio: 1 });
+    });
+    expect(visto).toEqual([2, 2.25, 2.5, 2.75]);
+  });
+
+  it.each<[string, Instrumento, string]>([
+    ['o ponteiro do velocímetro', new Velocimetro(), 'velocidade'],
+    ['a régua da malha', new Malha(() => 0), 'nivel'],
+    ['a cunha do oxigênio', new Oxigenio(), 'oxigenio'],
+    ['a cunha da profundidade', new Oxigenio(), 'profundidade'],
+    ['o ponto do corte da Terra', new CorteDaTerra(), 'avanco'],
+  ])('%s anda entre dois passos', (_, instrumento, campo) => {
+    const valores = instrumento as unknown as Record<string, number>;
+    valores[campo] = 0.2;
+    const visto = espiar(instrumento, () => valores[campo]!, () => (valores[campo] = 0.6));
+    [0.2, 0.3, 0.4, 0.5].forEach((v, i) => expect(visto[i]).toBeCloseTo(v));
+    expect(valores[campo]).toBe(0.6);
+  });
+
+  it('na troca, o instrumento que sai também anda entre dois passos', () => {
+    const { painel } = criar();
+    const velho = new Velocimetro();
+    const visto: number[] = [];
+    velho.desenhar = () => void visto.push(velho.velocidade);
+    painel.instrumento(velho);
+    painel.desenhar(1);
+    painel.instrumento(new Radar());
+    visto.length = 0;
+    painel.antesDoPasso();
+    velho.velocidade = 40;
+    for (const alfa of [0, 0.25, 0.5, 0.75]) painel.desenhar(1 / HZ, alfa);
+    expect(visto).toEqual([0, 10, 20, 30]);
+  });
+
+  it('a letra ampliada usa uma imagem só, mesmo quando o tamanho normal cai em meio pixel', () => {
+    const { g } = criarPincel();
+    g.setTransform(0.95, 0, 0, 0.95, 0, 0);
+    const imagens = new Set<unknown>();
+    Object.assign(g, { drawImage: (imagem: unknown) => imagens.add(imagem) });
+    for (let i = 0; i <= 400; i++) {
+      const ampliado = 1 + (i / 400) * 0.08;
+      escrever(g, 'MEIO', 0, 0, { altura: 50 * ampliado, ampliado });
+    }
+    expect(imagens.size).toBe(1);
   });
 
   it('a esfera gira entre dois passos pelo lado curto', () => {

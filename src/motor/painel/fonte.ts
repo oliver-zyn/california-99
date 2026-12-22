@@ -231,7 +231,8 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
   // Pela altura: na troca de instrumento o quadro só estreita, e medir a largura refaria cada letra em todo quadro.
   const { c, d } = g.getTransform();
   const escala = (Math.hypot(c, d) || 1) / (estilo.ampliado ?? 1);
-  const pixels = Math.max(4, Math.round(estilo.altura * escala));
+  // A folga evita que a letra ampliada oscile entre dois tamanhos quando o normal dela cai em meio pixel.
+  const pixels = Math.max(4, Math.round(estilo.altura * escala + 1e-6));
   const largura = (larguraDoTexto(texto, pixels) + pixels * INCLINACAO) / escala;
   const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
   const completo = {

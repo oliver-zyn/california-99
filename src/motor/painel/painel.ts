@@ -223,14 +223,16 @@ export class PainelJogo implements Painel {
 
   /** O motor chama antes de cada passo da fase. */
   antesDoPasso(): void {
+    // Na troca, o que sai ainda aparece.
     this.#atual?.guardar?.();
+    this.#anterior?.guardar?.();
   }
 
   /** `alfa` é quanto do próximo passo já correu, como em `Fase.desenhar`. */
   desenhar(dt: number, alfa = 1): void {
-    const desfazer = this.#atual?.entre?.(alfa);
+    const desfazer = [this.#atual?.entre?.(alfa), this.#anterior?.entre?.(alfa)];
     this.#desenhar(dt);
-    desfazer?.();
+    for (const volta of desfazer) volta?.();
   }
 
   #desenhar(dt: number): void {
