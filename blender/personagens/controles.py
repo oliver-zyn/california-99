@@ -11,8 +11,8 @@ Uma chave só cita o que muda: cada controle tem a sua própria curva.
 """
 import numpy as np
 
-from esqueleto import NOMES, PAI, matriz, quat, ry, slerp, unit
-from pose import DEDOS, FPS, REST, SOLA, Pose, braco, euler, levar_mao, perna
+from esqueleto import NOMES, PAI, eixo_angulo, matriz, quat, ry, slerp, unit
+from pose import DEDOS, DOBRA, FPS, REST, SOLA, Pose, braco, euler, levar_mao, levar_pe, perna
 
 FRENTE_PE = {l: unit((REST[f"dedos_{l}"] - REST[f"pe_{l}"]) * [1, 0, 1]) for l in "ED"}
 ABERTURA = {l: np.degrees(np.arctan2(FRENTE_PE[l][0], FRENTE_PE[l][2])) for l in "ED"}
@@ -163,27 +163,45 @@ def fundo_do_corpo(p):
 def encostar(poses, de=0, ate=-9, passagem=3):
     """Sobe o corpo que entraria no chão; entre os quadros `de` e `ate`, também desce o que ficaria no ar."""
     baixo = np.array([min(fundo_do_corpo(p), *(sola(p, l)[:, 1].min() for l in "ED")) for p in poses])
-    for i, p in enumerate(poses):
-        k = np.clip(min(i - de, ate - i) / passagem + 1, 0, 1)
-        p.q[1] -= baixo[i] * k if baixo[i] > 0 else baixo[i]
+    i = np.arange(len(poses))
+    k = np.clip(np.minimum(i - de, ate - i) / passagem + 1, 0, 1)
+    sobe = np.where(baixo > 0, -baixo * k, -baixo)
+    if ate < 0:  # sem rolamento o corpo se move devagar: a troca da parte que encosta não pode dar um tranco
+        sobe = np.convolve(np.pad(sobe, 2, mode="edge"), [1, 4, 6, 4, 1], "valid") / 16
+    for p, y in zip(poses, sobe):
+        p.q[1] += y
     return poses
+
+
+def alinhar_bracos(poses):
+    """Gira o braço no próprio eixo até a articulação do cotovelo bater com a dobra. Nenhum ponto sai do lugar."""
+    for p in poses:
+        for l in "ED":
+            u = unit(p.pos(f"antebraco_{l}") - p.pos(f"braco_{l}"))
+            c = np.cross(u, unit(p.pos(f"mao_{l}") - p.pos(f"antebraco_{l}")))
+            eixo = p.r[f"braco_{l}"] @ DOBRA[l]
+            k = np.clip(np.linalg.norm(c) / 0.4, 0, 1)  # braço reto não tem dobra para seguir
+            p.r[f"braco_{l}"] = eixo_angulo(u, k * np.arctan2(np.cross(eixo, c) @ u, eixo @ c)) @ p.r[f"braco_{l}"]
+    return poses
+
+
+BARRA = 0.105  # raio da calça larga no tornozelo
+
+
+def fundo_da_barra(p, l):
+    """Parte mais baixa da barra da calça com a perna deitada; de pé, quem encosta é a sola."""
+    eixo = unit(p.pos(f"canela_{l}") - p.pos(f"pe_{l}"))
+    deitado = np.clip((0.8 - p.r[f"pe_{l}"][1, 1]) / 0.4, 0, 1)
+    return p.pos(f"pe_{l}")[1] - BARRA * np.sqrt(max(1 - eixo[1] ** 2, 0)) * deitado
 
 
 def assentar(poses, folga=0.0):
     """Levanta o pé ou a mão que entraria no chão, sem mexer no resto do corpo."""
     for p in poses:
         for l in "ED":
-            fundo = sola(p, l)[:, 1].min()
+            fundo = min(sola(p, l)[:, 1].min(), fundo_da_barra(p, l))
             if fundo < folga:
-                joelho = p.pos(f"canela_{l}")
-                meio = (p.pos(f"coxa_{l}") + p.pos(f"pe_{l}")) / 2
-                polo = joelho - meio
-                if np.linalg.norm(polo) < 0.02:
-                    polo = p.r["quadril"] @ np.array([0, 0, 1.0])
-                pe = p.r[f"pe_{l}"].copy()
-                dedos = p.r[f"dedos_{l}"].copy()
-                perna(p, l, p.pos(f"pe_{l}") + [0, folga - fundo, 0], polo, pe)
-                p.r[f"dedos_{l}"] = dedos
+                levar_pe(p, l, p.pos(f"pe_{l}") + [0, folga - fundo, 0])
             punho = p.pos(f"mao_{l}")
             fundo = min(punho[1] - .03, (punho + p.r[f"mao_{l}"] @ DEDOS[l] * .17)[1] - .025)
             if fundo < folga:
@@ -218,11 +236,7 @@ def firmar(poses, velocidade, perto=0.03):
                 u = (i - fim) / (ate - fim)
                 muda[i % n] = sai + (prox[2] - sai) * u * u * (3 - 2 * u)
         for i, p in enumerate(poses):
-            joelho = p.pos(f"canela_{l}") - (p.pos(f"coxa_{l}") + p.pos(f"pe_{l}")) / 2
-            polo = joelho + p.r["quadril"] @ np.array([0, 0, .02])
-            pe, dedos = p.r[f"pe_{l}"].copy(), p.r[f"dedos_{l}"].copy()
-            perna(p, l, p.pos(f"pe_{l}") + [0, 0, muda[i % n]], polo, pe)
-            p.r[f"dedos_{l}"] = dedos
+            levar_pe(p, l, p.pos(f"pe_{l}") + [0, 0, muda[i % n]], esticar=True)
     return poses
 
 

@@ -42,14 +42,16 @@ class Pose:
 
 # ---------------------------------------------------------------- IK
 
-def _membro(raiz, alvo, polo, a, b, folga=0.997):
+def _membro(raiz, alvo, polo, a, b, folga=0.997, macio=True):
     """Direções dos dois segmentos (tamanhos a e b) para alcançar `alvo`, com a dobra virada para `polo`."""
     d = alvo - raiz
     n = np.linalg.norm(d)
     lim = (a + b) * folga
     # Encosta no alcance máximo aos poucos: sem isso o joelho estala ao esticar.
     ini = lim * 0.965
-    if n > ini:
+    if not macio:
+        n = min(n, lim)
+    elif n > ini:
         n = ini + (lim - ini) * (1 - np.exp(-(n - ini) / (lim - ini)))
     n = max(n, abs(a - b) + 0.01)
     t = unit(d)
@@ -74,7 +76,7 @@ for _l in "ED":
     _lado = np.array([1.0, 0, 0])
     _REP[_l] = dict(
         braco=base(_u, _h), antebraco=base(_f, _h), coxa=base(_c, _lado), canela=base(_k, _lado),
-        dedos=REST[f"_eixos_mao_{_l}"][:, 2], polegar=REST[f"_eixos_mao_{_l}"][:, 1])
+        dobra=_h, dedos=REST[f"_eixos_mao_{_l}"][:, 2], polegar=REST[f"_eixos_mao_{_l}"][:, 1])
     _REP[_l]["palma"] = np.cross(_REP[_l]["polegar"], _REP[_l]["dedos"]) * (1 if _l == "D" else -1)
 
 
@@ -115,15 +117,28 @@ def braco(p, l, alvo, polo, mao=None, punho=(0, 0, 0), ombro=(0, 0), solto=0.30)
 
 
 DEDOS = {l: _REP[l]["dedos"] for l in "ED"}
+DOBRA = {l: _REP[l]["dobra"] for l in "ED"}  # eixo em que o cotovelo dobra, preso ao braço
+
+
+def _levar(p, cima, baixo, ponta, alvo, frente, esticar):
+    """Leva a ponta do membro ao alvo partindo da pose atual, sem trocar o lado da dobra nem a torção dos ossos."""
+    raiz, meio, antes = p.pos(cima), p.pos(baixo), p.pos(ponta)
+    a, b = _tamanho(cima, baixo), _tamanho(baixo, ponta)
+    dobra = meio - raiz - unit(antes - raiz) * ((meio - raiz) @ unit(antes - raiz))
+    # Com o membro quase reto, ou dobrado ao contrário, quem diz o lado é a articulação.
+    dobra += frente * max(-2 * (dobra @ frente), 0)
+    u, f, _ = _membro(raiz, alvo, dobra + frente * 0.03, a, b, 0.999 if esticar else 0.99999, esticar)
+    p.r[cima] = entre(meio - raiz, u) @ p.r[cima]
+    p.r[baixo] = entre(antes - meio, f) @ p.r[baixo]
 
 
 def levar_mao(p, l, punho):
-    """Muda o punho de lugar sem tocar na clavícula nem na rotação da mão, com o cotovelo no mesmo lado."""
-    raiz, cotovelo, antes = p.pos(f"braco_{l}"), p.pos(f"antebraco_{l}"), p.pos(f"mao_{l}")
-    a, b = _tamanho(f"braco_{l}", f"antebraco_{l}"), _tamanho(f"antebraco_{l}", f"mao_{l}")
-    u, f, _ = _membro(raiz, punho, cotovelo - (raiz + antes) / 2, a, b)
-    p.r[f"braco_{l}"] = entre(cotovelo - raiz, u) @ p.r[f"braco_{l}"]
-    p.r[f"antebraco_{l}"] = entre(antes - cotovelo, f) @ p.r[f"antebraco_{l}"]
+    t = unit(p.pos(f"mao_{l}") - p.pos(f"braco_{l}"))
+    _levar(p, f"braco_{l}", f"antebraco_{l}", f"mao_{l}", punho, unit(np.cross(t, p.r[f"braco_{l}"] @ DOBRA[l])), False)
+
+
+def levar_pe(p, l, tornozelo, esticar=False):
+    _levar(p, f"coxa_{l}", f"canela_{l}", f"pe_{l}", tornozelo, p.r[f"coxa_{l}"] @ np.array([0, 0, 1.0]), esticar)
 
 
 def perna(p, l, tornozelo, polo, pe=np.eye(3), dedos=0.0):

@@ -1,7 +1,7 @@
 """As 34 animações do contrato. Rodar com gerar.py."""
 import numpy as np
 
-from controles import animar, assentar, curva, encostar, firmar, girar, misturar
+from controles import alinhar_bracos, animar, assentar, curva, encostar, firmar, girar, misturar
 from esqueleto import rx, ry
 from pose import FPS, REST, braco, euler, gravar as gravar_glb, pronto
 
@@ -87,7 +87,7 @@ def rolar():
     ps = pronto("Roll")[4:36]
     for p in ps:  # o original é um mergulho alto; aqui o corpo passa rente ao chão
         p.q[1] -= 0.55 * max(p.q[1] - ALTURA * 0.72, 0)
-    return assentar(encostar(ps, 8, 20, 5))
+    return alinhar_bracos(assentar(alinhar_bracos(encostar(ps, 8, 20, 5))))
 
 
 @clipe(True, velocidade=0.42)
@@ -271,13 +271,15 @@ def nadar():
 def nadar_rapido():
     """Braçada alternada com o corpo rolando e a perna batendo três vezes por braço."""
     t = .96
-    volta = [(0, [-.02, .50, .10], [2, 0, 0]), (.14, [.06, .40, .28], [20, 0, 0]), (.30, [.02, .04, .38], [10, 0, 0]),
-             (.44, [.08, -.34, .22], [-10, 0, 0]), (.54, [.14, -.46, .02], [-20, 0, 0]), (.72, [.34, -.10, -.16], [20, 0, 0]),
-             (.88, [.20, .36, .02], [10, 0, 0])]
+    # Fase, mão, cotovelo e punho. O cotovelo vai na frente da mão na volta; nunca na mesma direção dela.
+    volta = [(0, [-.02, .50, .10], [1, .2, -.45], [2, 0, 0]), (.14, [.06, .40, .28], [1, .2, -.45], [20, 0, 0]),
+             (.30, [.02, .04, .38], [1, .3, -.3], [10, 0, 0]), (.44, [.08, -.34, .22], [1, .4, -.4], [-10, 0, 0]),
+             (.54, [.14, -.46, .02], [.8, .4, -.8], [-20, 0, 0]), (.72, [.34, -.10, -.16], [.1, .8, -.9], [20, 0, 0]),
+             (.88, [.20, .36, .02], [.4, 0, -1], [10, 0, 0])]
     ch = []
-    for k, m, u in volta:
-        ch.append(dict(t=k * t, mE=m, uE=u))
-        ch.append(dict(t=((k + .5) % 1) * t, mD=m, uD=u))
+    for k, m, c, u in volta:
+        ch.append(dict(t=k * t, mE=m, cE=c, uE=u))
+        ch.append(dict(t=((k + .5) % 1) * t, mD=m, cD=c, uD=u))
 
     def corpo(c, f):
         c["qr"] = np.array([84 + 2 * seno(f, 2), 0, 0.0])
@@ -289,7 +291,7 @@ def nadar_rapido():
             b = seno(f, 3, d)
             c["p" + l] = np.array([-.035, -.83 + .035 * abs(b), -.03 + .15 * b])
             c["f" + l] = np.array([58 - 16 * seno(f, 3, d - .9), 0, 0])
-    return animar(t, ch, True, dict(q=[0, 0, 0], cE=[1, .25, -.45], cD=[1, .25, -.45], jE=[.1, 0, 1], jD=[.1, 0, 1]),
+    return animar(t, ch, True, dict(q=[0, 0, 0], jE=[.1, 0, 1], jD=[.1, 0, 1]),
                   corpo, pes="quadril", cabeca="peito")
 
 
@@ -501,9 +503,13 @@ COMPASSO = 2.5
 
 
 def _batida(f, forca=1.0):
-    """0 no contratempo e 1 na batida, com queda rápida: quatro por ciclo."""
-    u = (f / (2 * np.pi) * 4) % 1
-    return forca * np.exp(-u * 3.2) * (1 - np.exp(-(1 - u) * 14))
+    """1 na batida e perto de 0 no contratempo, quatro por ciclo: sobe em quatro quadros e desce devagar."""
+    sobe = 0.21
+    u = (f / (2 * np.pi) * 4 + sobe) % 1
+    if u < sobe:
+        return forca * (u / sobe) ** 2 * (3 - 2 * u / sobe)
+    u = (u - sobe) / (1 - sobe)
+    return forca * np.exp(-u * 2.6) * (1 - u ** 4)
 
 
 @clipe(True, instrumento="quadril")
