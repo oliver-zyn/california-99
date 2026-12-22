@@ -2,9 +2,13 @@ import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type Plano, planoEm, PLANOS } from '../src/fases/neve/camera';
 import { sortearPercurso } from '../src/fases/neve/percurso';
-import { CRISTA, PENHASCO, Relevo, TROCA_DO_SOL } from '../src/fases/neve/relevo';
+import { desfazer, SOL, SOL_DE_LADO } from '../src/fases/neve/materiais';
+import { CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from '../src/fases/neve/relevo';
 import { CameraJogo } from '../src/motor/camera';
+import type { Comandos } from '../src/motor/entrada';
 import { PASSO } from '../src/motor/laco';
+import { Sol } from '../src/motor/luz';
+import type { Fase } from '../src/motor/tipos';
 import { correr } from './robo';
 
 describe('planos de câmera da neve', () => {
@@ -25,10 +29,6 @@ describe('planos de câmera da neve', () => {
     }
   });
 
-  it('o sol troca de lado junto com um corte', () => {
-    expect(PLANOS.map(p => p.de)).toContain(TROCA_DO_SOL + 12);
-  });
-
   it('no ar, um plano só entra com voo pela frente e fica até perto do pouso', () => {
     const [lado, frente] = PLANOS.filter(p => p.noAr && Math.abs(p.de - CRISTA) < 30) as [Plano, Plano];
     expect(planoEm(lado.de + 2, true, 0.2, 1.4)).toBe(lado);
@@ -36,26 +36,79 @@ describe('planos de câmera da neve', () => {
     expect(planoEm(frente.de + 2, true, 0.8, 0.3, lado)).toBeNull();
   });
 
-  it.each([[2, 0], [3, 0], [6, 1], [7, -1]])('a câmera só salta nos cortes e nunca entra na neve nem na pedra (semente %i, lado %i)', async (semente, lado) => {
+  it('um plano que está quase no fim não entra, mas quem já está nele fica até o fim', () => {
+    const largada = PLANOS[0]!;
+    expect(planoEm(largada.ate - 4, false, 0, 0)).toBeNull();
+    expect(planoEm(largada.ate - 4, false, 0, 0, largada)).toBe(largada);
+  });
+
+  const naFenda = (z: number) => FENDAS.some(f => z > f.z - 80 && z < f.z + f.vao);
+  const COMANDOS: Record<string, (z: number, piloto: Partial<Comandos>) => Partial<Comandos>> = {
+    'bem jogado': (_, c) => c,
+    'raspando nas pedras': () => ({ y: 1 }),
+    'torto na pista, para a direita': (z, c) => (z % 200 > 60 && z % 200 < 110 ? { ...c, x: 1 } : c),
+    'torto na fenda, para a esquerda': (z, c) => (naFenda(z) ? { ...c, x: -1 } : c),
+    'torto na fenda, para a direita': (z, c) => (naFenda(z) ? { ...c, x: 1 } : c),
+    'freando na fenda': (z, c) => (naFenda(z) ? { ...c, pular: false, y: -1 } : c),
+    'direita presa': () => ({ x: 1 }),
+  };
+  it.each([
+    [2, 'bem jogado'], [3, 'bem jogado'],
+    [1, 'raspando nas pedras'], [2, 'raspando nas pedras'], [3, 'raspando nas pedras'], [5, 'raspando nas pedras'],
+    [6, 'torto na pista, para a direita'],
+    [1, 'torto na fenda, para a esquerda'], [3, 'torto na fenda, para a esquerda'],
+    [5, 'torto na fenda, para a direita'], [6, 'torto na fenda, para a direita'],
+    [3, 'freando na fenda'],
+    [1, 'direita presa'], [5, 'direita presa'],
+  ] as const)('na semente %i, %s: a câmera e a luz só mudam em corte, e a lente fica fora da neve e da pedra', async (semente, jeito) => {
     const relevo = new Relevo(semente);
     const pedras = sortearPercurso(relevo, semente).obstaculos.filter(o => o.tipo === 'pedra');
     const mirar = vi.spyOn(CameraJogo.prototype, 'mirar');
     const cortar = vi.spyOn(CameraJogo.prototype, 'cortar');
-    const antes = new Vector3();
-    const agora = new Vector3();
+    const lente = new Vector3();
+    const lenteAntes = new Vector3();
+    const corpoAntes = new Vector3();
+    let desenhar: Fase['desenhar'] = () => undefined;
     let cortes = 0;
+    let ultimoCorte = -Infinity;
+    let menorPlano = Infinity;
     let maior = 0;
     let neve = Infinity;
     let pedra = Infinity;
-    await correr('neve', semente, (passo, { fase, personagem }) => {
-      fase.desenhar(1, PASSO);
-      const lente = (mirar.mock.contexts.at(-1) as CameraJogo).three.position;
-      const { z } = personagem.raiz.position;
-      agora.copy(lente).sub(personagem.raiz.position);
-      if (passo > 1 && cortes === cortar.mock.calls.length) maior = Math.max(maior, agora.distanceTo(antes));
-      antes.copy(agora);
-      cortes = cortar.mock.calls.length;
+    let aceso: Sol | undefined;
+    const trocasSemCorte: number[] = [];
+    const solErrado: number[] = [];
+    const clarao: number[] = [];
+    await correr('neve', semente, (passo, { fase, cena, personagem }) => {
+      // O robô também desenha, com um passo seis vezes maior: aqui só vale um quadro por passo.
+      if (!passo) {
+        desenhar = fase.desenhar;
+        fase.desenhar = () => undefined;
+      }
+      desenhar(1, PASSO);
+      lente.copy((mirar.mock.contexts.at(-1) as CameraJogo).three.position);
       mirar.mockClear();
+      const corpo = personagem.raiz.position;
+      const { z } = corpo;
+      const cortou = cortar.mock.calls.length > cortes;
+      cortes = cortar.mock.calls.length;
+      if (cortou) {
+        menorPlano = Math.min(menorPlano, passo - ultimoCorte);
+        ultimoCorte = passo;
+      } else if (passo > 1) maior = Math.max(maior, lente.distanceTo(lenteAntes) - corpo.distanceTo(corpoAntes));
+      lenteAntes.copy(lente);
+      corpoAntes.copy(corpo);
+
+      const sol = cena.children.find((o): o is Sol => o instanceof Sol && o.visible)!;
+      if (aceso && sol !== aceso && !cortou) trocasSemCorte.push(z);
+      aceso = sol;
+      // De lado na primeira metade, de frente da crista ao penhasco.
+      if (z < TROCA_DO_SOL - 60 && sol.direcao.distanceTo(SOL_DE_LADO) > 0.01) solErrado.push(z);
+      if (z > CRISTA && z < PENHASCO && sol.direcao.distanceTo(SOL) > 0.01) solErrado.push(z);
+      // O cenário desfaz a sombra do jogador: para ele, a força do sol não muda.
+      const forca = (sol.intensity * desfazer.value) / Math.PI;
+      if (z < TUNEL - 8 && Math.min(Math.abs(forca - 0.92), Math.abs(forca - 1.24)) > 0.01) clarao.push(z);
+
       if (z < PENHASCO + 20) {
         neve = Math.min(neve, lente.y - relevo.alturaLivre(lente.x, lente.z));
         for (const o of pedras) {
@@ -64,12 +117,17 @@ describe('planos de câmera da neve', () => {
           pedra = Math.min(pedra, Math.hypot((o.x - lente.x) / ex, (o.y - lente.y) / ey, (o.z - lente.z) / ez));
         }
       }
-      return { ...fase.piloto(), ...(lado && z % 200 > 60 && z % 200 < 110 ? { x: lado } : {}) };
+      return COMANDOS[jeito]!(z, fase.piloto());
     });
     vi.restoreAllMocks();
     expect(cortes).toBeGreaterThan(5);
+    // Um quarto de segundo: menos que isso é um pisco.
+    expect(menorPlano).toBeGreaterThan(15);
+    expect(trocasSemCorte).toEqual([]);
+    expect(solErrado).toEqual([]);
+    expect(clarao).toEqual([]);
     expect(neve).toBeGreaterThan(0.05);
     expect(pedra).toBeGreaterThan(0.95);
-    expect(maior).toBeLessThan(2.6);
+    expect(maior).toBeLessThan(1.3);
   });
 });
