@@ -596,7 +596,8 @@ export default function fase(ctx: Contexto): Fase {
       poeira.atualizar(dt);
       espuma.atualizar(dt);
       filmar(dt);
-      rebatedor.intensity = momento === 'abertura' && tempo > 2.3 && tempo < MERGULHO.sai ? 3.4 : momento === 'voo' ? 2.6 : 0.8;
+      // Na abertura só acende no rosto depois que o capô saiu do quadro: antes ela estoura na pintura.
+      rebatedor.intensity = momento === 'abertura' && tempo < MERGULHO.sai ? misturar(0.3, 3.4, degrau(3.2, 3.8, tempo)) : momento === 'voo' ? 2.6 : 0.8;
       const atraso = (1 - alfa) / 60;
       frota.desenhar(alfa, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);
