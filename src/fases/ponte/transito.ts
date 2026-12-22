@@ -175,6 +175,7 @@ export class Transito extends Group {
 export function criarCaminhao(): Mesh {
   const g = caminhao();
   const malha = new Mesh(g, new MeshLambertMaterial({ vertexColors: true, color: '#b4ada0' }));
+  malha.name = 'caminhao';
   malha.castShadow = malha.receiveShadow = true;
   return malha;
 }

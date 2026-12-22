@@ -37,8 +37,8 @@ export class MalhaDaPonte extends Malha {
   #pisca = 0;
 
   constructor() {
-    // Sem relevo: o canvas ignora ponto que não é número, e sobram a régua e as casas de baixo.
-    super(() => Number.NaN);
+    // Sem relevo: as linhas dele ficam fora do quadro, e sobram a régua e as casas de baixo.
+    super(() => 1e6);
   }
 
   override desenhar(g: CanvasRenderingContext2D, dt = 0): void {

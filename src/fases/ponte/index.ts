@@ -154,6 +154,7 @@ export default function ponte(ctx: Contexto): Fase {
     faiscar(Math.round(8 + forte * 46), 1 + forte * 1.6);
     prancha.velocidade.x = 0;
     prancha.rumo = 0;
+    if (momento === 'abertura') return;
     if (p.tombo) return cair(sorteio.chance(0.5) ? 1 : -1);
     // Pouso torto ou de giro empurra para um lado; o de torre, nem isso.
     if (p.torto) va += (sorteio.chance(0.5) ? 1 : -1) * 0.75;
@@ -197,6 +198,8 @@ export default function ponte(ctx: Contexto): Fase {
     momento = 'cabo';
     tempo = 0;
     protegido = 2.4;
+    // Reaparece ao lado dele, com a faixa aberta de novo.
+    caminhao.visible = false;
     prancha.normal.copy(chaoDoCabo.normal(0, z, normalVista));
     posar(1);
     guardar();
@@ -362,7 +365,7 @@ export default function ponte(ctx: Contexto): Fase {
     }
     TORRES.forEach((t, n) => {
       if (n && cruzou(t - SELA.meia - 1) && torre !== n) {
-        if (acima < SELA.altura) {
+        if (acima < SELA.altura && protegido <= 0) {
           baterNoObstaculo(0);
           va = 0;
         }
@@ -389,7 +392,7 @@ export default function ponte(ctx: Contexto): Fase {
       caminhaoZ = z;
       transito.abrirVaga(0, z - 40, z + 34);
     }
-    caminhaoV = prancha.velocidade.z + (z - caminhaoZ) * 1.5;
+    caminhaoV = Math.max(8, prancha.velocidade.z + (z - caminhaoZ) * 1.5);
     caminhaoZ += caminhaoV * dt;
   }
 
@@ -460,6 +463,7 @@ export default function ponte(ctx: Contexto): Fase {
     prancha.posicao.z += vel.z * dt * 0.15;
     agora.posicao.addScaledVector(vel, dt);
     queda.giro += dt * 5.2;
+    caminhaoZ += caminhaoV * dt;
     q.setFromAxisAngle(FRENTE, queda.lado * queda.giro);
     agora.giro.copy(q).multiply(q.setFromAxisAngle(ESQUERDA, queda.giro * 0.35));
     if (tempo > 1.25) {
@@ -598,7 +602,12 @@ export default function ponte(ctx: Contexto): Fase {
           prancha.posicao.x = 0;
         }
         if (!prancha.noAr || tempo > ABERTURA || pular) {
-          if (momento === 'abertura') momento = 'cabo';
+          if (prancha.noAr) {
+            prancha.por(0, prancha.posicao.z, 0, 14);
+            posar(1);
+            guardar();
+          }
+          momento = 'cabo';
           tempo = 0;
           protegido = 2;
           painel.aviso('GO!');
@@ -637,6 +646,8 @@ export default function ponte(ctx: Contexto): Fase {
       raiz.quaternion.slerpQuaternions(antes.giro, agora.giro, alfa);
       // Acabou de voltar de um tombo: pisca enquanto está protegido.
       raiz.visible = !(momento === 'cabo' && placar.vida < 1 && protegido > 0.6 && Math.floor(protegido * 12) % 3 === 2);
+      // Até a queda começar, ele não fica pendurado no alto do quadro.
+      if (momento === 'abertura' && tempo < 0.9) raiz.visible = false;
       visto.copy(raiz.position);
       if (momento === 'cabo' && prancha.mortal) visto.lerpVectors(antes.posicao, prancha.posicao, 1);
       personagem.atualizar(dt);
@@ -668,7 +679,6 @@ export default function ponte(ctx: Contexto): Fase {
       ceu.material.uniforms['deslocar']!.value += dt * 0.0008;
       v.set(visto.x + 2, visto.y - 1, visto.z + 14);
       sol.seguir(v);
-      // O sol some atrás da torre: a perna mais perto tapa o reflexo.
       lente.atualizar(camera.three, 0.6, dt);
     },
 
