@@ -11,7 +11,7 @@ Uma chave só cita o que muda: cada controle tem a sua própria curva.
 """
 import numpy as np
 
-from esqueleto import NOMES, PAI, eixo_angulo, matriz, quat, ry, slerp, unit
+from esqueleto import FINOS, NOMES, PAI, eixo_angulo, matriz, quat, ry, slerp, unit
 from pose import DEDOS, DOBRA, FPS, REST, SOLA, Pose, braco, euler, levar_mao, levar_pe, perna
 
 FRENTE_PE = {l: unit((REST[f"dedos_{l}"] - REST[f"pe_{l}"]) * [1, 0, 1]) for l in "ED"}
@@ -203,7 +203,7 @@ def assentar(poses, folga=0.0):
             if fundo < folga:
                 levar_pe(p, l, p.pos(f"pe_{l}") + [0, folga - fundo, 0])
             punho = p.pos(f"mao_{l}")
-            fundo = min(punho[1] - .03, (punho + p.r[f"mao_{l}"] @ DEDOS[l] * .17)[1] - .025)
+            fundo = min(punho[1] - .03, (punho + p.r[f"mao_{l}"] @ DEDOS[l] * .17)[1] - .034)
             if fundo < folga:
                 levar_mao(p, l, punho + [0, folga - fundo, 0])
     return poses
@@ -244,7 +244,7 @@ def misturar(a, b, k):
     """Pose entre `a` e `b`, por rotação local."""
     o = Pose()
     for n in NOMES:
-        if n.startswith("encaixe"):
+        if n.startswith("encaixe") or n in FINOS:
             continue
         pa, pb = (a.r[PAI[n]], b.r[PAI[n]]) if PAI[n] else (np.eye(3), np.eye(3))
         q = matriz(slerp(quat(pa.T @ a.r[n]), quat(pb.T @ b.r[n]), k))

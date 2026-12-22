@@ -2,8 +2,9 @@
 import numpy as np
 
 from controles import alinhar_bracos, animar, assentar, curva, encostar, firmar, girar, misturar
-from esqueleto import rx, ry
-from pose import FPS, REST, braco, euler, gravar as gravar_glb, pronto
+from esqueleto import eixo_angulo, rx, ry, rz
+from pose import (DESVIO, DOBRA, FPS, REST, abrir_boca, braco, euler, fechar, gravar as gravar_glb, levar_pe, pronto,
+                  segurar)
 
 ALTURA = REST["quadril"][1]
 CLIPES = {}
@@ -38,9 +39,28 @@ def andar():
     return assentar(firmar(assentar(ps), 1.05))
 
 
+def soltar_corrida(ps, ergue, abre, estica):
+    """Ergue o tronco e solta os braços para fora, sem tirar os pés do lugar. Tudo em graus."""
+    for p in ps:
+        pes = {l: (p.pos(f"pe_{l}"), p.r[f"pe_{l}"].copy(), p.r[f"dedos_{l}"].copy()) for l in "ED"}
+        girar(p, "quadril", rx(-ergue * .30))
+        for l, (onde, pe, dedos) in pes.items():
+            levar_pe(p, l, onde)
+            p.r[f"pe_{l}"], p.r[f"dedos_{l}"] = pe, dedos
+        girar(p, "coluna", rx(-ergue * .38))
+        girar(p, "peito", rx(-ergue * .32))
+        girar(p, "pescoco", rx(ergue * .45))
+        girar(p, "cabeca", rx(ergue * .40))
+        rp = p.r["peito"]
+        for l, s in (("E", 1), ("D", -1)):
+            girar(p, f"braco_{l}", rp @ rx(ergue * .75) @ rz(s * abre) @ rp.T)  # o tronco subiu; as mãos, não
+            girar(p, f"antebraco_{l}", eixo_angulo(p.r[f"braco_{l}"] @ DOBRA[l], np.radians(-estica)))
+    return ps
+
+
 @clipe(True, velocidade=6.2)
 def correr():
-    return assentar(firmar(assentar(pronto("Jog_Fwd_Loop")), 6.2))
+    return assentar(firmar(assentar(soltar_corrida(pronto("Jog_Fwd_Loop"), 26, 16, 22)), 6.2))
 
 
 @clipe(True, velocidade=9.3)
@@ -48,7 +68,7 @@ def correr_rapido():
     ps = pronto("Sprint_Loop")
     for p in ps:
         p.q[1] -= .010
-    return assentar(firmar(assentar(ps), 9.3))
+    return assentar(firmar(assentar(soltar_corrida(ps, 22, 14, 14)), 9.3))
 
 
 NO_ALTO = 0.10  # no ar o corpo sobe isto, para a ponta do pé esticado não passar da origem
@@ -228,11 +248,13 @@ def prancha_giro():
 def prancha_pegada():
     """Mão de trás segura a borda entre os pés; a da frente aponta para o céu."""
     fixo = dict(q=[.02, -.27, -.04], b=[0, .26, 0], br=[-10, 0, -16], qr=[34, -70, -6], co=[30, 2, 0], pt=[18, 8, -6],
-                ca=[14, -2, 0], mE=[.34, .40, -.06], cE=[.9, 0, -.4], uE=[-14, 0, 0], mD=[-.165, .10, -.05], cD=[.9, .3, .3],
-                vD=[-.15, -.95, .1, 1, -.1, 0])
+                ca=[14, -2, 0], mE=[.34, .40, -.06], cE=[.9, 0, -.4], uE=[-14, 0, 0], cD=[.9, .3, .3])
 
     def solto(c, f):
         c["br"] += [4 * seno(f), 0, 4 * seno(f, 1, 1)]
+        # Dedos por baixo da borda, polegar por cima.
+        c["mD"], dedos, palma = segurar("D", [-.146, -.004, -.05], [.10, -1, .12], [1, .15, 0])
+        c["vD"] = np.concatenate([euler(c["br"]) @ dedos, euler(c["br"]) @ palma])
         c["qr"] += [2 * seno(f, 1, .7), 3 * seno(f), 0]
         c["mE"] += [.05 * seno(f, 1, .4), .03 * seno(f, 2), .05 * seno(f)]
     return na_prancha(1.2, [], True, fixo, solto, maos="prancha")
@@ -338,10 +360,10 @@ def dirigir():
             a = g + (np.pi / 2 - np.radians(72) * s)
             raio = ax * np.cos(a) + ay * np.sin(a)
             tang = (-ax * np.sin(a) + ay * np.cos(a)) * s
-            # O punho fica antes do aro: quem encosta no volante é a palma.
-            c["m" + l] = centro + raio * .17 - np.array([0, -.47, .88]) * .045 + raio * .02 - tang * .02
-            dedos = np.array([0, -.30, .80]) - raio * .55 + tang * .45
-            c["v" + l] = np.concatenate([dedos, -raio + [0, -.35, .25]])
+            # A palma encosta no aro por fora; os dedos passam por trás dele e voltam para dentro; o polegar segue o aro.
+            longe = np.array([0, -.47, .88])
+            punho, dedos, palma = segurar(l, centro + raio * .168, longe - raio * .17 + tang * .13, -raio - longe * .17, .012)
+            c["m" + l], c["v" + l] = punho, np.concatenate([dedos, palma])
         c["qr"] += [.8 * seno(f, 3), 0, 1.5 * seno(f)]
         c["pt"] += [1.2 * seno(f, 4), 2 * seno(f, 1, .3), 2 * seno(f, 1, .5)]
         c["ca"] += [1.5 * seno(f, 3, 1), 7 * seno(f, 1, -.4), 0]
@@ -502,6 +524,20 @@ def vitoria():
 COMPASSO = 2.5
 
 
+def no_tronco(c, ponto, giro):
+    """Lugar e giro de um instrumento preso ao osso `coluna`, dados com o corpo em repouso."""
+    rq = euler(c["qr"])
+    r = rq @ euler(c["co"])
+    return REST["quadril"] + c["q"] + rq @ DESVIO["coluna"] + r @ (np.array(ponto) - REST["coluna"]), r @ giro
+
+
+def no_braco(c, corpo, inclina, casa):
+    """Mão esquerda no braço do instrumento, a `casa` metros do corpo dele: palma por baixo, dedos subindo pela frente."""
+    onde, r = no_tronco(c, corpo, ry(np.degrees(-.18)) @ rz(np.degrees(inclina)))
+    punho, dedos, palma = segurar("E", onde + r @ [casa, -.023, .038], r @ [0, .26, .966], r @ [0, .966, -.26])
+    return punho, np.concatenate([dedos, palma])
+
+
 def _batida(f, forca=1.0):
     """1 na batida e perto de 0 no contratempo, quatro por ciclo: sobe em quatro quadros e desce devagar."""
     sobe = 0.21
@@ -526,9 +562,7 @@ def tocar_guitarra():
         c["ca"] += [9 * b, 5 * seno(f, 1, -.6), 5 * seno(f, 1, .9)]
         quadril = np.array([c["q"][0], c["q"][1], c["q"][2]])
         casa = .5 + .5 * np.tanh(3 * seno(f, 1, -.5))
-        braco_v = np.array([.86, .34, .16])
-        c["mE"] = quadril + np.array([.10, 1.10, .20]) + braco_v * (.42 - .13 * casa) + [0, .008 * seno(f, 8), .012 * seno(f, 4)]
-        c["vE"] = np.array([-.35, .75, .45, .25, -.35, .9])
+        c["mE"], c["vE"] = no_braco(c, [-.08, 1.06, .14], .42, .43 - .13 * casa + .004 * seno(f, 8))
         pal = seno(f, 8, .3)
         c["mD"] = quadril + np.array([-.20, 1.13, .25]) + np.array([.02, -.055, .012]) * pal
         c["vD"] = np.array([.90, -.42 - .28 * pal, .10, .10, -.10, -1])
@@ -552,10 +586,8 @@ def tocar_baixo():
         c["pE"] += np.array([.02, .34, .30]) * chute
         c["fE"] += np.array([8, 0, 0]) * chute
         quadril = np.array(c["q"])
-        braco_v = np.array([.80, .46, .18])
         casa = .5 + .5 * np.tanh(3 * seno(f, 2, .4))
-        c["mE"] = quadril + np.array([.08, 1.05, .22]) + braco_v * (.46 - .12 * casa) + [0, .008 * seno(f, 8), 0]
-        c["vE"] = np.array([-.30, .80, .45, .30, -.35, .9])
+        c["mE"], c["vE"] = no_braco(c, [-.10, 1.0, .14], .50, .50 - .14 * casa + .004 * seno(f, 8))
         pal = seno(f, 8, .3)
         c["mD"] = quadril + np.array([-.17, 1.04, .27]) + np.array([.01, -.040, .02]) * pal
         c["vD"] = np.array([.75, -.62 - .15 * pal, .12, .12, -.05, -1])
@@ -620,6 +652,70 @@ def cantar():
     return assentar(animar(COMPASSO, ch, True, fixo, canta))
 
 
+# ---------------------------------------------------------------- dedos e boca
+
+# Graus: base dos dedos, meio dos dedos, polegar para a palma, polegar para os dedos. Zero é a mão entreaberta do modelo.
+SOLTA, MEIA, PUNHO = (0, 0, 0, 0), (20, 22, 4, -4), (48, 44, 15, -10)
+ABERTA, APOIO = (-16, -30, -8, -6), (-12, -24, -4, 0)
+CHAO = (-20, -48, -34, 0)  # espalmada: a mão que apoia o corpo não fura o chão
+CABO = (8, 28, 7, 14)  # em volta de um cabo de 3 cm, ao longo do polegar e no meio da palma
+BORDA = (32, 34, 10, 0)
+MICROFONE = (14, 22, 10, 10)
+BAQUETA = (34, 30, 12, 6)  # a baqueta sai ao longo dos dedos
+PALHETA = (26, 40, 10, 0)
+
+
+def dedilhar(u):
+    """A mão no braço do instrumento aperta e solta as cordas."""
+    a = np.sin(2 * np.pi * 8 * u)
+    return 4 * a, 6 - 8 * a, 0, 0
+
+
+def espalmar(de, ate, fora):
+    """Mão no chão entre os tempos `de` e `ate`, e na forma `fora` no resto do clipe."""
+    def forma(u):
+        k = np.clip(min(u - de, ate - u) / .08 + 1, 0, 1)
+        k = k * k * (3 - 2 * k)
+        return tuple(a * (1 - k) + b * k for a, b in zip(fora, CHAO))
+    return forma
+
+
+# Clipe: forma das duas mãos, ou (esquerda, direita). Forma pode ser função do tempo, de 0 a 1.
+MAOS = {
+    "correr": MEIA, "correr_rapido": PUNHO, "pular": MEIA, "ar": SOLTA, "rolar": espalmar(0, .45, MEIA), "levantar": espalmar(.05, .75, SOLTA), "tropecar": ABERTA, "empurrar": PUNHO,
+    "prancha_ar": SOLTA, "prancha_pegada": (SOLTA, BORDA), "nadar": APOIO, "nadar_rapido": APOIO, "nadar_parado": APOIO,
+    "surfar": APOIO, "dirigir": CABO, "montar": CABO, "montar_garupa": MEIA, "escalar": CABO, "queda_livre": ABERTA,
+    "vitoria": PUNHO, "tocar_guitarra": (dedilhar, PALHETA), "tocar_baixo": (dedilhar, PALHETA), "tocar_bateria": BAQUETA,
+    "cantar": (SOLTA, MICROFONE),
+}
+
+
+def verso(u):
+    """Queixo de quem canta: oito sílabas por compasso, com tamanhos diferentes e duas pausas."""
+    silabas = ((.03, 9), (.13, 14), (.25, 7), (.35, 16), (.46, 11), (.62, 13), (.72, 8), (.84, 17))
+    return sum(g * np.exp(-(((u - t + .5) % 1 - .5) / .034) ** 2) for t, g in silabas)
+
+
+FECHADA = -1.6  # no modelo os lábios só se tocam; em repouso eles se apertam
+BOCAS = {
+    "cantar": verso, "vitoria": lambda u: 9 + 5 * np.sin(4 * np.pi * u), "queda_livre": lambda u: 9 + 3 * np.sin(2 * np.pi * u),
+    "tropecar": lambda u: 11 * np.sin(np.pi * u) ** 2,
+}
+
+
+def detalhar(nome, poses):
+    """Põe dedos e boca em cada pose do clipe."""
+    formas = MAOS.get(nome, SOLTA)
+    formas = (formas, formas) if callable(formas) or len(formas) == 4 else formas
+    boca = BOCAS.get(nome)
+    for i, p in enumerate(poses):
+        u = i / (len(poses) - 1)
+        for l, forma in zip("ED", formas):
+            fechar(p, l, forma(u) if callable(forma) else forma)
+        abrir_boca(p, FECHADA + (boca(u) if boca else 0))
+    return poses
+
+
 ORDEM = ["parado", "andar", "correr", "correr_rapido", "pular", "ar", "cair_no_chao", "rolar", "tropecar", "empurrar",
          "prancha_base", "prancha_esquerda", "prancha_direita", "prancha_agachar", "prancha_ar", "prancha_giro",
          "prancha_pegada", "nadar", "nadar_rapido", "nadar_parado", "surfar", "dirigir", "montar", "montar_garupa",
@@ -631,6 +727,6 @@ def gravar(caminho):
     prontos = {}
     for n in ORDEM:
         f, extras = CLIPES[n]
-        prontos[n] = f(), extras
+        prontos[n] = detalhar(n, f()), extras
     gravar_glb(prontos, caminho)
     print(len(prontos), "animações,", sum(len(p) for p, _ in prontos.values()), "quadros")
