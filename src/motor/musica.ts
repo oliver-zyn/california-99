@@ -113,14 +113,14 @@ export class Musica {
 
   /** Troca a música pelo arquivo escolhido. Devolve se deu para lembrar dele na próxima visita. */
   async escolher(arquivo: File): Promise<boolean> {
+    // Guarda antes de mostrar: quem vê o nome já pode fechar a página.
+    const lembrou = await noBanco('readwrite', t => t.put(arquivo, CHAVE)).then(
+      () => true,
+      () => false,
+    );
     this.#usar(arquivo);
     if (this.#tocando) this.tocar();
-    try {
-      await noBanco('readwrite', t => t.put(arquivo, CHAVE));
-      return true;
-    } catch {
-      return false;
-    }
+    return lembrou;
   }
 
   async esquecer(): Promise<void> {

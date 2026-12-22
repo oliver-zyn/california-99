@@ -14,6 +14,22 @@ const test = base.extend<{ jogo: Page }>({
 const estado = (p: Page) => p.evaluate(() => window.__jogo!.estado());
 const naTela = (p: Page, tela: string) =>
   expect.poll(() => p.evaluate(() => window.__jogo?.estado()['tela']), { timeout: 60_000 }).toBe(tela);
+/** Espera o jogo desenhar: sem placa de vídeo, um quadro pode levar mais que um toque de verdade. */
+const quadros = (p: Page, n = 3) =>
+  p.evaluate(
+    n =>
+      new Promise<void>(pronto => {
+        const outro = () => (n-- > 0 ? requestAnimationFrame(outro) : pronto());
+        outro();
+      }),
+    n,
+  );
+const apertar = async (p: Page, tecla: string) => {
+  await p.keyboard.down(tecla);
+  await quadros(p);
+  await p.keyboard.up(tecla);
+  await quadros(p);
+};
 const comecouAFase = async (p: Page) => {
   await naTela(p, 'fase');
   await p.evaluate(() => window.__jogo!.parar(true));
@@ -23,25 +39,29 @@ const pilotarAteOFim = (p: Page) =>
   p.evaluate(() => {
     const j = window.__jogo!;
     j.piloto(true);
-    for (let i = 0; i < 160 && j.estado()['tela'] === 'fase'; i++) j.avancar(60);
+    for (let i = 1; i < 9600 && j.jogo.telaAtual === 'fase'; i++) {
+      if (i % 400) j.jogo.avancar(1);
+      else j.avancar(1);
+    }
     j.piloto(false);
+    const fim = j.estado();
+    // O fim de jogo só aceita botão depois de um segundo.
+    j.avancar(70);
     j.parar(false);
-    return j.estado();
+    return fim;
   });
 
 test('do carregamento ao NEXT GAME? com o teclado', async ({ jogo: p }) => {
   await p.goto('/?quieto=1&semente=3');
   await naTela(p, 'subida');
-  await p.keyboard.press('Enter', { delay: 60 });
+  await apertar(p, 'Enter');
   await naTela(p, 'titulo');
-  await p.waitForTimeout(400);
-  await p.keyboard.press('Enter', { delay: 60 });
+  await apertar(p, 'Enter');
   await naTela(p, 'selecao');
-  await p.waitForTimeout(400);
-  await p.keyboard.press('ArrowRight', { delay: 60 });
+  await apertar(p, 'ArrowRight');
   await expect(p.getByRole('status').first()).toContainText('buck');
   await p.waitForTimeout(700);
-  await p.keyboard.press('Enter', { delay: 60 });
+  await apertar(p, 'Enter');
   await comecouAFase(p);
   expect((await estado(p))['fase']).toBe('neve');
 
@@ -65,11 +85,9 @@ test('do carregamento ao NEXT GAME? com o teclado', async ({ jogo: p }) => {
   const fim = await pilotarAteOFim(p);
   expect(fim['tela']).toBe('fim');
   expect(fim['pontos']).toBeGreaterThan(0);
-  await p.waitForTimeout(1500);
-  await p.keyboard.press('Enter', { delay: 60 });
+  await apertar(p, 'Enter');
   await naTela(p, 'proxima');
-  await p.waitForTimeout(400);
-  await p.keyboard.press('Enter', { delay: 60 });
+  await apertar(p, 'Enter');
   await naTela(p, 'selecao');
 });
 
@@ -87,9 +105,9 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
         Object.assign(controle.buttons[n as number]!, { pressed: sim, value: Number(sim) });
       }, [n, sim] as const);
     await por(true);
-    await p.waitForTimeout(120);
+    await quadros(p);
     await por(false);
-    await p.waitForTimeout(120);
+    await quadros(p);
   };
   const eixo = (x: number) =>
     p.evaluate(x => ((window as unknown as { controle: { axes: number[] } }).controle.axes[0] = x), x);
@@ -98,10 +116,8 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
   await naTela(p, 'subida');
   await botao(0);
   await naTela(p, 'titulo');
-  await p.waitForTimeout(400);
   await botao(0);
   await naTela(p, 'selecao');
-  await p.waitForTimeout(400);
   await botao(0);
   await comecouAFase(p);
   await p.evaluate(() => window.__jogo!.avancar(120));
@@ -122,15 +138,26 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
   await expect(p.getByRole('dialog', { name: 'Pausa' })).toBeHidden();
   await p.evaluate(() => window.__jogo!.parar(true));
   expect((await pilotarAteOFim(p))['tela']).toBe('fim');
-  await p.waitForTimeout(1500);
   await botao(0);
   await naTela(p, 'proxima');
 });
 
 test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {
+  // Disco lento: o nome só pode aparecer quando o arquivo já está guardado.
+  await p.addInitScript(() => {
+    const abrir = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...a) => {
+      const pedido = abrir(...a);
+      const ouvir = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess')!;
+      Object.defineProperty(pedido, 'onsuccess', {
+        set: (f: () => void) => ouvir.set!.call(pedido, () => setTimeout(f, 400)),
+      });
+      return pedido;
+    };
+  });
   await p.goto('/?fase=exemplo&quieto=1');
   await naTela(p, 'fase');
-  await p.keyboard.press('Escape', { delay: 60 });
+  await apertar(p, 'Escape');
   const pausa = p.getByRole('dialog', { name: 'Pausa' });
   await expect(pausa).toBeVisible();
   const parado = (await estado(p))['posicao'];
@@ -143,7 +170,7 @@ test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {
 
   await p.reload();
   await naTela(p, 'fase');
-  await p.keyboard.press('Escape', { delay: 60 });
+  await apertar(p, 'Escape');
   await expect(pausa.getByText('minha faixa.mp3')).toBeVisible();
   await expect(p.getByLabel('Volume: música')).toHaveValue('25');
   await p.getByRole('button', { name: 'Tirar arquivo' }).click();
@@ -186,7 +213,9 @@ test('a versão publicada abre sem as ferramentas de teste', async ({ jogo: p })
     bytes += Number(r.headers()['content-length'] ?? 0);
   });
   await p.goto('http://localhost:3238/?quieto=1');
-  await expect(p.locator('#jogo')).toHaveAttribute('data-tela', 'titulo', { timeout: 60_000 });
+  await expect(p.locator('#jogo')).toHaveAttribute('data-tela', 'subida', { timeout: 60_000 });
+  await apertar(p, 'Enter');
+  await expect(p.locator('#jogo')).toHaveAttribute('data-tela', 'titulo');
   expect(await p.evaluate(() => window.__jogo)).toBeUndefined();
   expect(bytes).toBeLessThan(5_000_000);
 });
