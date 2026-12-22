@@ -117,7 +117,11 @@ export class Discos extends Points<BufferGeometry, ShaderMaterial> {
     }
     this.visible = true;
     this.#vivos -= dt;
-    const freio = Math.exp(-this.arrasto * dt);
+    // Conta exata do freio com a gravidade: somando quadro a quadro, a altura mudaria com a taxa do monitor.
+    const { arrasto } = this;
+    const freio = Math.exp(-arrasto * dt);
+    const anda = arrasto > 1e-6 ? (1 - freio) / arrasto : dt;
+    const cai = arrasto > 1e-6 ? (this.gravidade * (dt - anda)) / arrasto : (this.gravidade * dt * dt) / 2;
     const p = this.#posicoes;
     const v = this.#velocidades;
     for (let i = 0; i < this.#capacidade; i++) {
@@ -127,12 +131,12 @@ export class Discos extends Points<BufferGeometry, ShaderMaterial> {
         continue;
       }
       const k = i * 3;
+      p[k] = p[k]! + v[k]! * anda;
+      p[k + 1] = p[k + 1]! + v[k + 1]! * anda + cai;
+      p[k + 2] = p[k + 2]! + v[k + 2]! * anda;
       v[k] = v[k]! * freio;
-      v[k + 1] = v[k + 1]! * freio + this.gravidade * dt;
+      v[k + 1] = v[k + 1]! * freio + this.gravidade * anda;
       v[k + 2] = v[k + 2]! * freio;
-      p[k] = p[k]! + v[k]! * dt;
-      p[k + 1] = p[k + 1]! + v[k + 1]! * dt;
-      p[k + 2] = p[k + 2]! + v[k + 2]! * dt;
       const t = resta / this.#vidas[i * 4 + 1]!;
       this.#dados[i * 2] = this.#vidas[i * 4 + 2]! * (1.5 - 0.5 * t);
       this.#dados[i * 2 + 1] = this.#vidas[i * 4 + 3]! * Math.min(1, t * 1.8);
