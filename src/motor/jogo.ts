@@ -71,6 +71,8 @@ export class Jogo {
   #pedido: 'concluir' | 'falhar' | null = null;
   #escolhido: IdPersonagem = 'ray';
   #indo = false;
+  /** A fase andou no último passo: só então há movimento para suavizar entre dois passos. */
+  #andou = false;
   /** Tampa preta ou branca da troca de tela: 0 a 1. */
   #tampa = { valor: 0, alvo: 0, cor: '#000000' };
 
@@ -163,7 +165,6 @@ export class Jogo {
     const { musica, efeitos, quatroPorTres, tremor } = this.#ajustes;
     this.#musica.volume = musica;
     this.#som.volume = efeitos;
-    if (this.pausado) this.#som.silenciar(true);
     this.#tela.quatroPorTres = quatroPorTres;
     if (this.camera) this.camera.intensidade = tremor ? 1 : 0;
     gravarAjustes(this.#ajustes);
@@ -171,6 +172,7 @@ export class Jogo {
 
   #irPara(tela: NomeDaTela): void {
     this.telaAtual = tela;
+    this.#andou = false;
     this.#tela.raiz.dataset['tela'] = tela;
     this.#tempoDaTela = 0;
     this.#repetir = 0;
@@ -386,10 +388,12 @@ export class Jogo {
     this.entrada.amostrar();
     const { entrada } = this;
     this.#tempoDaTela += dt;
+    this.#andou = false;
     if (this.telaAtual === 'fase') {
       if (this.pausado) return this.#passoDaPausa(dt);
       if (entrada.apertou('pausar') && !this.#indo) return this.pausar(true);
       if (this.#cubo.abrindo || this.#indo || !this.fase) return;
+      this.#andou = true;
       this.#fisica?.passo();
       this.fase.passo(dt);
       if (this.placar.passo(dt)) this.#pedido ??= 'falhar';
@@ -408,7 +412,7 @@ export class Jogo {
       this.#sim = x < 0;
       this.#som.tocar('mover');
     }
-    if (this.telaAtual === 'subida' && this.#subida?.acabou) return this.#irPara('titulo');
+    if (this.telaAtual === 'subida' && !this.#indo && this.#subida?.acabou) return this.#irPara('titulo');
     if (this.telaAtual === 'fim' && this.#tempoDaTela > 6) return this.#depoisDoFim();
     if (entrada.apertou('pular') || entrada.apertou('acao')) this.#confirmar();
   }
@@ -476,7 +480,7 @@ export class Jogo {
     if (!fase || !camera || !this.#cena) return;
     camera.three.aspect = aspecto;
     camera.three.updateProjectionMatrix();
-    fase.desenhar(this.pausado ? 1 : alfa, this.pausado ? 0 : dt);
+    fase.desenhar(this.#andou && !this.pausado ? alfa : 1, this.pausado ? 0 : dt);
     renderer.render(this.#cena, camera.three);
     this.#cubo.desenhar(renderer, aspecto, this.pausado ? 0 : dt);
     this.#limparMenu();
