@@ -144,6 +144,19 @@ it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
   expect(escondidos.size / total).toBeLessThan(0.25);
 });
 
+it('a câmera desvia da pedra que passa rente, em vez de a pedra sumir', () => {
+  const pedra = { tipo: 'pedra', y: 560, x: 0, z: 2.3, raio: 1.5 } as const;
+  const lugar = new Vector3(0, 0, 0);
+  const camera = new CameraJogo();
+  let sumiu = false;
+  for (lugar.y = 600; lugar.y > 540; lugar.y -= QUEDA * PASSO) {
+    expect(ateBater(pedra, 0, lugar.y, 0, fora)).toBeGreaterThan(0);
+    filmarQueda(camera, { lugar, vel: new Vector3(), mergulho: 0, perigos: [pedra] }, 0, PASSO);
+    sumiu ||= tapaALente(pedra, lugar.y, camera.posicao);
+  }
+  expect(sumiu).toBe(false);
+});
+
 it('a boca de lava cresce a queda inteira e chega sem salto à altura de verdade', () => {
   let antes = ateALava(ALTO);
   for (let y = ALTO - 1; y >= BOCA; y--) {
