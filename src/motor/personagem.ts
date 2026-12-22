@@ -1,7 +1,7 @@
 import {
+  AnimationClip,
   AnimationMixer,
   type AnimationAction,
-  type AnimationClip,
   Group,
   LoopOnce,
   LoopRepeat,
@@ -30,6 +30,28 @@ const q1 = new Quaternion();
 const q2 = new Quaternion();
 const q3 = new Quaternion();
 const v1 = new Vector3();
+const EIXO_X = new Vector3(1, 0, 0);
+
+/** Os clipes são de todos, mas só a banda tem dedos, queixo e pálpebras: sem o filtro, o three.js avisa osso por osso. */
+function soDosOssos(clipe: AnimationClip, ossos: ReadonlyMap<string, Object3D>): AnimationClip {
+  const trilhas = clipe.tracks.filter(t => ossos.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+  if (trilhas.length === clipe.tracks.length) return clipe;
+  const meu = new AnimationClip(clipe.name, clipe.duration, trilhas, clipe.blendMode);
+  meu.userData = clipe.userData;
+  return meu;
+}
+
+/** Graus que a pálpebra desce para fechar o olho. */
+const PALPEBRA = (38 * Math.PI) / 180;
+
+/** Quanto o olho está fechado, de 0 a 1: uma piscada a cada 3,5 s, mais cedo ou mais tarde. */
+export function piscada(tempo: number): number {
+  const vez = Math.floor(tempo / 3.5);
+  const acaso = Math.abs(Math.sin(vez * 12.9898 + 4.1) * 43758.5453) % 1;
+  const t = tempo - vez * 3.5 - 0.3 - acaso * 2.8;
+  if (t < 0 || t > 0.2) return 0;
+  return t < 0.07 ? t / 0.07 : 1 - (t - 0.07) / 0.13;
+}
 
 /**
  * Personagem jogável. Mova `raiz` (origem entre os pés, olhando para +Z); as animações usam os
@@ -43,6 +65,8 @@ export class Personagem {
   /** Peso de cada animação: atual, alvo e pressa por segundo. */
   readonly #pesos = new Map<string, { peso: number; alvo: number; pressa: number }>();
   #aoFim: (() => void) | null = null;
+  readonly #palpebras: Object3D | null;
+  #relogio: number;
 
   constructor(
     readonly id: IdPersonagem,
@@ -55,7 +79,12 @@ export class Personagem {
       if (o.name && !this.#ossos.has(o.name)) this.#ossos.set(o.name, o);
     });
     this.#mixer = new AnimationMixer(objeto);
-    for (const clipe of animacoes) this.#acoes.set(clipe.name, this.#mixer.clipAction(clipe));
+    for (const clipe of animacoes) {
+      this.#acoes.set(clipe.name, this.#mixer.clipAction(soDosOssos(clipe, this.#ossos)));
+    }
+    this.#palpebras = this.osso('palpebras');
+    // Cada um pisca na sua hora.
+    this.#relogio = [...id].reduce((soma, letra) => soma + letra.charCodeAt(0), 0) * 3.7;
     this.#mixer.addEventListener('finished', () => {
       const avisar = this.#aoFim;
       this.#aoFim = null;
@@ -154,6 +183,8 @@ export class Personagem {
   atualizar(dt: number): void {
     this.#ajustarPesos(dt);
     this.#mixer.update(dt);
+    this.#relogio += dt;
+    this.#palpebras?.quaternion.setFromAxisAngle(EIXO_X, PALPEBRA * piscada(this.#relogio));
   }
 
   osso(nome: string): Object3D | null {
