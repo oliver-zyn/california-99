@@ -28,9 +28,30 @@ jobs:
       - run: node --test blender/personagens/conferir.mjs
       - run: npm run build
 
-  navegador:
+  # Uma parte a mais a cada duas fases: o tempo de espera quase não cresce com o jogo.
+  partes:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      total: ${{ steps.contar.outputs.total }}
+      lista: ${{ steps.contar.outputs.lista }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: contar
+        run: |
+          fases=$(find src/fases -mindepth 1 -maxdepth 1 -type d | wc -l)
+          total=$((fases / 2 + 1))
+          echo "total=$total" >> "$GITHUB_OUTPUT"
+          echo "lista=[$(seq -s, "$total")]" >> "$GITHUB_OUTPUT"
+
+  navegador:
+    needs: partes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: ${{ fromJSON(needs.partes.outputs.lista) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,10 +61,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       # O Chrome já vem na máquina do GitHub; sem placa de vídeo, desenha por software.
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.parte }}/${{ needs.partes.outputs.total }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: falhas
+          name: falhas-${{ matrix.parte }}
           path: test-results
           retention-days: 7
