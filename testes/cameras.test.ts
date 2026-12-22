@@ -5,7 +5,7 @@ import type { Fase } from '../src/motor/tipos';
 import { montarFase } from './taxa';
 
 /** Quantos segundos dura a abertura de cada fase em que a câmera anda com o tempo. */
-const ABERTURAS = { flores: 3.1, carro: 5.2, calcada: 3.4, estudio: 3, ponte: 2.7, neve: 3.6 };
+const ABERTURAS = { flores: 3.1, carro: 5.2, calcada: 3.4, estudio: 3, ponte: 2.7, neve: 3.6, floresta: 4.2 };
 const HZ = 240;
 
 /**
@@ -59,5 +59,13 @@ describe('câmera da queda das flores num monitor de 240 Hz', () => {
       return { ...fase.piloto(), especial: !freia, pular: freia };
     };
     expect(trancos(await andar('flores', ABERTURAS.flores, 13, comandos))).toBeLessThanOrEqual(10);
+  }, 60_000);
+});
+
+describe('câmera da mina da floresta num monitor de 240 Hz', () => {
+  it('anda sem tranco atrás do carrinho e presa a ele', async () => {
+    // Com o piloto, o carrinho anda no trilho deste segundo até o outro.
+    // Cada troca de plano arranca ou freia num quadro só; a câmera aos pulos passaria de cem.
+    expect(trancos(await andar('floresta', 30, 46, fase => fase.piloto()))).toBeLessThanOrEqual(30);
   }, 60_000);
 });
