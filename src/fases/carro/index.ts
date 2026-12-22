@@ -50,7 +50,7 @@ export default function fase(ctx: Contexto): Fase {
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   const faiscas = new Discos(260, '#ffd890', true);
   const poeira = new Discos(420, '#b9b6c4');
-  const espuma = new Discos(700, '#e8efff');
+  const espuma = new Discos(1100, '#e8efff');
   /** O sol vem de trás: sem um rebatedor, o rosto some nas cenas de frente. */
   const rebatedor = new PointLight('#ffe9d6', 0, 5, 1);
   let cenario: Cenario;
@@ -129,7 +129,8 @@ export default function fase(ctx: Contexto): Fase {
     som.tocar('mergulho', { volume: limitar(velocidade / 30, 0.4, 1) });
     camera.tremer(0.45);
     entrada.vibrar(0.9, 0.3);
-    espirrar(230, 11);
+    espirrar(480, 10);
+    cenario.espumar(carro.posicao);
   };
 
   transito.aoBuzinar = quem => som.tocar('buzina', { volume: 0.5, tom: quem.tipo === 'caminhao' || quem.tipo === 'onibus' ? 0.55 : 0.9 + quem.cor * 0.35 });
@@ -221,12 +222,18 @@ export default function fase(ctx: Contexto): Fase {
 
   function espirrar(quantos: number, forca: number): void {
     for (let i = 0; i < quantos; i++) {
-      v.copy(carro.posicao).setY(NIVEL_DO_RIO + 0.1);
-      v.x += sorteio.entre(-1.6, 1.6);
-      v.z += sorteio.entre(-2.2, 2.2);
-      w.copy(carro.velocidade).multiplyScalar(0.3);
-      w.y = sorteio.entre(0.25, 1) * forca;
-      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.4, vida: 1, tamanho: sorteio.entre(0.12, 0.62), alfa: 0.8 });
+      // Uma coroa em volta do carro: gota miúda sobe alto, névoa larga e rala fica embaixo.
+      const nevoa = i % 6 === 0;
+      const a = sorteio.entre(0, Math.PI * 2);
+      const [lado, frente] = [Math.cos(a) * 1.15, Math.sin(a) * 2.4];
+      const [s, c] = [Math.sin(carro.rumo), Math.cos(carro.rumo)];
+      const tamanho = nevoa ? sorteio.entre(0.5, 1.1) : sorteio.entre(0.03, 0.15);
+      v.set(carro.posicao.x + c * lado + s * frente, NIVEL_DO_RIO + tamanho * 0.6, carro.posicao.z - s * lado + c * frente);
+      w.copy(carro.velocidade).multiplyScalar(nevoa ? 0.15 : 0.3);
+      w.x += (v.x - carro.posicao.x) * forca * 0.22;
+      w.z += (v.z - carro.posicao.z) * forca * 0.22;
+      w.y = sorteio.valor() ** 1.6 * forca * (nevoa ? 0.4 : 1);
+      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.12, vida: 1, tamanho, alfa: nevoa ? 0.2 : 0.85 });
     }
   }
 
@@ -291,7 +298,8 @@ export default function fase(ctx: Contexto): Fase {
     if (carro.submerso) mergulhou = true;
     if (mergulhou && !saiuDaAgua && lugar.s > SAIDA - 30 && carro.posicao.y > NIVEL_DO_RIO) {
       saiuDaAgua = true;
-      espirrar(160, 8);
+      espirrar(300, 8);
+      cenario.espumar(carro.posicao);
       som.tocar('mergulho', { volume: 0.8, tom: 1.3 });
       camera.empurrar(7);
       camera.tremer(0.3);

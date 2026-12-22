@@ -112,6 +112,10 @@ export class Cenario extends Group {
     this.#amassa.velocidade = alto > 0 ? 3 : -3;
   }
 
+  espumar(onde: Vector3): void {
+    this.#ambiente.espumar(onde);
+  }
+
   passo(dt: number, carro: Carro): void {
     this.#quebraveis.passo(dt, carro);
     this.#pedestres.passo(dt, carro);
