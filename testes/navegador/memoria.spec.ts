@@ -3,7 +3,7 @@ import type { Material, Mesh, Texture } from 'three';
 import { apertar, comecouAFase, estado, naTela, test } from './base';
 
 // No Vitest não há GLB: só aqui a cena tem as malhas, os materiais e as texturas de verdade.
-test('calçada e estúdio liberam tudo o que puseram na placa de vídeo', async ({ jogo: p }) => {
+test('calçada, estúdio e carro liberam tudo o que puseram na placa de vídeo', async ({ jogo: p }) => {
   await p.goto('/?quieto=1&semente=3');
   await naTela(p, 'subida');
   await apertar(p, 'Enter');
@@ -11,7 +11,7 @@ test('calçada e estúdio liberam tudo o que puseram na placa de vídeo', async 
   await apertar(p, 'Enter');
   await naTela(p, 'selecao');
   await apertar(p, 'Enter');
-  for (const [id, depois] of [['calcada', 4.5], ['estudio', 0]] as const) {
+  for (const [id, depois] of [['calcada', 4.5], ['estudio', 6.5], ['carro', 0]] as const) {
     await comecouAFase(p);
     expect((await estado(p))['fase']).toBe(id);
     const marcados = await p.evaluate(depois => {

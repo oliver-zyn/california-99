@@ -272,6 +272,23 @@ test('na neve, o analógico vira a prancha', async ({ jogo: p }) => {
   expect(await deslocamento(p)).toBeLessThan(-2);
 });
 
+test('no carro, a seta e o analógico viram para o mesmo lado', async ({ jogo: p }) => {
+  const { eixo } = await ligarControle(p);
+  await p.goto('/?fase=carro&semente=4&quieto=1');
+  await comecouAFase(p);
+  await p.evaluate(() => window.__jogo!.avancar(60));
+  await p.keyboard.down('ArrowLeft');
+  // A esquerda da tela é X maior.
+  expect(await deslocamento(p)).toBeGreaterThan(1);
+  await p.keyboard.up('ArrowLeft');
+  // De volta a uma faixa livre: seguindo na contramão, uma batida no trânsito empurraria para o outro lado.
+  await p.keyboard.down('KeyE');
+  await p.evaluate(() => window.__jogo!.avancar(2));
+  await p.keyboard.up('KeyE');
+  await eixo(-1);
+  expect(await deslocamento(p)).toBeGreaterThan(1);
+});
+
 test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {
   // Disco lento: o nome só pode aparecer quando o arquivo já está guardado.
   await p.addInitScript(() => {

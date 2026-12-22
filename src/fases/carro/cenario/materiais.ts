@@ -1,0 +1,86 @@
+import { DoubleSide, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, type Texture } from 'three';
+import {
+  pintarAsfalto, pintarCalcada, pintarConcreto, pintarListras, pintarLoja, pintarMato, pintarPedra, pintarRocha, pintarSacada, pintarTijolo, pintarTorre,
+} from './tintas';
+
+/** Risca as faixas no próprio asfalto: a linha não treme de longe e gasta junto com o piso. */
+const FAIXAS = {
+  ponte: /* glsl */ `
+    amarelo = traco(abs(x) - 0.19, 0.085);
+    branco = max(traco(abs(x) - 3.85, 0.075), traco(abs(x) - 7.45, 0.075)) * step(mod(s, 12.2), 4.2);
+    branco = max(branco, traco(abs(x) - 11.0, 0.07));
+    rasto = max(sulco(abs(abs(x) - 2.05)), max(sulco(abs(abs(x) - 5.65)), sulco(abs(abs(x) - 9.25))));`,
+  rua: /* glsl */ `
+    float q = mod(s - ${'LADEIRAS'}.0, 92.0);
+    float cruza = step(q, 17.0) * step(${'LADEIRAS'}.0, s) * step(s, 2184.0);
+    float perto = max(step(q, 23.2), step(87.4, q)) * step(1626.0, s) * step(s, 2184.0);
+    amarelo = traco(abs(x) - 0.17, 0.07) * (1.0 - perto);
+    // Faixa de pedestres e linha de parada.
+    float zebra = step(0.5, fract(x / 1.3)) * max(step(18.0, q) * step(q, 21.2), step(88.6, q) * step(q, 91.4)) * perto;
+    branco = max(zebra, (traco(q - 22.4, 0.2) * step(x, 0.0) + traco(q - 87.8, 0.2) * step(0.0, x)) * perto);
+    branco = max(branco, traco(abs(x) - 5.1, 0.05) * step(mod(s, 6.4), 0.9) * (1.0 - perto) * (1.0 - cruza));
+    rasto = sulco(abs(abs(x) - 2.6));`,
+  colina: /* glsl */ `
+    amarelo = traco(abs(x) - 0.16, 0.06);
+    branco = traco(abs(x) - 4.75, 0.06);
+    rasto = sulco(abs(abs(x) - 2.6));`,
+  liso: 'rasto = 0.0;',
+};
+
+function criarAsfalto(mapa: Texture, tipo: keyof typeof FAIXAS, cor: string): MeshLambertMaterial {
+  const m = new MeshLambertMaterial({ map: mapa, color: cor });
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 pista;\nvarying vec2 vPista;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvPista = pista;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec2 vPista;
+        float traco(float d, float meia) { float a = fwidth(vPista.x) * 0.75 + 0.012; return (1.0 - smoothstep(meia - a, meia + a, abs(d))) * min(1.0, meia * 2.0 / a); }
+        float sulco(float d) { return smoothstep(0.42, 0.0, abs(d - 0.75)); }`)
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        {
+          // Outra amostra bem maior desfaz a repetição.
+          vec3 largo = texture2D(map, vMapUv * 0.137 + 0.31).rgb;
+          diffuseColor.rgb *= 0.55 + 0.72 * largo.g;
+          float x = vPista.x, s = vPista.y, amarelo = 0.0, branco = 0.0, rasto = 0.0;
+          ${FAIXAS[tipo].replaceAll('LADEIRAS', '1632')}
+          diffuseColor.rgb *= 1.0 - 0.15 * rasto;
+          float gasto = smoothstep(0.34, 0.62, texture2D(map, vMapUv * 0.61).g + 0.12 * largo.g);
+          float sujo = 0.6 + 0.5 * largo.g;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.6, 0.12) * sujo, amarelo * (0.35 + 0.6 * gasto));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.84, 0.88) * sujo, branco * (0.3 + 0.62 * gasto));
+        }`);
+  };
+  m.customProgramCacheKey = () => `asfalto-${tipo}`;
+  return m;
+}
+
+export type Materiais = ReturnType<typeof criarMateriais>;
+
+/** Tudo o que os trechos dividem. A cor de cada peça vem nos vértices. */
+export function criarMateriais() {
+  const asfalto = pintarAsfalto();
+  const pintado = (map: Texture) => new MeshLambertMaterial({ map, vertexColors: true });
+  return {
+    ponte: criarAsfalto(asfalto, 'ponte', '#86848a'),
+    rua: criarAsfalto(asfalto, 'rua', '#605e68'),
+    estrada: criarAsfalto(asfalto, 'colina', '#6a6870'),
+    travessa: criarAsfalto(asfalto, 'liso', '#605e68'),
+    concreto: pintado(pintarConcreto()),
+    calcada: pintado(pintarCalcada()),
+    tijolo: pintado(pintarTijolo('#a4432f')),
+    tijoloEscuro: pintado(pintarTijolo('#7a3b34', '#b9b4b0')),
+    sacada: pintado(pintarSacada()),
+    pedra: pintado(pintarPedra()),
+    torreAzul: pintado(pintarTorre('#8f97ae', '#8fb4e6', '#2f4a86')),
+    torreClara: pintado(pintarTorre('#c6c6d0', '#8a9cc4', '#3a4668', 2.6)),
+    loja: pintado(pintarLoja()),
+    mato: pintado(pintarMato()),
+    rocha: pintado(pintarRocha()),
+    listras: pintado(pintarListras('#e0c51e', '#15151a')),
+    liso: new MeshLambertMaterial({ vertexColors: true }),
+    metal: new MeshPhongMaterial({ vertexColors: true, specular: '#8a8ea0', shininess: 40 }),
+    aceso: new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }),
+  };
+}
