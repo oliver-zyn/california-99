@@ -188,7 +188,7 @@ export default function mar(ctx: Contexto): Fase {
     nadador.oxigenio = Math.max(0.12, nadador.oxigenio - 0.12);
     nadador.velocidade.addScaledVector(cacador.frente(v), 7);
     nadador.velocidade.y += 2;
-    if (!placar.ferir(0.2)) acabou = true;
+    if (!placar.ferir(0.16)) acabou = true;
     momento = 'tombo';
     tempo = 0;
     rodopio.giro = rodopio.inclina = 0;
@@ -330,7 +330,7 @@ export default function mar(ctx: Contexto): Fase {
     const p = nadador.posicao;
     let respira = p.y > -1.5;
     for (const b of fundo.bolsoes) {
-      if (Math.hypot(b.x - p.x, b.z - p.z) < 1.5 + (p.y - b.y) * 0.06 && p.y > b.y - 1 && p.y < b.y + 14) {
+      if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6 + (p.y - b.y) * 0.08 && p.y > b.y - 1 && p.y < b.y + 14) {
         respira = true;
         if (b.z > seguro.z) Object.assign(seguro, { x: b.x, y: limitar(p.y, b.y + 2, b.y + 4), z: b.z });
       }
@@ -918,8 +918,12 @@ export default function mar(ctx: Contexto): Fase {
         const z = p.z + 7;
         alvo.set(fundo.caminho(z), 0, z);
         alvo.y = fundo.altura(alvo.x, z) + misturar(4.5, 8.5, degrau(BAIA + 6, BAIA + 24, z) * (1 - degrau(FLORESTA - 6, FLORESTA + 8, z)));
-        // No fim da passagem dá meia-volta enquanto o tubarão não vem.
-        if (p.z > FIM - 22 || (p.z > FIM - 40 && Math.cos(nadador.rumo) < 0)) alvo.set(fundo.centro(FIM - 48), alvo.y, FIM - 48);
+        // No fim da passagem dá meia-volta, pelo outro lado, enquanto o tubarão não vem.
+        if (p.z > FIM - 22 || (p.z > FIM - 40 && Math.cos(nadador.rumo) < 0)) {
+          const volta = FIM - 60;
+          const c = fundo.centro(volta);
+          alvo.set(c + (fundo.caminho(volta) > c ? -10 : 10), alvo.y, volta);
+        }
         // Estrela ao lado fica para trás: virar para ela seria andar em círculo.
         const e = estrelas.find(x => x.visible && x.position.z > p.z + 3 && x.position.z < p.z + 18);
         if (e) alvo.copy(e.position);
