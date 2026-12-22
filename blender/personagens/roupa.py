@@ -15,17 +15,34 @@ def _raio(bvh, centro, ang, longe=0.30):
     return longe - h[3] if h[0] is not None else 0.0
 
 
-def _pesos(c, p, faces, voltas, prender_pe=True):
-    w = m.transferir(p, c.bvh, c.v, c.f, c.w)
-    if prender_pe:
-        for l in "ED":
-            w[:, INDICE[f"canela_{l}"]] += w[:, INDICE[f"pe_{l}"]] + w[:, INDICE[f"dedos_{l}"]]
-            w[:, INDICE[f"pe_{l}"]] = w[:, INDICE[f"dedos_{l}"]] = 0
-        for n in ("mao", "antebraco", "braco"):
-            for l in "ED":
-                w[:, INDICE[f"{n}_{l}"]] = 0
-    w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
-    return m.limitar(m.suavizar(w, m.vizinhos(len(p), faces), voltas))
+def _pesos_cos(c, p, faces, voltas=1):
+    """Na cintura o pano segue a pele: com pesos próprios, ela atravessaria o cós quando a coluna dobra."""
+    return m.suavizar(m.transferir(p, c.bvh, c.v, c.f, c.w), m.vizinhos(len(p), faces), voltas)
+
+
+def _pesos_calca(c, p, faces, lado, cintura, gancho):
+    """Pesos só pela posição, contínuos do cós à barra. `lado`: 1 e -1 nas pernas, 0 no quadril e na costura.
+
+    Copiar da pele mais próxima daria a perna errada na parte de dentro, onde as duas quase se encostam.
+    """
+    x, y, z = p.T
+    zq = c.jt["l-upper-leg"][2]
+    meio = c.jt["l-upper-leg"][1] - 0.045 + np.clip(z - zq, -0.12, 0.12) * 0.35
+    coxa = rampa(y, meio + 0.10, meio - 0.13)
+    esquerda = rampa(x, -0.055, 0.055)
+    desce = rampa(y, gancho, gancho - 0.12)
+    esquerda = np.where(lado == 0, esquerda, esquerda * (1 - desce) + (lado > 0) * desce)
+    costura = np.exp(-(x / 0.035) ** 2) * (1 - desce)
+    coxa = coxa * (1 - 0.45 * costura)
+    joelho = c.jt["l-knee"][1]
+    canela = rampa(y, joelho + 0.07, joelho - 0.07)
+    w = np.zeros((len(p), m.N_OSSOS))
+    w[:, INDICE["quadril"]] = 1 - coxa
+    for l, k in (("E", esquerda), ("D", 1 - esquerda)):
+        w[:, INDICE[f"coxa_{l}"]] = coxa * k * (1 - canela)
+        w[:, INDICE[f"canela_{l}"]] = coxa * k * canela
+    alto = rampa(y, cintura - 0.110, cintura - 0.060)[:, None]
+    return m.limitar(w * (1 - alto) + _pesos_cos(c, p, faces) * alto)
 
 
 def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None, res=512, semente=1):
@@ -74,12 +91,16 @@ def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None,
                          for a, b, d in zip(quadril, joelho, torno)])
         eixo[1] = y
         corpo = np.array([_raio(c.bvh, eixo, a, 0.17) for a in fi])
+        if y < torno[1] + 0.06:
+            corpo = np.minimum(corpo, perna(y) - folga)  # o pé sai pela boca da calça, não a empurra
         r = np.maximum(corpo + folga * 0.7, perna(y))
         if ant is not None:
             r = np.maximum(r, ant[0] - (ant[1] - y) * 0.22)
         ant = r, y
         anel = eixo + np.stack([r * np.sin(fi), 0 * r, r * np.cos(fi)], 1)
-        anel[:, 0] = np.maximum(anel[:, 0], 0.004)
+        # Achata a metade de dentro, para as pernas largas não se cruzarem.
+        entra = np.minimum(anel[:, 0] - eixo[0], 0)
+        anel[:, 0] -= entra * (1 - min(1, (eixo[0] - 0.006) / max(-entra.min(), 1e-6)))
         k = rampa(s, 0.0, 0.26)
         reto = anel0 + [0, 0, 0]
         reto = np.stack([reto[:, 0] + (eixo[0] - quadril[0]) * s, np.full(n_perna, y), reto[:, 2]], 1)
@@ -126,7 +147,10 @@ def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None,
                 f.append([int(x) for x in q])
                 uv += cc
     v = np.concatenate(verts)
-    p = Peca("calca", v, f, uv, _pesos(c, v, f, 4), aspereza=0.85, dupla=True)
+    lado = np.repeat([0, 1, -1], [(linhas_q + 1) * 2 * LADO + PONTE, len(legs) * n_perna, len(legs) * n_perna])
+    w = _pesos_calca(c, v, f, lado, cintura, gancho)
+    w[:2 * LADO] = w[2 * LADO:4 * LADO]
+    p = Peca("calca", v, f, uv, w, aspereza=0.85, dupla=True)
     p.n = m.normais(v, f)
     ao = m.oclusao(v, p.n, m.arvore(v, f), 32, 0.16)
     mapa, cheio = m.rasterizar(p, (res, res), ao=ao)
@@ -159,7 +183,7 @@ def elastico(c, de, ate):
         v.append(np.stack([r * np.sin(ang), y - 0.008 * np.cos(ang), r * np.cos(ang) + zc], 1))
     v = np.concatenate(v)
     f, uv = m.grade(5, n, inverter=True)
-    p = Peca("cueca", v, f, uv, _pesos(c, v, f, 1), aspereza=0.8)
+    p = Peca("cueca", v, f, uv, m.limitar(_pesos_cos(c, v, f)), aspereza=0.8)
     p.n = m.normais(v, f)
     mapa, cheio = m.rasterizar(p, (1024, 64))
     q = mapa["p"]

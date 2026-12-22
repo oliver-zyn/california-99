@@ -135,7 +135,7 @@ def _curto(grosso):
 def ray():
     c = co.Corpo({"torso-vshape-incr": 0.35, "head-oval": 0.5, "head-fat-decr": 0.3})
     tom, loiro = cor("#c98f68"), cor("#d9c184")
-    pele = co.pele(c, 0.90, (0.17, 0.44), pintor_pele(tom, cor("#8a6d40"), cor("#6b5230"), 0.10, 0.5, [
+    pele = co.pele(c, 0.985, (0.17, 0.44), pintor_pele(tom, cor("#8a6d40"), cor("#6b5230"), 0.10, 0.5, [
         ondas_nas_costas, lambda i, c, p: faixa_dentes(i, c, p, "E", 0.46, 0.62),
         lambda i, c, p: faixa_dentes(i, c, p, "D", 0.46, 0.62)]))
     fios = ([0, 8, 20, 34, 50, 66, 84, 110, 140, 180],
@@ -155,7 +155,7 @@ def dutch():
     c = co.Corpo({"head-square": 0.6, "universal-male-young-maxmuscle-minweight": 0.9,
                   "universal-male-young-averagemuscle-minweight": 0.1, "torso-muscle-dorsi-incr": 0.4})
     tom, escuro = cor("#bd8260"), cor("#1d1613")
-    pele = co.pele(c, 0.92, None, pintor_pele(tom, escuro, cor("#2a1d16"), 0.30, 0.92, [
+    pele = co.pele(c, 1.005, None, pintor_pele(tom, escuro, cor("#2a1d16"), 0.30, 0.92, [
         sol_nas_costas, lambda i, c, p: faixa_onda(i, c, p, "E", 0.30, 0.56)]))
     ponta, vol = _curto(0.0035)
     cab = co.cabelo(c, 40, 8, ponta(c), vol, cor("#2a201b"), cor("#4a382d"), cor("#14100e"), contraste=0.5)
@@ -174,7 +174,7 @@ def milo():
     c = co.Corpo({"universal-male-young-maxmuscle-minweight": 0.45, "universal-male-young-averagemuscle-minweight": 0.55,
                   "torso-vshape-incr": 0.05, "head-rectangular": 0.7, "head-fat-decr": 0.4, "stomach-tone-incr": 0.3})
     tom, preto = cor("#c08a6a"), cor("#0f0d10")
-    pele = co.pele(c, 0.93, None, pintor_pele(tom, preto, cor("#17120f"), 0.22, 0.95, [
+    pele = co.pele(c, 1.020, None, pintor_pele(tom, preto, cor("#17120f"), 0.22, 0.95, [
         lambda i, c, p: faixa_onda(i, c, p, "D", 0.22, 0.44), lambda i, c, p: faixa_lisa(i, c, p, "E", -0.62, -0.70)]))
     ponta, vol = _curto(0.013)
     cab = co.cabelo(c, 40, 9, ponta(c, 0.004), vol, preto * 1.3, cor("#3d3a4a"), preto * 0.5, mecha=0.003)
@@ -204,7 +204,7 @@ def buck():
                   "universal-male-young-averagemuscle-minweight": 0.0, "torso-vshape-incr": 0.45,
                   "torso-muscle-dorsi-incr": 0.6, "measure-shoulder-dist-incr": 0.35, "head-triangular": 0.5})
     tom, castanho = cor("#c79470"), cor("#2b1d14")
-    pele = co.pele(c, 0.92, None, pintor_pele(tom, castanho, cor("#2b1d14"), 0.26, 0.9, [
+    pele = co.pele(c, 1.010, None, pintor_pele(tom, castanho, cor("#2b1d14"), 0.26, 0.9, [
         lambda i, c, p: faixa_lisa(faixa_lisa(i, c, p, "E", 0.34, 0.43), c, p, "E", 0.47, 0.50),
         lambda i, c, p: faixa_dentes(i, c, p, "D", 0.32, 0.54, 7)]))
     ponta, vol = _curto(0.005)

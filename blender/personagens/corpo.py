@@ -105,6 +105,13 @@ class Corpo:
         self.f = BASE["f_body"]
         self.uv = BASE["uv"][BASE["fuv_body"]].reshape(-1, 2).astype(float)
         self.w = _pesos(self.f)
+        # A coxa não puxa a cintura: sem isto o cós sobe em bico quando a perna abre.
+        yq = self.jt["l-upper-leg"][1]
+        sai = rampa(self.v[:, 1], yq - 0.04, yq + 0.05)
+        for l in "ED":
+            k = INDICE[f"coxa_{l}"]
+            self.w[:, INDICE["quadril"]] += self.w[:, k] * sai
+            self.w[:, k] *= 1 - sai
         self.n = m.normais(self.v, self.f)
         self.bvh = m.arvore(self.v, self.f)
         self.olho = self.jt["l-eye"]
@@ -235,12 +242,12 @@ def empacotar(peca, escala_por_canto=None):
     peca.uv = saida.reshape(-1, 2)
 
 
-def pele(c, cintura, tornozelo=None, pintar=None, res=1024):
-    """Torso, braços e cabeça; com `tornozelo` (de, até), também a canela que a calça curta mostra."""
+def pele(c, cos, tornozelo=None, pintar=None, res=1024):
+    """Torso, braços e cabeça até a altura do `cos`; com `tornozelo` (de, até), também a canela que a calça mostra."""
     perna = c._soma("coxa", "canela", "pe_", "dedos")
     y = c.v[:, 1]
     braco = c._soma("braco", "antebraco", "mao")
-    fica = ((y > cintura) & (perna < 0.6)) | (braco > 0.5)
+    fica = ((y > cos - 0.055) & (perna < 0.6)) | (braco > 0.5)
     if tornozelo:
         fica |= (perna > 0.6) & (y > tornozelo[0]) & (y < tornozelo[1])
     faces_ok = fica[c.f].all(1) & ~_escondidas(c)
@@ -260,11 +267,13 @@ def pele(c, cintura, tornozelo=None, pintar=None, res=1024):
     p = Peca("pele", v, f, uv, m.limitar(w), aspereza=0.52)
     p.n = m.transferir(v, c.bvh, c.v, c.f, c.n)
     p.n /= np.linalg.norm(p.n, axis=1, keepdims=True)
+    encolhe = rampa(v[:, 1], cos - 0.006, cos - 0.026) * (v[:, 1] > cos - 0.10) * (np.abs(v[:, 0]) < 0.25)
     p.attr = {"ao": m.transferir(v, c.bvh, c.v, c.f, ao), "curva": m.transferir(v, c.bvh, c.v, c.f, curva)}
     rosto = np.concatenate([[v[i][1] > c.olho[1] - 0.14 and abs(v[i][0]) < 0.12 for i in q] for q in f])
     empacotar(p, np.where(rosto, 1.75, 1.0))
     mapa, cheio = m.rasterizar(p, (res, res), **p.attr)
     p.imagem = m.sangrar(np.clip(pintar(c, mapa), 0, 1), cheio)
+    p.v = v - p.n * 0.017 * encolhe[:, None]  # some para dentro da calça
     return p
 
 
