@@ -51,8 +51,11 @@ export const ESQUINA = { de: CRUZAMENTOS[5]! + CRUZAMENTO + 3, ate: CRUZAMENTOS[
 /** Cavaletes que fecham a rua do parque, logo depois da esquina. */
 export const SEM_SAIDA = PARQUE + 3;
 
-/** Pedras no leito do rio, no caminho do carro. */
-export const PEDRAS_DO_LEITO = [{ s: RIO + 80, u: 3, raio: 1.6 }, { s: RIO + 107, u: -3.2, raio: 1.8 }] as const;
+/**
+ * Pedras no leito do rio, no caminho do carro: quem segue reto pelo meio bate na primeira. Ficam depois de onde pousa quem
+ * entra na água com turbo, para dar tempo de ver e desviar, e são altas para aparecer por cima do para-brisa.
+ */
+export const PEDRAS_DO_LEITO = [{ s: RIO + 122, u: 0.6, raio: 1.7, alto: 3.2 }, { s: RIO + 139, u: -4.8, raio: 1.6, alto: 2.8 }] as const;
 
 /** Trechos de curva: metros e raio (positivo vira para a esquerda; 0 é reta). */
 const CURVAS: [metros: number, raio: number][] = [

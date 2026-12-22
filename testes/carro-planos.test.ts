@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { type Material, MeshPhongMaterial, Quaternion, ShaderLib, Vector3 } from 'three';
+import { type Material, MeshPhongMaterial, Quaternion, Raycaster, ShaderLib, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { sortearEstrelas } from '../src/fases/carro/alvos';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
+import { erguerRio } from '../src/fases/carro/cenario/rio';
 import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
 import { Piloto } from '../src/fases/carro/piloto';
 import { Transito } from '../src/fases/carro/transito';
@@ -107,6 +109,82 @@ describe('carro: planos de câmera', () => {
   });
 });
 
+describe('carro: do paredão ao rio', () => {
+  const barcos = erguerRio(pista, criarMateriais(), 1).grupo.getObjectByName('barcos')!;
+  barcos.updateMatrixWorld(true);
+  const raio = new Raycaster();
+  const cruza = (a: Vector3, b: Vector3) => {
+    const d = b.clone().sub(a);
+    raio.far = d.length();
+    raio.set(a, d.normalize());
+    return raio.far > 1e-4 && raio.intersectObject(barcos, true).length > 0;
+  };
+
+  const ritmos = [['devagar', 0.35, false], ['de pé embaixo', 1, false], ['com turbo', 1, true]] as const;
+  it.each(ritmos.flatMap(r => [-11, -6, -3, 0, 2.4, 5, 8, 11].map(faixa => [...r, faixa] as const)))('%s (gás %f, turbo %s), pela faixa %f: vê a pedra a tempo e não entra em barco', (_, gas, turbo, faixa) => {
+    const [carro, planos, tela, camera] = [new Carro(pista), new Planos(pista), new Perseguidora(pista), new CameraJogo()];
+    const piloto = new Piloto(pista, { perto: [] } as unknown as Transito);
+    carro.por(ESQUINA.de - 60, 2, 34);
+    tela.cortar(carro, vistaDeCorrida(carro));
+    const [lente, corpo, agora, pedra] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    let noFundo = -1;
+    for (let i = 0; i < 60 * 40 && carro.lugar.s < SAIDA - 45; i++) {
+      const { s, u } = carro.lugar;
+      const falta = (faixa - u) * 0.25;
+      carro.passo(1 / 60, s < SEM_SAIDA ? piloto.guiar(carro) : { x: Math.abs(falta) < 0.06 ? 0 : Math.max(-0.5, Math.min(0.5, falta)), y: gas, freioDeMao: false, turbo });
+      const { vista, taxa, corte, piso } = planos.escolher(carro, 1 / 60);
+      if (corte) tela.cortar(carro, corte);
+      if (corte && planos.atual === 'fundo') noFundo = i;
+      tela.mirar(camera, carro.posicao, carro, vista, taxa, 1 / 60, piso);
+      agora.copy(carro.posicao).setY(carro.posicao.y + 0.8);
+      const onde = `s=RIO+${(carro.lugar.s - RIO).toFixed(0)} u=${carro.lugar.u.toFixed(1)}`;
+      if (s > RIO) {
+        if (!corte) expect(cruza(lente, camera.three.position), `lente no casco em ${onde}`).toBe(false);
+        expect(cruza(corpo, agora), `carro no casco em ${onde}`).toBe(false);
+      }
+      lente.copy(camera.three.position);
+      corpo.copy(agora);
+      // Do corte até 8 m dela, o topo da primeira pedra está no quadro para quem vai na direção dela.
+      const [primeira] = PEDRAS_DO_LEITO;
+      if (planos.atual === 'fundo' && Math.abs(faixa) < 3 && i > noFundo + 20 && carro.lugar.s < primeira.s - 8) {
+        camera.three.updateMatrixWorld();
+        pista.ponto(primeira.s, primeira.u, pedra);
+        pedra.setY(pedra.y + primeira.alto).project(camera.three);
+        expect(Math.max(Math.abs(pedra.x), Math.abs(pedra.y)), `pedra fora do quadro em ${onde}`).toBeLessThan(0.97);
+      }
+      for (const p of PEDRAS_DO_LEITO) {
+        pista.ponto(p.s, p.u, pedra);
+        const encosta = [-1.4, 0, 1.42].some(a => Math.hypot(carro.posicao.x + Math.sin(carro.rumo) * a - pedra.x, carro.posicao.z + Math.cos(carro.rumo) * a - pedra.z) < p.raio + CARRO.meiaLargura);
+        if (!encosta) continue;
+        expect(noFundo, `pedra antes do corte em ${onde}`).toBeGreaterThan(0);
+        expect((i - noFundo) / 60, `aviso da pedra em ${onde}`).toBeGreaterThan(1.2);
+      }
+    }
+    expect(noFundo).toBeGreaterThan(0);
+  });
+});
+
+describe('carro: tremor', () => {
+  it('acima de 100 mph a tela treme, e a opção do jogador desliga', () => {
+    const balanco = (intensidade: number) => {
+      const [carro, tela, camera] = [new Carro(pista), new Perseguidora(pista), new CameraJogo()];
+      camera.intensidade = intensidade;
+      carro.por(100, 5.65, 60);
+      tela.cortar(carro, vistaDeCorrida(carro));
+      const alturas: number[] = [];
+      for (let i = 0; i < 120; i++) {
+        tela.mirar(camera, carro.posicao, carro, vistaDeCorrida(carro), 4, 1 / 60);
+        alturas.push(camera.three.getWorldDirection(new Vector3()).y);
+      }
+      // O carro está parado no lugar: só o tremor muda a direção depois de a câmera assentar.
+      const fim = alturas.slice(60);
+      return Math.max(...fim) - Math.min(...fim);
+    };
+    expect(balanco(1)).toBeGreaterThan(0.002);
+    expect(balanco(0)).toBeLessThan(balanco(1) / 5);
+  });
+});
+
 describe('carro: saltos', () => {
   it.each([30, 45, 62])('a %i m/s, quem salta do viaduto passa por baixo da viga da rua', velocidade => {
     const carro = new Carro(pista);
@@ -171,8 +249,28 @@ describe('carro: chão e desvios', () => {
       const maior = pista.meia(s) + Math.abs(u) - raio;
       expect(maior, `pedra em s=${s}`).toBeGreaterThan(CARRO.meiaLargura * 2 * 3);
     }
-    const [a, b] = PEDRAS_DO_LEITO;
-    expect(Math.abs(a.s - b.s)).toBeGreaterThan(20);
+    // Pela direita dá para passar pelas duas sem trocar de lado.
+    const direita = Math.max(...PEDRAS_DO_LEITO.map(p => p.u + p.raio));
+    expect(pista.meia(PEDRAS_DO_LEITO[0].s) - direita).toBeGreaterThan(CARRO.meiaLargura * 2 * 3);
+    // E quem vem reto pelo meio tem de desviar.
+    expect(PEDRAS_DO_LEITO.some(p => Math.abs(p.u) < p.raio)).toBe(true);
+  });
+
+  it('a estrela do rio nunca fica em cima de uma pedra', () => {
+    for (let semente = 1; semente <= 60; semente++) {
+      const estrela = sortearEstrelas(pista, semente).find(e => e.y < NIVEL_DO_RIO)!;
+      for (const p of PEDRAS_DO_LEITO) {
+        const d = pista.ponto(p.s, p.u, new Vector3()).sub(estrela);
+        expect(Math.hypot(d.x, d.z), `semente ${semente}`).toBeGreaterThan(p.raio + CARRO.meiaLargura);
+      }
+    }
+  });
+
+  it('a esquina do paredão vira para a direita, como mandam as setas', () => {
+    const [chega, sai] = [pista.rumo(ESQUINA.de - 2), pista.rumo(ESQUINA.ate + 2)];
+    // Direita de quem chega: (-cos, sen).
+    const paraDireita = -Math.sin(sai) * Math.cos(chega) + Math.cos(sai) * Math.sin(chega);
+    expect(paraDireita).toBeGreaterThan(0.95);
   });
 });
 

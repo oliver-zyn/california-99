@@ -151,9 +151,9 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): { gru
   // Duas do tamanho de uma casa, uma de cada lado, e as duas baixas que ficam no caminho.
   deitar(RIO + 98, 20.5, 7.2, 1, '#3c6a78', 0.98, visiveis);
   deitar(RIO + 138, -21, 7.6, 2, '#3c6a78', 0.94, visiveis);
-  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#a9c4c8', 0.85, visiveis);
+  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#cfe2e4', p.alto / (p.raio * 1.18), visiveis);
   const acesa = afundar(m.rocha.clone(), luz);
-  acesa.emissive.set('#4e7f92');
+  acesa.emissive.set('#6da3b6');
   acesa.emissiveMap = acesa.map;
   g.add(fundo.pronto(afundar(m.rocha.clone(), luz), { projeta: false }), visiveis.pronto(acesa, { projeta: false }));
   g.add(algas(pista, s), barcos(pista));
@@ -218,11 +218,12 @@ const CAVERNA = [[1, 0], [1.03, 0.22], [0.98, 0.42], [0.84, 0.6], [0.6, 0.77], [
 
 function barcos(pista: Percurso): Group {
   const g = new Group();
+  g.name = 'barcos';
   const casco = new Bloco(pista);
   const vela = new Bloco(pista);
-  // Os três primeiros passam rente à câmera, por cima do carro.
+  // Os três primeiros passam rente à câmera, por cima do carro. Nenhum fica sobre a pista antes de `RIO + 95`: ali o carro ainda cai.
   const lugares = [
-    [RIO + 68, 5.5, 1.3, 0.5], [RIO + 97, -3.6, 1.45, -0.75], [RIO + 129, 5.2, 1.4, 0.35],
+    [RIO + 107, 4.6, 1.4, 0.5], [RIO + 122, -4.4, 1.45, -0.75], [RIO + 137, 5.6, 1.3, 0.35], [RIO + 66, 23, 1.3, 0.25],
     [RIO + 88, 27, 1.2, 1.9], [RIO + 118, -26, 1.1, -0.4], [RIO + 150, 24, 1.1, 1.2], [RIO + 70, -58, 1.2, 0.9], [RIO + 80, 74, 1.1, -0.9], [RIO + 160, -88, 1.2, 2.2], [RIO + 50, -110, 1.1, 0.2], [RIO + 110, 120, 1.2, 0.7],
   ] as const;
   for (const [i, [onde, u, k, giro]] of lugares.entries()) {

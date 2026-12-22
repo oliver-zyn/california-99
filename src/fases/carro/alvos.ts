@@ -23,7 +23,7 @@ export function sortearEstrelas(pista: Percurso, semente: number): Vector3[] {
     em(s.entre(300, 420), FAIXAS[s.inteiro(0, 1)]!, 1),
     em(SALTO + 27, s.entre(-3, 3), 0).setY(pista.chao(SALTO) + 2),
     em(cruzamento + 13, s.entre(-2.5, 2.5), 0).setY(noAr),
-    em(s.entre(RIO + 124, RIO + 142), s.chance(0.5) ? 4.5 : -4.5, 1.2),
+    em(s.entre(RIO + 124, RIO + 142), s.chance(0.5) ? 4.5 : 7.5, 1.2),
     rosquinha,
     em(s.entre(COLINA + 210, COLINA + 400), s.chance(0.5) ? 2.7 : -2.7, 1),
   ];

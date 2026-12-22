@@ -3,6 +3,8 @@ import type { Carro, Volante } from './carro';
 import { CANCELAS, COLINA, MIRANTE, naAgua, naRua, PEDRAS_DO_LEITO, type Percurso, PILARES, SAIDA, SALTO } from './percurso';
 import { abertura, ALCAS, FAIXAS, TIPOS, type Transito } from './transito';
 
+const ULTIMA_PEDRA = Math.max(...PEDRAS_DO_LEITO.map(p => p.s));
+
 /** Joga sozinho: escolhe a faixa mais vazia, mira adiante e freia para a curva. */
 export class Piloto {
   #alvo = 5.65;
@@ -13,6 +15,7 @@ export class Piloto {
   ) {}
 
   #faixas(s: number): readonly number[] {
+    if (naAgua(s) && s <= ULTIMA_PEDRA) return [0, -4, 4];
     if (s > SAIDA - 60 && s < SAIDA + 90) return [0];
     if (naAgua(s)) return [0, -4, 4];
     if (s > COLINA - 30) return s > MIRANTE - 50 ? [0] : [2.6, 0.2, -2.6];
@@ -30,7 +33,9 @@ export class Piloto {
 
     let melhor = this.#alvo;
     let menor = Infinity;
-    for (const [i, faixa] of this.#faixas(frente).entries()) {
+    // Só se alinha com a rampa depois da última pedra do rio.
+    const nasPedras = naAgua(s) && s < ULTIMA_PEDRA + 3;
+    for (const [i, faixa] of this.#faixas(nasPedras ? Math.min(frente, ULTIMA_PEDRA) : frente).entries()) {
       let custo = i * 0.5 + Math.abs(faixa - u) * 0.55 + Math.abs(faixa - this.#alvo) * 0.35;
       for (const o of this.transito.perto) {
         const d = o.s - s;

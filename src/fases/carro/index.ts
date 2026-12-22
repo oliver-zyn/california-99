@@ -188,8 +188,10 @@ export default function fase(ctx: Contexto): Fase {
     const { s } = seguro;
     // No pedágio as faixas se afastam para caber entre os pilares.
     const faixas = s > COLINA - 30 ? [2.7] : naRua(s) ? [2.4] : [5.65, 2.05, 9.25].map(f => f * abertura(pista, s));
-    let u = naAgua(s) || (s > SALTO - 90 && s < LADEIRAS - 30) ? 0 : faixas[0]!;
-    if (u) u = faixas.find(f => transito.livre(s, f)) ?? u;
+    const [noRio, noSalto] = [naAgua(s), s > SALTO - 90 && s < LADEIRAS - 30];
+    // No rio, à direita das pedras; na rampa, no meio dela.
+    let u = noRio ? (s < SAIDA - 55 ? 4.6 : 0) : noSalto ? 0 : faixas[0]!;
+    if (!noRio && !noSalto) u = faixas.find(f => transito.livre(s, f)) ?? u;
     transito.abrir(s, u);
     carro.por(s, u, naAgua(s) ? 10 : 17);
     momento = 'corrida';
@@ -300,6 +302,8 @@ export default function fase(ctx: Contexto): Fase {
     for (const p of naAgua(lugar.s) ? PEDRAS_DO_LEITO : PILARES) {
       if (Math.abs(p.s - lugar.s) > 4) continue;
       pista.ponto(p.s, p.u, w);
+      // Quem ainda está afundando passa por cima da pedra.
+      if ('alto' in p && carro.posicao.y > w.y + p.alto) continue;
       for (const a of [-1.4, 0, 1.42]) {
         const dx = carro.posicao.x + Math.sin(carro.rumo) * a - w.x;
         const dz = carro.posicao.z + Math.cos(carro.rumo) * a - w.z;
