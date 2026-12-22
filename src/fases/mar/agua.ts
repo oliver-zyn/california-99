@@ -145,20 +145,29 @@ export function molhar<T extends Material>(material: T, mais?: (p: Programa) => 
   return material;
 }
 
+/** Limiar pontilhado da tela: some aos poucos sem precisar de transparência. */
+export const GRADE = 'fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))';
+
 /**
  * Pele e bicho debaixo d'água. A luz azul que vem de todo lado de cima desenha o corpo, e a cor
- * quente da pele vira ciano, como no clipe.
+ * quente da pele vira ciano, como no clipe. Quem encosta na lente se desfaz em `some` metros.
  */
-export function molharVivo<T extends Material>(material: T, forca = 1): T {
+export function molharVivo<T extends Material>(material: T, forca = 1, some = 1.1): T {
   return molhar(material, p => {
-    p.fragmentShader = p.fragmentShader.replace(
+    p.fragmentShader = p.fragmentShader
+      .replace(
+        '#include <alphatest_fragment>',
+        `#include <alphatest_fragment>
+        if (smoothstep(${(some * 0.45).toFixed(2)}, ${some.toFixed(2)}, length(vViewPosition)) < ${GRADE}) discard;`,
+      )
+      .replace(
       '#include <opaque_fragment>',
       /* glsl */ `
       vec3 paraCima = normalize(normal * mat3(viewMatrix));
       float ceuAzul = paraCima.y * 0.5 + 0.5;
       float beira = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5);
       vec3 cheia = ${forca.toFixed(2)} * diffuseColor.rgb * vec3(0.42, 0.86, 0.98) * (ceuAzul * ceuAzul * 0.75 + beira * 0.5 * ceuAzul);
-      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + alto * beira * ceuAzul * 0.22, imerso);
+      outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + ${(forca * 0.22).toFixed(3)} * alto * beira * ceuAzul, imerso);
       #include <opaque_fragment>`,
     );
   });
@@ -401,9 +410,9 @@ export class Colunas extends Points<BufferGeometry, ShaderMaterial> {
             vec4 visao = viewMatrix * vec4(p, 1.0);
             gl_Position = projectionMatrix * visao;
             float grande = pow(sorte.y, 5.0);
-            float px = pixels((0.05 + 0.09 * sorte.z + 0.32 * grande) * (0.6 + vida * 0.8), visao);
+            float px = pixels((0.05 + 0.09 * sorte.z + 0.17 * grande) * (0.6 + vida * 0.8), visao);
             float d = length(visao.xyz);
-            vAlfa = (1.0 - smoothstep(0.75, 1.0, vida)) * smoothstep(0.0, 0.03, vida) * smoothstep(0.4, 1.2, -visao.z) * exp(-d * turva * 0.9);
+            vAlfa = (1.0 - smoothstep(0.75, 1.0, vida)) * smoothstep(0.0, 0.03, vida) * smoothstep(0.9, 2.8, -visao.z) * exp(-d * turva * 0.9);
             if (p.y > -0.1) vAlfa = 0.0;
             gl_PointSize = clamp(px, 1.5, 150.0);
           }`,

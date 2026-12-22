@@ -96,10 +96,12 @@ export class Cacador {
         const a = jogador.rumo + limitar(this.#volta, -1.1, 1.1) * 0.9;
         alvo.set(j.x + Math.sin(a) * 16, j.y + 2.4 + Math.sin(this.tempo * 0.9) * 1.6, j.z + Math.cos(a) * 16);
         const longe = this.posicao.distanceTo(alvo);
-        rapidez = limitar(4 + longe * 0.75, 5, 12);
+        const ultimo = j.z > ULTIMO;
+        rapidez = limitar(4 + longe * 0.75, 5, ultimo ? 15 : 12);
+        if (ultimo) agilidade = 2.8;
         const naFrente = Math.abs(giroCurto(jogador.rumo, Math.atan2(this.posicao.x - j.x, this.posicao.z - j.z)));
         const d = this.posicao.distanceTo(j);
-        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 9 && d < 21) || this.#descanso < -7)) {
+        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 9 && d < 21) || this.#descanso < (ultimo ? -2.2 : -7))) {
           this.#mudar('anuncio');
           this.aoAnunciar();
         }
@@ -139,20 +141,21 @@ export class Cacador {
         rapidez = 9;
         agilidade = this.tempo > 0.9 ? 1.7 : 0.1;
         alvo.copy(j).addScaledVector(jogador.frente(rota), 20).setY(j.y + 4);
-        if (this.tempo > 2.2) {
-          if (j.z > ULTIMO) {
+        if (j.z > ULTIMO) {
+          // O último: contorna o jogador com raiva demais e bate de cabeça na pedra à frente dele.
+          const z = Math.min(j.z + 9, FIM - 9);
+          alvo.set(this.fundo.caminho(z), 0, z);
+          alvo.y = limitar(j.y + 0.5, this.fundo.altura(alvo.x, z) + 2.5, -5);
+          rapidez = 14;
+          agilidade = this.tempo > 0.5 ? 4 : 0.1;
+          if (this.posicao.distanceTo(alvo) < 2.6 || this.tempo > 4.5) {
             this.#mudar('tonto');
-            const z = Math.min(j.z + 10, FIM - 9);
-            rota.set(this.fundo.caminho(z), 0, z);
-            rota.y = limitar(j.y, this.fundo.altura(rota.x, z) + 2.5, -5);
-            this.posicao.copy(rota);
-            this.fundo.empurrar(this.posicao, 1.6);
-            this.velocidade.set(0, 0, 0);
+            this.velocidade.multiplyScalar(-0.15);
             this.aoBater();
-          } else {
-            this.#mudar('ronda');
-            this.#descanso = (j.z > FLORESTA ? 1.2 : 2.2) + this.sorteio.valor() * 1.6;
           }
+        } else if (this.tempo > 2.2) {
+          this.#mudar('ronda');
+          this.#descanso = (j.z > FLORESTA ? 1.2 : 2.2) + this.sorteio.valor() * 1.6;
         }
         break;
       case 'tonto':

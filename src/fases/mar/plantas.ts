@@ -15,7 +15,7 @@ import {
 import { TAU, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { molhar } from './agua';
+import { GRADE, molhar } from './agua';
 import { BAIA, FENDA, FIM, FLORESTA, type Fundo } from './fundo';
 
 /** Fita em pé, de altura 1, com `tiras` lâminas cruzadas. */
@@ -77,8 +77,7 @@ function materialDePlanta(textura: ReturnType<typeof pintarTextura>, inclina: nu
     p.fragmentShader = p.fragmentShader.replace(
       '#include <alphatest_fragment>',
       `#include <alphatest_fragment>
-      float grade = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-      if (smoothstep(1.0, 3.2, length(vViewPosition)) < grade) discard;`,
+      if (smoothstep(1.2, 4.6, length(vViewPosition)) < ${GRADE}) discard;`,
     );
   });
 }
@@ -168,7 +167,9 @@ export function criarAlgas(fundo: Fundo): Group {
   };
   touceira(-10, FENDA - 6, 44, [6, 13], 3);
   touceira(BAIA + 14, FLORESTA, 34, [6, 13], 5);
-  touceira(FLORESTA, FIM - 4, 52, [8, 17], 3.4);
+  touceira(FLORESTA, FIM - 44, 42, [8, 17], 3.4);
+  // No fim abre uma clareira: é ali que se monta no tubarão.
+  touceira(FIM - 44, FIM - 4, 16, [7, 13], 8);
   for (let i = 0; i < 2600; i++) {
     const l = fundo.semear(s, -14, FIM, 1);
     if (ruido(l.x / 7, l.z / 7, fundo.semente + 70) < 0) continue;

@@ -42,13 +42,13 @@ export class Moradores extends Group {
     const feitos = new Map<Material, Material>();
     const reserva = molhar(new MeshPhongMaterial({ color: '#5f8f7a' }));
     const criar = (tipo: Morador['tipo'], modelo: Modelo | null, clipe: string | null, z: number, desvio: number, alto: number) => {
-      const objeto = modelo ? duplicar(modelo, m => molharVivo(m), feitos) : new Mesh(new CapsuleGeometry(0.25, 1.2, 4, 10).translate(0, 0.9, 0), reserva);
+      const objeto = modelo ? duplicar(modelo, m => molharVivo(m, 1.5, 2), feitos) : new Mesh(new CapsuleGeometry(0.25, 1.2, 4, 10).translate(0, 0.9, 0), reserva);
       const raiz = new Group();
       raiz.add(objeto);
       const ossos = new Map<string, Object3D>();
       objeto.traverse(o => {
         if (o.name) ossos.set(o.name, o);
-        o.frustumCulled = false;
+        o.frustumCulled = o.castShadow = false;
       });
       let mixer: AnimationMixer | null = null;
       const achado = animacoes.find(a => a.name === clipe);
@@ -66,18 +66,18 @@ export class Moradores extends Group {
       this.#todos.push({
         raiz, ossos, mixer, tipo,
         centro: new Vector3(x, fundo.altura(x, z) + alto, z),
-        raio: tipo === 'sereia' ? s.entre(2.5, 5) : 3.5,
+        raio: tipo === 'sereia' ? s.entre(2, 4) : 2.4,
         ritmo: (tipo === 'sereia' ? s.entre(0.24, 0.36) : 0.11) * (s.chance(0.5) ? 1 : -1),
         fase: s.valor() * TAU,
       });
       this.add(raiz);
     };
     const vao = FLORESTA - BAIA;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 12; i++) {
       const lado = i % 2 ? 1 : -1;
-      criar('sereia', sereia, 'nadar_parado', BAIA + 14 + (i / 9) * (vao - 14), lado * s.entre(2.5, 7), s.entre(3.5, 8));
+      criar('sereia', sereia, 'nadar_parado', BAIA + 14 + (i / 12) * (vao - 14), lado * s.entre(2.5, 5.5), s.entre(5, 10.5));
     }
-    for (const [z, desvio] of [[14, 6], [BAIA + 26, -8], [BAIA + 62, 9], [FLORESTA + 14, -6]] as const) {
+    for (const [z, desvio] of [[16, 5.5], [BAIA + 24, -5], [BAIA + 60, 5.5], [FLORESTA + 14, -5]] as const) {
       criar('mergulhador', mergulhador, 'andar', z, desvio, 0);
     }
   }

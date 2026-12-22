@@ -12,12 +12,14 @@ export interface ComandosDoNado {
 }
 
 export const RAIO = 0.55;
-const CRUZEIRO = 4.3;
+const CRUZEIRO = 4.7;
 const FORTE = 6.4;
 const ARRANCADA = 7.5;
 const ESPERA_DA_ARRANCADA = 1.1;
 /** Segundos de fôlego no nado calmo. */
-export const FOLEGO = 34;
+/** Inclinação do comando todo para cima ou para baixo: mais que isso, só se vê o chão. */
+export const MAIOR_SUBIDA = 0.72;
+export const FOLEGO = 38;
 
 /** Nado livre em três dimensões: o corpo vira devagar e a velocidade atrasa em relação a ele. */
 export class Nadador {
@@ -67,8 +69,8 @@ export class Nadador {
     // O giro ganha e perde embalo: solta o comando e o corpo ainda vira um pouco.
     this.#giro = aproximar(this.#giro, -c.x * 1.75, 4.2, dt);
     this.rumo += this.#giro * dt;
-    const alvo = c.y * 1.05;
-    this.#inclina = aproximar(this.#inclina, limitar((alvo - this.subida) * 2.6, -1.7, 1.7), 5, dt);
+    const alvo = c.y * MAIOR_SUBIDA;
+    this.#inclina = aproximar(this.#inclina, limitar((alvo - this.subida) * 3.2, -1.7, 1.7), 6, dt);
     this.subida = limitar(this.subida + this.#inclina * dt, -1.15, 1.15);
     this.rolagem = aproximar(this.rolagem, this.#giro * 0.42, 5, dt);
 

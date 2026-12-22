@@ -36,7 +36,7 @@ import { Cardumes, criarFundo, criarPedras, materialDoFundo } from './cenario';
 import { criarAlgas, criarFolhas, criarNaufragio } from './plantas';
 import { BAIA, FENDA, FIM, FLORESTA, Fundo } from './fundo';
 import { buscarModelo, proprio } from './modelos';
-import { Nadador } from './nado';
+import { MAIOR_SUBIDA, Nadador } from './nado';
 import { andadoNaFace, Explosao, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
 import { type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
 import { Moradores } from './vida';
@@ -238,6 +238,8 @@ export default function mar(ctx: Contexto): Fase {
   }
 
   function soltarBolhas(quantas: number, forca: number, de = nadador.posicao): void {
+    // Colada na lente, uma bolha tampa a tela.
+    if (camera.three.position.distanceToSquared(de) < 1.6 ** 2) return;
     for (let i = 0; i < quantas; i++) {
       v.copy(de);
       v.x += sorteio.entre(-0.4, 0.4);
@@ -445,7 +447,7 @@ export default function mar(ctx: Contexto): Fase {
     const chega = degrau(0, 0.5, tempo);
     agora.posicao.lerpVectors(antes.posicao, v, chega);
     agora.giro.copy(antes.giro).slerp(agora.giroDoTubarao, chega);
-    if (sorteio.chance(0.7)) soltarBolhas(2, 1.4, p);
+    if (tempo > 0.8 && sorteio.chance(0.7)) soltarBolhas(2, 1.4, p);
     if (p.y > -0.4 || tempo > CARONA + 1.5) sairDaAgua();
   }
 
@@ -479,13 +481,14 @@ export default function mar(ctx: Contexto): Fase {
     // O primeiro segundo é o tubarão saindo da água, como no clipe.
     const emerge = momento === 'surfe' ? (1 - degrau(0, 0.9, tempo)) * -1.9 : 0;
     const balanco = Math.sin(total * 5.1) * 0.05 + Math.sin(total * 3.3) * 0.04;
-    lugar.copy(s.lugar).addScaledVector(s.normal, -0.34 + balanco + emerge);
+    lugar.copy(s.lugar).addScaledVector(s.normal, -0.2 + balanco + emerge);
     lugar.y += s.h;
     lugar.z += quebra;
     agora.tubarao.copy(lugar);
     // Nem deitado na parede nem de pé como no chão: no meio, inclinado para dentro.
     normal.copy(s.normal).lerp(CIMA, 0.42).normalize();
-    const sobe = limitar(s.vf * 0.85 + s.vh * 0.045, -0.6, 0.6);
+    // O focinho vai levantado, com a barriga batendo na água.
+    const sobe = limitar(0.13 + balanco * 0.6 + s.vf * 0.85 + s.vh * 0.045, -0.6, 0.6);
     u.set(0, sobe, 1);
     u.addScaledVector(normal, -u.dot(normal)).normalize();
     v.crossVectors(normal, u).normalize();
@@ -760,7 +763,7 @@ export default function mar(ctx: Contexto): Fase {
         estrelas.push(e);
         embaixo.add(e);
       }
-      proprio(personagem.raiz, m => molharVivo(m));
+      proprio(personagem.raiz, m => molharVivo(m, 1, 0.75));
       cena.add(embaixo, emCima, personagem.raiz, bicho.raiz, bolhas, borrifo, clarao);
       cena.add(sol, sol.target, solDaOnda, solDaOnda.target, ambiente);
       agua.imerso.value = 1;
@@ -901,7 +904,7 @@ export default function mar(ctx: Contexto): Fase {
       else {
         const z = p.z + 7;
         alvo.set(fundo.caminho(z), 0, z);
-        alvo.y = fundo.altura(alvo.x, z) + 4.5;
+        alvo.y = fundo.altura(alvo.x, z) + misturar(4.5, 8.5, degrau(BAIA + 6, BAIA + 24, z) * (1 - degrau(FLORESTA - 6, FLORESTA + 8, z)));
         // No fim da passagem dá meia-volta enquanto o tubarão não vem.
         if (p.z > FIM - 22 || (p.z > FIM - 40 && Math.cos(nadador.rumo) < 0)) alvo.set(fundo.centro(FIM - 48), alvo.y, FIM - 48);
         // Estrela ao lado fica para trás: virar para ela seria andar em círculo.
@@ -913,7 +916,7 @@ export default function mar(ctx: Contexto): Fase {
       const rumo = Math.atan2(alvo.x - p.x, alvo.z - p.z);
       const sobe = Math.atan2(alvo.y - p.y, Math.hypot(alvo.x - p.x, alvo.z - p.z));
       let x = limitar(-giroCurto(nadador.rumo, rumo) * 2.4, -1, 1);
-      let y = limitar(sobe / 1.05, -1, 1);
+      let y = limitar(sobe / MAIOR_SUBIDA, -1, 1);
       let pular = false;
       if (cacador.estado === 'investida') {
         const d = cacador.posicao.distanceTo(p) - FOCINHO;
