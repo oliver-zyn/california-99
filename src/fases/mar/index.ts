@@ -71,6 +71,9 @@ const TRECHOS: [z: number, fundo: string, meio: string, alto: string, turva: num
   [FLORESTA + 6, '#081a3c', '#1a3a74', '#3268ae', 0.025, 1.1],
 ];
 
+/** Rumos e ângulos de câmera que a carona experimenta: metros no fundo até onde aponta, e a volta em torno do tubarão. */
+const CARONAS = [22, -22].flatMap(adiante => [1.42, -1.42, 1.1, -1.1, 1.75, -1.75].map(volta => [adiante, volta] as const));
+
 /** Do jardim de algas à onda: nadar, escapar do tubarão, montar nele e surfar até o salto. */
 export default function mar(ctx: Contexto): Fase {
   const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
@@ -118,7 +121,6 @@ export default function mar(ctx: Contexto): Fase {
   let cabecas = 0;
   let avisouMontar = false;
   let avisouSaltar = false;
-  let saltou = false;
   let bipe = 0;
   /** Último bolsão tocado: é dali que se recomeça. */
   const seguro = { x: 0, y: 0, z: 0 };
@@ -440,11 +442,57 @@ export default function mar(ctx: Contexto): Fase {
     protegido = 2;
   }
 
+  /** De onde a câmera filma a carona, em volta do tubarão: o ângulo que tem água livre. */
+  let voltaDaCarona = 1.42;
+  /** Rumo da subida, escolhido na montada: um só até a luz, sem dar voltas. */
+  let rumoDaCarona = 0;
+  /**
+   * O tubarão tonto está encostado na pedra em que bateu, e ali a câmera encurtaria até entrar nele. O corte que vem a
+   * seguir esconde o pulo: ele sai para o ponto livre mais perto com espaço para a lente, agora e nos metros seguintes.
+   */
+  function abrirEspaco(): void {
+    const p = cacador.posicao;
+    let melhor = -Infinity;
+    const fica = lugar.copy(p);
+    for (const sobe of [0, 1.5, 3, 4.5]) {
+      for (const meio of [0, 0.35, 0.7, 1]) {
+        u.set(misturar(p.x, fundo.caminho(p.z), meio), Math.min(p.y + sobe, TETO), p.z);
+        fundo.empurrar(u, 1.6);
+        for (const [adiante, volta] of CARONAS) {
+          const z = u.z + adiante;
+          // A subida anda uns 30 m: a lente não pode encostar no fim da passagem.
+          if (z > FIM - 14) continue;
+          const rumo = Math.atan2(fundo.centro(z) - u.x, adiante);
+          const custo = sobe * 0.02 + meio * 0.05 + Math.abs(Math.abs(volta) - 1.42) * 0.1 + (adiante < 0 ? 0.03 : 0);
+          let nota = 1 - custo;
+          // O caminho que ele vai fazer: em frente, e dali quase a prumo até a luz.
+          for (const [i, [frente, alto]] of [[0, 0], [2.5, 0], [5, 0.4], [7, 2], [9, 4.5], [11, 8], [17, 15], [24, 23]].entries() as Iterable<[number, [number, number]]>) {
+            // Já não vence: medir o resto custaria um engasgo no quadro da montada.
+            if (nota <= melhor) break;
+            v.set(u.x + Math.sin(rumo) * frente, Math.min(u.y + alto, -2), u.z + Math.cos(rumo) * frente);
+            const a = rumo + Math.PI + volta + Math.sign(volta) * i * 0.025;
+            w.set(v.x + Math.sin(a) * 5.2, v.y + 0.1 - i * 0.2, v.z + Math.cos(a) * 5.2);
+            nota = Math.min(nota, fundo.alcance(v, w, 0.8) - custo);
+          }
+          if (nota <= melhor) continue;
+          melhor = nota;
+          fica.copy(u);
+          voltaDaCarona = volta;
+          rumoDaCarona = rumo;
+        }
+      }
+    }
+    p.copy(fica);
+    cacador.rumo = rumoDaCarona;
+    posarTubarao();
+  }
+
   function montar(): void {
     momento = 'carona';
     tempo = 0;
     diretor.parar();
     painel.aviso('', 0);
+    abrirEspaco();
     tela.cortar(cacador.rumo, 0, vistaDaCarona());
     camera.cortar();
     placar.somar(500);
@@ -468,9 +516,8 @@ export default function mar(ctx: Contexto): Fase {
     placar.devolverTempo(dt);
     const c = subidaDaCarona;
     const p = cacador.posicao;
-    // Contorna para o meio da passagem e empina rumo à luz.
-    const meio = Math.atan2(fundo.centro(FIM - 28) - p.x, FIM - 28 - p.z);
-    c.rumo += limitar(giroCurto(c.rumo, meio), -1, 1) * 2.2 * dt * degrau(0.2, 1, tempo);
+    // Segue o rumo da montada e empina para a luz; quem vira o leme volta a ele ao soltar.
+    c.rumo += limitar(giroCurto(c.rumo, rumoDaCarona), -1, 1) * 2.2 * dt * degrau(0.2, 1, tempo);
     c.rumo -= entrada.mover.x * 0.5 * dt;
     c.subida = aproximar(c.subida, degrau(0.7, 1.7, tempo) * 0.92, 3, dt);
     const falta = Math.max(0.05, CARONA - tempo);
@@ -526,6 +573,8 @@ export default function mar(ctx: Contexto): Fase {
   const lugar = new Vector3();
   const normal = new Vector3();
   const inclinado = new Quaternion();
+  const prumo = new Quaternion();
+  const equilibrio = new Quaternion();
   /** Lugar da onda no mundo: a origem da malha anda com a quebra. */
   function posarNaOnda(dt: number): void {
     const s = surfista;
@@ -536,24 +585,30 @@ export default function mar(ctx: Contexto): Fase {
     lugar.y += s.h;
     lugar.z += quebra;
     agora.tubarao.copy(lugar);
-    // Nem deitado na parede nem de pé como no chão: no meio, inclinado para dentro.
-    normal.copy(s.normal).lerp(CIMA, 0.42).normalize();
-    // O focinho vai levantado, com a barriga batendo na água.
-    const sobe = limitar(0.25 + balanco * 0.6 + s.vf * 1.35 + s.vh * 0.045, -0.8, 0.8);
-    u.set(0, sobe, 1);
-    u.addScaledVector(normal, -u.dot(normal)).normalize();
-    v.crossVectors(normal, u).normalize();
-    q.setFromRotationMatrix(matriz.makeBasis(v, normal, u));
+    // O focinho vai levantado e o rabo debaixo d'água: só o dorso e a cabeça saem, como no clipe.
+    const sobe = limitar(0.52 + balanco * 0.6 + s.vf * 1.35 + s.vh * 0.045, -0.8, 0.62);
     // Para subir ele deita para dentro da parede; para descer, para fora.
-    q.multiply(inclinado.setFromAxisAngle(FRENTE, limitar(-s.vf * 0.75, -0.45, 0.45)));
-    if (dt) agora.giroDoTubarao.slerp(q, 1 - Math.exp(-7 * dt));
-    else agora.giroDoTubarao.copy(q);
-    if (s.tonto > 0) agora.giroDoTubarao.multiply(q.setFromAxisAngle(FRENTE, Math.sin(s.tonto * 14) * 0.22 * s.tonto));
+    const deita = limitar(-s.vf * 0.75, -0.45, 0.45);
+    /** Giro de quem está na face: `aPrumo` 0 deita na parede, 1 fica de pé como no chão. */
+    const naParede = (aPrumo: number): Quaternion => {
+      normal.copy(s.normal).lerp(CIMA, aPrumo).normalize();
+      u.set(0, sobe, 1);
+      u.addScaledVector(normal, -u.dot(normal)).normalize();
+      v.crossVectors(normal, u).normalize();
+      return q.setFromRotationMatrix(matriz.makeBasis(v, normal, u)).multiply(inclinado.setFromAxisAngle(FRENTE, deita));
+    };
+    const taxa = dt ? 1 - Math.exp(-7 * dt) : 1;
+    // Quase a prumo, o flanco e a boca ficam de frente para a praia; RAY se inclina mais, para dentro da onda.
+    prumo.slerp(naParede(0.64), taxa);
+    equilibrio.slerp(naParede(0.5), taxa);
+    agora.giroDoTubarao.copy(prumo);
+    agora.giro.copy(equilibrio);
+    if (s.tonto > 0) {
+      q.setFromAxisAngle(FRENTE, Math.sin(s.tonto * 14) * 0.22 * s.tonto);
+      agora.giroDoTubarao.multiply(q);
+      agora.giro.multiply(q);
+    }
     nasCostas(-0.02);
-    // RAY fica mais em pé que o tubarão.
-    agora.giro.copy(agora.giroDoTubarao);
-    q.setFromAxisAngle(FRENTE, limitar(Math.atan2(-s.normal.x, s.normal.y), 0, 1.2) * -0.12);
-    agora.giro.multiply(q);
   }
 
   function passoDoSurfe(dt: number): void {
@@ -568,7 +623,13 @@ export default function mar(ctx: Contexto): Fase {
       painel.aviso('JUMP!', JANELA_DO_SALTO);
       som.tocar('confirmar');
     }
-    if (noFim && (pular || surfista.tempo > DURACAO)) return saltar(pular);
+    if (noFim && pular) return saltar();
+    // Quem não salta é engolido e tem outra chance: parado, ninguém chega ao fim.
+    if (surfista.tempo > DURACAO) {
+      surfista.tempo = DURACAO - JANELA_DO_SALTO;
+      avisouSaltar = false;
+      return tomarCaldo();
+    }
     const engolido = surfista.passo(dt, x, y, pular);
     posarNaOnda(dt);
     if (!surfista.voando && total % 0.05 < dt) espirrar(5, 1.5 + Math.abs(surfista.vf) * 3.4);
@@ -609,8 +670,7 @@ export default function mar(ctx: Contexto): Fase {
     camera.cortar();
   }
 
-  function saltar(comEstilo: boolean): void {
-    saltou = comEstilo;
+  function saltar(): void {
     momento = 'salto';
     tempo = 0;
     som.tocar('pulo');
@@ -620,11 +680,9 @@ export default function mar(ctx: Contexto): Fase {
     voo.velocidade.set(-1.2, 12.5, VELOCIDADE_DA_ONDA + surfista.vd);
     voo.mortal = voo.giro = 0;
     personagem.tocar('queda_livre', { transicao: 0.35 });
-    if (comEstilo) {
-      placar.somar(1000);
-      painel.bonus('BIG AIR +1000');
-      som.tocar('bonus');
-    }
+    placar.somar(1000);
+    painel.bonus('BIG AIR +1000');
+    som.tocar('bonus');
     painel.aviso('', 0);
     painel.cabecas(personagem.id);
   }
@@ -635,8 +693,8 @@ export default function mar(ctx: Contexto): Fase {
     quebra += VELOCIDADE_DA_ONDA * dt;
     voo.velocidade.y -= 7.4 * dt;
     voo.posicao.addScaledVector(voo.velocidade, dt);
-    // Uma volta inteira, ou duas no salto bem dado: termina sempre de pé, no alto.
-    voo.mortal += dt * (saltou ? 2 : 1) * (Math.PI * 2 / (SALTO - 0.425)) * degrau(0.15, 0.7, tempo);
+    // Duas voltas inteiras: termina sempre de pé, no alto.
+    voo.mortal += dt * 2 * (Math.PI * 2 / (SALTO - 0.425)) * degrau(0.15, 0.7, tempo);
     voo.giro += dt * 1.1;
     agora.giro.setFromAxisAngle(CIMA, voo.giro);
     // O clipe da queda deita o corpo; aqui ele abre de pé e dá o mortal em volta da cintura.
@@ -729,8 +787,8 @@ export default function mar(ctx: Contexto): Fase {
 
   /** De lado e um pouco abaixo, para os dois subirem em diagonal contra a luz. */
   const vistaDaCarona = (): Vista => ({
-    volta: 1.42 + tempo * 0.07,
-    distancia: misturar(4.3, 5, degrau(0, 2, tempo)),
+    volta: voltaDaCarona + Math.sign(voltaDaCarona) * tempo * 0.07,
+    distancia: misturar(4.8, 5.2, degrau(0, 2, tempo)),
     altura: misturar(0.1, -1, degrau(0.6, 2.6, tempo)),
     desvio: 0.2,
     campo: misturar(56, 62, degrau(2, 4, tempo)),
@@ -746,11 +804,12 @@ export default function mar(ctx: Contexto): Fase {
     const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida';
     const lado = giroCurto(nadador.rumo, Math.atan2(cacador.posicao.x - p.x, cacador.posicao.z - p.z));
     return {
-      volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : misturar(0.35, 0.72, aberta) * passeio,
-      distancia: (tonto ? 3 : perigo ? 2.25 : misturar(1.9, 1.7, aberta)) + nadador.forca * 0.3 + nadador.embalo * 0.5,
-      altura: tonto ? 1 : perigo ? 0.62 : 0.5,
-      desvio: perigo ? 0.6 : 0.36,
-      campo: 62 + nadador.forca * 6,
+      volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.95, -1.15, 1.15) : misturar(0.35, 0.72, aberta) * passeio,
+      distancia: (tonto ? 2.5 : perigo ? 1.75 : misturar(1.2, 1.1, aberta)) + nadador.forca * 0.2 + nadador.embalo * 0.4,
+      altura: tonto ? 0.9 : perigo ? 0.66 : 0.6,
+      desvio: perigo ? 0.5 : 0.26,
+      campo: 60 + nadador.forca * 6,
+      adiante: tonto ? 0 : 0.5,
     };
   }
 
@@ -785,12 +844,12 @@ export default function mar(ctx: Contexto): Fase {
    * fora do quadro. `giro` 0 é de lado; mais que isso, o focinho vem para a lente.
    */
   const PLANOS_DA_ONDA = [
-    { ate: 3.4, giro: 1, distancia: 5.6, altura: 0.5, desvio: 0.1, campo: 50 },
-    { ate: 6.6, giro: 1.16, distancia: 4.7, altura: 0.2, desvio: -0.1, campo: 54 },
+    { ate: 3.4, giro: 1.16, distancia: 5.4, altura: 0.6, desvio: 0.1, campo: 50 },
+    { ate: 6.6, giro: 1.3, distancia: 4.7, altura: 0.2, desvio: -0.1, campo: 54 },
     // Aberto: a onda inteira acima dele.
-    { ate: 10.2, giro: 0.68, distancia: 9.4, altura: 2.2, desvio: 0, campo: 50 },
-    { ate: 13.4, giro: 1.04, distancia: 4.7, altura: -0.1, desvio: -0.1, campo: 54 },
-    { ate: Infinity, giro: 0.7, distancia: 7, altura: 0.9, desvio: 0, campo: 52 },
+    { ate: 10.2, giro: 0.82, distancia: 8.4, altura: 2.2, desvio: 0, campo: 50 },
+    { ate: 13.4, giro: 1.22, distancia: 4.7, altura: 0.1, desvio: -0.1, campo: 54 },
+    { ate: Infinity, giro: 0.95, distancia: 6.4, altura: 0.9, desvio: 0, campo: 52 },
   ] as const;
   let planoDaOnda = 0;
   let planoDesde = 0;
@@ -874,7 +933,7 @@ export default function mar(ctx: Contexto): Fase {
           continue;
         }
         const barbatana = criarBarbatana(peles);
-        barbatana.scale.setScalar(1.1);
+        barbatana.scale.setScalar(0.62);
         barbatanas.set(e, barbatana);
         emCima.add(barbatana);
       }
@@ -1003,7 +1062,7 @@ export default function mar(ctx: Contexto): Fase {
           continue;
         }
         malha.quaternion.setFromUnitVectors(CIMA, w.copy(normal).lerp(CIMA, 0.4).normalize());
-        malha.position.addScaledVector(normal, -0.12 + Math.sin(total * 3 + e.quando) * 0.07 - degrau(0.7, 2.3, passou) * 2);
+        malha.position.addScaledVector(normal, -0.1 + Math.sin(total * 3 + e.quando) * 0.05 - degrau(0.7, 2.3, passou) * 1.4);
         if (corte < CORTES_NA_AGUA) mundoDaOnda.cortes.value[corte++]!.set(andadoNaFace(onde, e.f), onde, degrau(2.3, 1, passou));
       }
       filmarOnda(dt);

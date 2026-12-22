@@ -108,6 +108,34 @@ describe('cortes de câmera no mar', () => {
   });
 });
 
+describe('carona no tubarão', () => {
+  it.each([1, 3, 6, 8, 9, 15])('a câmera vê os dois de fora, sem entrar no tubarão nem dar tranco, na semente %i', async semente => {
+    const mao = vi.mocked(poses.levarMao);
+    mao.mockClear();
+    const [eixo, dele, antes, passo] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    let [quadros, menor, tranco] = [0, Infinity, 0];
+    await filmar(semente, ({ partida, camera }) => {
+      const { cena, personagem } = partida;
+      if (!mao.mock.calls.length || personagem.raiz.position.z > FIM + 60) return;
+      const tubarao = cena.children[cena.children.indexOf(personagem.raiz) + 1]!;
+      const p = camera.three.position;
+      eixo.set(0, 0, 1).applyQuaternion(tubarao.quaternion);
+      dele.copy(p).sub(tubarao.position);
+      dele.addScaledVector(eixo, -Math.max(-2.6, Math.min(2.6, dele.dot(eixo))));
+      menor = Math.min(menor, dele.length());
+      // Quanto o passo da lente mudou de um quadro para o outro: andar depressa pode, dar salto não.
+      const andou = p.clone().sub(antes);
+      if (quadros > 1) tranco = Math.max(tranco, andou.distanceTo(passo));
+      passo.copy(andou);
+      antes.copy(p);
+      quadros++;
+    });
+    expect(quadros).toBeGreaterThan(120);
+    expect(menor).toBeGreaterThan(2);
+    expect(tranco).toBeLessThan(0.15);
+  });
+});
+
 describe('comando e corpo no mar', () => {
   it('o lado que chega ao nado é o que o diretor de câmera traduziu', async () => {
     const lados = new Set<number>();

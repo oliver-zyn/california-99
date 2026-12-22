@@ -30,6 +30,11 @@ describe('mar', () => {
     dentroDoMar(semente, trilha);
   });
 
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('quem não aperta nada não chega ao fim, na semente %i', async semente => {
+    const { fim } = await correr('mar', semente, () => ({}));
+    expect(fim).toBe('falhar');
+  });
+
   it.each([5, 6, 7, 8])('aguenta comandos sorteados na semente %i', async semente => {
     const s = new Sorteio(semente);
     let c: Partial<Comandos> = {};
