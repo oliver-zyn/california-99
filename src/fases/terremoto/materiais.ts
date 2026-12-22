@@ -15,7 +15,7 @@ import { fractal, ruido } from '../../motor/sorteio';
 /** Do chão para o sol: por trás e à direita de quem corre na primeira rua. */
 export const SOL = new Vector3(-0.5, 0.74, -0.45).normalize();
 export const CEU = { topo: '#3f62c8', horizonte: '#b9c8f6' };
-export const NEBLINA = '#93a4e2';
+export const NEBLINA = '#a3b2ea';
 
 /** No robô não há navegador nem imagem: uma textura de um ponto serve. */
 export const semTela = typeof document === 'undefined';
@@ -41,13 +41,18 @@ interface Ajuste extends MeshPhongMaterialParameters {
   reflete?: number;
   /** Balança com o terremoto: usa o atributo `mexe` (fase do prédio, tamanho da onda). */
   balanca?: boolean;
+  /** Clareia o resultado, para a parede na sombra não apagar. */
+  clareia?: number;
+  /** Concreto cru: manchas e poros que andam junto com o objeto. */
+  aspero?: Texture;
 }
 
 /** Brilho duro da época, com o céu refletido na lataria e no vidro. */
-export function material({ reflete = 0, balanca = false, ...resto }: Ajuste): MeshPhongMaterial {
+export function material({ reflete = 0, balanca = false, clareia = 1, aspero, ...resto }: Ajuste): MeshPhongMaterial {
   const m = new MeshPhongMaterial({ shininess: 30, specular: '#2a2e3c', ...resto });
   comum.nuvens.value ??= texturaDeNuvens();
-  m.customProgramCacheKey = () => `cidade ${reflete} ${balanca}`;
+  m.customProgramCacheKey = () => `cidade ${reflete} ${balanca} ${clareia} ${!!aspero}`;
+  if (aspero) m.userData['texturas'] = [aspero];
   m.onBeforeCompile = p => {
     Object.assign(p.uniforms, comum);
     p.vertexShader = p.vertexShader
@@ -56,6 +61,8 @@ export function material({ reflete = 0, balanca = false, ...resto }: Ajuste): Me
         `#include <common>
         varying vec3 vNoMundo;
         varying vec3 vNormalDoMundo;
+        varying vec3 vNoObjeto;
+        varying vec3 vNormalNoObjeto;
         uniform float tempo, forca;
         ${balanca ? 'attribute vec2 mexe;' : ''}`,
       )
@@ -63,6 +70,8 @@ export function material({ reflete = 0, balanca = false, ...resto }: Ajuste): Me
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
+        vNoObjeto = position;
+        vNormalNoObjeto = normal;
         vec4 lugarNoMundo = vec4(transformed, 1.0);
         vec3 normalNoMundo = objectNormal;
         #ifdef USE_INSTANCING
@@ -77,8 +86,23 @@ export function material({ reflete = 0, balanca = false, ...resto }: Ajuste): Me
       `#include <common>
       varying vec3 vNoMundo;
       varying vec3 vNormalDoMundo;
-      uniform sampler2D nuvens;`,
+      varying vec3 vNoObjeto;
+      varying vec3 vNormalNoObjeto;
+      uniform sampler2D nuvens;
+      ${aspero ? 'uniform sampler2D aspero;' : ''}`,
     );
+    if (aspero) {
+      p.uniforms['aspero'] = { value: aspero };
+      p.fragmentShader = p.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 qual = abs(normalize(vNormalNoObjeto));
+        vec2 folha = qual.y > max(qual.x, qual.z) ? vNoObjeto.xz : qual.x > qual.z ? vNoObjeto.zy : vNoObjeto.xy;
+        vec4 poro = texture2D(aspero, folha * 0.45);
+        diffuseColor.rgb *= (0.62 + poro.g * 0.5) * (0.78 + texture2D(aspero, folha * 1.3).r * 0.4) * (1.0 - poro.b * 0.4);`,
+      );
+    }
+    if (clareia !== 1) p.fragmentShader = p.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= ${clareia.toFixed(3)};\n#include <opaque_fragment>`);
     if (!reflete) return;
     p.fragmentShader = p.fragmentShader.replace(
       '#include <opaque_fragment>',
@@ -86,7 +110,7 @@ export function material({ reflete = 0, balanca = false, ...resto }: Ajuste): Me
       vec3 espelho = reflect(deOnde, normalize(vNormalDoMundo));
       vec2 noCeu = vec2(atan(espelho.x, espelho.z) * 0.32, espelho.y * 0.42 + 0.1);
       vec4 nuvem = textureLod(nuvens, noCeu, 2.0);
-      vec3 ceuVisto = mix(vec3(0.16, 0.2, 0.42), mix(vec3(0.36, 0.46, 0.86), vec3(0.86, 0.9, 1.0), smoothstep(0.42, 0.85, nuvem.r) * nuvem.g), smoothstep(-0.12, 0.3, espelho.y));
+      vec3 ceuVisto = mix(vec3(0.2, 0.25, 0.5), mix(vec3(0.4, 0.51, 0.9), vec3(0.92, 0.95, 1.0), smoothstep(0.38, 0.8, nuvem.r) * nuvem.g), smoothstep(-0.12, 0.3, espelho.y));
       float rasante = pow(1.0 - abs(dot(deOnde, normalize(vNormalDoMundo))), 3.0);
       float vidro = ${reflete.toFixed(3)} * diffuseColor.a * (0.45 + 0.55 * rasante);
       outgoingLight = mix(outgoingLight, ceuVisto, vidro);

@@ -179,9 +179,8 @@ function calcada(f: Folhas, q: Quadra): void {
 }
 
 /** Paredes de terra em camadas e a lava no fundo. A largura abre na placa de vídeo. */
-function paredes(uniforme: { value: Vector4 }, pedra: Texture, relevo: Texture): Mesh {
-  const [colunas, linhas] = [90, 9];
-  const alcance = PAREDE + 5;
+function paredes(uniforme: { value: Vector4 }, alcance: number, pedra: Texture, relevo: Texture): Mesh {
+  const [colunas, linhas] = [Math.round(alcance * 5.5), 9];
   const p: number[] = [];
   const n: number[] = [];
   const uv: number[] = [];
@@ -238,7 +237,7 @@ function paredes(uniforme: { value: Vector4 }, pedra: Texture, relevo: Texture):
         '#include <color_fragment>',
         `vec3 alto = texture2D(relevo, vMapUv).xyz * 2.0 - 1.0;
         float luzDeCima = 0.55 + 0.75 * alto.y + 0.35 * alto.x;
-        diffuseColor.rgb *= vec3(1.35, 1.12, 0.82) * luzDeCima;
+        diffuseColor.rgb *= vec3(1.55, 1.2, 0.8) * luzDeCima;
         // Por cima: a camada preta do asfalto e a base de concreto.
         float tremido = (alto.x + alto.y) * 0.03;
         if (vRocha.y < 0.62 + tremido) diffuseColor.rgb = vec3(0.4, 0.39, 0.4) * (0.7 + 0.4 * alto.y + 0.2);
@@ -246,7 +245,7 @@ function paredes(uniforme: { value: Vector4 }, pedra: Texture, relevo: Texture):
         float funda = smoothstep(0.1, 0.85, vRocha.z);
         diffuseColor.rgb *= 1.0 - 0.45 * funda;`,
       )
-      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.0, 0.34, 0.05) * pow(vRocha.z, 2.6) * 0.75;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.0, 0.34, 0.05) * pow(vRocha.z, 4.0) * 0.55;\n#include <opaque_fragment>');
   };
   const malha = new Mesh(g, m);
   malha.frustumCulled = false;
@@ -293,8 +292,10 @@ export class Chao extends Group {
     for (const r of rachas) {
       this.rachas.push(r);
       const uniforme = { value: new Vector4() };
-      const malha = paredes(uniforme, texturas.pedra, texturas.relevo);
-      const lava = new Mesh(new PlanoDeitado(PAREDE * 2 + 9, 1), texturas.lava());
+      // A fenda passa por baixo dos prédios: de cima não se vê o fim dela.
+      const alcance = r.fundo > 20 ? 80 : PAREDE + 5;
+      const malha = paredes(uniforme, alcance, texturas.pedra, texturas.relevo);
+      const lava = new Mesh(new PlanoDeitado(alcance * 2, 1), texturas.lava());
       this.#abertas.push({ malha, lava, uniforme });
       this.add(malha, lava);
     }

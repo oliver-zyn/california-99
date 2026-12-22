@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from 'three';
+import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, type Texture, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
@@ -53,7 +53,7 @@ function ponto(s: number, u: number, y: number, alvo = v): Vector3 {
 }
 
 /** Bloco de concreto lascado, com ferros à mostra. */
-function bloco(largo: number, alto: number, fundo: number, semente: number): Mesh {
+function bloco(largo: number, alto: number, fundo: number, semente: number, grao: Texture): Mesh {
   const s = new Sorteio(semente);
   const g = new BoxGeometry(largo, alto, fundo, 6, 4, 4).toNonIndexed();
   const p = g.attributes['position']!;
@@ -72,7 +72,7 @@ function bloco(largo: number, alto: number, fundo: number, semente: number): Mes
   g.computeVertexNormals();
   const ferros = Array.from({ length: 6 }, () =>
     pintada(new CylinderGeometry(0.018, 0.018, s.entre(0.3, 0.7), 5).rotateZ(Math.PI / 2 + s.entre(-0.5, 0.5)).translate((s.chance(0.5) ? 1 : -1) * (largo / 2 + 0.12), s.entre(-0.3, 0.3) * alto, s.entre(-0.3, 0.3) * fundo), '#5a3526'));
-  const m = new Mesh(mergeGeometries([pintada(g, '#9a9daa'), ...ferros]), material({ vertexColors: true, shininess: 8, specular: '#1c1d24' }));
+  const m = new Mesh(mergeGeometries([pintada(g, '#8a8d9a'), ...ferros]), material({ vertexColors: true, shininess: 6, specular: '#101116', aspero: grao }));
   m.castShadow = m.receiveShadow = true;
   return m;
 }
@@ -91,7 +91,7 @@ export class Destrocos extends Group {
   /** Pedaço do prédio e quanto dele já caiu, de 0 a 1. */
   queda = 0;
 
-  constructor(abalos: Abalos, private readonly fachadas: Fachadas, private readonly efeitos: Efeitos, private readonly chaos: readonly Chao[]) {
+  constructor(abalos: Abalos, private readonly fachadas: Fachadas, private readonly efeitos: Efeitos, private readonly chaos: readonly Chao[], private readonly grao: Texture) {
     super();
     for (const a of abalos.todos) this.#montar(a);
   }
@@ -141,7 +141,7 @@ export class Destrocos extends Group {
         });
       }
       case 'bloco': {
-        const pedra = bloco(p.tamanho, p.altura, p.tamanho * 0.72, Math.round(p.s * 10));
+        const pedra = bloco(p.tamanho, p.altura, p.tamanho * 0.72, Math.round(p.s * 10), this.grao);
         const sombra = mancha();
         const g = new Group();
         g.add(pedra, sombra);
@@ -181,7 +181,7 @@ export class Destrocos extends Group {
         viga.castShadow = viga.receiveShadow = true;
         // Pedaços de parede que seguram as pontas dela.
         const apoios = [-1, 1].map((l, i) => {
-          const b = bloco(1.7, 1.02, 1.5, Math.round(p.s) + i);
+          const b = bloco(1.7, 1.02, 1.5, Math.round(p.s) + i, this.grao);
           b.position.set(l * (PAREDE - 1.9), 0.5, 0);
           return b;
         });
@@ -247,7 +247,7 @@ export class Destrocos extends Group {
     const caixa = (longa: number): Mesh[] => {
       const o = new Obra();
       const [c, f] = [longa / 2, funda / 2];
-      o.bloco('vidro', { d0: -f, d1: f, u0: -c, u1: c }, 0.4, alta - 0.3, new Color('#d3def8'), [0.7, 0], 1.4, false);
+      o.bloco('vidro', { d0: -f, d1: f, u0: -c, u1: c }, 0.4, alta - 0.3, new Color(1.35, 1.5, 1.6), [0.7, 0.55], 1.1, false);
       for (const y of [0, alta - 0.35]) o.bloco('lisa', { d0: -f - 0.14, d1: f + 0.14, u0: -c, u1: c }, y, y + 0.42, new Color('#8b95b2'), [0.7, 0], undefined, true);
       for (let k = 0; k <= 5; k++) {
         const u = misturar(-c + 0.15, c - 0.15, k / 5);

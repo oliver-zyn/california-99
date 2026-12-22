@@ -167,7 +167,7 @@ export type Fachadas = Record<Fachada, MeshPhongMaterial>;
 export function criarFachadas(): Fachadas {
   const prontas = Object.entries(PINTURAS).map(([nome, pintura]) => {
     const mapa: Texture = pintarTextura(LADO, LADO, pintura);
-    const m = material({ map: mapa, vertexColors: true, reflete: nome === 'lisa' ? 0 : 0.85, balanca: true, shininess: 40, specular: '#30364a' });
+    const m = material({ map: mapa, vertexColors: true, reflete: nome === 'lisa' ? 0 : 0.85, balanca: true, clareia: 1.32, shininess: 40, specular: '#30364a' });
     m.name = nome;
     return [nome, m];
   });

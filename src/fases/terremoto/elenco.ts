@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { type Object3D, Quaternion, Vector3 } from 'three';
 import { degrau } from '../../motor/contas';
 import { Elenco } from '../../motor/modelos';
 import { Personagem } from '../../motor/personagem';
@@ -23,13 +23,31 @@ export function passada(p: Personagem, rapidez: number, transicao = 0.16): void 
   p.acompanhar(Math.max(rapidez, 2));
 }
 
+const tortos: { osso: Object3D; giro: Quaternion }[] = [];
+/**
+ * Desfaz os giros do quadro anterior. Chame antes de `atualizar`: o animador não reescreve o osso
+ * que o clipe deixa parado, e o giro ia se somando a cada quadro.
+ */
+export function endireitar(): void {
+  for (const { osso, giro } of tortos) osso.quaternion.copy(giro);
+  tortos.length = 0;
+}
+
+/** Como `girarOsso`, mas vale só por um quadro. */
+export function torcer(p: Personagem, nome: string, eixo: Vector3, angulo: number): void {
+  const osso = p.osso(nome);
+  if (!osso) return;
+  tortos.unshift({ osso, giro: osso.quaternion.clone() });
+  p.girarOsso(nome, eixo, angulo);
+}
+
 /** Braços por cima da cabeça, de susto. `quanto` de 0 a 1. */
 export function protegerACabeca(p: Personagem, quanto: number): void {
   if (quanto <= 0.01) return;
   for (const lado of ['E', 'D'] as const) {
-    p.girarOsso(`braco_${lado}`, DE_LADO, -2.1 * quanto);
-    p.girarOsso(`antebraco_${lado}`, DE_LADO, -1.2 * quanto);
+    torcer(p, `braco_${lado}`, DE_LADO, -2.1 * quanto);
+    torcer(p, `antebraco_${lado}`, DE_LADO, -1.2 * quanto);
   }
-  p.girarOsso('coluna', DE_LADO, 0.25 * quanto);
+  torcer(p, 'coluna', DE_LADO, 0.25 * quanto);
 }
 

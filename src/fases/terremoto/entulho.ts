@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { type BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, type Texture, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fisica, RAPIER } from '../../motor/fisica';
 import { Sorteio } from '../../motor/sorteio';
@@ -49,13 +49,13 @@ export class Entulho extends Group {
   readonly #sorteio: Sorteio;
   #proximo = 0;
 
-  constructor(fisica: Fisica, porForma: number, semente: number) {
+  constructor(fisica: Fisica, porForma: number, semente: number, grao: Texture) {
     super();
     this.#sorteio = new Sorteio(semente * 5 + 9);
     const { mundo, RAPIER: R } = fisica;
     mundo.createCollider(R.ColliderDesc.cuboid(900, 1, 900).setTranslation(-150, -1, 300).setFriction(0.9));
-    const mat = material({ vertexColors: true, shininess: 8, specular: '#14151a' });
-    const tons = ['#7d808c', '#5c5f6b', '#6b3a30'];
+    const mat = material({ vertexColors: true, shininess: 6, specular: '#0e0f12', aspero: grao });
+    const tons = ['#868995', '#5c5f6b', '#743c30'];
     tons.forEach((tom, n) => {
       const malha = new InstancedMesh(mergeGeometries([pedra(n * 11 + 3, tom)]), mat, porForma);
       malha.instanceMatrix.setUsage(DynamicDrawUsage);
