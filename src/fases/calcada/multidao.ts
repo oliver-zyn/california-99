@@ -122,22 +122,25 @@ export class Multidao {
     const s = this.#sorteio;
     // Ninguém repete um modelo dos últimos da fila: quem está perto nunca é igual.
     const recentes: IdModelo[] = [];
-    const escolher = (opcoes: readonly IdModelo[], memoria: number): IdModelo => {
-      const livres = opcoes.filter(o => !recentes.slice(-memoria).includes(o));
+    const fila = [...lista].sort((a, b) => a.z - b.z);
+    const escolher = (opcoes: readonly IdModelo[], memoria: number, z: number): IdModelo => {
+      const perto = new Set(recentes.filter(m => opcoes.includes(m)).slice(-memoria));
+      for (const o of fila) if (o.modelo && Math.abs(o.z - z) < 6) perto.add(o.modelo);
+      const livres = opcoes.filter(o => !perto.has(o));
       const modelo = s.escolher(livres.length ? livres : opcoes);
       recentes.push(modelo);
       return modelo;
     };
-    for (const dados of [...lista].sort((a, b) => a.z - b.z)) {
+    for (const dados of fila) {
       const { papel } = dados;
       const modelo: IdModelo = dados.modelo ??
         (papel === 'rainha' || papel === 'rosquinha' || papel === 'astronauta'
           ? papel
           : papel === 'agente' || papel === 'perseguidor'
-            ? escolher(AGENTES, 2)
+            ? escolher(AGENTES, 2, dados.z)
             : papel === 'corredor'
               ? 'skatista'
-              : escolher(PEDESTRES, 5));
+              : escolher(PEDESTRES, 5, dados.z));
       const p = new Pessoa(dados, gentes.criar(modelo, s, papel === 'fileira' ? DE_PRETO : undefined), s);
       p.figura.raiz.visible = false;
       cena.add(p.figura.raiz);
@@ -339,6 +342,8 @@ export class Multidao {
         b.posicao.z += dz * k2;
       }
     }
+    // O empurrão entre eles não joga ninguém para dentro da loja nem para a rua.
+    for (const p of ativas) if (!PLANTADOS.has(p.papel)) this.#caber(p);
   }
 
   #encostar(p: Pessoa, jogador: Corredor): void {
