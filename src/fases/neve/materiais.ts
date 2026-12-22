@@ -104,7 +104,7 @@ export function materialDaMontanha(): MeshLambertMaterial {
         vec4 pY = texture2D(pedra, vMundo.xz / 8.0);
         vec4 veio = mix(mix(pZ, pX, deLado), pY, deitada);
         float rochosa = smoothstep(0.38, 0.62, vRocha + (veio.b - 0.5) * 0.55 + (largo.b - 0.5) * 0.3);
-        vec3 neve = vec3(1.0, 0.975, 0.94) * (0.9 + 0.24 * fino.b) * (0.94 + 0.14 * largo.b);
+        vec3 neve = vec3(0.975, 0.975, 0.965) * (0.9 + 0.24 * fino.b) * (0.94 + 0.14 * largo.b);
         // Barro que aparece por baixo da neve fina da encosta.
         neve = mix(neve, vec3(0.93, 0.66, 0.46), 0.6 * smoothstep(0.12, 0.5, vRocha + (largo.b - 0.5) * 0.5));
         vec3 terra = mix(vec3(0.19, 0.13, 0.11), vec3(0.5, 0.37, 0.3), smoothstep(0.15, 0.95, veio.b));

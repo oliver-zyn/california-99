@@ -76,10 +76,10 @@ export function vistaDaDescida(rapidez: number, noAr: boolean, tempoNoAr: number
   const ar = noAr ? degrau(0.15, 0.7, tempoNoAr) : 0;
   return {
     volta: 0.3,
-    distancia: misturar(4.6, 5.3, v) + ar * 0.9,
+    distancia: misturar(4.2, 4.5, v) + ar * 0.9,
     altura: misturar(1.75, 1.35, v) + ar * 0.5,
     mira: misturar(0.95, 1.05, v) - ar * 0.2,
     desvio: 0.75,
-    campo: misturar(58, 76, v),
+    campo: misturar(58, 69, v),
   };
 }
