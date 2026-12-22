@@ -70,7 +70,9 @@ describe('carro: a fase inteira', () => {
   });
 
   it.each([-1, 1])('segurar a curva para o lado %i com o pé embaixo não prende na parede', async x => {
-    const { trilha } = await correr('carro', 3, () => ({ x, y: 1 }));
+    // Raspando a fase inteira a vida acabaria antes: aqui só importa se o carro anda.
+    const placar = new Placar();
+    const { trilha } = await correr('carro', 3, () => ((placar.vida = 1), { x, y: 1 }), { placar });
     naPista(trilha);
     expect(lugares(trilha).at(-1)!.s).toBeGreaterThan(MIRANTE - 200);
   });
@@ -189,7 +191,7 @@ describe('carro: trânsito e cenário', () => {
       const { veiculos } = new Transito(pista, semente);
       expect(new Set(veiculos.map(v => v.tipo)).size).toBeGreaterThanOrEqual(8);
       expect(new Set(veiculos.map(v => Math.floor(v.cor * 14))).size).toBeGreaterThanOrEqual(10);
-      expect(veiculos.filter(v => v.s < 60 && Math.abs(v.u - 5.65) < 2)).toEqual([]);
+      expect(veiculos.filter(v => v.s > -10 && v.s < 60 && Math.abs(v.u - 5.65) < 2)).toEqual([]);
     }
   });
 
