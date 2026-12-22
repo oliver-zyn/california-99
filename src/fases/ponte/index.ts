@@ -9,7 +9,7 @@ import type { Contexto, Fase } from '../../motor/tipos';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from '../neve/prancha';
 import type { Relevo } from '../neve/relevo';
 import { criarPrancha, enterrada, TABUA } from '../neve/tabua';
-import { ALTO, alturaSobreOCabo, calcularSalto, chaoDoCabo, DESVIO, eixo, FIM, ladeira, MAR, RAIO, RAMPA, SALTO, type Salto, sortearPercurso, TORRES, xDoCabo, xNoSalto } from './cabo';
+import { ALTO, alturaSobreOCabo, calcularSalto, cascaEm, chaoDoCabo, DESVIO, eixo, FIM, ladeira, MAR, RAIO, RAMPA, SALTO, type Salto, sortearPercurso, TORRES, xDoCabo, xNoSalto } from './cabo';
 import { CarroDaChegada } from './chegada';
 import { criarCabos, criarObstaculos, criarPista, criarTorres, FAIXAS, materialDaPonte, SELA } from './estrutura';
 import { Faiscas } from './faiscas';
@@ -160,12 +160,11 @@ export default function ponte(ctx: Contexto): Fase {
     const cauda = TABUA.meio * Math.abs(Math.cos(rumoVisto)) + TABUA.meia * Math.abs(Math.sin(rumoVisto));
     // No close, de frente, o corpo tapa a cauda: elas sobem mais e se espalham para aparecer em volta dele.
     const close = pousado < CLOSE;
-    for (let i = 0; i < quantas * (close ? 3 : 1.8); i++) {
+    for (let i = 0; i < quantas * (close ? 3 : 2.6); i++) {
       v.copy(agora.posicao);
-      const doMeio = lado * 0.1 + sorteio.entre(-0.13, 0.13);
-      v.x += doMeio;
-      v.z -= cauda + sorteio.entre(0.02, close ? 0.7 : 0.2);
-      v.y = eixo(v.z) + Math.sqrt(RAIO ** 2 - doMeio ** 2) + 0.01;
+      v.x += lado * 0.1 + sorteio.entre(-0.13, 0.13);
+      v.z -= cauda + sorteio.entre(0.02, close ? 0.7 : 0.45);
+      v.y = cascaEm(v.x, v.z) + 0.015;
       w.copy(prancha.velocidade).multiplyScalar(0.4);
       w.y += (close ? sorteio.entre(0.5, 2.6) : sorteio.entre(0.2, 1.7)) * forca;
       w.x += lado * sorteio.entre(0, 2.4) * forca;

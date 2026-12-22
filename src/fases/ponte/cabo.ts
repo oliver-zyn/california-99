@@ -61,6 +61,12 @@ export function alturaSobreOCabo({ x, y, z }: { x: number; y: number; z: number 
   return (y - eixo(z)) / Math.hypot(1, ladeira(z)) - (lado < raio ? Math.sqrt(raio ** 2 - lado ** 2) : -Infinity);
 }
 
+/** Altura do aço em cima do cabo mais perto, com a braçadeira. Fora da largura dele, a do meio. */
+export function cascaEm(x: number, z: number): number {
+  const lado = Math.min(Math.abs(x), Math.abs(x - LARGURA));
+  return eixo(z) + Math.sqrt(Math.max(0, raioEm(z) ** 2 - lado ** 2)) * Math.hypot(1, ladeira(z));
+}
+
 /** O cabo visto como o chão que a prancha da neve conhece. O equilíbrio de lado é da fase. */
 export const chaoDoCabo = {
   // O cabo é inclinado: na vertical, a casca fica um pouco mais longe do meio que o raio.
