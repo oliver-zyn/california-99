@@ -33,6 +33,7 @@ describe('partida guardada', () => {
     expect(memoria.pontuar(500)).toBe(true);
     expect(memoria.pontuar(500)).toBe(false);
     expect(memoria.pontuar(20)).toBe(false);
+    expect(memoria.pontuar(Number.NaN)).toBe(false);
     memoria.terminar();
     expect(new Memoria()).toMatchObject({ partida: null, recorde: 500 });
   });

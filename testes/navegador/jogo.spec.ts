@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { apertar, comecouAFase, estado, naTela, quadros, test } from './base';
+import { FICHAS } from './fichas';
 import { ENDERECO_PUBLICADO } from './portas';
 
 /** Acaba com o tempo do jogo: chega ao fim em qualquer fase, sem depender do que ela pede. */
@@ -181,6 +182,69 @@ test('do título ao jogo novo com o controle', async ({ jogo: p }) => {
   await paraADireita();
   await botao(0);
   await naTela(p, 'selecao');
+});
+
+/** O piloto joga até a fase mudar ou o jogo acabar. */
+const jogarAFase = (p: Page) =>
+  p.evaluate(() => {
+    const j = window.__jogo!;
+    const { id } = j.jogo.ficha!;
+    j.piloto(true);
+    for (let i = 1; i < 14_000 && j.jogo.telaAtual === 'fase' && j.jogo.ficha!.id === id; i++) j.jogo.avancar(1);
+    j.parar(false);
+  });
+const guardado = (p: Page) =>
+  p.evaluate(() => JSON.parse(localStorage.getItem('california99.partida')!) as { recorde: number; partida: { fase: string } | null });
+const comPartida = (p: Page, fase: string) =>
+  p.addInitScript(fase => {
+    // Só na primeira visita: depois vale o que o jogo gravar.
+    if (localStorage.getItem('california99.partida')) return;
+    const partida = { fase, escolha: 'elenco', pontos: 700, tempo: 240, estrelas: 1 };
+    localStorage.setItem('california99.partida', JSON.stringify({ recorde: 0, partida }));
+  }, fase);
+
+test('fase aberta pelo endereço não mexe na partida, e dela se entra no jogo de verdade', async ({ jogo: p }) => {
+  await comPartida(p, 'neve');
+  await p.goto('/?fase=exemplo&quieto=1&semente=3');
+  await comecouAFase(p);
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
+  expect(await guardado(p)).toMatchObject({ recorde: 0, partida: { fase: 'neve', pontos: 700 } });
+  await apertar(p, 'Enter');
+  await naTela(p, 'proxima');
+  await expect(voz(p)).toContainText('de novo');
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  const comeco = await primeira(p);
+  expect((await guardado(p)).partida).toMatchObject({ fase: comeco });
+
+  await jogarAFase(p);
+  await expect.poll(async () => (await estado(p))['fase'], { timeout: 60_000 }).not.toBe(comeco);
+  await comecouAFase(p);
+  const { recorde, partida } = await guardado(p);
+  expect(partida!.fase).toBe((await estado(p))['fase']);
+  expect(recorde).toBeGreaterThan(0);
+  // O recorde caiu na fase anterior: perder aqui sem somar nada ainda é jogo de recorde.
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
+  await expect(voz(p)).toContainText('Recorde!');
+});
+
+test('terminar a última fase guarda o recorde e encerra a partida', async ({ jogo: p }) => {
+  const ultima = FICHAS.at(-1)!.id;
+  await comPartida(p, ultima);
+  await p.goto('/?quieto=1&semente=3');
+  await naTela(p, 'subida');
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  expect((await estado(p))['fase']).toBe(ultima);
+  expect((await guardado(p)).partida).toMatchObject({ fase: ultima, pontos: 700 });
+  await jogarAFase(p);
+  await naTela(p, 'fim');
+  await expect(voz(p)).toContainText('Recorde!');
+  expect(await guardado(p)).toEqual({ recorde: (await estado(p))['pontos'], partida: null });
 });
 
 test('na neve, a seta vira a prancha', async ({ jogo: p }) => {

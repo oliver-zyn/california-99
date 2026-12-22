@@ -13,7 +13,7 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
-import { escrever } from '../src/motor/painel/fonte';
+import { escrever, larguraDoTexto } from '../src/motor/painel/fonte';
 import { CUBO, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 
@@ -127,6 +127,29 @@ it('número que muda a cada quadro não cria imagem nova', () => {
   expect(criar.mock.calls.length).toBe(antes);
 });
 
+it('os algarismos ficam lado a lado, no lugar que o texto inteiro ocuparia', () => {
+  const lugares = (texto: string, alinhar: 'esquerda' | 'centro' | 'direita') => {
+    const { g } = criarPincel();
+    const x: number[] = [];
+    Object.assign(g, { drawImage: (_: unknown, onde: number) => x.push(onde) });
+    escrever(g, texto, 300, 0, { altura: 60, alinhar });
+    return x;
+  };
+  const esquerda = lugares('4071.5', 'esquerda');
+  expect(esquerda).toHaveLength(6);
+  // Cada um anda a largura da letra anterior e o espaço: o último para onde a palavra acaba.
+  const letra = (c: string) => larguraDoTexto(c, 60);
+  const espaco = larguraDoTexto('40', 60) - letra('4') - letra('0');
+  [...'4071.'].forEach((c, i) => expect(esquerda[i + 1]! - esquerda[i]!).toBeCloseTo(letra(c) + espaco, 5));
+  // Texto que não é número sai inteiro e serve de régua para o começo.
+  for (const lado of ['esquerda', 'centro', 'direita'] as const) {
+    const [palavra] = lugares('MAX', lado);
+    const [numero] = lugares('4071.5', lado);
+    const parte = { esquerda: 0, centro: 0.5, direita: 1 }[lado];
+    expect(numero! - palavra!).toBeCloseTo((larguraDoTexto('MAX', 60) - larguraDoTexto('4071.5', 60)) * parte, 5);
+  }
+});
+
 describe('letreiros do painel', () => {
   const borda = ({ x, largura }: { x: number; largura: number }) => [x - largura / 2, x + largura / 2] as const;
   // 4:3, 16:10, 16:9 e 21:9, com 1080 de altura.
@@ -144,5 +167,14 @@ describe('letreiros do painel', () => {
     expect(de).toBeGreaterThan(CUBO.x + CUBO.lado);
     // Os pontos e o relógio ocupam 330 à direita.
     expect(ate).toBeLessThanOrEqual(largura - 102 - 330);
+  });
+
+  it.each([300, 500, 800, 864, 1000])('com %i de largura, ainda sobra letra para ler e nada sai da tela', largura => {
+    for (const vaga of [vagaDoAviso(largura), vagaDoBonus(largura), vagaDoBonus(largura, true)]) {
+      expect(vaga.largura).toBeGreaterThanOrEqual(120);
+      const [de, ate] = borda(vaga);
+      expect(de).toBeGreaterThanOrEqual(0);
+      expect(ate).toBeLessThanOrEqual(largura);
+    }
   });
 });

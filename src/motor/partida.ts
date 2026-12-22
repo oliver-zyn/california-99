@@ -59,7 +59,7 @@ export class Memoria {
 
   /** Ao fim de uma fase ou do jogo. Diz se o recorde caiu. */
   pontuar(pontos: number): boolean {
-    if (pontos <= this.recorde) return false;
+    if (!(pontos > this.recorde)) return false;
     this.recorde = pontos;
     this.#gravar();
     return true;

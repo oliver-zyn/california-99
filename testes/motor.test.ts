@@ -66,14 +66,16 @@ describe('sorteio', () => {
 
   it('as nuvens do céu fecham dos quatro lados', () => {
     const { data, width: l, height: a } = texturaDeNuvens().image as { data: Uint8Array; width: number; height: number };
-    /** Maior salto de densidade entre a linha `j` e a de baixo, ou entre a coluna `i` e a da direita. */
-    const salto = (n: number, um: (k: number) => number, outro: (k: number) => number) =>
-      Math.max(...Array.from({ length: n }, (_, k) => Math.abs(data[um(k) * 4]! - data[outro(k) * 4]!)));
-    const linha = (j: number) => salto(l, i => j * l + i, i => ((j + 1) % a) * l + i);
-    const coluna = (i: number) => salto(a, j => j * l + i, j => j * l + ((i + 1) % l));
-    const meio = Math.max(...[0.2, 0.4, 0.6, 0.8].flatMap(t => [linha(Math.floor(a * t)), coluna(Math.floor(l * t))]));
-    expect(linha(a - 1)).toBeLessThanOrEqual(meio * 1.5);
-    expect(coluna(l - 1)).toBeLessThanOrEqual(meio * 1.5);
+    for (const [canal, nome] of [[0, 'densidade'], [1, 'luz']] as const) {
+      /** Maior salto entre a linha `j` e a de baixo, ou entre a coluna `i` e a da direita. */
+      const salto = (n: number, um: (k: number) => number, outro: (k: number) => number) =>
+        Math.max(...Array.from({ length: n }, (_, k) => Math.abs(data[um(k) * 4 + canal]! - data[outro(k) * 4 + canal]!)));
+      const linha = (j: number) => salto(l, i => j * l + i, i => ((j + 1) % a) * l + i);
+      const coluna = (i: number) => salto(a, j => j * l + i, j => j * l + ((i + 1) % l));
+      const meio = Math.max(...[0.2, 0.4, 0.6, 0.8].flatMap(t => [linha(Math.floor(a * t)), coluna(Math.floor(l * t))]));
+      expect(linha(a - 1), nome).toBeLessThanOrEqual(meio * 1.5);
+      expect(coluna(l - 1), nome).toBeLessThanOrEqual(meio * 1.5);
+    }
   });
 });
 

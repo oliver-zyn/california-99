@@ -61,12 +61,17 @@ export interface Vaga {
   largura: number;
 }
 
+const entre = (de: number, ate: number): Vaga => ({ x: (de + ate) / 2, largura: ate - de });
+/** Menos que isto não dá para ler: em janela muito estreita, a letra passa por cima do que houver. */
+const ESTREITA = 200;
+const noMeio = (largura: number) => entre(largura * 0.1, largura * 0.9);
+
 /** Onde o `BONUS` cabe sem tapar quem joga: entre o cubo e o personagem ou, em 4:3, do outro lado. */
 export function vagaDoBonus(largura: number, comCabecas = false): Vaga {
-  const entre = (de: number, ate: number): Vaga => ({ x: (de + ate) / 2, largura: ate - de });
   const esquerda = entre(CUBO.x + CUBO.lado + 24, largura / 2 - CORREDOR);
   if (esquerda.largura >= 320) return esquerda;
-  return entre(largura / 2 + CORREDOR, largura - DIREITA - (comCabecas ? 152 : 0));
+  const direita = entre(largura / 2 + CORREDOR, largura - DIREITA - (comCabecas ? 152 : 0));
+  return direita.largura >= ESTREITA ? direita : noMeio(largura);
 }
 
 /** Faixa dos avisos: no alto, entre o cubo e os pontos, acima da cabeça de quem joga. */
@@ -75,7 +80,8 @@ export function vagaDoAviso(largura: number): Vaga {
   const ate = largura - DIREITA - 330;
   // Centrado na tela enquanto dá: em 4:3 o cubo e os pontos deixam a faixa torta.
   const meia = Math.min(largura / 2 - de, ate - largura / 2);
-  return { x: largura / 2, largura: meia * 2 };
+  if (meia * 2 >= ESTREITA) return { x: largura / 2, largura: meia * 2 };
+  return ate - de >= ESTREITA ? entre(de, ate) : noMeio(largura);
 }
 
 export class PainelJogo implements Painel {

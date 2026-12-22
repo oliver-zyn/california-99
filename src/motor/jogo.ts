@@ -81,7 +81,10 @@ export class Jogo {
   #escolhido: Escolha = 'elenco';
   /** Acabou a vida ou o tempo no meio do jogo: dá para tentar a mesma fase de novo. */
   #perdeu = false;
+  /** O recorde caiu em alguma fase desta partida. */
   #bateuRecorde = false;
+  /** Fase aberta direto pelo endereço: não conta para a partida guardada. Deixa de valer ao entrar nos menus. */
+  #avulsa: boolean;
   #indo = false;
   /** A fase andou no último passo: só então há movimento para suavizar entre dois passos. */
   #andou = false;
@@ -93,6 +96,7 @@ export class Jogo {
     private readonly parametros: Parametros,
   ) {
     this.#tela = tela;
+    this.#avulsa = !!parametros.fase;
     this.#som = new SomJogo(parametros.quieto);
     this.#musica = new Musica(tela.raiz, parametros.quieto);
     this.#painel = new PainelJogo(tela.painel, this.placar);
@@ -185,6 +189,7 @@ export class Jogo {
 
   #irPara(tela: NomeDaTela): void {
     this.telaAtual = tela;
+    if (tela === 'titulo' || tela === 'proxima') this.#avulsa = false;
     this.#andou = false;
     this.#tela.raiz.dataset['tela'] = tela;
     this.#tempoDaTela = 0;
@@ -299,6 +304,7 @@ export class Jogo {
         this.#selecao.confirmar();
         this.#escolhido = this.#selecao.atual;
         this.placar.zerar();
+        this.#bateuRecorde = false;
         void this.#trocar(async () => {
           this.#selecao.soltar();
           await this.#abrirFase(primeiraFase());
@@ -322,6 +328,7 @@ export class Jogo {
     if (!partida) return this.#irPara('selecao');
     this.#escolhido = partida.escolha;
     this.placar.retomar(partida);
+    this.#bateuRecorde = false;
     await this.#abrirFase(acharFase(partida.fase)!);
   }
 
@@ -374,7 +381,7 @@ export class Jogo {
     if (!this.parametros.quieto) this.#cubo.abrir();
     this.#dizer(`Fase ${ficha.id}`);
     // Só depois de abrir: se a fase não carregar, vale a partida de antes.
-    if (!this.parametros.fase) this.#memoria.entrar(ficha.id, this.#escolhido, this.placar);
+    if (!this.#avulsa) this.#memoria.entrar(ficha.id, this.#escolhido, this.placar);
   }
 
   #fecharFase(): void {
@@ -403,14 +410,13 @@ export class Jogo {
 
   #acabou(): void {
     const proxima = this.#pedido === 'concluir' && this.ficha ? faseDepoisDe(this.ficha) : undefined;
-    const noJogo = !this.parametros.fase;
-    const recorde = noJogo && this.#memoria.pontuar(this.placar.pontos);
+    const noJogo = !this.#avulsa;
+    if (noJogo && this.#memoria.pontuar(this.placar.pontos)) this.#bateuRecorde = true;
     if (proxima && noJogo) {
       this.placar.passarDeFase();
       void this.#trocar(() => this.#abrirFase(proxima));
       return;
     }
-    this.#bateuRecorde = recorde;
     this.#perdeu = noJogo && this.#pedido === 'falhar';
     if (noJogo && !this.#perdeu) this.#memoria.terminar();
     this.#som.pararContinuos();
