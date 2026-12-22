@@ -1,4 +1,4 @@
-import { Fog, PointLight, Quaternion, Vector3 } from 'three';
+import { Color, Fog, PointLight, Quaternion, Vector3 } from 'three';
 import { aproximar, limitar, TAU } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
@@ -56,13 +56,13 @@ export default function calcada(ctx: Contexto): Fase {
   const rua = new Rua();
   const radar = new RadarDaRua();
   const tela = new AtrasDoOmbro();
-  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.86, cor: '#ffdab4' });
+  const sol = new Sol({ direcao: SOL, sombra: 46, forca: 0.56, cor: '#ffc6c4' });
   const poeira = new Discos(240, '#e8dcc8');
   const faiscas = new Discos(160, '#ffd23a', true);
   const reflexos = new Reflexos(SOL);
   const filmagem = new Filmagem();
   /** Rebatimento curto: solta o personagem do fundo sem clarear a rua. */
-  const rebatedor = new PointLight('#f2e0dc', 0, 4.5, 1.2);
+  const rebatedor = new PointLight('#ecd8e4', 0, 4.5, 1.2);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   let ceu: Ceu;
   let mapa: Mapa;
@@ -387,11 +387,11 @@ export default function calcada(ctx: Contexto): Fase {
       transito.montar(cena, sorte => rua.carro(sorte));
       await pausa(0.9);
       ceu = criarCeu({ topo: '#4a4e98', horizonte: '#546ca4', sombraDaNuvem: '#6c6ea6', sol: SOL, corDoSol: '#ffa868', cobertura: 0.36, repeticao: 2 });
-      ceu.material.uniforms['forcaDoSol']!.value = 0.3;
-      cena.add(ceu, sol, sol.target, luzAmbiente('#b8a4b0', 0.2), rua.preenchimento, rebatedor, poeira, faiscas);
-      cena.add(new Clarao(SOL, '#ffe8c8', '#38180a'), new Contraste(0.03, 0.87), reflexos);
+      ceu.material.uniforms['forcaDoSol']!.value = 0.17;
+      cena.add(ceu, sol, sol.target, luzAmbiente('#a08cc8', 0.33), rua.preenchimento, rebatedor, poeira, faiscas);
+      cena.add(new Clarao(SOL, '#ffdccc', '#1e1014'), new Contraste(0.028, 0.74, new Color(0.6, 0.605, 0.65)), reflexos);
       // Névoa curta: o preto fica só perto da câmera, e o fim da rua sobe para o meio-tom.
-      cena.fog = new Fog('#9c98a0', 1, 118);
+      cena.fog = new Fog('#827ca6', 4, 165);
       for (const [i, lugar] of mapa.estrelas.entries()) {
         const e = criarEstrela();
         e.position.set(lugar.x, lugar.y, lugar.z);
@@ -482,7 +482,7 @@ export default function calcada(ctx: Contexto): Fase {
       const longe = Math.max(0.1, Math.hypot(c.x - visto.x, c.z - visto.z));
       const k = Math.min(0.65, 1.3 / longe);
       rebatedor.position.set(visto.x + (c.x - visto.x) * k - 0.5, visto.y + 1.9, visto.z + (c.z - visto.z) * k);
-      rebatedor.intensity = filmagem.tomada === 'frente' ? 2.4 : filmagem.tomada && filmagem.tomada !== 'salto' ? 1.3 : 0.9 * limitar(longe / 1.5, 0.35, 1);
+      rebatedor.intensity = filmagem.tomada === 'frente' ? 1.5 : filmagem.tomada && filmagem.tomada !== 'salto' ? 0.8 : 0.7 * limitar(longe / 1.5, 0.35, 1);
       esconderDaFrente(gente.ativas);
       reflexos.atualizar(camera.three, rua.solVisivel(camera.three.position), dt);
     },
