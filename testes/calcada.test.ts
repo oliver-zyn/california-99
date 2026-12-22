@@ -203,6 +203,18 @@ describe('agentes', () => {
     expect(apertando.preso).toBeLessThan(1);
   });
 
+  it('ninguém agarra nem persegue depois que a corrida acaba', () => {
+    const mundo = new Mundo();
+    const jogador = new Corredor(mundo);
+    const conta = { agarrou: 0 };
+    const multidao = new Multidao(mundo, { ...mudo, agarrou: () => conta.agarrou++ }, 1);
+    multidao.povoar(new Scene(), new Gentes(), [{ papel: 'perseguidor', x: 0, z: -4, sentido: 1, rapidez: 6 }]);
+    multidao.desistir();
+    for (let i = 0; i < 180; i++) multidao.passo(PASSO, i * PASSO, jogador, false);
+    expect(conta.agarrou).toBe(0);
+    expect(multidao.pessoas[0]!.posicao.z).toBeCloseTo(-4, 1);
+  });
+
   it('quem chega empurrando derruba o agente em vez de ser preso', () => {
     expect(enfrentar((_, j) => ({ empurrar: j.posicao.z > 2 }))).toMatchObject({ agarrou: 0, derrubou: 1 });
   });

@@ -424,6 +424,12 @@ export class Multidao {
     this.avisos.soltou(p);
   }
 
+  /** Os agentes param onde estão: a corrida acabou. */
+  desistir(): void {
+    this.largar();
+    for (const p of this.pessoas) if (p.deAgente && !p.fora) p.mudar('desistiu');
+  }
+
   /** Larga quem estiver segurando, quando o jogador volta para trás. */
   largar(): void {
     this.#segurando?.mudar('caido');

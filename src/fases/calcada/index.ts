@@ -209,6 +209,8 @@ export default function calcada(ctx: Contexto): Fase {
     if (momento === 'final') return;
     momento = 'final';
     tempo = 0;
+    gente.desistir();
+    jogador.protegido = Infinity;
     placar.devolverTempo(25);
     placar.somar(500);
     som.tocar('zunido', { tom: 0.8 });
@@ -313,6 +315,8 @@ export default function calcada(ctx: Contexto): Fase {
     }
     const fechado = PASSAGENS.some(z => p.z > z - 13 && p.z < z + 1);
     Object.assign(plano, fechado || jogador.rapidez > 7.6 ? ABERTO : PERTO);
+    // No meio da rua a câmera sobe acima dos carros, que passam entre ela e ele.
+    if (CRUZAMENTOS.some(c => Math.abs(p.z - 1 - c) < RUA / 2 + 0.5)) Object.assign(plano, ABERTO, { distancia: 2.5, altura: 2.25 });
     if (noAr) Object.assign(plano, { distancia: 2.7, altura: 1.75, campo: 61 });
     return noAr ? 5 : 2.6;
   }

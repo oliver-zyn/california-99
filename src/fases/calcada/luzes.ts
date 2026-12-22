@@ -132,7 +132,6 @@ export class Reflexos extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     u['aspecto']!.value = camera.aspect;
     u['veu']!.value = this.#forca;
     u['manchas']!.value = this.#forca * this.#agito;
-    this.visible = this.#forca > 0.004;
   }
 }
 

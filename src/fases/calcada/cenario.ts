@@ -101,7 +101,12 @@ export class Rua {
     m('chao').shininess = 90;
     // O morro fica na contraluz ou longe demais: a mata pede cor mais clara do que a da textura.
     m('mato').color.set('#fff6d0').multiplyScalar(1.7);
-    m('cartaz').color.set('#a29ea4');
+    m('janela').reflectivity = 0.24;
+    m('janela').specular.set('#584c48');
+    m('pintura').reflectivity = 0.15;
+    m('metal').reflectivity = 0.2;
+    m('cartaz').color.set('#8e8c92');
+    m('cartaz').specular.set('#101010');
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');
     Object.assign(m('estrela'), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, shininess: 60 });
