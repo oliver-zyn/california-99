@@ -14,6 +14,8 @@ export interface Caixa {
   y1: number;
   /** Poste fino: só desvia, não derruba. */
   suave?: boolean;
+  /** Só raspa: segura um pouco e joga para o lado, sem tombo. */
+  raspa?: boolean | undefined;
 }
 
 export type ModeloDeCarro = 'fusca' | 'sedan' | 'esporte' | 'kombi' | 'perua' | 'cupe' | 'conversivel';
@@ -28,6 +30,7 @@ export const MEDIDAS: Record<ModeloDeCarro, { hs: number; hu: number; capo: numb
   conversivel: { hs: 2.9, hu: 1.0, capo: 0.95, teto: 0.95, cabine: [-1.2, 0.6] },
 };
 const MODELOS = Object.keys(MEDIDAS) as ModeloDeCarro[];
+const MAIS_COMPRIDO = Math.max(...Object.values(MEDIDAS).map(m => m.hs));
 
 interface Comum {
   /** Onde o perigo fica quando se assenta. */
@@ -35,6 +38,8 @@ interface Comum {
   u: number;
   /** 1 vem da direita (ou é do lado direito), -1 da esquerda. Na torre, é o lado que fica livre. */
   lado: -1 | 1;
+  /** A câmera pode não mostrá-lo a tempo: ele só desvia quem encosta, sem derrubar nem ferir. */
+  raspa?: boolean;
   /** Metros antes de `s` em que ele começa. */
   gatilho: number;
   /** Segundos até ficar parado e do tamanho final. */
@@ -77,7 +82,7 @@ export const BATIDA_DA_TORRE = 2.3;
 export const ONIBUS = { hs: 6.3, hu: 1.32, altura: 3.2 };
 
 /** De onde a câmera filma num trecho sem perigo. */
-export type Angulo = 'frente' | 'lado' | 'chao' | 'onibus';
+export type Angulo = 'frente' | 'lado' | 'onibus';
 export interface Plano {
   de: number;
   ate: number;
@@ -177,6 +182,10 @@ export function sortearPercurso(semente: number): Percurso {
 
   estacionar(perigos, r);
   despencar(perigos, r);
+  for (const p of perigos) {
+    const parado = (p.tipo === 'carro' || p.tipo === 'bloco') && !noCaminho(p);
+    if (parado && planos.some(o => p.s + MAIS_COMPRIDO > o.de && p.s - MAIS_COMPRIDO < o.ate + DISPARADA * REACAO)) p.raspa = true;
+  }
   perigos.sort((a, b) => a.s - b.s);
 
   const estrelas = [
@@ -296,9 +305,9 @@ export function caixasDe(p: Perigo): Caixa[] {
     case 'carro':
     case 'cruza':
     case 'voador':
-      return caixasDoCarro(p);
+      return caixasDoCarro(p).map(c => ({ ...c, raspa: p.raspa }));
     case 'bloco':
-      return [{ s: p.s, u: p.u, hs: p.tamanho * 0.36, hu: p.tamanho / 2, giro: p.giro, y0: 0, y1: p.altura }];
+      return [{ s: p.s, u: p.u, hs: p.tamanho * 0.36, hu: p.tamanho / 2, giro: p.giro, y0: 0, y1: p.altura, raspa: p.raspa }];
     case 'poste': {
       const meio = p.lado * (POSTE.u - POSTE.altura / 2);
       return [{ s: p.s, u: meio, hs: 0.17, hu: POSTE.altura / 2, giro: 0, y0: 0, y1: 0.36 }];

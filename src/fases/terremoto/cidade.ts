@@ -205,6 +205,8 @@ export interface Tombo {
 }
 /** O prédio pronto para tombar: gira em volta da quina de baixo, na beira da calçada. */
 export interface Tombado extends Tombo {
+  /** Onde a fachada dele começa e acaba, no mesmo eixo de `d`. */
+  fachada: [number, number];
   grupo: Group;
   alto: number;
 }
@@ -254,7 +256,7 @@ export function criarPredios(rua: number, fachadas: Fachadas, semente: number, o
         const grupo = new Group();
         grupo.position.set(-beira, 0, tomba.d);
         grupo.add(...solto.malhas(fachadas));
-        tombados.push({ ...tomba, grupo, alto });
+        tombados.push({ ...tomba, fachada: [a, b], grupo, alto });
         continue;
       }
       const estilo = cara.estilos[vez++ % cara.estilos.length]!;

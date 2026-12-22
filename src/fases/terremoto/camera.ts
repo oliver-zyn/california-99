@@ -4,7 +4,7 @@ import type { Livre, Vista } from '../floresta/camera';
 import type { Abalo } from './abalos';
 import type { Corredor } from './corredor';
 import type { Caixa, Percurso, Plano } from './roteiro';
-import { naEsquina, PAREDE } from './trajeto';
+import { naEsquina } from './trajeto';
 
 /** Ângulos por trás, colados no corpo. A cada corte entra o seguinte: o comando não muda de lado em nenhum deles. */
 const COSTAS: readonly Vista[] = [
@@ -46,6 +46,9 @@ export const planoEm = ({ planos }: Percurso, s: number): Plano | null => planos
 /** Quantos cortes por trás já passaram: escolhe o ângulo. */
 export const corteEm = ({ cortes }: Percurso, s: number): number => cortes.filter(c => c <= s).length;
 
+/** De frente para o corredor, a direita da tela é a esquerda dele: o comando segue a tela. */
+export const espelho = (percurso: Percurso, s: number): 1 | -1 => (planoEm(percurso, s)?.angulo === 'frente' ? -1 : 1);
+
 export function vistaDoPlano({ de, ate, angulo, lado }: Plano, s: number): Vista {
   const k = limitar((s - de) / (ate - de), 0, 1);
   switch (angulo) {
@@ -54,8 +57,6 @@ export function vistaDoPlano({ de, ate, angulo, lado }: Plano, s: number): Vista
       return { volta: lado * misturar(2.95, 2.45, k), distancia: misturar(2.15, 2.5, k), altura: 1.42, mira: 1.42, desvio: 0.34, campo: 50 };
     case 'lado':
       return { volta: lado * misturar(1.95, 1.25, k), distancia: 2.5, altura: 1.2, mira: 1.34, desvio: 0.3, campo: 54 };
-    case 'chao':
-      return { volta: lado * misturar(2.7, 2.5, k), distancia: 3, altura: 0.32, mira: 1.25, desvio: 0.35, campo: 58 };
     case 'onibus':
       // Começa no peito de RAY e recua até o ônibus encher o quadro atrás dele.
       return { volta: -lado * misturar(2.98, 2.72, k), distancia: misturar(2.3, 3.1, degrau(0.2, 0.6, k)), altura: misturar(1.45, 0.95, k), mira: misturar(1.4, 1.5, degrau(0.1, 0.6, k)), desvio: misturar(0.35, 0.5, k), campo: misturar(52, 57, k) };
@@ -68,17 +69,29 @@ export function vistaDeCostas(corte: number, abre: number, corre: number): Vista
   return { ...v, distancia: v.distancia + corre * 0.4, campo: v.campo + corre * 6 };
 }
 
+/** Pela calçada, o ângulo que cairia dentro do prédio vai para trás, ou para a frente, de quem corre. `beira` é até onde ele pode ir. */
+export function longeDaParede(v: Vista, u: number, beira: number): Vista {
+  if (Math.sin(v.volta) * u <= 0) return v;
+  const reto = Math.abs(v.volta) > 1 ? Math.sign(v.volta) * Math.PI : 0;
+  return { ...v, volta: misturar(v.volta, reto, degrau(beira - 3.4, beira - 1, Math.abs(u))) };
+}
+
+/** Quanto ele está no meio da fila de carros parados, de 0 a 1. */
+export const entreCarros = (s: number, u: number): number => (naEsquina(s, 6) ? 0 : degrau(2.9, 3.7, Math.abs(u)) * degrau(6.9, 6.1, Math.abs(u)));
+/** Ao atravessar a fila, a câmera passa por cima dos tetos. */
+export const porCimaDosCarros = (v: Vista, k: number): Vista => ({ ...v, altura: misturar(v.altura, Math.max(v.altura, 2.45), k), mira: misturar(v.mira, 1.15, k) });
+
 /** Até onde a câmera pode recuar sem entrar em carro, bloco ou parede. O que encosta no corpo não conta: ali ela não chega. */
 export function caminhoLivre(quem: Corredor, rumo: number, caixas: readonly Caixa[]): Livre {
   const PARTES = 14;
   const [sen, cos] = [Math.sin(rumo), Math.cos(rumo)];
-  const parede = naEsquina(quem.s, 6) ? 99 : PAREDE - 0.4;
+  const aberto = naEsquina(quem.s, 6);
   return (de: Vector3, ate: Vector3) => {
     for (let i = 4; i <= PARTES; i++) {
       const k = i / PARTES;
       const [dx, dz, y] = [(ate.x - de.x) * k, (ate.z - de.z) * k, misturar(de.y, ate.y, k)];
       const [s, u] = [quem.s + dx * sen + dz * cos, quem.u - dx * cos + dz * sen];
-      if (Math.abs(u) > parede || caixas.some(c => dentro(c, s, u, y))) return (i - 1) / PARTES;
+      if ((!aberto && Math.abs(u) > quem.beirada(s, Math.sign(u)) + 0.35) || caixas.some(c => dentro(c, s, u, y))) return (i - 1) / PARTES;
     }
     return 1;
   };

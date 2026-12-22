@@ -3,7 +3,7 @@ import { aproximar, degrau, giroCurto, TAU } from '../../motor/contas';
 import type { Personagem } from '../../motor/personagem';
 import { Sorteio } from '../../motor/sorteio';
 import { type Figura, Gentes, type IdModelo } from '../calcada/gente';
-import { piso } from './corredor';
+import { type Corredor, piso } from './corredor';
 import { passada, protegerACabeca, sombraDeUmLado, torcer } from './elenco';
 import { ondaEm } from './onda';
 import type { Perigo } from './roteiro';
@@ -47,7 +47,7 @@ export class Pedestres {
   readonly #paredes: Perigo[];
   readonly #lugar = { x: 0, z: 0, rumo: 0 };
 
-  constructor(semente: number, private readonly perigos: readonly Perigo[]) {
+  constructor(semente: number, private readonly perigos: readonly Perigo[], private readonly beirada: Corredor['beirada']) {
     this.#sorteio = new Sorteio(semente * 17 + 9);
     this.#paredes = perigos.filter(p => p.tipo === 'torre' || p.tipo === 'racha' || p.tipo === 'onibus' || p.tipo === 'predio');
   }
@@ -145,7 +145,8 @@ export class Pedestres {
       p.vu = aproximar(p.vu, (quer - p.u) * 3, 6, dt);
     }
     p.s += p.vs * dt;
-    p.u = Math.max(-8.1, Math.min(8.1, p.u + p.vu * dt));
+    const beira = this.beirada(p.s, Math.sign(p.u));
+    p.u = Math.max(-beira, Math.min(beira, p.u + p.vu * dt));
     // Direita da rua é −X de quem olha para +Z.
     const alvo = Math.hypot(p.vs, p.vu) > 0.8 ? Math.atan2(-p.vu, p.vs) : p.rumo;
     p.rumo += giroCurto(p.rumo, alvo) * (1 - Math.exp(-7 * dt));

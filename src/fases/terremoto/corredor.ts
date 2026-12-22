@@ -82,6 +82,8 @@ export class Corredor {
   aoPular: () => void = () => undefined;
   aoPousar: (impacto: number) => void = () => undefined;
   aoRolar: () => void = () => undefined;
+  /** Até onde se vai para um lado (1 é a direita) na altura de `s`. */
+  beirada: (s: number, lado: number) => number = () => MARGEM;
 
   #querPular = 0;
   /** Segundos empurrando uma coisa baixa sem sair do lugar. */
@@ -128,11 +130,10 @@ export class Corredor {
 
     this.s += (this.v * dt) / escalaDaCurva(this.s, this.u);
     this.u += this.vu * dt;
-    const margem = naEsquina(this.s, 2) ? MEIO_FIO - 0.4 : MARGEM;
-    if (Math.abs(this.u) > margem) {
-      this.u = aproximar(this.u, Math.sign(this.u) * margem, 14, dt);
-      this.u = limitar(this.u, -MARGEM, MARGEM);
-    }
+    const naQuina = MEIO_FIO - 0.4;
+    if (naEsquina(this.s, 2) && Math.abs(this.u) > naQuina) this.u = aproximar(this.u, Math.sign(this.u) * naQuina, 14, dt);
+    const beira = this.beirada(this.s, Math.sign(this.u));
+    this.u = limitar(this.u, -beira, beira);
 
     const apoio = this.#encostar(terreno.caixas, dt);
     this.#cair(dt, apoio, terreno.buracos);
@@ -170,7 +171,7 @@ export class Corredor {
         continue;
       }
       const contra = -ns * this.v;
-      if (contra > 3.6 && this.protegido <= 0) {
+      if (contra > 3.6 && this.protegido <= 0 && !c.raspa) {
         this.v = -2.4;
         this.vy = Math.min(this.vy, 1);
         this.tropeco = 0;
@@ -178,7 +179,7 @@ export class Corredor {
         this.rolando = -1;
         this.aoTrombar(c);
       } else if (contra > 0) {
-        this.v = Math.min(this.v, 2.5);
+        this.v = Math.min(this.v, c.raspa ? 5 : 2.5);
         if (!this.noAr && c.y0 <= 0 && c.y1 < 1.3 && (this.#entalado += dt * 1.5) > ENTALADO) {
           // Entre um carro e um bloco não há lado para onde escorregar: ele sobe.
           this.#entalado = 0;
@@ -188,7 +189,9 @@ export class Corredor {
         // Encostado de frente, escorrega para o lado mais curto. O que fecha a rua inteira não tem lado.
         const lateral = c.hs * Math.abs(sen) + c.hu * Math.abs(cos);
         const sair = lateral > MARGEM ? 0 : c.u + lateral > MARGEM - 0.8 ? -1 : c.u - lateral < -MARGEM + 0.8 ? 1 : Math.sign(du) || 1;
-        this.u += sair * 3.4 * dt;
+        // Raspando, sai para onde o jogador já vai: contra o comando ele ficaria grudado na lataria.
+        if (c.raspa) this.vu = (Math.abs(this.vu) > 1.5 ? Math.sign(this.vu) : sair) * 7;
+        else this.u += sair * 3.4 * dt;
       }
     }
     return apoio;
