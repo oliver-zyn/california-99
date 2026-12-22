@@ -1,11 +1,12 @@
 import type { Vector3 } from 'three';
-import { degrau, limitar } from '../../motor/contas';
+import { degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
+import { GRAVIDADE } from '../neve/prancha';
 
 /** Raio do cabo principal. */
 export const RAIO = 0.55;
 /** Metros de torre a torre. */
-export const VAO = 500;
+export const VAO = 430;
 /** Alturas a partir da pista de carros. */
 export const ALTO = 76;
 export const BAIXO = 7;
@@ -16,6 +17,9 @@ export const FIM = VAO * 3 + 250;
 /** Do cabo do jogador (x = 0) ao outro, que fica à esquerda dele. */
 export const LARGURA = 27;
 const CHEGADA = 6.5;
+
+/** O terceiro vão se desce pelo outro cabo: os saltos da segunda e da terceira torre atravessam a pista. */
+export const xDoCabo = (z: number) => (z > TORRES[2] && z <= TORRES[3] ? LARGURA : 0);
 
 function parabola(z: number): number {
   if (z > TORRES[3]) {
@@ -51,13 +55,47 @@ export const chaoDoCabo = {
   larguraEm: () => 1000,
 };
 
+/** Como a torre lança o jogador: impulso para cima e a faixa de velocidade para a frente. */
+export const SALTO = { impulso: 2, devagar: 15.5, depressa: 18 };
+
+export interface Salto {
+  de: number;
+  y: number;
+  vy: number;
+  vz: number;
+  /** Metros até o cabo do outro lado. */
+  alcance: number;
+  segundos: number;
+}
+
+/** Salto de torre que sai do ponto `de`. Quem sai cedo ganha mais impulso, para passar por cima do aço. */
+export function calcularSalto(de: number, vz: number): Salto {
+  const y = chaoDoCabo.altura(0, de);
+  const torre = TORRES[Math.round(de / VAO)]!;
+  const ate = (torre + 3.5 - de) / vz;
+  const livre = (chaoDoCabo.altura(0, torre) + 1.3 - y + (GRAVIDADE * ate * ate) / 2) / ate;
+  const vy = Math.max(ladeira(de) * vz + SALTO.impulso, livre);
+  let t = 1;
+  while (y + vy * t - (GRAVIDADE * t * t) / 2 > chaoDoCabo.altura(0, de + vz * t)) t += 1 / 60;
+  return { de, y, vy, vz, alcance: vz * t, segundos: t };
+}
+
+/** Quem troca de cabo no ar sai e chega de lado, sem quina. */
+export function xNoSalto(s: Salto, z: number): number {
+  const torre = Math.round(s.de / VAO) * VAO;
+  return misturar(xDoCabo(torre), xDoCabo(torre + 9), degrau(0.04, 0.94, (z - s.de) / s.alcance));
+}
+
 export interface Obstaculo {
   z: number;
-  tipo: 'lampada' | 'barreira';
+  /** Lâmpada e barreira se pulam; da placa se desvia inclinando. */
+  tipo: 'lampada' | 'barreira' | 'placa';
   altura: number;
+  /** Só na placa: o lado que ela tapa, 1 à direita da tela. */
+  lado: -1 | 0 | 1;
 }
 export interface Rajada {
-  /** Onde o vento pega; o aviso vem antes. */
+  /** Onde o vento pega. A névoa que ele traz se vê de longe. */
   z: number;
   /** 1 empurra para a direita da tela. */
   lado: -1 | 1;
@@ -65,42 +103,73 @@ export interface Rajada {
 export interface Percurso {
   obstaculos: Obstaculo[];
   rajadas: Rajada[];
-  estrelas: { z: number; altura: number }[];
+  estrelas: { z: number; x: number; y: number }[];
   gaivotas: number[];
+  /** Trechos sem perigo, em que a câmera pode sair de trás do jogador. */
+  respiros: { de: number; ate: number }[];
 }
 
 /** Trecho depois da torre em que o jogador ainda está no ar ou acabou de pousar. */
-export const LIVRE_DEPOIS = 175;
+export const LIVRE_DEPOIS = 142;
+/** Trecho antes da torre em que a câmera já sai de trás dele. */
+const LIVRE_ANTES = 70;
 /** Onde o salto da torre ganha impulso. */
 export const RAMPA = 17;
+/** Metros a mais entre dois perigos, uma vez por vão. */
+const RESPIRO = 32;
+/** Inclinação que livra o corpo da placa, em radianos. */
+export const DESVIO = 0.12;
 
 export function sortearPercurso(semente: number): Percurso {
   const s = new Sorteio(semente * 13 + 7);
-  const p: Percurso = { obstaculos: [], rajadas: [], estrelas: [], gaivotas: [] };
+  const p: Percurso = { obstaculos: [], rajadas: [], estrelas: [], gaivotas: [], respiros: [] };
+  // Um problema de cada vez: os três passam, fora de ordem, antes de algum voltar.
+  type Problema = 'vento' | 'pulo' | 'placa';
+  const fila: Problema[] = [];
+  let ultimo: Problema | null = null;
+  const proximo = (): Problema => {
+    if (!fila.length) {
+      const resto: Problema[] = ['vento', 'pulo', 'placa'];
+      while (resto.length) {
+        const qual = s.escolher(resto.filter(q => fila.length || q !== ultimo));
+        fila.push(...resto.splice(resto.indexOf(qual), 1));
+      }
+    }
+    return (ultimo = fila.shift()!);
+  };
   for (let n = 0; n < 4; n++) {
-    const de = TORRES[n]! + (n ? LIVRE_DEPOIS : 120);
-    const ate = n < 3 ? TORRES[n + 1]! - 75 : FIM - 70;
-    let z = de + s.entre(0, 12);
-    // Vento e obstáculo se alternam: um problema de cada vez.
-    let vento = s.chance(0.5);
-    while (z < ate) {
-      if (vento) p.rajadas.push({ z, lado: s.chance(0.5) ? 1 : -1 });
+    const de = TORRES[n]! + (n ? LIVRE_DEPOIS : 112);
+    const ate = n < 3 ? TORRES[n + 1]! - LIVRE_ANTES : FIM - 62;
+    let quantos = 0;
+    for (let z = de + s.entre(0, 8); z < ate; z += 47 - n * 2 + s.entre(0, 11)) {
+      if (++quantos === 3) {
+        p.respiros.push({ de: z - 42, ate: z });
+        z += RESPIRO;
+        if (z >= ate) break;
+      }
+      const qual = proximo();
+      const lado = s.chance(0.5) ? 1 : -1;
+      if (qual === 'vento') p.rajadas.push({ z, lado });
+      else if (qual === 'placa') p.obstaculos.push({ z, tipo: 'placa', altura: 2.4, lado });
       else {
         const tipo = s.chance(0.5) ? 'lampada' : 'barreira';
-        p.obstaculos.push({ z, tipo, altura: tipo === 'lampada' ? 0.5 : 0.62 });
-        if (n && s.chance(0.6)) p.gaivotas.push(z - s.entre(20, 26));
+        p.obstaculos.push({ z, tipo, altura: tipo === 'lampada' ? 0.5 : 0.62, lado: 0 });
+        if (n && s.chance(0.7)) p.gaivotas.push(z - s.entre(18, 23));
       }
-      z += (vento ? 62 : 50) - n * 3 + s.entre(0, 16);
-      vento = !vento;
     }
   }
-  // Estrelas: por cima de um obstáculo de cada vão e no alto do salto de duas torres.
-  for (let n = 0; n < 3; n++) {
-    const doVao = p.obstaculos.filter(o => o.z > TORRES[n]! && o.z < TORRES[n]! + VAO);
+  // Estrelas: por cima de um obstáculo de pular em cada vão e no caminho do salto de duas torres.
+  for (let n = 0; n < 4; n++) {
+    const doVao = p.obstaculos.filter(o => o.tipo !== 'placa' && o.z > TORRES[n]! && o.z < TORRES[n]! + VAO);
     const escolhido = doVao[s.inteiro(0, doVao.length - 1)];
-    if (escolhido) p.estrelas.push({ z: escolhido.z, altura: 2.1 });
+    if (escolhido) p.estrelas.push({ z: escolhido.z, x: xDoCabo(escolhido.z), y: chaoDoCabo.altura(0, escolhido.z) + 2.1 });
   }
-  p.estrelas.push({ z: TORRES[1] + 17, altura: 11.5 }, { z: TORRES[2] + 17, altura: 11.5 });
+  for (const t of [TORRES[1], TORRES[2]]) {
+    const z = t + 24;
+    const salto = calcularSalto(t - 5, 17);
+    const quando = (z - salto.de) / salto.vz;
+    p.estrelas.push({ z, x: xNoSalto(salto, z), y: salto.y + salto.vy * quando - (GRAVIDADE * quando * quando) / 2 + 0.9 });
+  }
   p.estrelas.sort((a, b) => a.z - b.z);
   return p;
 }

@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
+  DoubleSide,
   ExtrudeGeometry,
   Group,
   InstancedMesh,
@@ -14,14 +15,13 @@ import {
   PlaneGeometry,
   Quaternion,
   Shape,
-  Vector2,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, limitar } from '../../motor/contas';
-import { pintarRelevo, pintarTextura, repetir } from '../../motor/efeitos/texturas';
+import { pintarTextura, repetir } from '../../motor/efeitos/texturas';
 import { fractal, ruido } from '../../motor/sorteio';
-import { eixo, FIM, ladeira, LARGURA, MAR, type Obstaculo, RAIO, TORRES } from './cabo';
+import { eixo, FIM, ladeira, LARGURA, MAR, type Obstaculo, RAIO, TORRES, xDoCabo } from './cabo';
 
 /** Onde a pista começa e acaba, já dentro das colinas. */
 export const PISTA = { de: -900, ate: FIM + 1100 };
@@ -100,37 +100,41 @@ function criarTubo(x: number, lados: number, passo: number, material: MeshPhongM
   return tubo;
 }
 
+/**
+ * Braçadeira que segura os pendurais: duas meias-canas grossas, com aba e parafusos dos lados.
+ * Em cima ela é aberta, para a prancha passar sem atravessar o aço.
+ */
+function criarBracadeira(): BufferGeometry {
+  const perfil = new Shape();
+  const [dentro, fora, abertura] = [RAIO - 0.02, RAIO + 0.085, 0.62];
+  perfil.absarc(0, 0, fora, Math.PI / 2 + abertura, Math.PI * 2.5 - abertura, false);
+  perfil.absarc(0, 0, dentro, Math.PI * 2.5 - abertura, Math.PI / 2 + abertura, true);
+  const cinta = new ExtrudeGeometry(perfil, { depth: 0.62, bevelEnabled: true, bevelSize: 0.022, bevelThickness: 0.05, bevelSegments: 1, curveSegments: 13 }).translate(0, 0, -0.31);
+  const partes: BufferGeometry[] = [cinta];
+  for (const lado of [-1, 1]) {
+    partes.push(caixa(0.12, 0.05, 0.66, lado * (fora + 0.05), 0.045, 0), caixa(0.12, 0.05, 0.66, lado * (fora + 0.05), -0.045, 0));
+    for (const z of [-0.2, 0, 0.2]) partes.push(new CylinderGeometry(0.03, 0.03, 0.2, 6).translate(lado * (fora + 0.06), 0, z));
+  }
+  return juntar(partes, 2);
+}
+
 export function criarCabos(): Group {
   const cabos = new Group();
-  // Riscos compridos ao longo do cabo, como pincel: é o que mostra a velocidade.
-  const risco = (u: number, v: number) => 0.5 * fractal(u * 90, v * 7, 3, 41, 0) + 0.6 * ruido(u * 120, v * 40, 42, 0);
-  const emVolta = (f: (u: number, v: number) => number) => (u: number, v: number) => {
-    // Cruza as pontas para a textura fechar em volta e ao longo.
-    const t = limitar((v - 0.85) / 0.15, 0, 1);
-    return f(u, v) * (1 - t) + f(u, v - 1) * t;
-  };
-  const tom = emVolta(risco);
+  // Tinta lisa. De perto aparecem o pincel, comprido, e manchas largas de sol e sal.
   const mapa = pintarTextura(256, 512, (u, v) => {
-    const g = limitar(0.88 + tom(u, v) * 0.15, 0, 1);
-    return [g, g * 0.96, g * 0.9];
+    const pincel = 0.035 * ruido(u * 64, v * 4, 42, 64, 4) + 0.03 * ruido(u * 150, v * 3, 43, 150, 3);
+    const mancha = 0.07 * fractal(u * 3, v * 3, 4, 41, 3);
+    const g = limitar(0.93 + pincel + mancha, 0, 1);
+    return [g, g * 0.985, g * 0.96];
   });
-  const relevo = pintarRelevo(256, (u, v) => tom(u, v), 1.1);
-  const material = new MeshPhongMaterial({
-    color: '#ff5524',
-    map: repetir(mapa, 1),
-    normalMap: relevo,
-    normalScale: new Vector2(0.14, 0.14),
-    specular: '#c8784a',
-    shininess: 30,
-  });
-  cabos.add(criarTubo(0, 28, 2.5, material), criarTubo(LARGURA, 14, 5, material));
+  const material = new MeshPhongMaterial({ color: '#dc5320', map: repetir(mapa, 1), specular: '#3c2012', shininess: 12 });
+  cabos.add(criarTubo(0, 32, 2.5, material), criarTubo(LARGURA, 32, 2.5, material));
 
   const zs: number[] = [];
   for (let z = -237.5; z < FIM - 20; z += PASSO_DO_PENDURAL) if (TORRES.every(t => Math.abs(z - t) > 8)) zs.push(z);
-  const escuro = new MeshLambertMaterial({ color: '#8e2a14' });
+  const escuro = new MeshLambertMaterial({ color: '#5e2322' });
   const pendurais = new InstancedMesh(new CylinderGeometry(0.055, 0.055, 1, 6).translate(0, 0.5, 0), escuro, zs.length * 4);
-  const bracadeira = new CylinderGeometry(RAIO + 0.022, RAIO + 0.022, 0.34, 24, 1, false).rotateX(Math.PI / 2);
-  const bracadeiras = new InstancedMesh(bracadeira, new MeshLambertMaterial({ color: '#e64a1e' }), zs.length * 2);
+  const bracadeiras = new InstancedMesh(criarBracadeira(), new MeshPhongMaterial({ color: '#c2401a', specular: '#7a3a18', shininess: 20 }), zs.length * 2);
   const m = new Matrix4();
   const q = new Quaternion();
   const um = new Vector3(1, 1, 1);
@@ -149,7 +153,6 @@ export function criarCabos(): Group {
     malha.receiveShadow = true;
     cabos.add(malha);
   }
-  bracadeiras.castShadow = true;
   return cabos;
 }
 
@@ -324,7 +327,15 @@ export function criarPista(material: MeshLambertMaterial): Group {
   return pista;
 }
 
-/** Lâmpadas de aviso e cavaletes de obra presos no cabo. */
+/** Setas grossas, amarelas e pretas, que apontam para +U. */
+const pintarSetas = () =>
+  pintarTextura(128, 64, (u, v) => {
+    const borda = Math.min(u, 1 - u) < 0.03 || Math.min(v, 1 - v) < 0.06;
+    const seta = (((u * 3 + Math.abs(v - 0.5) * 1.5) % 1) + 1) % 1 < 0.5;
+    return borda || seta ? [0.07, 0.07, 0.08] : [0.98, 0.8, 0.05];
+  });
+
+/** Lâmpadas de aviso, cavaletes de obra e placas de desvio presos no cabo. */
 export function criarObstaculos(obstaculos: readonly Obstaculo[]): Group {
   const grupo = new Group();
   const listras = pintarTextura(64, 64, (u, v) => ((u + v) * 2 % 1 < 0.5 ? [0.95, 0.94, 0.9] : [0.86, 0.12, 0.05]));
@@ -332,11 +343,25 @@ export function criarObstaculos(obstaculos: readonly Obstaculo[]): Group {
   const vidro = new MeshPhongMaterial({ color: '#ff2a12', emissive: '#a01004', shininess: 90, specular: '#ffb0a0' });
   const tabua = new MeshLambertMaterial({ map: listras });
   const escuro = new MeshLambertMaterial({ color: '#24242a' });
+  const setas = new MeshPhongMaterial({ map: pintarSetas(), emissive: '#3a3000', shininess: 30, specular: '#444433', side: DoubleSide });
+  // A direita da tela é -X. As setas apontam para o lado livre.
+  const daPlaca = (lado: number): [BufferGeometry, MeshPhongMaterial | MeshLambertMaterial][] => {
+    const x = -lado;
+    const quadro = new PlaneGeometry(1.5, 0.78);
+    // Visto de trás (de quem chega), +U do plano virado cai à direita da tela.
+    quadro.rotateY(Math.PI);
+    if (lado > 0) quadro.attributes['uv']!.array.forEach((_, i, uv) => i % 2 === 0 && (uv[i] = 1 - uv[i]!));
+    return [
+      [quadro.translate(x * 0.92, 1.42, -0.04), setas],
+      [mergeGeometries([caixa(0.08, 2, 0.08, x * 0.62, 0.85, 0), caixa(0.08, 1.5, 0.08, x * 1.3, 1.05, 0), caixa(1.56, 0.06, 0.06, x * 0.92, 1.0, 0.02), caixa(1.56, 0.06, 0.06, x * 0.92, 1.84, 0.02), caixa(0.9, 0.08, 0.1, x * 0.92, 0.32, 0), caixa(0.72, 0.12, 0.3, x * 0.4, -0.12, 0)]), escuro],
+      [new CylinderGeometry(0.09, 0.09, 0.16, 14).translate(x * 0.24, 1.94, 0), vidro],
+      [new CylinderGeometry(0.09, 0.09, 0.16, 14).translate(x * 1.6, 1.94, 0), vidro],
+    ];
+  };
   const girado = new Quaternion();
   for (const o of obstaculos) {
     const g = new Group();
-    const lampada = o.tipo === 'lampada';
-    const partes: [BufferGeometry, MeshPhongMaterial | MeshLambertMaterial][] = lampada
+    const partes: [BufferGeometry, MeshPhongMaterial | MeshLambertMaterial][] = o.tipo === 'placa' ? daPlaca(o.lado) : o.tipo === 'lampada'
       ? [
           [new CylinderGeometry(0.2, 0.26, 0.2, 18).translate(0, 0.08, 0), amarelo],
           [new CylinderGeometry(0.15, 0.17, 0.28, 18).translate(0, 0.32, 0), vidro],
@@ -351,7 +376,7 @@ export function criarObstaculos(obstaculos: readonly Obstaculo[]): Group {
       malha.castShadow = malha.receiveShadow = true;
       g.add(malha);
     }
-    g.position.set(0, eixo(o.z) + RAIO, o.z);
+    g.position.set(xDoCabo(o.z), eixo(o.z) + RAIO, o.z);
     g.quaternion.copy(girado.setFromUnitVectors(FRENTE, new Vector3(0, ladeira(o.z), 1).normalize()));
     grupo.add(g);
   }

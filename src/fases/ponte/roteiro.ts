@@ -1,0 +1,79 @@
+import type { Trilho, Vista } from './planos';
+
+/** Os planos de câmera da fase, na ordem em que aparecem. Tempos em segundos. */
+const v = (volta: number, distancia: number, altura: number, mira: number, desvio: number, campo: number, rola = 0): Vista => ({
+  volta, distancia, altura, mira, desvio, campo, rola,
+});
+
+/** 0 na subida, 1 na descida mais forte. */
+export const abaixo = (ladeira: number) => Math.max(0, -ladeira) / 0.6;
+
+/** Subindo para cada torre: a câmera sai de trás e abre para o lado, sem perder a torre de vista. */
+export const SUBINDO: readonly Trilho[] = [
+  [],
+  [[1.1, v(0.42, 2.9, 1.25, 1, 0.35, 60)], [2.6, v(0.78, 2.8, 1.5, 1, -0.35, 62)]],
+  [[1.2, v(0.3, 2.6, 0.6, 0.98, 0.1, 64)], [2.6, v(0.12, 2.7, 0.35, 0.98, 0.1, 66)]],
+  [[1.1, v(-0.42, 2.9, 1.5, 1, 0.2, 60)], [2.6, v(-0.78, 2.8, 1.9, 1, 0.5, 62)]],
+];
+
+/**
+ * O salto de cada torre, da decolagem ao pouso e ao rosto. `ar` é quanto dura o voo.
+ * A volta passa pelo lado de fora da ponte: a torre entra pela direita e o sol pela esquerda.
+ */
+export function depoisDaTorre(n: number, ar: number): Trilho {
+  if (n === 1) {
+    return [
+      [0.4, v(1.3, 3, 1.6, 0.9, 0, 62)],
+      [0.95, v(2.3, 2.9, 2.5, 0.8, -0.1, 64)],
+      [1.5, v(3.1, 2.8, 2, 0.85, -0.3, 64)],
+      [2.1, v(3.45, 3, 1.2, 0.85, -0.45, 62)],
+      [ar - 0.5, v(3.52, 3.5, 0.75, 0.9, -0.5, 60)],
+      [ar, v(3.4, 3.1, 0.45, 0.95, -0.3, 58)],
+      [ar + 0.6, v(2.8, 2.4, 0.5, 1, 0, 58)],
+      [ar + 1.5, v(2.5, 2.05, 0.65, 1.1, 0.12, 56)],
+    ];
+  }
+  if (n === 2) {
+    // Atravessa a pista: a torre fica inteira no meio, atrás dele.
+    return [
+      [0.5, v(-0.4, 2.7, 1.5, 0.9, 0, 64)],
+      [1.1, v(-1.6, 2.6, 2.1, 0.8, 0.1, 64)],
+      [1.7, v(-2.6, 2.7, 1.7, 0.85, 0.1, 64)],
+      [2.4, v(-3.1, 3.1, 0.8, 0.9, 0.1, 62)],
+      [ar, v(-3.05, 3, 0.35, 0.95, 0.2, 58)],
+      [ar + 0.6, v(-3.35, 2.3, 0.3, 1.02, 0.1, 58)],
+      [ar + 1.5, v(-3.7, 1.95, 0.5, 1.1, 0.15, 56)],
+    ];
+  }
+  // De cima, com a pista lá embaixo; depois ele cai para a câmera.
+  return [
+    [0.5, v(-0.5, 2.8, 2.8, 0.6, 0.1, 66)],
+    [1.2, v(0.3, 2.4, 3.2, 0.5, 0, 68)],
+    [1.8, v(1.7, 2.9, 2.2, 0.8, 0, 66)],
+    [2.5, v(3.2, 3.4, 0.8, 0.85, -0.4, 62)],
+    [ar, v(3.3, 2.9, 0, 1, -0.3, 60)],
+    [ar + 0.6, v(2.7, 2.1, 0.1, 1.02, 0.05, 62)],
+    [ar + 1.5, v(2.2, 1.95, 0.45, 1.1, 0.15, 60)],
+  ];
+}
+
+/** Um trecho sem perigo por vão, cada um com o seu plano. */
+export const RESPIROS: readonly Trilho[] = [
+  // De lado, com a pista e o outro cabo atrás.
+  [[0, v(1.35, 3, 1.5, 0.95, -0.3, 58)], [2, v(1.75, 2.7, 1.1, 1, 0.2, 56)]],
+  // De frente, rente ao cabo.
+  [[0, v(2.9, 2.9, 0.2, 0.95, 0.1, 60)], [2, v(2.6, 2.2, 0.45, 1.02, 0.15, 58)]],
+  // Colado na prancha, por trás.
+  [[0, v(-0.5, 1.9, 0.35, 0.9, 0.2, 66)], [2, v(-0.25, 2.2, 0.55, 0.95, 0.2, 64)]],
+];
+
+export const PARA_A_CARRETA: Trilho = [
+  [0.45, v(0.5, 3.4, 2, 0.8, 0, 64)],
+  [1.5, v(0.9, 3.6, 2.2, 0.7, 0, 62)],
+];
+
+/** Rosto dele, quase de frente, com a ponte inteira atrás. */
+export const NA_CARRETA: Trilho = [
+  [0, v(2.9, 2.6, 0.95, 1.05, -0.25, 54)],
+  [1.1, v(3, 1.75, 1.35, 1.4, -0.1, 50)],
+];
