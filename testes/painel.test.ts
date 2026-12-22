@@ -3,6 +3,7 @@ import { PerspectiveCamera } from 'three';
 import { Creditos } from '../src/fases/centro/creditos';
 import { RadarDaRua } from '../src/fases/calcada/radar';
 import { RadarDoCampo } from '../src/fases/flores/instrumento';
+import { RadarDaMata } from '../src/fases/floresta/radar';
 import { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import {
   CorteDaTerra,
@@ -281,6 +282,34 @@ describe('painel num monitor de 240 Hz', () => {
     vistos.at(-4)!.forEach((p, i) => {
       expect(p.x).toBeCloseTo(antes[i + 1]!.x);
       expect(p.z).toBeCloseTo(antes[i + 1]!.z);
+    });
+  });
+
+  it('no radar que não gira com a bússola, virar não troca os pontos', () => {
+    const fila = (anda: number) => Array.from({ length: 12 }, (_, i) => ({ x: i * 0.9 - 5, z: 12 + anda, raio: 0.55, tipo: 'pessoa' as const }));
+    const radar = Object.assign(new Radar(), { rumo: 0, contatos: fila(0) });
+    const vistos: Radar['contatos'][] = [];
+    // Quatro graus a doze metros levariam cada ponto para perto do vizinho. O primeiro da fila saiu.
+    espiar(radar, r => vistos.push(r.contatos), () => Object.assign(radar, { rumo: 4, contatos: fila(0.2).slice(1) }));
+    vistos.at(-4)!.forEach((p, i) => {
+      expect(p.x).toBeCloseTo(fila(0)[i + 1]!.x);
+      expect(p.z).toBeCloseTo(12);
+    });
+  });
+
+  it('os trilhos do radar andam entre dois passos, cada um com os seus pontos', () => {
+    const trilho = (x: number, z: number) => Array.from({ length: 6 }, (_, i) => [x, i * 2.5 + z] as const);
+    const radar = Object.assign(new RadarDaMata(), { trilhos: [trilho(-0.9, 0), trilho(0.9, 0)] });
+    const vistos: RadarDaMata['trilhos'][] = [];
+    // O primeiro ponto de cada lado ficou para trás.
+    espiar(radar, r => vistos.push(r.trilhos), () => (radar.trilhos = [trilho(-0.9, -0.4).slice(1), trilho(0.9, -0.4).slice(1)]));
+    [0, 0.25, 0.5, 0.75].forEach((alfa, quadro) => {
+      const lados = vistos.at(quadro - 4)!;
+      expect(lados.map(l => l.length)).toEqual([5, 5]);
+      lados.forEach((lado, n) => lado.forEach(([x, z], i) => {
+        expect(x).toBeCloseTo(n ? 0.9 : -0.9);
+        expect(z).toBeCloseTo((i + 1) * 2.5 - 0.4 * alfa);
+      }));
     });
   });
 

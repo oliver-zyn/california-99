@@ -326,43 +326,62 @@ const ehPonto = (v: Lista[number]): v is Ponto => !Array.isArray(v) || typeof v[
 const numero = (antes: number, agora: number, alfa: number) =>
   Math.abs(agora - antes) > MAIOR_PASSO_NO_RADAR ? agora : misturar(antes, agora, alfa);
 
-/** Pares de direita e frente do ponto, vistos depois de girar a bússola. */
-function lugares(ponto: Ponto, giro: number): number[] {
+/** Pares de direita e frente do ponto, vistos depois de girar a bússola: `s` e `c` são o seno e o cosseno do giro. */
+function lugares(ponto: Ponto, s: number, c: number): number[] {
   const v = 'x' in ponto ? [ponto.x, ponto.z] : [...ponto];
-  const [s, c] = [Math.sin(giro), Math.cos(giro)];
-  for (let i = 0; i + 1 < v.length; i += 2) [v[i], v[i + 1]] = [v[i]! * c - v[i + 1]! * s, v[i + 1]! * c + v[i]! * s];
+  for (let i = 0; i + 1 < v.length; i += 2) {
+    const [x, z] = [v[i]!, v[i + 1]!];
+    v[i] = x * c - z * s;
+    v[i + 1] = z * c + x * s;
+  }
   return v;
 }
 
-/** Para cada ponto de agora, qual era o dele antes (-1 se acabou de entrar) e quanto os pares ficaram longe, somados. */
+const copiar = (l: Lista): Lista => l.map(v => (ehPonto(v) ? ('x' in v ? { ...v } : [...v]) : (copiar(v) as Ponto[])));
+
+const ladrilho = (v: number) => Math.floor(v / MAIOR_PASSO_NO_RADAR);
+const chave = (i: number, j: number) => i * 4096 + j;
+
+/**
+ * Para cada ponto de agora, qual era o dele antes (-1 se acabou de entrar) e quanto os pares ficaram longe, somados.
+ * São centenas de paredes, e a conta cai toda em um quadro: cada ponto só é comparado com os dos ladrilhos em volta.
+ */
 function parear(antes: readonly Ponto[], agora: readonly Ponto[], giro: number): { par: number[]; erro: number } {
-  const de = antes.map(p => lugares(p, giro));
-  const para = agora.map(p => lugares(p, 0));
-  const n = antes.length;
-  const distancias = new Float64Array(n * agora.length).fill(Infinity);
-  const menor = new Float64Array(n).fill(Infinity);
-  for (let i = 0; i < agora.length; i++) {
-    const q = para[i]!;
-    const b = agora[i]!;
-    for (let k = 0; k < n; k++) {
-      const p = de[k]!;
-      if (p.length !== q.length) continue;
-      let d = 0;
-      for (let c = 0; c < q.length && d <= MAIOR_PASSO_NO_RADAR; c++) d = Math.max(d, Math.abs(p[c]! - q[c]!));
-      if (d > MAIOR_PASSO_NO_RADAR) continue;
-      const a = antes[k]!;
-      if ('x' in a !== 'x' in b || ('x' in a && 'x' in b && (a.tipo !== b.tipo || a.raio !== b.raio))) continue;
-      distancias[i * n + k] = d;
-      menor[k] = Math.min(menor[k]!, d);
+  const [s, c] = [Math.sin(giro), Math.cos(giro)];
+  const de = antes.map(p => lugares(p, s, c));
+  const ladrilhos = new Map<number, number[]>();
+  de.forEach((p, k) => {
+    const onde = chave(ladrilho(p[0]!), ladrilho(p[1]!));
+    const nele = ladrilhos.get(onde);
+    if (nele) nele.push(k);
+    else ladrilhos.set(onde, [k]);
+  });
+  const menor = new Float64Array(antes.length).fill(Infinity);
+  const candidatos = agora.map(b => {
+    const q = lugares(b, 0, 1);
+    const [i, j] = [ladrilho(q[0]!), ladrilho(q[1]!)];
+    const achados: { k: number; d: number }[] = [];
+    for (let n = 0; n < 9; n++) {
+      for (const k of ladrilhos.get(chave(i - 1 + (n % 3), j - 1 + Math.floor(n / 3))) ?? []) {
+        const p = de[k]!;
+        if (p.length !== q.length) continue;
+        let d = 0;
+        for (let m = 0; m < q.length && d < MAIOR_PASSO_NO_RADAR; m++) d = Math.max(d, Math.abs(p[m]! - q[m]!));
+        if (d >= MAIOR_PASSO_NO_RADAR) continue;
+        const a = antes[k]!;
+        if ('x' in a !== 'x' in b || ('x' in a && 'x' in b && (a.tipo !== b.tipo || a.raio !== b.raio))) continue;
+        achados.push({ k, d });
+        menor[k] = Math.min(menor[k]!, d);
+      }
     }
-  }
+    return achados;
+  });
   const usados = new Set<number>();
   let erro = 0;
-  const par = agora.map((_, i) => {
+  const par = candidatos.map(achados => {
     let melhor = -1;
     let perto = MAIOR_PASSO_NO_RADAR;
-    for (let k = 0; k < n; k++) {
-      const d = distancias[i * n + k]!;
+    for (const { k, d } of achados) {
       // Só se ninguém está mais perto dele: quem entra ao lado de outro não toma o lugar do vizinho.
       if (d < perto && d <= menor[k]! + 1e-9 && !usados.has(k)) [melhor, perto] = [k, d];
     }
@@ -418,7 +437,11 @@ export class Radar implements Instrumento {
 
   guardar(): void {
     // Cópia: a fase pode refazer a mesma lista no lugar.
-    this.#antes = structuredClone(Object.fromEntries(Object.entries(this).filter(([, v]) => typeof v === 'number' || Array.isArray(v))));
+    this.#antes = {};
+    for (const [campo, v] of Object.entries(this)) {
+      if (typeof v === 'number') this.#antes[campo] = v;
+      else if (Array.isArray(v)) this.#antes[campo] = copiar(v as Lista);
+    }
     this.#casado = false;
   }
 
