@@ -19,13 +19,13 @@ import { construir } from './estruturas';
 import { comReflexo, materialDaFachada, materialDoAco, pintarPanorama, SOL } from './fachadas';
 import { Libelula } from './libelula';
 import { Pedreiro } from './pedreiro';
-import { type Estilo, type Percurso, rota, sortearPercurso, type Voador } from './percurso';
+import { type Estilo, type Percurso, rota, sortearPercurso, vaoEm, type Voador } from './percurso';
 import { levantar } from './predios';
 import { distancia, type Solido } from './solidos';
 import { SombraDaCidade } from './sombra';
 import { CEU, Trajeto } from './trajeto';
 import { altoDoVoador, ASSENTO_DA_MAQUINA, criarPranchaAmarela, Esquadrilha, Helicoptero, ParafusoAereo, Passaros, Voadores } from './voadores';
-import { CORPO, Voo } from './voo';
+import { CORPO, type Vao, Voo } from './voo';
 
 type Momento = 'abertura' | 'voo' | 'rodopio' | 'despedida';
 
@@ -114,6 +114,7 @@ export default function libelula(ctx: Contexto): Fase {
   /** Onde fica a câmera diante da nave-mãe. */
   const tripe = new Vector3();
   const lugarDaMaquina = new Vector3();
+  const vao: Vao = { u: 0, v: 0, largura: 0, folga: 0 };
   const q = new Quaternion();
   const v = new Vector3();
   const w = new Vector3();
@@ -270,8 +271,6 @@ export default function libelula(ctx: Contexto): Fase {
   }
 
   const naCena = () => CENAS.findIndex(c => voo.s > c.s0 && voo.s < c.s1);
-  /** Nas cenas o corredor estreita aos poucos: quem não vê a frente não alcança os prédios. */
-  const aperto = () => Math.max(...CENAS.map(c => (c.s0 > CEU ? 17 : 8) * degrau(c.s0 - 30, c.s0, voo.s) * (1 - degrau(c.s1, c.s1 + 15, voo.s))));
 
   function passoDoVoo(dt: number): void {
     protegido -= dt;
@@ -282,7 +281,7 @@ export default function libelula(ctx: Contexto): Fase {
       y: entrada.mover.y,
       tombar: entrada.segurando('pular'),
       acelerar: entrada.segurando('especial'),
-    }, aperto());
+    }, vaoEm(trajeto, percurso.passagens, voo.s, vao));
     if (entrada.apertou('pular')) som.tocar('tombo', { volume: 0.6 });
     if (entrada.apertou('especial')) {
       som.tocar('zunido', { volume: 0.5, tom: 1.3 });

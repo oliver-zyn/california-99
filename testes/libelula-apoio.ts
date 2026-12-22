@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { expect, vi } from 'vitest';
 import { Trajeto } from '../src/fases/libelula/trajeto';
+import { Voo } from '../src/fases/libelula/voo';
 import { CameraJogo } from '../src/motor/camera';
 import type { Corrida } from './robo';
 
@@ -41,4 +42,15 @@ export function espiarCamera(): () => CameraJogo {
     return original.apply(this, a);
   });
   return () => camera!;
+}
+
+/** Guarda o voo da fase, para o teste ler `s`, `u` e `v`. */
+export function espiarVoo(): () => Voo {
+  let voo: Voo | undefined;
+  const original = Voo.prototype.passo;
+  vi.spyOn(Voo.prototype, 'passo').mockImplementation(function (this: Voo, ...a) {
+    voo = this;
+    return original.apply(this, a);
+  });
+  return () => voo!;
 }

@@ -4,6 +4,7 @@ import { Sorteio } from '../../motor/sorteio';
 import { CENAS, MAQUINA, NAVE_MAE, SALTO } from './cenas';
 import { type Solido, Solidos } from './solidos';
 import { CEU, CIDADE, FIM, type Trajeto } from './trajeto';
+import { SOBRA, type Vao } from './voo';
 
 export type Estilo =
   | 'vidro'
@@ -114,7 +115,7 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   estruturas.push({ tipo: 'trelica', s: 372, y: t.altura(372) + 21, giro: 0.3 });
   {
     const l = lado();
-    estruturas.push({ tipo: 'guindaste', s: 412, lado: l, u: l * 22, y: t.altura(412) + 25, alcance: 50, giro: 0.2 * l, carga: 5, cor: 'laranja' });
+    estruturas.push({ tipo: 'guindaste', s: 412, lado: l, u: l * 22, y: t.altura(412) + 28, alcance: 50, giro: 0.2 * l, carga: 5, cor: 'laranja' });
   }
   {
     const meio = s.entre(-7, 7);
@@ -216,6 +217,27 @@ export function rota(passagens: readonly Passagem[], s: number): { u: number; v:
   const k = degrau(a.s, b.s, s);
   const tombo = a.tombo && b.tombo ? a.tombo : 0;
   return { u: misturar(a.u, b.u, k), v: misturar(a.v, b.v, k), tombo };
+}
+
+/** Quanto dá para sair do caminho nas cenas, na cidade e no céu: quem não vê a frente não alcança nada. */
+const VAO_NA_CIDADE = { largura: 10, folga: 8 };
+const VAO_NO_CEU = { largura: 12, folga: 2 };
+
+/** O vão em `s`: o corredor inteiro e, nas cenas, só a volta do caminho. Fecha e abre aos poucos. */
+export function vaoEm(t: Trajeto, passagens: readonly Passagem[], s: number, alvo: Vao): Vao {
+  const [largura, folga] = [t.largura(s), t.folga(s)];
+  Object.assign(alvo, { u: 0, v: 0, largura, folga });
+  for (const c of CENAS) {
+    const k = degrau(c.s0 - 30, c.s0, s) * (1 - degrau(c.s1, c.s1 + 15, s));
+    if (!k) continue;
+    const vao = c.s0 > CEU ? VAO_NO_CEU : VAO_NA_CIDADE;
+    const caminho = rota(passagens, s);
+    alvo.u = caminho.u * k;
+    alvo.v = caminho.v * k;
+    alvo.largura = misturar(largura, vao.largura, k);
+    alvo.folga = misturar(folga, vao.folga, k);
+  }
+  return alvo;
 }
 
 const p1 = new Vector3();
@@ -487,10 +509,13 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
     const { v } = caminho(k);
     return { u: (s.chance(0.5) ? 1 : -1) * s.entre(48, 160), v: v + s.entre(-40, 55) };
   };
+  // Nas cenas não basta desviar do caminho: nada fica onde o vão ainda deixa chegar.
+  const foraDoVao = Math.hypot(VAO_NO_CEU.largura + SOBRA, VAO_NO_CEU.folga + SOBRA) + 4;
   const longeDoCaminho = (k: number, u: number, v: number, raio: number) => {
-    for (let d = -raio - 8; d <= raio + 8; d += 4) {
+    const margem = emCena(k, 15) ? foraDoVao : 5.5;
+    for (let d = -raio - margem; d <= raio + margem; d += 4) {
       const c = caminho(k + d);
-      if (Math.hypot(c.u - u, c.v - v, d) < raio + 5.5) return false;
+      if (Math.hypot(c.u - u, c.v - v, d) < raio + margem) return false;
     }
     return true;
   };
@@ -512,9 +537,11 @@ function soltarVoadores(s: Sorteio, caminho: (k: number) => { u: number; v: numb
   };
 
   const mae = caminho(NAVE_MAE);
-  voadores.push({ tipo: 'disco', s: NAVE_MAE, u: mae.u * 0.4, v: mae.v - 17, raio: 24, sorte: 0.3 });
+  voadores.push({ tipo: 'disco', s: NAVE_MAE, u: mae.u * 0.4, v: mae.v - 22, raio: 24, sorte: 0.3 });
   // Ao lado da cena do dirigível e atrás do salto: sempre no mesmo lugar, para a câmera achar.
-  voadores.push({ tipo: 'dirigivel', s: 1890, u: caminho(1865).u + 36, v: caminho(1865).v - 9, giro: 0.2, tamanho: 1.1 });
+  // Paralelo ao caminho, que ali serpenteia: assim o bico e a cauda não entram no vão.
+  const inclina = Math.atan2(caminho(1915).u - caminho(1865).u, 50);
+  voadores.push({ tipo: 'dirigivel', s: 1890, u: caminho(1890).u + 36, v: caminho(1865).v - 9, giro: inclina, tamanho: 1.1 });
   voadores.push({ tipo: 'balao', s: SALTO + 34, u: caminho(SALTO + 34).u - 27, v: caminho(SALTO + 34).v + 1, raio: 14, cor: 1, sorte: 0.2 });
   voadores.push({ tipo: 'dirigivel', s: SALTO + 230, u: -70, v: -14, giro: 1.3, tamanho: 1.1 });
   for (const [k, tamanho] of [[1660, 1], [2060, 1.1], [2390, 1]] as const) {
