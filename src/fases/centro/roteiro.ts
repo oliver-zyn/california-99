@@ -115,9 +115,11 @@ export const ateALava = (y: number) => {
 
 /**
  * Metros do ponto até encostar no perigo: negativo é dentro. Escreve em `fora` a direção de saída no
- * plano. Longe na altura devolve um número grande.
+ * plano. Longe na altura devolve um número grande. `alto` é a altura do perigo, quando quem pergunta não é
+ * o próprio jogador: a câmera, por exemplo.
  */
-export function ateBater(o: Perigo, x: number, y: number, z: number, fora: { x: number; y: number }): number {
+export function ateBater(o: Perigo, x: number, y: number, z: number, fora: { x: number; y: number }, alto = alturaDe(o, y)): number {
+  const dy = y - alto;
   const sair = (dx: number, dz: number) => {
     const d = Math.hypot(dx, dz) || 1;
     fora.x = dx / d;
@@ -126,18 +128,13 @@ export function ateBater(o: Perigo, x: number, y: number, z: number, fora: { x: 
   };
   switch (o.tipo) {
     case 'pedra':
-    case 'brasa': {
-      const dy = y - alturaDe(o, y);
+    case 'brasa':
       if (Math.abs(dy) > o.raio + CORPO) return 99;
       return sair(x - o.x, z - o.z) - Math.sqrt((o.raio + CORPO) ** 2 - dy * dy);
-    }
-    case 'carro': {
-      const dy = y - alturaDe(o, y);
+    case 'carro':
       if (Math.abs(dy) > 1.6) return 99;
       return sair(x - o.x, z - o.z) - RAIO_DO_CARRO - CORPO;
-    }
     case 'arco': {
-      const dy = y - o.y;
       const r = o.raio + CORPO;
       if (Math.abs(dy) > r) return 99;
       const [s, c] = [Math.sin(o.angulo), Math.cos(o.angulo)];
@@ -146,7 +143,7 @@ export function ateBater(o: Perigo, x: number, y: number, z: number, fora: { x: 
       return Math.abs(lado) - Math.sqrt(r * r - dy * dy);
     }
     case 'cristal': {
-      if (Math.abs(y - o.y) > RAIO_DO_CRISTAL + CORPO) return 99;
+      if (Math.abs(dy) > RAIO_DO_CRISTAL + CORPO) return 99;
       const [s, c] = [Math.sin(o.angulo), Math.cos(o.angulo)];
       const ao = Math.min(PAREDE, Math.max(o.alcance, x * s + z * c));
       return sair(x - s * ao, z - c * ao) - RAIO_DO_CRISTAL - CORPO;

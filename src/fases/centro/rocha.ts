@@ -122,7 +122,7 @@ export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, 
         cor = mix(cor, deitada, friaDaPedra);
         float cinza = dot(cor, vec3(0.4, 0.4, 0.2));
         vec3 fria = mix(vec3(cinza), cor, 0.2) * vec3(1.68, 1.72, 1.62);
-        vec3 quente = mix(vec3(cinza), cor, 0.35) * vec3(1.35, 1.15, 1.1);
+        vec3 quente = mix(vec3(cinza), cor, 0.3) * mix(vec3(1.1, 1.15, 1.4), vec3(1.35, 1.15, 1.05), smoothstep(0.5, 0.75, calor));
         diffuseColor.rgb *= mix(quente, fria, friaDaPedra);`,
       )
       .replace(

@@ -124,7 +124,7 @@ interface Foco {
   cor: Color;
 }
 
-const LILAS = new Color('#a99bf0');
+const LILAS = new Color('#a49cf4');
 const LAVA_VIVA = new Color('#ff6a14');
 
 /** O poço inteiro: paredes que se repetem, o que vem de encontro, os cristais, as luzes soltas e o pó. */

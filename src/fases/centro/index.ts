@@ -238,9 +238,7 @@ export default function centro(ctx: Contexto): Fase {
         vel.z -= nz * contra;
       }
     }
-    rodopio *= Math.exp(-1.9 * dt);
-    girado += rodopio * dt;
-    if (Math.abs(rodopio) < 1.5) girado += giroCurto(girado, 0) * (1 - Math.exp(-2.5 * dt));
+    desfazerOGiro(dt);
     if (Math.floor(tempo * 3) !== Math.floor((tempo - dt) * 3)) placar.somar(desce / 2);
 
     for (const o of descida.perigos) {
@@ -280,11 +278,22 @@ export default function centro(ctx: Contexto): Fase {
   }
 
   /** O fim da queda: ele ainda empurra para os lados, e o vento o leva até a plataforma. */
+  /** O rodopio da batida se gasta, e ele volta de frente pelo lado mais curto. */
+  function desfazerOGiro(dt: number): void {
+    rodopio *= Math.exp(-1.9 * dt);
+    girado += rodopio * dt;
+    if (Math.abs(rodopio) < 1.5) girado += giroCurto(girado, 0) * (1 - Math.exp(-2.5 * dt));
+  }
+
   function passoDoPouso(dt: number): void {
     placar.devolverTempo(dt);
     const k = tempo / POUSO;
-    rodopio = 0;
-    girado = aproximar(girado, 0, 3, dt);
+    desfazerOGiro(dt);
+    // O embalo que ele trazia se gasta aos poucos.
+    vel.x *= Math.exp(-3.5 * dt);
+    vel.z *= Math.exp(-3.5 * dt);
+    chegada.x += vel.x * dt;
+    chegada.z += vel.z * dt;
     roda.lugar('ray', 0, 0, w);
     const leva = degrau(0, 0.9, k);
     posicao.x = misturar(chegada.x, w.x, leva);
@@ -463,7 +472,7 @@ export default function centro(ctx: Contexto): Fase {
       noAlto.mergulho = degrau(QUEDA, MERGULHO, desce);
       return filmarQueda(camera, noAlto, desdeOComeco, dt);
     }
-    if (momento === 'pouso') return filmarPouso(camera, visto, desdeOComeco, tempo / POUSO, dt);
+    if (momento === 'pouso') return filmarPouso(camera, visto, vel, desdeOComeco, tempo / POUSO, dt);
     filmarRoda(camera, agora.tempo, depois, saiu, dt);
   }
 

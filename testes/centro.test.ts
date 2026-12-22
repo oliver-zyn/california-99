@@ -1,9 +1,12 @@
-import type { Material, Mesh } from 'three';
+import { type Material, type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { filmarQueda } from '../src/fases/centro/camera';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
-import { alturaDe, ALTO, ateALava, ateBater, BOCA, livre, MERGULHO, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from '../src/fases/centro/roteiro';
+import { alturaDe, ALTO, ateALava, ateBater, BOCA, CORPO, livre, MERGULHO, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from '../src/fases/centro/roteiro';
 import { retratar } from '../src/fases/centro/retrato';
 import { clima } from '../src/fases/centro/rocha';
+import { CameraJogo } from '../src/motor/camera';
+import { aproximar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
 import { CorteDaTerra, type Instrumento } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
@@ -15,7 +18,6 @@ const sementes = Array.from({ length: 40 }, (_, i) => i + 1);
 /** Segundos do alto até a plataforma, sem mergulhar. */
 const QUEDA_INTEIRA = ALTO / QUEDA;
 const fora = { x: 0, y: 0 };
-
 describe('queda pelo poço', () => {
   it('sempre há por onde passar em cada altura', () => {
     for (const semente of sementes) {
@@ -87,6 +89,40 @@ it('a câmera só sai de cima dele onde não há perigo, e volta a tempo', () =>
       expect(ate).toBeLessThan(corte);
     }
   }
+});
+
+it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
+  const vel = new Vector3();
+  const lugar = new Vector3();
+  let pior = Infinity;
+  for (const semente of sementes) {
+    const { perigos } = sortearDescida(semente);
+    const camera = new CameraJogo();
+    camera.intensidade = 0;
+    // Passa sempre rente: vai e volta na velocidade do jogo, e o que encosta o empurra para fora.
+    let [x, z] = [0, 0];
+    for (let i = 0; ALTO - i * QUEDA * PASSO > BOCA + 6; i++) {
+      const y = ALTO - i * QUEDA * PASSO;
+      const t = i * PASSO + semente;
+      vel.x = aproximar(vel.x, 12 * Math.sign(Math.sin(t * 1.7) * 5 - x), 4.6, PASSO);
+      vel.z = aproximar(vel.z, 12 * Math.sign(Math.sin(t * 1.3 + semente) * 5 - z), 4.6, PASSO);
+      [x, z] = [x + vel.x * PASSO, z + vel.z * PASSO];
+      let encostou = false;
+      for (const o of perigos) {
+        const d = ateBater(o, x, y, z, fora);
+        if (d >= 0) continue;
+        [x, z, encostou] = [x - fora.x * d, z - fora.y * d, true];
+      }
+      lugar.set(x, y, z);
+      filmarQueda(camera, { lugar, vel, mergulho: 0, perigos }, t, PASSO);
+      const c = camera.three.position;
+      expect(Math.hypot(c.x, c.z)).toBeLessThan(8);
+      if (encostou) continue;
+      // `ateBater` conta o raio do corpo; a lente fica fora da pedra com folga para o plano de corte.
+      for (const o of perigos) pior = Math.min(pior, ateBater(o, c.x, c.y, c.z, fora, alturaDe(o, y)) + CORPO);
+    }
+  }
+  expect(pior).toBeGreaterThan(0.12);
 });
 
 it('a boca de lava cresce a queda inteira e chega sem salto à altura de verdade', () => {
