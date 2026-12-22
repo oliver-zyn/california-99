@@ -14,8 +14,8 @@ const QUEDA_FINAL = 7;
 type Lugar = readonly [angulo: number, distancia: number];
 /** Em volta do cubo, antes do estouro. A câmera olha de `angulo` 0. */
 const LUGARES: Record<IdPersonagem, Lugar> = { milo: [Math.PI, 1.12], ray: [-1.85, 1.34], buck: [-0.36, 1.5], dutch: [0.78, 1.42] };
-/** Depois dele, mais juntos, numa conversa. */
-const FINAIS: Record<IdPersonagem, Lugar> = { milo: [2.75, 0.84], dutch: [1.3, 0.86], ray: [-0.3, 0.9], buck: [-1.85, 0.84] };
+/** Depois dele, numa conversa: dois a dois, ao alcance do braço um do outro. */
+const FINAIS: Record<IdPersonagem, Lugar> = { milo: [2.7, 0.82], dutch: [1.55, 0.86], ray: [-0.5, 0.88], buck: [-1.55, 0.82] };
 /** De onde vêm os dois que entram pela frente da lente. */
 const DE_FORA: Partial<Record<IdPersonagem, { x: number; z: number; atraso: number }>> = { buck: { x: -0.95, z: 5.5, atraso: 0 }, dutch: { x: 1.55, z: 5.9, atraso: 0.3 } };
 export const TODOS = Object.keys(LUGARES) as IdPersonagem[];
@@ -204,6 +204,11 @@ export class Roda {
     this.#olhar(p, w.copy(a).lerp(b, degrau(0, 0.22, x)).clone(), -9 * riso + (falante === id ? Math.sin(tempo * 5.3) * 5 : 0));
     vestir(p, { coluna: [4 - 9 * riso * Math.sin(depois * 0.9 + n) + treme * 2.2, 0, 0] }, undefined, 0, 0.8);
 
+    // A boca abre em sílabas para quem fala e fica aberta no riso, com os olhos apertados.
+    const silaba = falante === id && riso < 0.3 ? Math.abs(Math.sin(tempo * 9.3) * Math.sin(tempo * 3.7 + n)) * 11 : 0;
+    vestir(p, { queixo: [silaba + riso * (11 + 3 * Math.sin(tempo * 21 + n * 2)), 0, 0] });
+    if (riso > 0.05) vestir(p, { palpebras: [13, 0, 0] }, undefined, 0, riso);
+
     const lado = (dx: number, y: number, dz: number, de = p) => de.raiz.localToWorld(new Vector3(dx, y, dz));
     if (id === 'dutch') {
       // Empurra o ombro de MILO, de brincadeira, e volta.
@@ -212,7 +217,7 @@ export class Roda {
       const perto = this.#lado(p, milo);
       levarMao(p, perto, milo.posicaoDoOsso('peito', new Vector3()).add(w.copy(p.raiz.position).sub(milo.raiz.position).setY(0).normalize().multiplyScalar(0.17)).setY(1.33), vai, polo.set(0, -1, 0));
       if (vai > 0) vestir(p, { coluna: [11, 0, 0] }, undefined, 0, vai * 0.6);
-      levarMao(p, perto === 'E' ? 'D' : 'E', lado(perto === 'E' ? -0.2 : 0.2, 0.93, 0.13), 1, polo.set(0, 0, -1).applyQuaternion(p.raiz.quaternion));
+      levarMao(p, perto === 'E' ? 'D' : 'E', lado(perto === 'E' ? -0.25 : 0.25, 0.84, 0.03), 1, polo.set(0, 0, -1).applyQuaternion(p.raiz.quaternion));
     } else if (id === 'buck') {
       // A mão no ombro de RAY.
       const vai = gesto(depois, CICLO, 5.4, 9.4, 0.6);
@@ -230,7 +235,8 @@ export class Roda {
       // RAY: uma mão na cintura, a outra fala.
       levarMao(p, 'E', lado(0.19, 1.0, 0.04), 1, polo.set(1, 0, -0.5).applyQuaternion(p.raiz.quaternion));
       const fala = gesto(depois, CICLO, 0.9, 2.6, 0.4);
-      levarMao(p, 'D', lado(-0.24, 1.18 + Math.sin(tempo * 6) * 0.05, 0.36), fala * 0.9, polo.set(-0.4, -1, 0));
+      const solta = lado(-0.27, 0.82, 0.03);
+      levarMao(p, 'D', solta.lerp(lado(-0.24, 1.18 + Math.sin(tempo * 6) * 0.05, 0.36), fala * 0.9), 1, polo.set(0, 0, -1).applyQuaternion(p.raiz.quaternion).lerp(w.set(0, -1, 0), fala));
     }
   }
 
