@@ -13,11 +13,11 @@ const QUEDA_FINAL = 7;
 
 type Lugar = readonly [angulo: number, distancia: number];
 /** Em volta do cubo, antes do estouro. A câmera olha de `angulo` 0. */
-const LUGARES: Record<IdPersonagem, Lugar> = { milo: [Math.PI, 1.12], ray: [-1.95, 1.32], buck: [-0.66, 1.42], dutch: [0.7, 1.42] };
+const LUGARES: Record<IdPersonagem, Lugar> = { milo: [Math.PI, 1.12], ray: [-1.85, 1.34], buck: [-0.36, 1.5], dutch: [0.78, 1.42] };
 /** Depois dele, mais juntos, numa conversa. */
 const FINAIS: Record<IdPersonagem, Lugar> = { milo: [2.75, 0.84], dutch: [1.3, 0.86], ray: [-0.3, 0.9], buck: [-1.85, 0.84] };
 /** De onde vêm os dois que entram pela frente da lente. */
-const DE_FORA: Partial<Record<IdPersonagem, { x: number; z: number; atraso: number }>> = { buck: { x: -1.25, z: 5.4, atraso: 0 }, dutch: { x: 1.55, z: 5.9, atraso: 0.3 } };
+const DE_FORA: Partial<Record<IdPersonagem, { x: number; z: number; atraso: number }>> = { buck: { x: -0.95, z: 5.5, atraso: 0 }, dutch: { x: 1.55, z: 5.9, atraso: 0.3 } };
 export const TODOS = Object.keys(LUGARES) as IdPersonagem[];
 
 const DE_PE: Pose = { coluna: [2, 0, 0], peito: [0, 0, 0], pescoco: [2, 0, 0], cabeca: [0, 0, 0] };

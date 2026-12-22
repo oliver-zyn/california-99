@@ -156,6 +156,10 @@ export class Poco extends Group {
     }
     this.#montarPerigos(perigos, pedraria, grao, tempo);
     this.#montarCristais(s);
+    // O que ainda entra da rua: acende a parede atrás dele na chegada.
+    for (const [a, y, x] of [[0.1, ALTO - 9, 1.5], [0.5, ALTO - 24, 1.3], [2.4, ALTO - 38, 0.9], [4.6, ALTO - 46, 1.0], [1.2, ALTO - 62, 0.8]] as const) {
+      this.#focos.push({ y, lugar: new Vector3(Math.sin(a) * 4.6, y, Math.cos(a) * 4.6), alcance: 12, cor: new Color('#d9d2bd').multiplyScalar(x) });
+    }
     // Bolsões de lava na parede da garganta: só o clarão e as rachaduras, sem objeto.
     for (let y = GARGANTA + 18, a = s.entre(0, TAU); y > BOCA + 12; y -= s.entre(8, 14), a += s.entre(1.6, 3.4)) {
       this.#focos.push({ y, lugar: new Vector3(Math.sin(a) * (RAIO - 0.6), y, Math.cos(a) * (RAIO - 0.6)), alcance: s.entre(6, 9.5), cor: LAVA_VIVA.clone().multiplyScalar(s.entre(0.8, 1.35)) });
@@ -215,7 +219,7 @@ export class Poco extends Group {
         const [x, z] = [Math.sin(o.angulo), Math.cos(o.angulo)];
         objeto.position.set(x * (o.alcance + longo), o.y, z * (o.alcance + longo));
         objeto.rotation.y = o.angulo + Math.PI;
-        ilumina(new Vector3(x * 7, o.y + 1, z * 7), 11, LILAS.clone().multiplyScalar(1.1));
+        ilumina(new Vector3(x * 7, o.y + 1, z * 7), 11, LILAS.clone().multiplyScalar(1.7));
       } else {
         const modelo = (['sedan', 'fusca', 'cupe'] as const)[i % 3]!;
         const carro = garagem.criar(modelo, corDoCarro(modelo, o.cor));
@@ -245,7 +249,7 @@ export class Poco extends Group {
       const lugar = new Vector3(Math.sin(a) * (RAIO + 0.9), y, Math.cos(a) * (RAIO + 0.9));
       this.#q.setFromUnitVectors(this.#eixo.set(0, 0, 1), this.#e.set(-lugar.x, s.entre(-3, 6), -lugar.z).normalize());
       presos[k]!.setMatrixAt(i, this.#m.compose(lugar, this.#q, new Vector3().setScalar(tamanho)));
-      this.#focos.push({ y, lugar: new Vector3(Math.sin(a) * (RAIO - 2.2), y + 0.6, Math.cos(a) * (RAIO - 2.2)), alcance: s.entre(6.5, 10), cor: LILAS.clone().multiplyScalar((0.75 + tamanho * 0.5) * (0.3 + 0.7 * cheio)) });
+      this.#focos.push({ y, lugar: new Vector3(Math.sin(a) * (RAIO - 2.2), y + 0.6, Math.cos(a) * (RAIO - 2.2)), alcance: s.entre(6.5, 10), cor: LILAS.clone().multiplyScalar((1.25 + tamanho * 0.7) * (0.3 + 0.7 * cheio)) });
       y -= s.entre(5, 9);
       a += s.entre(1.4, 3.2);
     }

@@ -121,7 +121,7 @@ export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, 
         vec3 deitada = texture2D(camadas, vPedra.zy).rgb * pesosDaPedra.x + texture2D(camadas, vPedra.xz).rgb * pesosDaPedra.y + texture2D(camadas, vPedra.xy).rgb * pesosDaPedra.z;
         cor = mix(cor, deitada, friaDaPedra);
         float cinza = dot(cor, vec3(0.4, 0.4, 0.2));
-        vec3 fria = mix(vec3(cinza), cor, 0.3) * vec3(1.75, 1.72, 1.55);
+        vec3 fria = mix(vec3(cinza), cor, 0.2) * vec3(1.68, 1.72, 1.62);
         vec3 quente = mix(vec3(cinza), cor, 0.35) * vec3(1.35, 1.15, 1.1);
         diffuseColor.rgb *= mix(quente, fria, friaDaPedra);`,
       )
@@ -166,7 +166,7 @@ export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, 
         outgoingLight += diffuseColor.rgb * solta;
         ${contorno ? `float beira = pow(1.0 - clamp(dot(normalize(vNormal), paraOlho), 0.0, 1.0), 2.4);
         vec3 corDaBeira = mix(mix(vec3(0.5, 0.4, 1.0), vec3(1.0, 0.36, 0.05), smoothstep(0.55, 0.72, calor)), vec3(0.75, 0.78, 0.86), friaDaPedra);
-        outgoingLight += corDaBeira * beira * ${contorno.toFixed(2)} * (0.35 + 0.65 * diffuseColor.g);` : ''}
+        outgoingLight += corDaBeira * beira * ${contorno.toFixed(2)} * (0.45 + 0.9 * diffuseColor.g);` : ''}
         #include <opaque_fragment>`,
       );
   };
@@ -293,15 +293,14 @@ export function cristalino(cor: ColorRepresentation = '#a598d8', alfa = 0.8): Me
         float janela = smoothstep(0.62, 1.0, dot(reflexo, normalize(vec3(0.4, 0.8, 0.45))))
           + smoothstep(0.7, 1.0, dot(reflexo, normalize(vec3(-0.75, 0.25, 0.6))))
           + smoothstep(0.7, 1.0, dot(reflexo, normalize(vec3(0.5, 0.1, -0.86)))) * 0.8;
-        janela *= 0.75 + 0.35 * sin(vDentro.y * 3.1 + vDentro.z * 5.0);
         // Planos internos: falhas claras que mudam com o ângulo, como dentro do quartzo.
-        float falha = pow(abs(sin(vDentro.y * 2.3 + vDentro.x * 4.0 + frente * 5.0)), 7.0);
+        float falha = pow(abs(sin(vDentro.y * 0.8 + vDentro.x * 2.2 + vDentro.z * 0.35 + frente * 5.0)), 9.0);
         float miolo = smoothstep(1.15, 0.0, length(vDentro.xz)) * smoothstep(1.5, -0.4, abs(vDentro.y + 0.3));
         float claro = clamp(miolo * 0.6 * frente + falha * 0.3 + janela, 0.0, 1.0);
-        vec3 dentro = mix(diffuseColor.rgb * vec3(0.42, 0.36, 0.62), vec3(0.97, 0.95, 1.0), claro);
+        vec3 dentro = mix(diffuseColor.rgb * mix(vec3(0.34, 0.3, 0.62), vec3(0.8, 0.8, 1.05), 0.5 + 0.5 * reflexo.y), vec3(0.97, 0.96, 1.0), claro);
         // A lava aparece pelo lado de baixo.
-        dentro += vec3(1.0, 0.34, 0.08) * smoothstep(-0.2, -1.0, reflexo.y) * 0.4 * smoothstep(0.55, 0.8, calor);
-        outgoingLight = outgoingLight * 0.3 + dentro * (0.5 + 0.5 * frente) + vec3(0.6, 0.5, 1.0) * pow(1.0 - frente, 2.5) * 0.55;
+        dentro += vec3(1.0, 0.34, 0.08) * smoothstep(-0.45, -1.0, reflexo.y) * 0.3 * smoothstep(0.55, 0.8, calor);
+        outgoingLight = outgoingLight * 0.1 + dentro * (0.62 + 0.45 * frente) + vec3(0.5, 0.44, 1.0) * pow(1.0 - frente, 2.5) * 0.5;
         diffuseColor.a = clamp(diffuseColor.a * (0.55 + 0.45 * pow(1.0 - frente, 1.5)) + claro * 0.5, 0.0, 1.0);
         #include <opaque_fragment>`,
       );

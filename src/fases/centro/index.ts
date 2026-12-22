@@ -1,4 +1,4 @@
-import { CylinderGeometry, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshPhongMaterial, type Object3D, PointLight, Quaternion, type Texture, Vector3 } from 'three';
+import { CylinderGeometry, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, type Object3D, PointLight, Quaternion, type Texture, Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, misturar, TAU } from '../../motor/contas';
 import { criarCeu } from '../../motor/efeitos/ceu';
 import { criarEstrela } from '../../motor/estrela';
@@ -38,7 +38,7 @@ const RUA = ALTO + 60;
 const MEIA_FENDA = 8.6;
 const BEIRA = -9.2;
 /** Segundos da abertura: corrida, salto e a passagem pela beira. */
-const ABERTURA = { beira: 1.5, salto: 1.95, fim: 2.95 };
+const ABERTURA = { beira: 1.78, salto: 1.95, fim: 2.95 };
 const POUSO = 2;
 /** Altura do quadril em que o pouso corta para a plataforma, com ele ainda no ar. */
 const CORTE_DO_POUSO = 6;
@@ -414,15 +414,15 @@ export default function centro(ctx: Contexto): Fase {
     const garganta = naRua ? 0 : naRoda ? 1 : degrau(GARGANTA + 30, GARGANTA - 40, y);
     const estourou = depois > 0 ? degrau(0, 0.9, depois) : 0;
     clima.calor.value = 0.5 * (1 - frio) + 0.5 * garganta;
-    clima.dia.value = naRoda ? 0 : degrau(CRISTAIS - 10, ALTO - 70, y) * 0.9 + frio * 0.08;
-    clima.clarao.value = naRoda ? 1.5 : 1;
+    clima.dia.value = naRoda ? 0 : degrau(CRISTAIS - 10, ALTO - 90, y) * 1.45 + frio * 0.1;
+    clima.clarao.value = 1;
     clima.boca.value = naRoda ? 5 : BOCA + sobe;
     nevoa.color.set(naRua ? FIM_DE_TARDE.neblina : '#000000');
     if (!naRua) nevoa.color.setRGB(misturar(0.006, naRoda ? 0.035 : 0.05, garganta), misturar(0.006, 0.01, garganta), misturar(0.01, 0.003, garganta));
     nevoa.near = naRua ? 30 : naRoda ? 9 : 10;
     nevoa.far = naRua ? 230 : naRoda ? 44 : 120;
 
-    ambiente.intensity = Math.PI * (naRua ? 0.52 : naRoda ? misturar(0.05, 0.07, estourou) : misturar(misturar(0.1, 0.16, frio), 0.012, garganta));
+    ambiente.intensity = Math.PI * (naRua ? 0.52 : naRoda ? misturar(0.05, 0.07, estourou) : misturar(misturar(0.13, 0.2, frio), 0.012, garganta));
     brasas.intensity = Math.PI * (naRua ? 0 : naRoda ? misturar(0.3, 0.26, estourou) : misturar(0.05, 0.5, garganta));
     // No poço não há onde a sombra cair, e a caixa dela pegaria o próprio corpo.
     sol.shadow.intensity = naRua || naRoda ? 1 : 0;
@@ -432,7 +432,7 @@ export default function centro(ctx: Contexto): Fase {
       sol.seguir(v.set(0, RUA, visto.z + 6));
     } else if (naRoda) {
       // Uma luz só, estreita e de lado: metade de cada corpo fica no preto.
-      const a = depois > 0 ? Math.atan2(camera.three.position.x, camera.three.position.z) - 1.12 : -1.72;
+      const a = depois > 0 ? Math.atan2(camera.three.position.x, camera.three.position.z) - 0.98 : -1.72;
       sol.position.set(Math.sin(a) * 34, depois > 0 ? 17 : 15, Math.cos(a) * 34);
       sol.target.position.set(0, 0, 0);
       sol.intensity = Math.PI * misturar(0.72, 0.95, estourou);
@@ -441,7 +441,7 @@ export default function centro(ctx: Contexto): Fase {
       // Do alto vem a rua; na gruta, o lilás dos cristais; na garganta não sobra nada além da lava.
       sol.position.set(visto.x + misturar(30, 12, frio), y + misturar(6, 40, frio), visto.z - misturar(20, 14, frio));
       sol.target.position.copy(visto);
-      sol.intensity = Math.PI * misturar(misturar(0.5, 0.78, frio), 0.02, garganta);
+      sol.intensity = Math.PI * misturar(misturar(0.85, 1.15, frio), 0.02, garganta);
       sol.color.setRGB(misturar(0.66, 1, frio), misturar(0.6, 0.93, frio), misturar(1, 0.8, frio));
     }
     sol.target.updateMatrixWorld();
@@ -453,7 +453,7 @@ export default function centro(ctx: Contexto): Fase {
       lanterna.intensity = 9;
     } else {
       lanterna.position.set(visto.x * 0.6, y - 4.5, visto.z * 0.6 + 1.5);
-      lanterna.intensity = naRua ? 0 : misturar(1.5, 26, garganta);
+      lanterna.intensity = naRua ? 0 : misturar(1.5, 26, garganta) * degrau(8, 26, y);
     }
   }
 
@@ -523,6 +523,11 @@ export default function centro(ctx: Contexto): Fase {
       const doLocal = FENDA - TRECHOS[3]!.de;
       const fenda: Racha = { s: doLocal, meia: MEIA_FENDA, fase: FASE_DA_FENDA, fundo: 34 };
       const chao = new Chao(3, { grao, pedra, relevo, lava: () => new MeshBasicMaterial({ color: '#050304' }) }, [fenda]);
+      // A fenda é um corte preto: o clarão só aparece lá embaixo.
+      chao.traverse(o => {
+        const m = (o as Mesh).material;
+        if (m instanceof MeshLambertMaterial && m.map === pedra) m.color.set('#4c4a4c');
+      });
       rua.add(chao, criarPredios(3, criarFachadas(), semente, null), criarMobiliario(3, semente, []), transito(doLocal));
       rua.position.set(0, RUA, -doLocal);
       ceu = criarCeu({ topo: FIM_DE_TARDE.topo, horizonte: FIM_DE_TARDE.horizonte, nuvem: '#8e93bd', sombraDaNuvem: '#4a5288', cobertura: 0.5, sol: SOL, repeticao: 2 });
@@ -604,7 +609,7 @@ export default function centro(ctx: Contexto): Fase {
       inclina.frente = aproximar(inclina.frente, -0.74 + mergulha * 0.34 - abre * 0.5 + deLado - limitar(vel.z / PARA_O_LADO, -1, 1) * 0.28, 5, dt);
       posar();
       medir();
-      for (const e of estrelas) e.malha.rotation.y += dt * 2.6;
+      for (const e of estrelas) e.malha.rotation.set(-Math.PI / 2 + 0.45 * Math.sin(desdeOComeco * 2.2), 0.45 * Math.cos(desdeOComeco * 2.2), desdeOComeco * 1.2);
     },
 
     desenhar(alfa, dt) {

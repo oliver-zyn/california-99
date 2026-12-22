@@ -11,7 +11,7 @@ const nada = { x: 0, y: 0 };
 /** Raio em que a câmera cabe sem encostar na parede. */
 const CABE = 7.7;
 /** Quanto a câmera de cima olha para trás da vertical: o fundo do poço fica acima do meio do quadro. */
-const TOMBO = 0.05;
+const TOMBO = 0.11;
 /** De cima, a lente vai de cabeça para baixo: os pés e o fundo ficam no alto, e a direita segue à direita. */
 const DE_PONTA = Math.PI;
 
@@ -62,8 +62,8 @@ export function filmarRua(camera: CameraJogo, { x, y, z }: Vector3, tempo: numbe
     w.set(x - 0.15, chao + 1.25, z + 2);
     return camera.mirar({ posicao: v, olhar: w, campo: 52, taxa: Infinity }, dt);
   }
-  v.set(2.1, chao + 1.5, beira - 2.9);
-  w.set(x * 0.5 - 0.5, misturar(chao + 0.4, y + 0.2, 0.6), Math.max(z, beira + 1) + 1.2);
+  v.set(1.9, chao + 1.35, beira - 3.9);
+  w.set(x * 0.7 + 0.1, misturar(chao + 0.5, y + 0.4, 0.6), Math.max(z, beira - 0.5) + 1.2);
   camera.mirar({ posicao: v, olhar: w, campo: 58, rolagem: -0.05, taxa: Infinity }, dt);
 }
 
@@ -114,7 +114,7 @@ export function filmarRoda(camera: CameraJogo, t: number, depois: number, centro
     const a = misturar(0.2, -0.08, degrau(0, RODA.estouro, t));
     const d = misturar(4.5, 6.3, k) - 0.5 * degrau(RODA.carga, RODA.estouro, t);
     v.set(Math.sin(a) * d, misturar(0.5, 1.02, k), Math.cos(a) * d);
-    w.set(misturar(-0.28, 0, k), misturar(1.0, 0.98, k), 0);
+    w.set(misturar(-0.62, -0.06, k), misturar(1.0, 0.98, k), 0);
     return camera.mirar({ posicao: v, olhar: w, campo: 28, taxa: Infinity }, dt);
   }
   // O estouro esconde o corte para o outro lado. Ela dá a volta sem parar, com as pedras passando na frente.

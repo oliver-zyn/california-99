@@ -23,8 +23,8 @@ export function lavaLisa(grao: Texture, tempo: IUniform<number>): ShaderMaterial
         vec2 b = vec2(texture2D(grao, p * 1.6 + a * 0.55 - t).g, texture2D(grao, p * 1.6 + a * 0.55 + vec2(0.61, 0.13)).g) - 0.5;
         float fio = texture2D(grao, p * 1.1 + b * 0.6 + a * 0.3).g;
         float meio = smoothstep(34.0, 2.0, length(vLugar));
-        vec3 cor = mix(vec3(0.84, 0.31, 0.0), vec3(0.93, 0.43, 0.015), smoothstep(0.3, 0.66, fio));
-        cor = mix(cor, vec3(1.0, 0.52, 0.05), smoothstep(0.66, 0.8, fio) * 0.6);
+        vec3 cor = mix(vec3(0.84, 0.335, 0.0), vec3(0.93, 0.42, 0.01), smoothstep(0.25, 0.72, fio));
+        cor = mix(cor, vec3(0.98, 0.49, 0.04), smoothstep(0.62, 0.84, fio) * 0.55);
         cor *= 0.8 + 0.24 * meio;
         gl_FragColor = vec4(cor, 1.0);
       }`,

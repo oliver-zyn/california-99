@@ -38,7 +38,7 @@ const DA_FRENTE: readonly [number, number, number, number][] = [
   [1.52, 4.7, 0.78, 0.5], [2.3, 4.75, 1.02, 0.3], [2.95, 4.7, 0.62, 0.62], [3.75, 4.8, 1.15, 0.3], [4.5, 4.7, 0.7, 0.55], [5.4, 4.75, 1.0, 0.34],
 ];
 /** Cristais soltos em volta da roda: poucos e grandes perto, os outros ao fundo. */
-const CRISTAIS = { perto: 16, longe: 26 };
+const CRISTAIS = { perto: 20, longe: 34 };
 
 /** Grade de aço furada em favos. O furo é transparente de verdade: a lava aparece por baixo. */
 function pintarGrade(): Texture {
