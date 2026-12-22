@@ -39,21 +39,23 @@ function embaralhar(x: number, y: number, semente: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** `n` dentro de `periodo`. Sem período, o próprio `n`. */
+const volta = (n: number, periodo: number) => (periodo > 0 ? ((n % periodo) + periodo) % periodo : n);
 const suave = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /**
  * Ruído suave de -1 a 1. Com `periodo`, repete a cada `periodo` unidades (para texturas sem emenda).
+ * `periodoY` serve à textura que não é quadrada.
  */
-export function ruido(x: number, y: number, semente = 0, periodo = 0): number {
+export function ruido(x: number, y: number, semente = 0, periodo = 0, periodoY = periodo): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const fx = suave(x - xi);
   const fy = suave(y - yi);
-  const volta = (n: number) => (periodo > 0 ? ((n % periodo) + periodo) % periodo : n);
-  const x0 = volta(xi);
-  const x1 = volta(xi + 1);
-  const y0 = volta(yi);
-  const y1 = volta(yi + 1);
+  const x0 = volta(xi, periodo);
+  const x1 = volta(xi + 1, periodo);
+  const y0 = volta(yi, periodoY);
+  const y1 = volta(yi + 1, periodoY);
   const a = embaralhar(x0, y0, semente);
   const b = embaralhar(x1, y0, semente);
   const c = embaralhar(x0, y1, semente);
@@ -62,12 +64,12 @@ export function ruido(x: number, y: number, semente = 0, periodo = 0): number {
 }
 
 /** Soma de oitavas de `ruido`, de cerca de -1 a 1. */
-export function fractal(x: number, y: number, oitavas = 4, semente = 0, periodo = 0): number {
+export function fractal(x: number, y: number, oitavas = 4, semente = 0, periodo = 0, periodoY = periodo): number {
   let soma = 0;
   let amplitude = 0.5;
   let escala = 1;
   for (let i = 0; i < oitavas; i++) {
-    soma += amplitude * ruido(x * escala, y * escala, semente + i * 17, periodo * escala);
+    soma += amplitude * ruido(x * escala, y * escala, semente + i * 17, periodo * escala, periodoY * escala);
     amplitude *= 0.5;
     escala *= 2;
   }
