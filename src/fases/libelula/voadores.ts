@@ -179,16 +179,16 @@ function materialDasLuzes(tempo: { value: number }, clarao = false): ShaderMater
       varying vec3 vP;
       varying float vFarol, vSorte;
       vec3 lampada(float gomo) {
-        float qual = mod(gomo, 4.0);
-        return qual < 0.5 ? vec3(0.08, 1.0, 0.22) : qual < 1.5 ? vec3(0.4, 0.2, 0.75) : qual < 2.5 ? vec3(0.8, 0.95, 0.25) : vec3(0.3, 0.13, 0.55);
+        float qual = mod(gomo, 3.0);
+        return qual < 0.5 ? vec3(0.62, 0.9, 0.16) : qual < 1.5 ? vec3(0.04, 0.95, 0.2) : vec3(0.34, 0.14, 0.62);
       }
       void main() {
         if (vFarol > 0.5 && vFarol < 1.5) { gl_FragColor = vec4(1.0, 1.0, 0.96, 1.0); return; }
         float volta = atan(vP.x, vP.z) / 6.2831853 * 24.0 + tempo * 2.2 + vSorte * 24.0;
-        // Cada lâmpada borra na vizinha: nada de emenda reta entre as cores.
-        float meio = 0.5 + 0.5 * cos((fract(volta) - 0.5) * 6.2831853);
-        vec3 cor = mix(lampada(floor(volta)), lampada(floor(volta) + sign(fract(volta) - 0.5)), 0.5 * smoothstep(0.2, 0.5, abs(fract(volta) - 0.5)));
-        float brilho = 0.42 + 0.85 * meio * meio;
+        // Blocos largos de luz, de borda macia, com um vão escuro entre eles.
+        float meio = smoothstep(0.5, 0.24, abs(fract(volta) - 0.5));
+        vec3 cor = lampada(floor(volta));
+        float brilho = 0.1 + 0.95 * meio;
         if (vFarol > 1.5) {
           // Clarão em volta da borda, somado ao céu.
           float some = pow(max(0.0, 1.0 - abs(vP.y - 0.0275) / 0.13), 2.2);
@@ -196,7 +196,7 @@ function materialDasLuzes(tempo: { value: number }, clarao = false): ShaderMater
           return;
         }
         float miolo = 1.0 - pow(abs(vP.y - 0.0275) / 0.031, 2.0) * 0.55;
-        gl_FragColor = vec4((cor * brilho + vec3(0.4) * pow(meio, 6.0)) * miolo, 1.0);
+        gl_FragColor = vec4((cor * brilho + vec3(0.22) * smoothstep(0.32, 0.0, abs(fract(volta) - 0.5))) * miolo, 1.0);
       }`,
   });
 }

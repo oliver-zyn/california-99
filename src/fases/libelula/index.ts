@@ -111,7 +111,7 @@ export default function libelula(ctx: Contexto): Fase {
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
   /** O que se desenha: entre o passo anterior e o atual, inclusive os relógios. */
   const visto = { posicao: new Vector3(), giro: new Quaternion(), s: 0, guinada: 0, rolagem: 0, tempo: 0, relogio: 0 };
-  /** Câmera parada diante da nave-mãe. */
+  /** Onde fica a câmera diante da nave-mãe. */
   const tripe = new Vector3();
   const lugarDaMaquina = new Vector3();
   const q = new Quaternion();
@@ -478,7 +478,7 @@ export default function libelula(ctx: Contexto): Fase {
     const { cena, plano, k } = momento === 'voo' ? planoEm(visto.s) : { cena: -1, plano: -1, k: 0 };
     if (cena === CENA_DA_NAVE) {
       planoVisto = 'nave';
-      return filmarNave(dt);
+      return filmarNave(k, dt);
     }
     if (cena === CENA_DA_MAQUINA) {
       planoVisto = 'maquina';
@@ -500,9 +500,11 @@ export default function libelula(ctx: Contexto): Fase {
     tela.mirar(camera, posicao, rumo, visto.rolagem, vista, { taxa: p ? 30 : 3.4, livre }, dt);
   }
 
-  /** Parada por baixo da nave-mãe: a libélula passa por cima dela e BUCK despenca até encher a lente. */
-  function filmarNave(dt: number): void {
+  /** Começa na altura da cúpula e desce até a barriga da nave-mãe; dali, parada, vê BUCK despencar até encher a lente. */
+  function filmarNave(k: number, dt: number): void {
     const { u, v: alto } = rota(percurso.passagens, NAVE_MAE);
+    const desce = degrau(0.04, 0.42, k);
+    trajeto.ponto(NAVE_MAE - 50, u * 0.4 + 7, alto - misturar(8, 25, desce), tripe);
     trajeto.ponto(NAVE_MAE, u * 0.4, alto - 13, w);
     const caiu = quedaDeBuck < 0 ? 0 : visto.relogio - quedaDeBuck;
     camera.mirar({ posicao: tripe, olhar: w, campo: 52, rolagem: -0.09 + caiu * 0.05, taxa: Infinity }, dt);
@@ -774,8 +776,6 @@ export default function libelula(ctx: Contexto): Fase {
       passaros = new Passaros(3);
       cavalo = criarCavalo(batidaDoCavalo);
       cavalo.scale.setScalar(1.15);
-      const mae = rota(percurso.passagens, NAVE_MAE);
-      trajeto.ponto(NAVE_MAE - 50, mae.u * 0.4 + 7, mae.v - 25, tripe);
       ceu = criarCeu({ topo: '#2f63e4', horizonte: '#8db4ff', nuvem: '#ffffff', sombraDaNuvem: '#a9c4ff', cobertura: 0.32, sol: SOL, corDoSol: '#fffaf0', repeticao: 2 });
       cena.add(ceu, ruas, montaria, voadores, maquina, helicoptero, jatos, avioes, cavalo, passaros, fiapos, lente);
       cena.add(sol, sol.target, ambiente, lanterna);
