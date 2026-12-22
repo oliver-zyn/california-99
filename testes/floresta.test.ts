@@ -41,14 +41,14 @@ describe('floresta jogada', () => {
 
   it('quem capota uma vez volta ao trilho e termina a fase', async () => {
     let solto = 0;
-    const { fim, placar, trilha } = await correr('floresta', 1, (_, { fase, personagem }) => {
+    const { fim, trilha } = await correr('floresta', 1, (_, { fase, personagem }) => {
       const { z, y } = personagem.raiz.position;
       // Uns segundos sem segurar o corpo na primeira curva da mina.
       if (z > 230 && y < -5 && solto < 150) return void solto++, {};
       return fase.piloto();
     });
     expect(fim).toBe('concluir');
-    expect(placar.vida).toBeLessThan(1);
+    expect(trilha.some((p, i) => i > 0 && p.z < trilha[i - 1]!.z - 8)).toBe(true);
     semTravar(trilha);
   });
 });
