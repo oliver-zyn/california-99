@@ -816,11 +816,13 @@ export default function flores(ctx: Contexto): Fase {
         if (chao) {
           campo.tocar(0, visto.x, visto.z, 0.6, forte * degrau(0.9, 0.2, y));
           for (let i = 1; i < TOQUES; i++) campo.tocar(i, 0, 0, 0.001, 0);
-          // O chão estufa em volta do próximo broto.
-          brotos.forEach(({ a, k }) => {
+          // O chão estufa em volta de cada broto por perto.
+          let toque = 1;
+          for (const { a, k } of brotos) {
             const idade = floresta.idade(k);
-            if (idade > -AVISO_DO_BROTO - 0.1 && Math.hypot(a.x - visto.x, a.z - visto.z) < 20) campo.tocar(1, a.x, a.z, 1.7, degrau(-AVISO_DO_BROTO, 0.2, idade));
-          });
+            if (toque === TOQUES || idade < -AVISO_DO_BROTO - 0.1 || Math.hypot(a.x - visto.x, a.z - visto.z) > 20) continue;
+            campo.tocar(toque++, a.x, a.z, 1.7, degrau(-AVISO_DO_BROTO, 0.2, idade));
+          }
         } else {
           DEITA.forEach(([osso, raio], i) => {
             personagem.posicaoDoOsso(osso, w);
