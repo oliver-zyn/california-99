@@ -39,7 +39,7 @@ interface Clima {
 }
 
 const CLIMAS = {
-  mata: { nevoa: '#173a38', perto: 16, longe: 88, ceu: '#9cc4b4', chao: '#5a5230', ambiente: 0.95, sol: 1.6 },
+  mata: { nevoa: '#173a38', perto: 16, longe: 88, ceu: '#9cc4b4', chao: '#4a4630', ambiente: 0.78, sol: 1.6 },
   mina: { nevoa: '#0c0a09', perto: 14, longe: 62, ceu: '#6c7078', chao: '#3c3632', ambiente: 0.7, sol: 1.6 },
   alto: { nevoa: '#4a6fa0', perto: 60, longe: 430, ceu: '#93a8d8', chao: '#24443c', ambiente: 0.95, sol: 1.3 },
 } satisfies Record<string, Clima>;

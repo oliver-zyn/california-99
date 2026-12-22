@@ -105,7 +105,7 @@ export class Alto {
           const agulha = !sobe && d > 17 && s.valor() < 0.13;
           const largo = (agulha ? s.entre(2.2, 3) : s.entre(3.2, 4.8)) * misturar(1, 2.3, degrau(50, 300, d));
           const alto = agulha ? s.entre(17, 21) : s.entre(12, 17);
-          const topo = TOPO + misturar(-2.6, 3, degrau(9, 34, d)) + (sobe ?? 0) + s.entre(-2.6, 1.8) + (agulha ? s.entre(3, 7) : 0) + (0.35 + fractal(x * 0.01, z * 0.01, 3, 4)) * 16 * degrau(20, 160, d);
+          const topo = TOPO + misturar(-1.6, 4.6, degrau(9, 34, d)) + (sobe ?? 0) + s.entre(-2.6, 1.8) + (agulha ? s.entre(3, 7) : 0) + (0.35 + fractal(x * 0.01, z * 0.01, 3, 4)) * 16 * degrau(20, 160, d);
           const claro = s.entre(0.66, 1.12) * misturar(1, 0.8, degrau(60, 300, d));
           return {
             x, z, y: chao + topo - alto, giro: s.entre(0, TAU), escala: [largo, alto, largo] as [number, number, number],
