@@ -54,6 +54,9 @@ export function piso(s: number, u: number): number {
 /** Quanto falta de `s` até o meio da racha, na altura de `u`. */
 const doMeio = (b: Buraco, s: number, u: number) => s - b.s - dente(u, b.fase);
 
+/** Quanto tempo ele aceita ficar preso num vão antes de subir por cima. */
+const ENTALADO = 0.8;
+
 /** Quem corre: nunca para sozinho, desvia para os lados, pula e rola. */
 export class Corredor {
   s = 0;
@@ -81,6 +84,8 @@ export class Corredor {
   aoRolar: () => void = () => undefined;
 
   #querPular = 0;
+  /** Segundos empurrando uma coisa baixa sem sair do lugar. */
+  #entalado = 0;
   #desdeOChao = 0;
 
   por(s: number, u: number, v = TROTE): void {
@@ -102,6 +107,7 @@ export class Corredor {
     this.tropeco += dt;
     this.#querPular = o.pular ? 0.13 : this.#querPular - dt;
     this.#desdeOChao = this.noAr ? this.#desdeOChao + dt : 0;
+    this.#entalado = Math.max(0, this.#entalado - dt * 0.5);
 
     const tonto = this.tropeco < 0.55;
     const querida = o.disparar ? DISPARADA : TROTE + (o.y > 0 ? o.y * 1.1 : o.y * 1.9);
@@ -171,6 +177,12 @@ export class Corredor {
         this.aoTrombar(c);
       } else if (contra > 0) {
         this.v = Math.min(this.v, 2.5);
+        if (!this.noAr && c.y0 <= 0 && c.y1 < 1.3 && (this.#entalado += dt * 1.5) > ENTALADO) {
+          // Entre um carro e um bloco não há lado para onde escorregar: ele sobe.
+          this.#entalado = 0;
+          this.saltar();
+          this.#desdeOChao = 1;
+        }
         // Encostado de frente, escorrega para o lado mais curto. O que fecha a rua inteira não tem lado.
         const lateral = c.hs * Math.abs(sen) + c.hu * Math.abs(cos);
         const sair = lateral > MARGEM ? 0 : c.u + lateral > MARGEM - 0.8 ? -1 : c.u - lateral < -MARGEM + 0.8 ? 1 : Math.sign(du) || 1;

@@ -194,6 +194,7 @@ function folgaDe(p: Perigo): number {
   if (p.tipo === 'torre') return 8.6;
   if (p.tipo === 'predio') return 7;
   if (p.tipo === 'racha') return 4.8;
+  if (p.tipo === 'carro' || p.tipo === 'voador') return 5.5;
   return p.tipo === 'poste' ? 2.9 : 4.2;
 }
 const noCruzamento = (d: number, t: (typeof TRECHOS)[number], folga: number) => t.rua.cruzamentos.some(c => Math.abs(c - d) < PAREDE + folga);
@@ -206,8 +207,8 @@ function cortar(perigos: readonly Perigo[], planos: readonly Plano[]): number[] 
   let ultimo = 0;
   for (let s = 14; s < FENDA - 34; s += 1) {
     if (s - ultimo < 13 || naEsquina(s, 6) || planos.some(p => s > p.de - 8 && s < p.ate + 8)) continue;
-    // Um corte nunca cai a menos de um segundo do que se pula ou se desvia.
-    if (perigos.some(p => noCaminho(p) && p.s - s > -3 && p.s - s < DISPARADA)) continue;
+    // Depois de um corte sobra sempre o tempo de reagir ao que se pula ou se desvia.
+    if (perigos.some(p => noCaminho(p) && p.s - s > -3 && p.s - s < DISPARADA * REACAO)) continue;
     cortes.push((ultimo = s));
   }
   return cortes;
@@ -220,7 +221,11 @@ function estacionar(perigos: Perigo[], r: Sorteio): void {
   for (const t of TRECHOS) {
     for (const lado of [-1, 1] as const) {
       const fim = (t.rua.vira ? t.rua.comprimento : FENDA - t.de - 14) - 6;
+      // Onde acaba o carro de trás: o seguinte encosta, mas não entra nele.
+      let livre = 4;
       for (let d = 7; d < fim; d += r.entre(5.4, 6.6)) {
+        const modelo = r.escolher(MODELOS);
+        d = Math.max(d, livre + MEDIDAS[modelo].hs);
         const s = t.de + d;
         const u = lado * (MEIO_FIO - 1.06) + r.entre(-0.14, 0.14);
         const perto = ocupados.some(p => {
@@ -232,10 +237,10 @@ function estacionar(perigos: Perigo[], r: Sorteio): void {
         // Por onde as duas metades do ônibus se arrastam não há carro parado.
         const onibus = t.rua.quem === 'ray' && d < (lado === doOnibus ? 62 : 26);
         const vaga = r.chance(0.94) && !onibus;
-        const modelo = r.escolher(MODELOS);
         const cor = r.valor();
         const torto = r.chance(0.3) ? r.entre(-0.26, 0.26) : r.entre(-0.06, 0.06);
         if (noCruzamento(d, t, 3.4) || perto || !vaga) continue;
+        livre = d + MEDIDAS[modelo].hs + 0.35;
         perigos.push({ tipo: 'carro', s, u, lado, gatilho: 0, dura: 0, modelo, giro: (lado > 0 ? 0 : Math.PI) + torto, cor });
       }
     }
@@ -270,8 +275,11 @@ export function caixasDoCarro(p: { s: number; u: number; giro: number; modelo: M
   ];
 }
 
-/** O carro preto que a torre joga para o alto: cai encostado nela, no lado fechado. */
-export const carroDaTorre = (p: Perigo) => ({ s: p.s - TORRE.hs - 1.6, u: -p.lado * 1.6, giro: Math.PI / 2 + 0.3 * p.lado, modelo: 'esporte' as const });
+/**
+ * O carro preto que a torre joga para o alto: cai no lado fechado, com um corpo de vão entre os
+ * dois: encostado, ele faria um bolsão sem saída para quem vem por aquela calçada.
+ */
+export const carroDaTorre = (p: Perigo) => ({ s: p.s - TORRE.hs - 2.5, u: -p.lado * 1.2, giro: Math.PI / 2 + 0.2 * p.lado, modelo: 'esporte' as const });
 
 /** O que o perigo ocupa depois de assentado. A racha, o vidro, a rosquinha e o prédio têm regra própria. */
 export function caixasDe(p: Perigo): Caixa[] {

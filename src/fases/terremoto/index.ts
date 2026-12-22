@@ -400,13 +400,15 @@ export default function terremoto(ctx: Contexto): Fase {
     inclina = aproximar(inclina, limitar(quem.vu / 6, -1, 1), 8, 1 / 60);
   }
 
+  const sacudir = () => (comum.forca.value = limitar((forca - 0.5) / 6.5, 0, 1));
+
   function medir(dt: number): void {
     surto = Math.max(0, surto - dt * 0.55);
     susto = Math.max(0, susto - dt);
     const alvo = Math.min(9.6, RICHTER[rua]! + surto * 1.9 + (fenda.meia > 0 ? 1.4 : 0) + Math.sin(desdeOComeco * 2.3) * 0.3);
     forca = aproximar(forca, alvo, 4, dt);
     sismografo.forca = forca;
-    comum.forca.value = limitar((forca - 0.5) / 6.5, 0, 1);
+    sacudir();
     empuxo = aproximar(empuxo, 110 + 100 * Math.sin(desdeOComeco * 3.1) * Math.sin(desdeOComeco * 1.3 + 1) + surto * 60, 6, dt);
     prejuizo += dt * 0.012;
     const s = Math.floor(desdeOComeco) + 4;
@@ -531,6 +533,7 @@ export default function terremoto(ctx: Contexto): Fase {
 
     iniciar() {
       quem.por(4, 0, TROTE);
+      sacudir();
       gravar();
       Object.assign(antes, agora);
       for (const [id, p] of Object.entries(quatro)) p.raiz.visible = id === 'milo';
@@ -625,8 +628,8 @@ export default function terremoto(ctx: Contexto): Fase {
       visto.set(lugar.x, y + ondaEm(lugar.x, lugar.z), lugar.z);
       p.raiz.position.copy(visto);
       p.raiz.rotation.y = lugar.rumo - Math.atan2(misturar(0, quem.vu, 0.8), Math.max(3, quem.v));
+      ctx.personagem.raiz.position.copy(visto).lerp(v, chega);
       foco.copy(visto).lerp(v, desliza);
-      ctx.personagem.raiz.position.copy(foco);
       olha.rumo = rumo + giroCurto(rumo, t.rumo) * (1 - desliza);
       endireitar();
       p.atualizar(dt);
