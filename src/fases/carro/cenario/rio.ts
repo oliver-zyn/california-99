@@ -35,7 +35,7 @@ export function erguerParque(pista: Percurso, m: Materiais, semente: number, pla
   const g = new Group();
   const s = new Sorteio(semente * 11 + 7);
   // O asfalto estreita até a beira; dos lados, grama com ondas.
-  g.add(asfaltar(pista, m.travessa, { de: PARQUE + 26, ate: RIO + 3, passo: 3, colunas: z => vaos(-7.4 + 1.6 * degrau(PARQUE + 26, RIO, z), 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z), 2) }));
+  g.add(asfaltar(pista, m.travessa, { de: PARQUE + 26, ate: RIO + 34, passo: 2, colunas: z => vaos(-7.4 + 1.6 * degrau(PARQUE + 26, RIO, z), 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z), 2) }));
   const grama = (lado: number) => (z: number) => {
     const b = 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z);
     const beira = -pista.chao(z) * degrau(RIO - 6, RIO + 10, z);
@@ -81,7 +81,8 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): Group
       const a = Math.abs(u);
       const duna = 0.12 * fractal(z / 5, u / 5, 3, 181);
       const solto = (1.4 + 3.6 * fractal(z / 26, u / 26, 4, 182)) * degrau(12.5, 24, a);
-      return (duna + Math.max(-1, solto)) * deriva;
+      // Perto da margem a areia passa por baixo do asfalto que entra na água.
+      return (duna + Math.max(-1, solto)) * deriva - (a < 9 ? 0.3 * (1 - degrau(RIO + 30, RIO + 42, z)) : 0);
     };
     return [-420, -160, -90, -60, -42, -30, -22, -16, -12.5, -8, -4, 0, 4, 8, 12.5, 16, 22, 30, 42, 60, 90, 160, 420].map(u => [u, h(u)] as const);
   };
@@ -117,10 +118,10 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): Group
   for (let z = SAIDA - 44; z < SAIDA - 6; z += 7) {
     for (const lado of [-1, 1]) {
       const y = (f: number) => pista.chao(z + f) - pista.chao(z) + 0.05;
-      setas.em(z, 0).quadro([[0, y(3), 3], [0, y(1.6), 1.6], [lado * 3.4, y(0), 0], [lado * 3.4, y(1.4), 1.4]], [0, 1, -0.3], '#e0c51e', [0, 0, 1, 0, 1, 1, 0, 1]);
+      setas.em(z, 0).quadro([[0, y(3), 3], [0, y(1.6), 1.6], [lado * 3.4, y(0), 0], [lado * 3.4, y(1.4), 1.4]], [0, 1, -0.3], '#b39a22', [0, 0, 1.2, 0, 1.2, 0.5, 0, 0.5]);
     }
   }
-  const tinta = m.liso.clone();
+  const tinta = m.concreto.clone();
   tinta.side = DoubleSide;
   tinta.polygonOffset = true;
   tinta.polygonOffsetFactor = -2;

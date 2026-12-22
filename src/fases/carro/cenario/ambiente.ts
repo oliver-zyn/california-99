@@ -26,9 +26,9 @@ interface Clima {
 const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number): Clima => ({ nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
 
 const CLIMAS = {
-  ponte: clima('#9aa7f3', 50, 1050, '#c8ccf2', 0.64, 0.74),
-  cidade: clima('#97a4f1', 25, 620, '#bcc1ee', 0.6, 0.8),
-  colina: clima('#8fa4ee', 60, 1100, '#bdc2e6', 0.58, 0.78),
+  ponte: clima('#9aa7f3', 50, 1050, '#c8ccf2', 0.6, 0.8),
+  cidade: clima('#97a4f1', 25, 620, '#b8bdee', 0.53, 0.86),
+  colina: clima('#8fa4ee', 60, 1100, '#b9bee6', 0.5, 0.86),
   fundo: clima('#0c1a5c', 1, 74, '#4f6ad0', 0.72, 0.34),
 };
 

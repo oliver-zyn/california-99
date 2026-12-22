@@ -11,7 +11,7 @@ import { asfaltar, espelhar, fixar, perfil, pontoLargo, vaos } from './via';
 
 const BAIXO = 5;
 /** Encosta do letreiro, à esquerda do mirante. */
-const LETREIRO = { s: MIRANTE + 235, u: -58, alto: 100 };
+const LETREIRO = { s: MIRANTE + 235, u: -40, alto: 100 };
 
 /** De que lado está o barranco: 1 é pedra à esquerda e queda à direita; -1, o contrário. */
 function barranco(pista: Percurso, s: number): number {
@@ -44,7 +44,7 @@ export function terreno(pista: Percurso, s: number, u: number): number {
     // O morro sobe até o pé das letras e continua atrás delas, mais escuro, até passar do topo.
     const perto = degrau(95, LETREIRO.s - MIRANTE - 4, depois);
     const atras = degrau(LETREIRO.s + 8, LETREIRO.s + 95, s);
-    const morro = vale + ((LETREIRO.alto - 15 - BAIXO) * perto + 30 * atras + 7 * solto * (1 - perto + atras)) * degrau(62, 6, u + 5 * solto) * (1 - degrau(LETREIRO.s + 170, LETREIRO.s + 420, s));
+    const morro = vale + ((LETREIRO.alto - 15 - BAIXO) * perto + 30 * atras + 7 * solto * (1 - perto + atras)) * degrau(78, 30, u + 5 * solto) * (1 - degrau(LETREIRO.s + 170, LETREIRO.s + 420, s));
     const alem = Math.max(vale, morro);
     if (a > 9.2) y = u < 0 ? misturar(y, alem, degrau(-34, 24, corte)) : misturar(y, alem, degrau(-14, 30, corte - Math.max(0, 9 - a)));
     else if (depois > 0) y = misturar(base - 0.12, alem, degrau(0.4, 17, depois));
