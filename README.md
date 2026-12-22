@@ -2,7 +2,7 @@
 
 Jogo 3D de navegador com o visual dos jogos do fim dos anos 90: snowboard, corrida, carro e outras fases pela Califórnia.
 
-Dá para jogar dez das onze fases, uma depois da outra: a calçada, a neve, o mar, a floresta, o estúdio, a ponte, a libélula, as flores, o terremoto e o centro da Terra. A do carro está a caminho.
+São onze fases, uma depois da outra: a calçada, a neve, o mar, a floresta, o estúdio, a ponte, o carro, a libélula, as flores, o terremoto e o centro da Terra.
 
 Na escolha de personagem, a primeira opção é o elenco do clipe: cada fase traz o seu. Quem escolhe RAY, BUCK, DUTCH ou MILO joga com ele em todas. Os pontos e o tempo passam de uma fase para a outra, e entre elas volta metade da vida e o relógio nunca começa com menos de três minutos. Quem perde pode tentar de novo a mesma fase, com os pontos que tinha ao entrar nela.
 
@@ -34,13 +34,15 @@ Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do
 | Direção | setas ou WASD | analógico ou direcional |
 | Escolher nos menus | esquerda e direita | analógico ou direcional |
 | Pular, confirmar | espaço ou Enter | A |
-| Ação (na neve: segurar a prancha no ar; a pé: empurrar) | E | X ou B |
-| Especial (na neve: encolher e ganhar velocidade; a pé: disparar) | Shift | RT ou RB |
+| Ação (na neve: segurar a prancha no ar; a pé: empurrar; no carro: voltar para a pista) | E | X ou B |
+| Especial (na neve: encolher e ganhar velocidade; a pé: disparar; no carro: turbo) | Shift | RT ou RB |
 | Pausa | Esc ou P | Start |
 
 Na neve, segure o pulo para armar e solte para saltar. No ar, os lados giram e cima ou baixo dá mortal. Baixo freia.
 
 Na calçada e no estúdio, segure o pulo para ir mais alto. Se alguém agarrar o MILO, aperte pulo ou ação várias vezes para se soltar.
+
+No carro, cima acelera e baixo freia ou dá ré. Segure o pulo na curva para puxar o freio de mão e derrapar. O turbo gasta combustível.
 
 Na pausa dá para usar uma música sua: o arquivo fica guardado só no seu navegador. Sem arquivo, toca o player do YouTube.
 
