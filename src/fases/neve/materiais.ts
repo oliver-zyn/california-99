@@ -65,12 +65,11 @@ function pintarGrao(tamanho: number, altura: (u: number, v: number) => number, f
   });
 }
 
-/** Marcas soltas da neve batida: covinhas redondas, em grupos, numa superfície lisa. */
-function covinhas(): (u: number, v: number) => number {
-  const casas = 14;
+/** Covinhas redondas e soltas numa superfície lisa: marcas da neve batida, furos do concreto. */
+export function covinhas(casas = 14, quantas = 0.15): (u: number, v: number) => number {
   const s = new Sorteio(31);
   const pontos = Array.from({ length: casas * casas }, () => ({
-    x: s.valor(), y: s.valor(), raio: s.entre(0.14, 0.42), fundo: s.chance(0.15) ? s.entre(0.3, 1) : 0,
+    x: s.valor(), y: s.valor(), raio: s.entre(0.14, 0.42), fundo: s.chance(quantas) ? s.entre(0.3, 1) : 0,
   }));
   return (u, v) => {
     const [x, y] = [u * casas, v * casas];

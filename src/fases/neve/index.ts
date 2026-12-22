@@ -27,6 +27,9 @@ import {
   TANQUE,
 } from './vale';
 
+/** Prancha no teto do tanque: de lado para a viagem. */
+const ATRAVESSADA = -Math.PI / 2 + 0.12;
+
 type Momento = 'abertura' | 'descida' | 'tombo' | 'queda' | 'teto';
 
 const LONGITUDE = -119;
@@ -234,8 +237,10 @@ export default function neve(ctx: Contexto): Fase {
     agora.giro.multiply(q);
     if (momento === 'queda') {
       // A queda gira sozinha uma vez, deitando a prancha para a câmera de cima.
-      const t = limitar((tempo - 0.5) / Math.max(1, tempo + tempoAteAltura(chaoDoTanque) - 1.4), 0, 1);
-      q.setFromAxisAngle(CIMA, -TAU * degrau(0, 1, t));
+      const falta = tempoAteAltura(chaoDoTanque);
+      const t = limitar((tempo - 0.5) / Math.max(1, tempo + falta - 1.4), 0, 1);
+      // E chega ao teto já atravessada.
+      q.setFromAxisAngle(CIMA, -TAU * degrau(0, 1, t) + ATRAVESSADA * (1 - degrau(0.08, 0.55, falta)));
       agora.giro.multiply(q);
       q.setFromAxisAngle(FRENTE, 0.75 * Math.sin(Math.PI * t) ** 2);
       agora.giro.multiply(q);
@@ -472,7 +477,7 @@ export default function neve(ctx: Contexto): Fase {
     q.setFromAxisAngle(FRENTE, -teto.a * 0.8 + teto.va * 0.12);
     agora.giro.copy(q);
     // Prancha atravessada no teto, com o peito para quem olha.
-    q.setFromAxisAngle(CIMA, -Math.PI / 2 + 0.12 + teto.giro + (prancha.trocada ? Math.PI : 0));
+    q.setFromAxisAngle(CIMA, ATRAVESSADA + teto.giro + (prancha.trocada ? Math.PI : 0));
     agora.giro.multiply(q);
 
     if (prancha.posicao.z > TUNEL + 1) {

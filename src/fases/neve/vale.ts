@@ -18,6 +18,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura, repetir } from '../../motor/efeitos/texturas';
 import { fractal, ruido } from '../../motor/sorteio';
+import { covinhas } from './materiais';
 import { PENHASCO, type Relevo, TUNEL } from './relevo';
 
 const RAIO_DO_TUNEL = 8;
@@ -64,7 +65,7 @@ function criarParedao(chao: number, material: MeshLambertMaterial): Mesh {
   const linhas = 44;
   const posicoes: number[] = [];
   const indices: number[] = [];
-  const dentro = (x: number, y: number) => Math.hypot(x, y) < RAIO_DO_TUNEL + 0.4;
+  const dentro = (x: number, y: number) => Math.hypot(x, y) < RAIO_DO_TUNEL + 1.5;
   for (let j = 0; j <= linhas; j++) {
     for (let i = 0; i <= colunas; i++) {
       const x = (i / colunas - 0.5) * 124;
@@ -102,12 +103,14 @@ function criarBoca(chao: number): Mesh {
   fora.lineTo(-RAIO_DO_TUNEL, -3);
   fora.absarc(0, 0, RAIO_DO_TUNEL, Math.PI, 0, true);
   fora.lineTo(RAIO_DO_TUNEL, -3);
-  const pedra = pintarTextura(128, 128, (u, v) => {
-    const g = 0.42 + 0.3 * fractal(u * 24, v * 24, 3, 8, 24);
-    return [g, g * 0.99, g * 0.96];
+  // Concreto velho: manchado, com buraquinhos.
+  const furos = covinhas(46, 0.4);
+  const pedra = pintarTextura(256, 256, (u, v) => {
+    const g = (0.46 + 0.16 * fractal(u * 5, v * 5, 5, 8, 5)) * (1 + 1.3 * furos(u, v));
+    return [g, g * 0.98, g * 0.94];
   });
   const g = new ExtrudeGeometry(fora, { depth: 5, bevelEnabled: false, curveSegments: 40 });
-  const boca = new Mesh(g, new MeshLambertMaterial({ map: repetir(pedra, 0.22) }));
+  const boca = new Mesh(g, new MeshLambertMaterial({ map: repetir(pedra, 0.16) }));
   boca.position.set(0, chao, TUNEL - 3);
   return boca;
 }
@@ -146,10 +149,10 @@ function criarTunel(chao: number): Group {
   const fundo = new Mesh(new PlaneGeometry(20, 20).rotateY(Math.PI), new MeshBasicMaterial({ color: '#000000' }));
   fundo.position.set(0, chao + 4, TUNEL + COMPRIMENTO_DO_TUNEL - 1);
   const piso = new Mesh(
-    new PlaneGeometry(RAIO_DO_TUNEL * 2 + 1, COMPRIMENTO_DO_TUNEL + 12).rotateX(-Math.PI / 2),
+    new PlaneGeometry(RAIO_DO_TUNEL * 2 + 1, COMPRIMENTO_DO_TUNEL + 3).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: '#1c0f07' }),
   );
-  piso.position.set(0, chao + 0.05, TUNEL + COMPRIMENTO_DO_TUNEL / 2 - 6);
+  piso.position.set(0, chao + 0.05, TUNEL + COMPRIMENTO_DO_TUNEL / 2 - 1.5);
   tunel.add(parede, lampadas, fundo, piso);
   return tunel;
 }

@@ -107,7 +107,7 @@ export function criarTerreno(relevo: Relevo, material: MeshLambertMaterial): Gro
     }
   }
 
-  const furoDoTunel = (i: number, z: number) => z > TUNEL - 2 && z < TUNEL + 16 && Math.abs(relevo.uDe(i) + 0.5) < 10;
+  const furoDoTunel = (i: number, z: number) => z > TUNEL - 2 && z < TUNEL + 42 && Math.abs(relevo.uDe(i) + 0.5) < 10;
   for (let j0 = 0; j0 + 1 < LINHAS; j0 += LINHAS_POR_BLOCO) {
     const linhas = Math.min(LINHAS_POR_BLOCO, LINHAS - 1 - j0) + 1;
     const indices: number[] = [];

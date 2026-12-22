@@ -268,7 +268,8 @@ export class Relevo {
     h += degrau(60, 200, fora) * 40 * ruido(u / 120, z / 120, semente + 15);
     // Ao pé do penhasco e em volta do túnel a rocha sobe.
     h += 26 * (1 - degrau(PENHASCO, PENHASCO + 22, z)) * degrau(10, 40, lado);
-    const muro = degrau(TUNEL + 3, TUNEL + 12, z - 5 * ruido(u / 13, 4.4, semente + 8) * degrau(9, 16, lado));
+    // Sobe por trás do paredão, que é quem se vê.
+    const muro = degrau(TUNEL + 12, TUNEL + 36, z - 5 * ruido(u / 13, 4.4, semente + 8) * degrau(9, 16, lado));
     h += muro * (62 + 20 * fractal(u / 30, z / 30, 4, semente + 9)) * (1 - 0.6 * degrau(48, 130, lado));
     // Atrás do túnel a serra segue em morros, não numa mesa.
     h += degrau(TUNEL + 30, TUNEL + 220, z) * (45 * ruido(u / 130, z / 130, semente + 16) - 25);

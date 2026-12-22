@@ -44,7 +44,7 @@ const LIMPOS: readonly (readonly [de: number, ate: number])[] = [
   [PENHASCO - 58, PENHASCO],
 ];
 /** Metros de pista livre depois de cada rampa: embalado, o voo passa de 40. */
-const POUSO_DA_RAMPA = 52;
+const POUSO_DA_RAMPA = 62;
 const em = (faixas: readonly (readonly [number, number])[], z: number) => faixas.some(([de, ate]) => z > de && z < ate);
 
 export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
