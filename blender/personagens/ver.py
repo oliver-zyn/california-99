@@ -18,7 +18,7 @@ sys.path.insert(0, str(AQUI))
 from esqueleto import matriz, slerp  # noqa: E402
 
 MODELOS = AQUI.parents[1] / "public" / "modelos" / "personagens"
-TIPOS = {5121: "<u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+TIPOS = {5122: "<i2", 5121: "<u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 TAM = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
@@ -223,6 +223,38 @@ def juntar(arqs, colunas, destino):
     im.save()
 
 
+def tiras(saida, quem, nomes, arquivo=None, quadros=8):
+    """Uma folha por animação: oito momentos, de frente, de lado e de costas, com o chão marcado."""
+    g = Glb(arquivo or MODELOS / "animacoes.glb")
+    todas = [a["name"] for a in g.j["animations"]]
+    for nome in nomes or todas:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        b = Boneco(quem)
+        canais, fim, extras = g.animacao(nome)
+        passo, alt = 1.55, 2.45
+        cinza, risco = material("chao", (0.10, 0.11, 0.16)), material("prancha", (0.75, 0.62, 0.03))
+        for lin, giro in enumerate((0, 90, 180)):
+            y = -lin * alt
+            for k in range(quadros):
+                t = fim * k / (quadros if extras.get("repete") else quadros - 1)
+                no = b.posar([k * passo, y, 0], math.radians(giro), canais, t)
+                if nome.startswith("prancha") or nome == "surfar":
+                    m = no(b.g.nome["encaixe_pes"])
+                    c, s_ = math.cos(math.radians(giro)), math.sin(math.radians(giro))
+                    r = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
+                    cantos = np.array([[x, h, z] for x in (-.14, .14) for h in (-.03, 0) for z in (-.78, .78)])
+                    v = (cantos @ m[:3, :3].T + m[:3, 3]) @ r.T + [k * passo, y, 0]
+                    me = bpy.data.meshes.new("p")
+                    me.from_pydata([(q[0], -q[2], q[1]) for q in v], [],
+                                   [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+                    me.materials.append(risco)
+                    bpy.context.scene.collection.objects.link(bpy.data.objects.new("p", me))
+            caixa((passo * (quadros - 1) / 2, y - 0.01, 0), (passo * quadros, 0.02, 0.9), cinza)
+        larg = passo * quadros
+        cena((passo * (quadros - 1) / 2, -alt + 0.98, 0), larg, (1640, int(1640 * alt * 3 / larg)), cima=6)
+        salvar(saida / f"{nome}.png")
+
+
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     pasta = Path(args[0])
@@ -232,3 +264,5 @@ if __name__ == "__main__":
         elenco(pasta)
     elif args[1] == "rostos":
         rostos(pasta)
+    elif args[1] == "tiras":
+        tiras(pasta, args[2], args[3:])
