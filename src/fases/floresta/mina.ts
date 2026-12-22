@@ -191,6 +191,31 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
     return assar(costurar(m.geometria()), lampadas);
   };
   const { bifurca, junta, fim } = trilho;
+  // Onde os ramos se cruzam os pisos têm alturas diferentes e o recorte deixa frestas: uma casca por fora mostra pedra nelas.
+  const casulo = (de: number, sentido: number): BufferGeometry => {
+    const m = new Molde();
+    let linhas = 0;
+    for (let k = -2; k < 60; k++) {
+      const ss = de + k * PASSO * sentido;
+      const [p, q] = [trilho.em(ss, 1), trilho.em(ss, -1)];
+      const vao = p.posicao.distanceTo(q.posicao);
+      if (vao > 8.5) break;
+      const [baixo, alto] = [Math.min(p.posicao.y, q.posicao.y), Math.max(p.posicao.y, q.posicao.y)];
+      p.posicao.lerp(q.posicao, 0.5).setY(baixo);
+      direitaDe(p.rumo, lado);
+      const comum = molduraEm(trilho, ss);
+      const largura = comum.largura + vao / 2 + 0.7;
+      const moldura = { largura, altura: comum.altura + alto - baixo + 0.7, fundo: CHAO - 0.5 - largura * 0.16 };
+      for (let i = 0; i <= LADOS; i++) {
+        naParede(p, lado, moldura, -Math.PI / 2 + ((i % LADOS) / LADOS) * TAU, v);
+        m.ponto(v.x, v.y, v.z, 0, 0, [0.7, 0.6, 0.55]);
+      }
+      linhas++;
+    }
+    m.grade(0, LADOS + 1, linhas, sentido < 0);
+    return assar(costurar(m.geometria()), lampadas);
+  };
+  raiz.add(new Mesh(casulo(bifurca, 1), rocha), new Mesh(casulo(junta, -1), rocha));
   raiz.add(
     new Mesh(tubo(4, bifurca, 1, false), rocha),
     new Mesh(tubo(bifurca, junta, 1, true), rocha),

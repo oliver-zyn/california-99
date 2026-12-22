@@ -571,7 +571,11 @@ export default function floresta(ctx: Contexto): Fase {
     vista.altura -= limitar(carrinho.ponto.subida, -0.3, 0.2) * 1.6;
     const treme = limitar((carrinho.velocidade - 12) / 9, 0, 1) * 0.02;
     if (momento === 'mina' && carrinho.altura <= 0) camera.tremer(treme * dt * 60 * 0.4);
-    tela.mirar(camera, visto, adiante, vista, { rolagem: -carrinho.ponto.curva * 3.2 - carrinho.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
+    // Num salto a câmera não sobe pela pedra: o teto é o do trecho em que ela está. No salão do vão há folga.
+    const atras = trilho.em(carrinho.s - vista.distancia, carrinho.ramo).posicao.y;
+    const noSalao = Math.abs(carrinho.s - trilho.vao - 9) < 14;
+    const teto = noSalao ? Infinity : atras + 2.95;
+    tela.mirar(camera, visto, adiante, vista, { teto, rolagem: -carrinho.ponto.curva * 3.2 - carrinho.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
   }
 
   function filmarEscalada(dt: number): void {

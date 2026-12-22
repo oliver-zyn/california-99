@@ -193,7 +193,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     grupo.children.forEach(c => {
       if (c instanceof Mesh && !(c instanceof InstancedMesh)) c.castShadow = c.receiveShadow = true;
     });
-    grupo.add(criarParede(mapa, parede, z0 - 6, z1 + 6));
+    grupo.add(criarParede(mapa, parede, z0 - 6, z1 + 6, qual === 'primeira' ? 23 : 11));
     if (qual === 'segunda') grupo.add(...criarGigante(mapa, casca, copa));
     return grupo;
   };
@@ -275,7 +275,7 @@ function fecharAtras(mapa: Mapa, s: Sorteio): Arvore[] {
 }
 
 /** Fecha o horizonte dos dois lados e nas pontas, atrás das coníferas novas. */
-function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number): Mesh {
+function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number, alto: number): Mesh {
   const m = new Molde();
   const pontos: [number, number][] = [];
   for (let z = z0; z <= z1; z += 8) pontos.push([mapa.centro(z) + MATA + 5, z]);
@@ -288,7 +288,7 @@ function criarParede(mapa: Mapa, mat: Material, z0: number, z1: number): Mesh {
     const y = mapa.altura(x, z);
     // Desce até o chão do meio: nas pontas a parede cruza a trilha, bem abaixo das encostas.
     m.ponto(x, mapa.altura(mapa.centro(z), z) - 3, z, andou / 30, 0, [0.5, 0.5, 0.5]);
-    m.ponto(x, y + 26, z, andou / 30, 1, [1, 1, 1]);
+    m.ponto(x, y + alto + 5 * ruido(x * 0.07 + 3, z * 0.07, 14), z, andou / 30, 1, [1, 1, 1]);
   });
   m.grade(0, 2, volta.length, true);
   const malha = new Mesh(m.geometria(), mat);

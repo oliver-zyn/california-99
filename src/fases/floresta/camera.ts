@@ -42,8 +42,8 @@ export class Perseguidora {
     rumo: number,
     vista: Vista,
     {
-      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9,
-    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number },
+      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto,
+    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number },
     dt: number,
   ): void {
     const v = this.vista;
@@ -68,6 +68,7 @@ export class Perseguidora {
       this.#perto = sobra < this.#perto ? aproximar(this.#perto, sobra, 18, dt) : aproximar(this.#perto, sobra, 2.5, dt);
       if (this.#perto < 0.999) p.lerpVectors(this.#peito, p, Math.max(0.3, this.#perto));
     }
+    if (teto !== undefined) p.y = Math.min(p.y, teto);
     if (chao) p.y = Math.max(p.y, chao(p.x, p.z) + 0.55);
     camera.mirar({ posicao: p, olhar: this.#olhar, campo: v.campo, rolagem: this.#rolagem, taxa: Infinity }, dt);
   }

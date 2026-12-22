@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, Color, Fog, Group, HemisphereLight, type Material, type Mesh, type PerspectiveCamera, Quaternion, Sprite, SpriteMaterial, Vector3,
+  AdditiveBlending, Color, Fog, Group, type Object3D, HemisphereLight, type Material, type Mesh, type PerspectiveCamera, Quaternion, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { aproximar, degrau, limitar, misturar } from '../../motor/contas';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
@@ -64,6 +64,7 @@ export class Cenario {
   readonly #serradores: Serrador[] = [];
   #moradora: Moradora | null = null;
   readonly #desfazer: (() => void)[] = [];
+  readonly #paredes: Object3D[] = [];
   #quadros = 0;
   #solto: { velocidade: Vector3; eixo: Vector3; giro: number } | null = null;
   #pesos = { mina: 0, alto: 0 };
@@ -85,6 +86,7 @@ export class Cenario {
     comum.tempo.value = 0;
     comum.lampada.value.set(0, 0, 0);
     this.#matas = criarMatas(this.mapa, t);
+    for (const mata of [this.#matas.primeira, this.#matas.segunda]) this.#paredes.push(...mata.children.filter(c => c.name === 'parede'));
     progresso(0.8);
     this.#mina = criarMina(this.mapa, t);
     this.#matas.segunda.add(criarCabana(this.mapa, t));
@@ -204,6 +206,8 @@ export class Cenario {
     this.#alto.raiz.visible = aquece || momento === 'escalada' || momento === 'topo' || (segunda && visto.z > mapa.saida.z + 90);
     this.#alto.desenhar(v.escalada, aquece ? 1 : momento === 'topo' || momento === 'escalada' ? limitar(v.escalada.h - 8, 0, 1) : 0);
     this.#ceu.visible = dentro < 1;
+    // De cima, a parede que fecha o horizonte apareceria como um muro atrás das copas.
+    for (const p of this.#paredes) p.visible = aquece || visto.y < base + 9 || momento === 'mata' || naMina;
 
     this.#foco.copy(visto).addScaledVector(camera.getWorldDirection(this.#v).setY(0).normalize(), 15);
     this.#sol.seguir(this.#foco);
