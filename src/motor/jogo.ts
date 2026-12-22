@@ -552,9 +552,10 @@ export class Jogo {
     const pulsa = 0.62 + 0.38 * Math.sin(this.#tempoDaTela * TAU * 0.8);
     const letra = { cor: '#f4f6ff', tipo: 'vazada', alinhar: 'centro', peso: 1.45, relevo: 'rgba(20,24,110,.6)' } as const;
     const opcao = (texto: string, lugar: { x: number; y: number; l: number }, acesa: boolean) => {
-      g.globalAlpha = chegou * (acesa ? pulsa : 0.8);
-      const cor = acesa ? '#eaff7a' : letra.cor;
-      escrever(g, texto, lugar.x + lugar.l / 2, lugar.y + 22, { ...letra, cor, altura: 46 });
+      // A escolhida brilha sempre: piscando até sumir, pareceria a apagada.
+      g.globalAlpha = chegou * (acesa ? 0.75 + pulsa * 0.25 : 0.5);
+      const luz = acesa ? { tipo: 'cheia', cor: '#fbffe0', brilho: 'rgba(214,240,60,.95)' } as const : {};
+      escrever(g, texto, lugar.x + lugar.l / 2, lugar.y + 22, { ...letra, ...luz, altura: 46 });
     };
     if (partida) {
       opcao('CONTINUE', CONTINUAR, this.#sim);

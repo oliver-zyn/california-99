@@ -85,9 +85,15 @@ export async function prepararCena(
     () => noAlvo(() => renderer.render(cena, camera)),
     () => new Promise(pronto => setTimeout(pronto, 0)),
   );
-  // Ler um ponto espera a placa terminar a fila: senão o atraso cai nos primeiros quadros da fase.
-  noAlvo(() => {
-    const gl = renderer.getContext();
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-  });
+  await esperarPlaca(renderer.getContext() as WebGL2RenderingContext);
+}
+
+/** Espera a placa terminar a fila de desenho: senão o atraso cai nos primeiros quadros da fase. */
+async function esperarPlaca(gl: WebGL2RenderingContext): Promise<void> {
+  const fim = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fim) return;
+  gl.flush();
+  // Com limite: placa perdida no meio não pode prender o carregamento.
+  for (let i = 0; i < 400 && gl.clientWaitSync(fim, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise(r => setTimeout(r, 4));
+  gl.deleteSync(fim);
 }
