@@ -1,5 +1,6 @@
 import { Fog, PointLight, Quaternion, Vector3 } from 'three';
 import { aproximar, limitar, TAU } from '../../motor/contas';
+import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
@@ -336,11 +337,12 @@ export default function calcada(ctx: Contexto): Fase {
     return noAr ? 5 : 2.6;
   }
 
-  function filmar(dt: number): void {
+  function filmar(alfa: number, dt: number): void {
+    const relogioDoPlano = noDesenho(tempo, alfa);
     if (momento === 'abertura') {
-      if (tempo < 2.1) {
+      if (relogioDoPlano < 2.1) {
         // De frente, recuando enquanto ele vem correndo.
-        const t = tempo / 2.1;
+        const t = relogioDoPlano / 2.1;
         v.set(visto.x - 0.55 + t * 0.5, 1.5, visto.z + 2.15 - t * 0.35);
         w.set(visto.x + 0.28, 1.28, visto.z);
         camera.mirar({ posicao: v, olhar: w, campo: 50, taxa: Infinity }, dt);
@@ -349,7 +351,7 @@ export default function calcada(ctx: Contexto): Fase {
       return;
     }
     if (momento === 'final') {
-      filmagem.fechar(tempo / 2.6);
+      filmagem.fechar(relogioDoPlano / 2.6);
       filmagem.enquadrar(camera, visto, dt);
       return;
     }
@@ -472,7 +474,7 @@ export default function calcada(ctx: Contexto): Fase {
       poeira.atualizar(dt);
       faiscas.atualizar(dt);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
-      filmar(dt);
+      filmar(alfa, dt);
       rua.desenhar(camera.three.position, relogio);
       v.set(visto.x + 1, 0, visto.z + 14);
       sol.seguir(v);

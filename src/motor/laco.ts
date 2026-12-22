@@ -3,6 +3,9 @@ const MAXIMO_POR_QUADRO = 5;
 /** Depois de uma travada ou da aba escondida, o jogo continua de onde parou, em segundos. */
 const MAIOR_QUADRO = 0.25;
 
+/** Um relógio que anda em `passo`, no instante que este desenho mostra: entre o passo anterior e o atual. */
+export const noDesenho = (tempo: number, alfa: number): number => Math.max(0, tempo - (1 - alfa) * PASSO);
+
 /** Passo de física fixo de 60 Hz, com o resto do tempo entregue ao desenho como `alfa` (0 a 1). */
 export class Laco {
   #resto = 0;

@@ -1,5 +1,6 @@
 import { Fog, type Mesh, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar } from '../../motor/contas';
+import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
 import { criarEstrela } from '../../motor/estrela';
@@ -609,11 +610,12 @@ export default function ponte(ctx: Contexto): Fase {
     };
   }
 
-  function filmar(dt: number): void {
+  function filmar(alfa: number, dt: number): void {
+    const relogioDoPlano = noDesenho(tempo, alfa);
     if (momento === 'abertura') {
       // O horizonte vazio; ele cai de cima do quadro para o cabo.
-      const z = agora.posicao.z;
-      const k = degrau(0, 1.25, tempo);
+      const { z } = visto;
+      const k = degrau(0, 1.25, relogioDoPlano);
       v.set(-0.9, eixo(z - 4) + 3.3 + (1 - k) * 2.2, z - 3.9);
       w.set(2.6, eixo(z + 6) + 1.2 + (1 - k) * 8, z + 6);
       camera.mirar({ posicao: v, olhar: w, campo: 60, taxa: Infinity }, dt);
@@ -625,9 +627,9 @@ export default function ponte(ctx: Contexto): Fase {
       camera.mirar({ posicao: v, olhar: visto, campo: 62, taxa: 5, taxaOlhar: 12 }, dt);
       return;
     }
-    if (momento === 'teto' && tempo > CORTE_DO_TETO) {
+    if (momento === 'teto' && relogioDoPlano > CORTE_DO_TETO) {
       // Ao lado da cabine: o conversível passa rente e segue na luz, para a frente.
-      const k = degrau(CORTE_DO_TETO, DURA_O_TETO, tempo);
+      const k = degrau(CORTE_DO_TETO, DURA_O_TETO, relogioDoPlano);
       const c = conversivel.position;
       v.set(FAIXAS[0] + 1.85, 1.75 + 0.5 * k, caminhao.position.z + 4.4 + k);
       w.set(c.x - 0.2, c.y + 0.85, c.z + 0.4);
@@ -787,7 +789,7 @@ export default function ponte(ctx: Contexto): Fase {
       gaivotas.atualizar(dt);
       faiscas.atualizar(dt);
       nevoa.atualizar(dt);
-      filmar(dt);
+      filmar(alfa, dt);
       const c = camera.three.position;
       percurso.obstaculos.forEach(({ tipo, z }, i) => {
         // A placa que ele acabou de passar sumiria atravessando a lente.

@@ -6,7 +6,7 @@ import { texturaDeNuvens } from '../src/motor/efeitos/ceu';
 import { Discos } from '../src/motor/efeitos/particulas';
 import { semZonaMorta } from '../src/motor/entrada';
 import { carregarCodigo, FASES, faseDepoisDe, primeiraFase } from '../src/motor/fases';
-import { Laco, PASSO } from '../src/motor/laco';
+import { Laco, noDesenho, PASSO } from '../src/motor/laco';
 import { Sol } from '../src/motor/luz';
 import { Personagem } from '../src/motor/personagem';
 import { Placar, relogio } from '../src/motor/placar';
@@ -211,5 +211,14 @@ describe('fases', () => {
     for (let proxima = faseDepoisDe(fase); proxima; proxima = faseDepoisDe(fase)) caminho.push((fase = proxima).id);
     expect(caminho).toContain('neve');
     expect(caminho).not.toContain('exemplo');
+  });
+});
+
+describe('relógio no desenho', () => {
+  it('vai do passo anterior ao atual com alfa, sem ficar negativo', () => {
+    expect(noDesenho(1, 0)).toBeCloseTo(1 - PASSO);
+    expect(noDesenho(1, 0.25)).toBeCloseTo(1 - 0.75 * PASSO);
+    expect(noDesenho(1, 1)).toBe(1);
+    expect(noDesenho(0, 0.5)).toBe(0);
   });
 });

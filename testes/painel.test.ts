@@ -329,6 +329,7 @@ describe('painel num monitor de 240 Hz', () => {
     ['a cunha do oxigênio', new Oxigenio(), 'oxigenio'],
     ['a cunha da profundidade', new Oxigenio(), 'profundidade'],
     ['o ponto do corte da Terra', new CorteDaTerra(), 'avanco'],
+    ['a agulha de equilíbrio da ponte', new MalhaDaPonte(), 'tombo'],
   ])('%s anda entre dois passos', (_, instrumento, campo) => {
     const valores = instrumento as unknown as Record<string, number>;
     valores[campo] = 0.2;
