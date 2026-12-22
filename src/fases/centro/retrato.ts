@@ -5,7 +5,7 @@ import type { Personagem } from '../../motor/personagem';
  * Acabamento do fim: a mesma pessoa com pele que espalha a luz, sombra quente e contorno. Troca só os
  * materiais desta cópia.
  */
-export function retratar(p: Personagem): () => void {
+export function retratar(p: Personagem): (novo: boolean) => void {
   const trocas: { malha: Mesh; antes: Material; depois: Material }[] = [];
   const novos = new Map<Material, Material>();
   p.raiz.traverse(o => {
@@ -38,7 +38,7 @@ export function retratar(p: Personagem): () => void {
     }
     trocas.push({ malha, antes, depois });
   });
-  return () => {
-    for (const { malha, depois } of trocas) malha.material = depois;
+  return novo => {
+    for (const { malha, antes, depois } of trocas) malha.material = novo ? depois : antes;
   };
 }

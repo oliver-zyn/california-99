@@ -118,6 +118,12 @@ export class Explosao extends Group {
     this.desenhar(0, 0, []);
   }
 
+  /** Põe tudo na placa de vídeo sem mostrar nada, para o estouro não engasgar na primeira vez. */
+  aquecer(): void {
+    this.desenhar(1e-6, 0, []);
+    this.#halo.scale.setScalar(1e-3);
+  }
+
   /** Diz ao véu onde cada corpo está na tela, da cintura ao alto da cabeça. */
   enquadrar(camera: PerspectiveCamera, corpos: readonly Vector3[]): void {
     const u = this.veu.material.uniforms;

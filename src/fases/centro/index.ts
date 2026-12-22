@@ -63,7 +63,7 @@ export default function centro(ctx: Contexto): Fase {
   const rua = new Group();
   const debaixo = new Group();
   let quatro: Record<IdPersonagem, Personagem>;
-  let retratos: (() => void)[] = [];
+  let retratos: ((novo: boolean) => void)[] = [];
   let ceu: Object3D;
   let poco: Poco;
   let caverna: Caverna;
@@ -84,6 +84,8 @@ export default function centro(ctx: Contexto): Fase {
   /** De 0 a 1 depois dos créditos. */
   let saiu = 0;
   let trocou = false;
+  /** Quadros já desenhados: nos dois primeiros o que só aparece no fim passa pela placa de vídeo. */
+  let quadros = 0;
   let bonusDeTempo = 0;
   const posicao = new Vector3();
   const vel = new Vector3();
@@ -601,6 +603,14 @@ export default function centro(ctx: Contexto): Fase {
       desenharOsQuatro(dt, alfa);
 
       const k = momento === 'rua' ? 0 : momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? limitar(1 - visto.y / ALTO, 0, 1) : 1;
+      if (quadros < 2) {
+        const primeiro = quadros++ === 0;
+        for (const trocar of retratos) trocar(primeiro);
+        if (primeiro) {
+          cena.add(explosao);
+          explosao.aquecer();
+        } else debaixo.add(explosao);
+      }
       if (debaixo.visible) {
         poco.visible = momento === 'queda' || momento === 'pouso' || momento === 'desmaio';
         if (poco.visible) poco.desenhar(visto.y, desdeOComeco);
@@ -615,7 +625,7 @@ export default function centro(ctx: Contexto): Fase {
         luzDoCubo.intensity = (momento === 'roda' || momento === 'fim' ? 3 + carga * 60 : 0) * (depois > 0 ? degrau(1.1, 0, depois) : 1);
         if (depois > 0.06 && !trocou) {
           trocou = true;
-          for (const trocar of retratos) trocar();
+          for (const trocar of retratos) trocar(true);
         }
         filmar(dt);
         camera.three.updateMatrixWorld();
