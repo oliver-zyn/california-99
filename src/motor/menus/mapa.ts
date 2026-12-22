@@ -209,14 +209,14 @@ export function desenharCarregando(g: CanvasRenderingContext2D, parte: number, d
 export const SIM = { x: 440, y: 624, lado: 172 };
 export const NAO = { x: 838, y: 624, lado: 172 };
 
-export function desenharProxima(g: CanvasRenderingContext2D, sim: boolean): void {
+export function desenharProxima(g: CanvasRenderingContext2D, sim: boolean, pergunta = 'NEXT GAME?'): void {
   comecar(g);
   g.fillStyle = 'rgba(70,68,190,.35)';
   g.beginPath();
   g.roundRect(330, 386, 780, 98, 18);
   g.fill();
   linhasDeLuz(g, () => g.roundRect(330, 386, 780, 98, 18));
-  escrever(g, 'NEXT GAME?', 720, 400, { ...TITULO, altura: 68, alinhar: 'centro' });
+  escrever(g, pergunta, 720, 400, { ...TITULO, altura: 68, alinhar: 'centro' });
   linhasDeLuz(g, () => {
     g.moveTo(720, 484);
     g.lineTo(720, 574);

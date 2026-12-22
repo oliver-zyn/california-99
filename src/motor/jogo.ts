@@ -18,12 +18,14 @@ import { Cubo } from './painel/cubo';
 import { escrever } from './painel/fonte';
 import { Mapa } from './painel/instrumentos';
 import { PainelJogo } from './painel/painel';
+import { Memoria } from './partida';
 import type { Personagem } from './personagem';
 import { Placar } from './placar';
+import { prepararCena } from './preparo';
 import { SomJogo } from './som';
 import { Sorteio } from './sorteio';
 import type { Tela } from './tela';
-import type { Contexto, Fase, FichaFase, IdPersonagem } from './tipos';
+import { type Contexto, type Escolha, type Fase, type FichaFase, type IdPersonagem, PERSONAGENS } from './tipos';
 
 export type NomeDaTela = 'carregando' | 'subida' | 'titulo' | 'selecao' | 'fase' | 'fim' | 'proxima';
 
@@ -36,6 +38,10 @@ export interface Parametros {
   /** Sem música, efeitos nem abertura. */
   quieto: boolean;
 }
+
+/** Botões do título, no quadro de 1440 × 1080, quando há uma partida guardada. */
+const CONTINUAR = { x: 250, y: 953, l: 420, a: 96 };
+const NOVO = { x: 770, y: 953, l: 420, a: 96 };
 
 const espera = () => new Promise<void>(resolver => setTimeout(resolver, 0));
 
@@ -58,6 +64,7 @@ export class Jogo {
   readonly #painel: PainelJogo;
   readonly #pausa: Pausa;
   readonly #elenco = new Elenco();
+  readonly #memoria = new Memoria();
   readonly #voz: HTMLElement;
   #subida: Subida | null = null;
   #titulo!: Titulo;
@@ -71,7 +78,10 @@ export class Jogo {
   #sim = true;
   #repetir = 0;
   #pedido: 'concluir' | 'falhar' | null = null;
-  #escolhido: IdPersonagem = 'ray';
+  #escolhido: Escolha = 'elenco';
+  /** Acabou a vida ou o tempo no meio do jogo: dá para tentar a mesma fase de novo. */
+  #perdeu = false;
+  #bateuRecorde = false;
   #indo = false;
   /** A fase andou no último passo: só então há movimento para suavizar entre dois passos. */
   #andou = false;
@@ -125,6 +135,7 @@ export class Jogo {
       () => Mapa.preparar(),
       () => (this.#cubo = new Cubo(this.#elenco)),
       () => (this.#painel.retratos = this.#cubo.retratar(renderer)),
+      () => this.#cubo.preparar(renderer),
     ];
     const direto = this.parametros.fase ? acharFase(this.parametros.fase) : undefined;
     if (!direto) {
@@ -140,7 +151,7 @@ export class Jogo {
       await espera();
     }
     if (direto) {
-      this.#escolhido = this.parametros.personagem ?? direto.personagem;
+      this.#escolhido = this.parametros.personagem ?? 'elenco';
       await this.#abrirFase(direto);
       return;
     }
@@ -186,6 +197,10 @@ export class Jogo {
 
     const confirmar = () => this.#confirmar();
     const virar = (lado: -1 | 1) => () => this.#virar(lado);
+    const escolher = (sim: boolean) => () => {
+      this.#sim = sim;
+      this.#confirmar();
+    };
     if (tela === 'subida') {
       this.#subida ??= new Subida();
       this.#subida.iniciar();
@@ -195,8 +210,18 @@ export class Jogo {
       this.#titulo.iniciar();
       // Adianta o que só a fase usa enquanto o jogador escolhe. Se falhar, a fase tenta de novo.
       prepararFisica().catch(() => undefined);
-      this.#tela.porBotoes([{ rotulo: 'Jogar', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
-      this.#dizer('California 99. Aperte Enter para jogar.');
+      const { partida } = this.#memoria;
+      this.#sim = true;
+      if (partida) {
+        this.#tela.porBotoes([
+          { rotulo: 'Continuar', ...CONTINUAR, aoClicar: escolher(true) },
+          { rotulo: 'Jogo novo', ...NOVO, aoClicar: escolher(false) },
+        ]);
+        this.#dizer(`California 99. Continuar na fase ${partida.fase} ou começar um jogo novo?`);
+      } else {
+        this.#tela.porBotoes([{ rotulo: 'Jogar', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
+        this.#dizer('California 99. Aperte Enter para jogar.');
+      }
     } else if (tela === 'selecao') {
       this.#selecao.iniciar();
       this.#tela.porBotoes([
@@ -207,18 +232,14 @@ export class Jogo {
       this.#dizerPersonagem();
     } else if (tela === 'proxima') {
       this.#sim = true;
-      const escolher = (sim: boolean) => () => {
-        this.#sim = sim;
-        this.#confirmar();
-      };
       this.#tela.porBotoes([
         { rotulo: 'Sim', x: SIM.x, y: SIM.y, l: SIM.lado, a: SIM.lado, aoClicar: escolher(true) },
         { rotulo: 'Não', x: NAO.x, y: NAO.y, l: NAO.lado, a: NAO.lado, aoClicar: escolher(false) },
       ]);
-      this.#dizer('Jogar de novo? Sim ou não.');
+      this.#dizer(this.#perdeu ? 'Continuar da mesma fase? Sim ou não.' : 'Jogar de novo? Sim ou não.');
     } else {
       this.#tela.porBotoes([]);
-      if (tela === 'fim') this.#dizer(`Fim de jogo. ${this.placar.pontos} pontos.`);
+      if (tela === 'fim') this.#dizer(`Fim de jogo. ${this.placar.pontos} pontos.${this.#bateuRecorde ? ' Recorde!' : ''}`);
     }
   }
 
@@ -227,7 +248,8 @@ export class Jogo {
   }
 
   #dizerPersonagem(): void {
-    this.#dizer(`Escolha o personagem: ${this.#selecao.atual}`);
+    const { atual } = this.#selecao;
+    this.#dizer(`Escolha o personagem: ${atual === 'elenco' ? 'os quatro, cada fase com o seu' : PERSONAGENS[atual].nome}`);
   }
 
   /** Fecha a tampa, troca de tela no escuro e abre de novo. */
@@ -269,7 +291,8 @@ export class Jogo {
       case 'titulo':
         this.#som.tocar('confirmar');
         this.#musica.tocar();
-        void this.#trocar(() => this.#irPara('selecao'), '#d40d06');
+        if (this.#memoria.partida && this.#sim) void this.#trocar(() => this.#continuar());
+        else void this.#trocar(() => this.#irPara('selecao'), '#d40d06');
         break;
       case 'selecao': {
         this.#som.tocar('confirmar');
@@ -287,9 +310,19 @@ export class Jogo {
         break;
       case 'proxima':
         this.#som.tocar(this.#sim ? 'confirmar' : 'voltar');
-        void this.#trocar(() => this.#irPara(this.#sim ? 'selecao' : 'subida'), '#ffffff');
+        if (this.#perdeu && this.#sim) void this.#trocar(() => this.#continuar());
+        else void this.#trocar(() => this.#irPara(this.#sim ? 'selecao' : 'subida'), '#ffffff');
         break;
     }
+  }
+
+  /** Volta para a entrada da fase em que o jogador parou ou perdeu. */
+  async #continuar(): Promise<void> {
+    const { partida } = this.#memoria;
+    if (!partida) return this.#irPara('selecao');
+    this.#escolhido = partida.escolha;
+    this.placar.retomar(partida);
+    await this.#abrirFase(acharFase(partida.fase)!);
   }
 
   async #abrirFase(ficha: FichaFase): Promise<void> {
@@ -306,7 +339,7 @@ export class Jogo {
     const fisica = (this.#fisica = new Fisica());
     const camera = (this.camera = new CameraJogo());
     camera.intensidade = this.#ajustes.tremor ? 1 : 0;
-    this.personagem = this.#elenco.criar(this.#escolhido);
+    this.personagem = this.#elenco.criar(this.#escolhido === 'elenco' ? ficha.personagem : this.#escolhido);
     this.#painel.zerar();
     this.#pedido = null;
     const contexto: Contexto = {
@@ -332,13 +365,16 @@ export class Jogo {
     camera.three.aspect = this.#tela.aspecto;
     camera.three.updateProjectionMatrix();
     fase.desenhar(1, 0);
-    await this.#tela.renderer.compileAsync(cena, camera.three);
+    await prepararCena(this.#tela.renderer, cena, camera.three);
+    await this.#painel.preparar();
     this.#parte = 1;
     while (!this.parametros.quieto && this.#parteMostrada < 0.99) await new Promise(r => setTimeout(r, 16));
     this.laco.zerar();
     this.#irPara('fase');
     if (!this.parametros.quieto) this.#cubo.abrir();
     this.#dizer(`Fase ${ficha.id}`);
+    // Só depois de abrir: se a fase não carregar, vale a partida de antes.
+    if (!this.parametros.fase) this.#memoria.entrar(ficha.id, this.#escolhido, this.placar);
   }
 
   #fecharFase(): void {
@@ -367,10 +403,16 @@ export class Jogo {
 
   #acabou(): void {
     const proxima = this.#pedido === 'concluir' && this.ficha ? faseDepoisDe(this.ficha) : undefined;
-    if (proxima && !this.parametros.fase) {
+    const noJogo = !this.parametros.fase;
+    const recorde = noJogo && this.#memoria.pontuar(this.placar.pontos);
+    if (proxima && noJogo) {
+      this.placar.passarDeFase();
       void this.#trocar(() => this.#abrirFase(proxima));
       return;
     }
+    this.#bateuRecorde = recorde;
+    this.#perdeu = noJogo && this.#pedido === 'falhar';
+    if (noJogo && !this.#perdeu) this.#memoria.terminar();
     this.#som.pararContinuos();
     this.#som.tocar('fim');
     this.#irPara('fim');
@@ -410,7 +452,7 @@ export class Jogo {
         void this.#trocar(() => this.#irPara('titulo'), '#2b34a2');
       }
     }
-    if (this.telaAtual === 'proxima' && x) {
+    if (x && (this.telaAtual === 'proxima' || (this.telaAtual === 'titulo' && this.#memoria.partida))) {
       this.#sim = x < 0;
       this.#som.tocar('mover');
     }
@@ -464,7 +506,7 @@ export class Jogo {
         this.#selecao.desenhar(renderer, g, aspecto, dt);
         break;
       case 'proxima':
-        desenharProxima(g, this.#sim);
+        desenharProxima(g, this.#sim, this.#perdeu ? 'CONTINUE?' : 'NEXT GAME?');
         break;
       case 'fase':
       case 'fim':
@@ -505,15 +547,26 @@ export class Jogo {
 
   #chamada(): void {
     const g = this.#noQuadro();
-    g.globalAlpha = limitar((this.#tempoDaTela - 1) * 2, 0, 1) * (0.62 + 0.38 * Math.sin(this.#tempoDaTela * TAU * 0.8));
-    escrever(g, 'PRESS START', 724, 975, {
-      altura: 46,
-      cor: '#f4f6ff',
-      tipo: 'vazada',
-      alinhar: 'centro',
-      peso: 1.45,
-      relevo: 'rgba(20,24,110,.6)',
-    });
+    const { partida, recorde } = this.#memoria;
+    const chegou = limitar((this.#tempoDaTela - 1) * 2, 0, 1);
+    const pulsa = 0.62 + 0.38 * Math.sin(this.#tempoDaTela * TAU * 0.8);
+    const letra = { cor: '#f4f6ff', tipo: 'vazada', alinhar: 'centro', peso: 1.45, relevo: 'rgba(20,24,110,.6)' } as const;
+    const opcao = (texto: string, lugar: { x: number; y: number; l: number }, acesa: boolean) => {
+      g.globalAlpha = chegou * (acesa ? pulsa : 0.8);
+      const cor = acesa ? '#eaff7a' : letra.cor;
+      escrever(g, texto, lugar.x + lugar.l / 2, lugar.y + 22, { ...letra, cor, altura: 46 });
+    };
+    if (partida) {
+      opcao('CONTINUE', CONTINUAR, this.#sim);
+      opcao('NEW GAME', NOVO, !this.#sim);
+    } else {
+      g.globalAlpha = chegou * pulsa;
+      escrever(g, 'PRESS START', 724, 975, { ...letra, altura: 46 });
+    }
+    g.globalAlpha = chegou;
+    if (recorde) {
+      escrever(g, `HI-SCORE ${String(recorde).padStart(5, '0')}`, 1372, 54, { ...letra, altura: 30, alinhar: 'direita', peso: 1.3 });
+    }
     g.globalAlpha = 1;
   }
 
@@ -529,6 +582,14 @@ export class Jogo {
       brilho: quente ? 'rgba(214,240,60,.95)' : 'rgba(70,200,240,.95)',
       relevo: 'rgba(0,0,0,.75)',
     });
+    if (this.#bateuRecorde) {
+      escrever(g, `NEW RECORD ${String(this.placar.pontos).padStart(5, '0')}`, 720, 880, {
+        altura: 40,
+        cor: '#fbffe0',
+        alinhar: 'centro',
+        fio: 'rgba(0,0,0,.75)',
+      });
+    }
     g.globalAlpha = 1;
   }
 
