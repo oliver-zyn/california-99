@@ -11,6 +11,12 @@ from obra import CARTAZES, malha_uv, rampa, ruido
 LARG, ALT = 2048, 1024
 
 
+def fonte():
+    """Inter, que vem com o Blender. A fonte embutida nas curvas não diz a licença."""
+    achada = next((f for f in bpy.data.fonts if f.filepath.endswith("Inter.woff2")), None)
+    return achada or bpy.data.fonts.load(str(Path(bpy.utils.resource_path("LOCAL")) / "datafiles" / "fonts" / "Inter.woff2"))
+
+
 def _linear(h):
     c = cor(h)
     return (*np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4), 1)
@@ -56,7 +62,8 @@ class Folha:
     def texto(self, t, x, y, larg, alt, tom, peso=.02, z=.5, inclina=0.0, encaixar=True, junto=1.0):
         """Escreve centrado em (x, y), cabendo em `larg` por `alt` (altura das maiúsculas)."""
         c = bpy.data.curves.new("t", "FONT")
-        c.body, c.offset, c.shear, c.space_character = t, peso, inclina, junto
+        c.font = fonte()
+        c.body, c.shear, c.space_character = t, inclina, junto + peso * 1.6
         c.align_x, c.align_y = "CENTER", "CENTER"
         c.resolution_u = 6
         ob = bpy.data.objects.new("t", c)
@@ -73,6 +80,13 @@ class Folha:
         ys = [(ob.matrix_world @ Vector(p)).y for p in ob.bound_box]
         meio = (min(ys) + max(ys)) / 2
         ob.location.y += -(self.canto[1] + y) - meio
+        # Engrossa repetindo a letra em volta. O deslocamento da própria curva abre furos onde os traços da Inter se cruzam.
+        for k, (dx, dy) in enumerate([(a, b) for a in (-1, -.5, 0, .5, 1) for b in (-1, -.5, 0, .5, 1) if max(abs(a), abs(b)) == 1]):
+            borda = ob.copy()
+            borda.location.x += dx * peso * sx
+            borda.location.y += dy * peso * s
+            borda.location.z += .01 * (k + 1)
+            self.cena.collection.objects.link(borda)
 
     def pintar(self, funcao):
         """Desenho em numpy por cima do pedaço atual: `funcao(u, v)` devolve (cor, máscara)."""

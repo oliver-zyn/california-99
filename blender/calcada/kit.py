@@ -436,7 +436,8 @@ def colinas():
     x = 78
     for t in "CALIFORNIA":
         cu = bpy.data.curves.new("l", "FONT")
-        cu.body, cu.size, cu.extrude, cu.resolution_u, cu.offset = t, 21, .7, 2, .025
+        cu.font = cartazes.fonte()
+        cu.body, cu.size, cu.extrude, cu.resolution_u = t, 21, .7, 2
         cu.align_x = "CENTER"
         ob = bpy.data.objects.new("l", cu)
         bpy.context.scene.collection.objects.link(ob)
@@ -723,7 +724,8 @@ def letras(o, texto, centro, alto_, s, tom, vertical=False, mat="luz", raio=.016
     x0, y0, z = centro
     for i, t in enumerate(texto):
         cu = bpy.data.curves.new("n", "FONT")
-        cu.body, cu.size, cu.resolution_u, cu.align_x, cu.offset = t, alto_ * 1.05, 3, "CENTER", -.012
+        cu.font = cartazes.fonte()
+        cu.body, cu.size, cu.resolution_u, cu.align_x = t, alto_ * 1.05, 3, "CENTER"
         ob = bpy.data.objects.new("n", cu)
         bpy.context.scene.collection.objects.link(ob)
         cu.fill_mode = "NONE"
