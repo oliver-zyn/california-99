@@ -1,6 +1,9 @@
+import type { Material, Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
 import { ALTO, ateBater, BOCA, livre, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida } from '../src/fases/centro/roteiro';
+import { retratar } from '../src/fases/centro/retrato';
+import { Personagem } from '../src/motor/personagem';
 import { Placar } from '../src/motor/placar';
 import { correr, vigiarTremida } from './robo';
 
@@ -47,6 +50,26 @@ describe('queda pelo poço', () => {
       }
     }
   });
+});
+
+it('o retrato solta os dois acabamentos, o que está na cena e o que saiu', () => {
+  const p = new Personagem('ray');
+  const vistos = new Set<Material>();
+  const soltos = new Set<Material>();
+  const anotar = () => p.raiz.traverse(o => {
+    const m = (o as Mesh).material as Material | undefined;
+    if (!m || vistos.has(m)) return;
+    vistos.add(m);
+    m.addEventListener('dispose', () => soltos.add(m));
+  });
+  const retrato = retratar(p);
+  anotar();
+  const antes = vistos.size;
+  retrato.trocar(true);
+  anotar();
+  expect(vistos.size).toBeGreaterThan(antes);
+  retrato.soltar();
+  expect(soltos.size).toBe(vistos.size);
 });
 
 describe('fase inteira', () => {

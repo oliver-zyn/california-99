@@ -7,7 +7,7 @@ import { pintada } from './montagem';
 
 /** Pedra quebrada: um icosaedro amassado, com faces duras. */
 function pedra(semente: number, cor: string): BufferGeometry {
-  const g = new IcosahedronGeometry(0.5, 1).toNonIndexed();
+  const g = new IcosahedronGeometry(0.5, 1);
   const s = new Sorteio(semente);
   const p = g.attributes['position']!;
   const cortes = Array.from({ length: 6 }, () => ({ n: new Vector3(s.entre(-1, 1), s.entre(-1, 1), s.entre(-1, 1)).normalize(), d: s.entre(0.24, 0.4) }));

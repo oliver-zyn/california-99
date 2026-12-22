@@ -21,7 +21,7 @@ import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from './creditos';
 import { CuboNoMundo } from './cubo';
 import { Explosao } from './explosao';
 import { Poco } from './poco';
-import { retratar } from './retrato';
+import { type Retrato, retratar } from './retrato';
 import { calor } from './rocha';
 import { alturaDoCarro, ALTO, ateBater, BOCA, FREADA, livre, MERGULHO, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida } from './roteiro';
 
@@ -63,7 +63,7 @@ export default function centro(ctx: Contexto): Fase {
   const rua = new Group();
   const debaixo = new Group();
   let quatro: Record<IdPersonagem, Personagem>;
-  let retratos: ((novo: boolean) => void)[] = [];
+  let retratos: Retrato[] = [];
   let ceu: Object3D;
   let poco: Poco;
   let caverna: Caverna;
@@ -605,7 +605,7 @@ export default function centro(ctx: Contexto): Fase {
       const k = momento === 'rua' ? 0 : momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? limitar(1 - visto.y / ALTO, 0, 1) : 1;
       if (quadros < 2) {
         const primeiro = quadros++ === 0;
-        for (const trocar of retratos) trocar(primeiro);
+        for (const r of retratos) r.trocar(primeiro);
         if (primeiro) {
           cena.add(explosao);
           explosao.aquecer();
@@ -625,7 +625,7 @@ export default function centro(ctx: Contexto): Fase {
         luzDoCubo.intensity = (momento === 'roda' || momento === 'fim' ? 3 + carga * 60 : 0) * (depois > 0 ? degrau(1.1, 0, depois) : 1);
         if (depois > 0.06 && !trocou) {
           trocou = true;
-          for (const trocar of retratos) trocar(true);
+          for (const r of retratos) r.trocar(true);
         }
         filmar(dt);
         camera.three.updateMatrixWorld();
@@ -638,6 +638,7 @@ export default function centro(ctx: Contexto): Fase {
     encerrar() {
       for (const x of Object.values(sons ?? {})) x.parar();
       cubo?.soltar();
+      for (const r of retratos) r.soltar();
       ctx.personagem.raiz.visible = true;
       comum.forca.value = 0;
     },

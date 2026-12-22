@@ -1,11 +1,17 @@
 import type { Material, Mesh, MeshPhongMaterial } from 'three';
 import type { Personagem } from '../../motor/personagem';
 
+export interface Retrato {
+  trocar(novo: boolean): void;
+  /** Só um dos dois acabamentos está na cena: o outro precisa ser solto à parte. */
+  soltar(): void;
+}
+
 /**
  * Acabamento do fim: a mesma pessoa com pele que espalha a luz, sombra quente e contorno. Troca só os
  * materiais desta cópia.
  */
-export function retratar(p: Personagem): (novo: boolean) => void {
+export function retratar(p: Personagem): Retrato {
   const trocas: { malha: Mesh; antes: Material; depois: Material }[] = [];
   const novos = new Map<Material, Material>();
   p.raiz.traverse(o => {
@@ -38,7 +44,15 @@ export function retratar(p: Personagem): (novo: boolean) => void {
     }
     trocas.push({ malha, antes, depois });
   });
-  return novo => {
-    for (const { malha, antes, depois } of trocas) malha.material = novo ? depois : antes;
+  return {
+    trocar(novo) {
+      for (const { malha, antes, depois } of trocas) malha.material = novo ? depois : antes;
+    },
+    soltar() {
+      for (const [antes, depois] of novos) {
+        depois.dispose();
+        if (!antes.userData['compartilhado']) antes.dispose();
+      }
+    },
   };
 }
