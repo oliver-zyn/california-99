@@ -7,6 +7,8 @@ const acabarOJogo = (p: Page) =>
   p.evaluate(() => {
     const j = window.__jogo!;
     j.jogo.placar.tempo = 0.01;
+    // A fase pode estar congelada por uma batida, e o passo do fim não rodaria.
+    j.jogo.laco.zerar();
     j.avancar(1);
     const fim = j.estado();
     // Num monitor rápido há quadros entre os passos: a cena parada não pode tremer.

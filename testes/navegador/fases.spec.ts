@@ -3,7 +3,9 @@ import { expect } from '@playwright/test';
 import type { FichaFase } from '../../src/motor/tipos';
 import { comecouAFase, estado, test } from './base';
 
-const pastas = readdirSync('src/fases', { withFileTypes: true }).filter(e => e.isDirectory());
+const pastas = readdirSync('src/fases', { withFileTypes: true }).filter(e => e.isDirectory())
+  // Cada parte de `--shard` escolhe os testes pela posição: a ordem tem que ser a mesma em todas.
+  .sort((a, b) => a.name.localeCompare(b.name));
 const fichas = await Promise.all(
   pastas.map(async ({ name }) => ((await import(`../../src/fases/${name}/ficha.ts`)) as { default: FichaFase }).default),
 );
@@ -50,9 +52,8 @@ for (const { id } of fichas.filter(f => !f.oculta)) {
         if (i % 400) j.jogo.avancar(1);
         else j.avancar(1);
       }
-      return j.estado();
+      return { tela: j.jogo.telaAtual, concluiu: document.body.dataset['concluiu'] === 'sim' };
     });
-    expect(fim['tela']).toBe('fim');
-    await expect(p.locator('body'), 'a fase acabou sem concluir').toHaveAttribute('data-concluiu', 'sim');
+    expect(fim, 'a fase não chegou ao fim concluída').toEqual({ tela: 'fim', concluiu: true });
   });
 }

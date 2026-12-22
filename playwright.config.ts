@@ -21,8 +21,9 @@ export default defineConfig({
       ],
     },
   },
+  // Um servidor já aberto pode ser o de outra cópia do projeto: porta ocupada é erro.
   webServer: [
-    { command: `npx vite --port ${PORTA} --strictPort`, url: ENDERECO, reuseExistingServer: !process.env['CI'] },
-    { command: `npx vite preview --port ${PORTA + 1} --strictPort`, url: ENDERECO_PUBLICADO, reuseExistingServer: !process.env['CI'] },
+    { command: `npx vite --port ${PORTA} --strictPort`, url: ENDERECO, reuseExistingServer: false },
+    { command: `npx vite preview --port ${PORTA + 1} --strictPort`, url: ENDERECO_PUBLICADO, reuseExistingServer: false },
   ],
 });

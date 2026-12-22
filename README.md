@@ -21,7 +21,7 @@ npm run dev        # abre em http://localhost:5173
 | `npm run tipos` | checagem de tipos |
 | `node --test blender/personagens/conferir.mjs` | modelos e animações contra o combinado |
 
-Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do projeto ao mesmo tempo, dê a cada uma a sua com `PORTA`, que ocupa também a porta seguinte: `PORTA=3300 npm run test:e2e` (no PowerShell, `$env:PORTA = 3300` antes do comando). Na CI eles são divididos em partes paralelas, uma a mais a cada duas fases.
+Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do projeto ao mesmo tempo, dê a cada uma a sua com `PORTA`, que ocupa também a porta seguinte (uma porta ocupada é erro): `PORTA=3300 npm run test:e2e` (no PowerShell, `$env:PORTA = 3300` antes do comando). Na CI eles são divididos em partes paralelas, uma a mais a cada duas fases.
 
 ## Controles
 
