@@ -1,9 +1,13 @@
+import { AmbientLight, DirectionalLight, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Corredor, PARADO } from '../src/fases/calcada/corredor';
+import { Gentes } from '../src/fases/calcada/gente';
 import { Mundo } from '../src/fases/calcada/mundo';
+import { Equipe } from '../src/fases/estudio/equipe';
 import { BARRIL, CANCELA, CHEGADA, type IdSala, PORTAS, SALAS, salaEm, sortearMapa, Trilho } from '../src/fases/estudio/mapa';
 import { abertura, type AvisosDoCenario, Mecanismos } from '../src/fases/estudio/mecanismos';
 import { PASSO } from '../src/motor/laco';
+import type { Radar } from '../src/motor/painel/instrumentos';
 import { correr, semTravar, vigiarTremida } from './robo';
 
 const mudo: AvisosDoCenario = { laser() {}, barril() {}, grade() {} };
@@ -53,6 +57,51 @@ describe('invasão do estúdio', () => {
     expect(recuou).toBe(true);
   });
 
+  it.each([42, 100])('depois de posto para fora em z = %i dá para ficar parado e recomeçar', async ate => {
+    let voltou = Infinity;
+    let antes = 0;
+    const { fim, placar, avisos } = await correr('estudio', 1, (passo, { fase, personagem }) => {
+      const { z } = personagem.raiz.position;
+      if (antes - z > 5) voltou = Math.min(voltou, passo);
+      antes = z;
+      if (voltou === Infinity) return z < ate ? fase.piloto() : {};
+      return passo < voltou + 60 * 12 ? {} : fase.piloto();
+    });
+    expect(avisos.filter(a => a === 'OUT!')).toHaveLength(1);
+    expect(placar.vida).toBeGreaterThan(0.7);
+    expect(fim).toBe('concluir');
+  });
+
+  it('cada cenário tem a sua luz, e a bússola gira para o lado da curva', async () => {
+    const luzes = new Map<IdSala, string>();
+    const rumos = new Map<IdSala, number>();
+    let sala: IdSala = 'patio';
+    let vistos = 0;
+    await correr('estudio', 1, (_, { fase, cena, personagem, instrumento }) => {
+      const { x, z } = personagem.raiz.position;
+      sala = salaEm(x, z, sala);
+      const s = SALAS[sala];
+      // Longe das portas, onde a luz já trocou e a câmera já virou.
+      if (Math.abs(x - (s.x0 + s.x1) / 2) < 6 && Math.abs(z - (s.z0 + s.z1) / 2) < 12) {
+        const cores: string[] = [];
+        cena.traverseVisible(o => {
+          if (o instanceof AmbientLight || (o instanceof DirectionalLight && o.castShadow)) cores.push(o.color.getHexString());
+        });
+        luzes.set(sala, cores.join());
+        const radar = instrumento as Radar;
+        rumos.set(sala, radar.rumo);
+        vistos = Math.max(vistos, radar.contatos.length);
+      }
+      return fase.piloto();
+    });
+    expect(new Set(luzes.values()).size).toBe(5);
+    expect(vistos).toBeGreaterThan(0);
+    // O pátio sobe a tela; o espaço fica à direita dele; o castelo volta para a esquerda.
+    expect(Math.abs(rumos.get('patio')!)).toBeLessThan(20);
+    expect(rumos.get('espaco')).toBeGreaterThan(45);
+    expect(rumos.get('castelo')).toBeLessThan(-45);
+  });
+
   it('ninguém treme quando a corrida para: nem no quadro final, nem ao ser posto para fora', async () => {
     const final = vigiarTremida();
     await correr('estudio', 1, (_, partida) => (final.olhar(partida), partida.fase.piloto()));
@@ -61,6 +110,22 @@ describe('invasão do estúdio', () => {
     const { placar } = await correr('estudio', 1, (passo, partida) => (fora.olhar(partida), { y: 1, pular: pulaSemOlhar(passo) }));
     expect(placar.vida).toBeLessThan(1);
     expect(fora.tremidas).toBe(0);
+  });
+});
+
+describe('equipe', () => {
+  it('larga o jogador quando a corrida acaba com alguém segurando', () => {
+    const { mundo, mapa, jogador } = montar();
+    const nada = () => undefined;
+    const equipe = new Equipe(mundo, new Trilho(), { esbarrou: nada, agarrou: nada, soltou: nada, expulsou: nada, derrubou: nada, saltou: nada });
+    equipe.povoar(new Scene(), new Gentes(), mapa.gente, 1);
+    const guarda = equipe.pessoas.find(p => p.persegue)!;
+    jogador.por(guarda.posicao.x, 0, guarda.posicao.z - 0.7, 0);
+    equipe.passo(PASSO, jogador, 'patio', jogador.posicao.z + 10, false);
+    expect(jogador.estado).toBe('preso');
+    equipe.largar(jogador);
+    expect(jogador.estado).toBe('livre');
+    expect(guarda.estado).toBe('normal');
   });
 });
 

@@ -6,6 +6,7 @@ import type { Acao, Comandos, Entrada } from '../src/motor/entrada';
 import { carregarCodigo } from '../src/motor/fases';
 import { Fisica, prepararFisica } from '../src/motor/fisica';
 import { PASSO } from '../src/motor/laco';
+import type { Instrumento } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Personagem } from '../src/motor/personagem';
 import { Placar } from '../src/motor/placar';
@@ -36,6 +37,8 @@ export interface Corrida {
   placar: Placar;
   /** Posição do personagem a cada décimo de segundo. */
   trilha: { x: number; y: number; z: number }[];
+  /** Avisos grandes do painel, na ordem: `+10 SEC`, `-2 SEC`. */
+  avisos: string[];
 }
 
 export interface Partida {
@@ -43,6 +46,9 @@ export interface Partida {
   cena: Scene;
   fisica: Fisica;
   personagem: Personagem;
+  placar: Placar;
+  /** O radar ou medidor que a fase pôs no painel. */
+  instrumento: Instrumento | null;
 }
 
 /** Joga a fase inteira sem navegador: com o piloto dela ou com os comandos de `mandar`. */
@@ -58,9 +64,12 @@ export async function correr(
   const camera = new CameraJogo();
   const personagem = new Personagem('buck');
   let fim: Corrida['fim'] = 'tempo';
+  let instrumento: Instrumento | null = null;
+  const avisos: string[] = [];
   const contexto: Contexto = {
     cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
-    painel: PAINEL_NULO, som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: true,
+    painel: { ...PAINEL_NULO, aviso: texto => void avisos.push(texto), localizar: (_, __, qual) => void (instrumento = qual) },
+    som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: true,
     congelar() {},
     concluir: () => (fim = 'concluir'),
     falhar: () => (fim = 'falhar'),
@@ -71,7 +80,7 @@ export async function correr(
   const trilha: Corrida['trilha'] = [];
   let passos = 0;
   for (; passos < 60 * 240 && fim === 'tempo'; passos++) {
-    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, personagem }) : fase.piloto());
+    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, personagem, placar, instrumento }) : fase.piloto());
     fisica.passo();
     fase.passo(PASSO);
     if (placar.passo(PASSO)) fim = 'falhar';
@@ -82,7 +91,7 @@ export async function correr(
   }
   fase.encerrar();
   fisica.liberar();
-  return { fim, segundos: passos * PASSO, placar, trilha };
+  return { fim, segundos: passos * PASSO, placar, trilha, avisos };
 }
 
 /** Nunca mais de 6 s no mesmo lugar, e sempre numa posição que existe. */
