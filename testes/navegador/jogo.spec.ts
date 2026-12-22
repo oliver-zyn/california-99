@@ -1,51 +1,13 @@
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { apertar, comecouAFase, estado, naTela, quadros, test } from './base';
+import { ENDERECO_PUBLICADO } from './portas';
 
-/** Toda página dos testes falha se o console tiver erro. */
-const test = base.extend<{ jogo: Page }>({
-  jogo: async ({ page }, usar) => {
-    const erros: string[] = [];
-    page.on('console', m => m.type() === 'error' && erros.push(m.text()));
-    page.on('pageerror', e => erros.push(String(e)));
-    await usar(page);
-    expect(erros).toEqual([]);
-  },
-});
-
-const estado = (p: Page) => p.evaluate(() => window.__jogo!.estado());
-const naTela = (p: Page, tela: string) =>
-  expect.poll(() => p.evaluate(() => window.__jogo?.estado()['tela']), { timeout: 60_000 }).toBe(tela);
-/** Espera o jogo desenhar: sem placa de vídeo, um quadro pode levar mais que um toque de verdade. */
-const quadros = (p: Page, n = 3) =>
-  p.evaluate(
-    n =>
-      new Promise<void>(pronto => {
-        const outro = () => (n-- > 0 ? requestAnimationFrame(outro) : pronto());
-        outro();
-      }),
-    n,
-  );
-/** A tecla que chega junto com a troca de tela não vale: primeiro a tela aparece. */
-const apertar = async (p: Page, tecla: string) => {
-  await quadros(p);
-  await p.keyboard.down(tecla);
-  await quadros(p);
-  await p.keyboard.up(tecla);
-  await quadros(p);
-};
-const comecouAFase = async (p: Page) => {
-  await naTela(p, 'fase');
-  await p.evaluate(() => window.__jogo!.parar(true));
-};
-/** Piloto da fase até a tela mudar, desenhando de vez em quando. */
-const pilotarAteOFim = (p: Page) =>
+/** Acaba com o tempo do jogo: chega ao fim em qualquer fase, sem depender do que ela pede. */
+const acabarOJogo = (p: Page) =>
   p.evaluate(() => {
     const j = window.__jogo!;
-    j.piloto(true);
-    for (let i = 1; i < 9600 && j.jogo.telaAtual === 'fase'; i++) {
-      if (i % 400) j.jogo.avancar(1);
-      else j.avancar(1);
-    }
-    j.piloto(false);
+    j.jogo.placar.tempo = 0.01;
+    j.avancar(1);
     const fim = j.estado();
     // Num monitor rápido há quadros entre os passos: a cena parada não pode tremer.
     j.jogo.laco.zerar();
@@ -61,6 +23,45 @@ const pilotarAteOFim = (p: Page) =>
     return fim;
   });
 
+/** A fase que o jogo abre depois da seleção. */
+const primeira = (p: Page) =>
+  p.evaluate(async () => ((await import('/src/motor/fases.ts' as string)) as typeof import('../../src/motor/fases')).primeiraFase().id);
+
+/** Quanto o personagem anda de lado em pouco mais de um segundo. */
+const deslocamento = (p: Page) =>
+  p.evaluate(() => {
+    const j = window.__jogo!;
+    const x0 = (j.estado()['posicao'] as number[])[0]!;
+    j.avancar(70);
+    return (j.estado()['posicao'] as number[])[0]! - x0;
+  });
+
+/** Controle de mentira, ligado antes de a página abrir. */
+async function ligarControle(p: Page) {
+  await p.addInitScript(() => {
+    const botoes = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+    const controle = { axes: [0, 0, 0, 0], buttons: botoes, connected: true, id: 'simulado', index: 0, mapping: 'standard', timestamp: 0 };
+    navigator.getGamepads = () => [controle as unknown as Gamepad, null, null, null];
+    Object.assign(window, { controle });
+  });
+  return {
+    async botao(n: number) {
+      const por = (sim: boolean) =>
+        p.evaluate(([n, sim]) => {
+          const { controle } = window as unknown as { controle: { buttons: { pressed: boolean; value: number }[] } };
+          Object.assign(controle.buttons[n as number]!, { pressed: sim, value: Number(sim) });
+        }, [n, sim] as const);
+      await quadros(p);
+      await por(true);
+      await quadros(p);
+      await por(false);
+      await quadros(p);
+    },
+    eixo: (x: number) =>
+      p.evaluate(x => ((window as unknown as { controle: { axes: number[] } }).controle.axes[0] = x), x),
+  };
+}
+
 test('do carregamento ao NEXT GAME? com o teclado', async ({ jogo: p }) => {
   await p.goto('/?quieto=1&semente=3');
   await naTela(p, 'subida');
@@ -73,28 +74,10 @@ test('do carregamento ao NEXT GAME? com o teclado', async ({ jogo: p }) => {
   await p.waitForTimeout(700);
   await apertar(p, 'Enter');
   await comecouAFase(p);
-  expect((await estado(p))['fase']).toBe('neve');
-
-  // Tecla de verdade vira a prancha: direita da tela é X menor.
-  const correrCom = async (tecla: string) => {
-    await p.keyboard.down(tecla);
-    const x = await p.evaluate(() => {
-      const j = window.__jogo!;
-      const x0 = (j.estado()['posicao'] as number[])[0]!;
-      j.avancar(70);
-      return (j.estado()['posicao'] as number[])[0]! - x0;
-    });
-    await p.keyboard.up(tecla);
-    return x;
-  };
+  expect((await estado(p))['fase']).toBe(await primeira(p));
   await p.evaluate(() => window.__jogo!.avancar(120));
-  const direita = await correrCom('ArrowRight');
-  expect(direita).toBeLessThan(-2);
-  expect(await correrCom('ArrowLeft')).toBeGreaterThan(direita + 1);
 
-  const fim = await pilotarAteOFim(p);
-  expect(fim['tela']).toBe('fim');
-  expect(fim['pontos']).toBeGreaterThan(0);
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
   await apertar(p, 'Enter');
   await naTela(p, 'proxima');
   await apertar(p, 'Enter');
@@ -102,27 +85,7 @@ test('do carregamento ao NEXT GAME? com o teclado', async ({ jogo: p }) => {
 });
 
 test('do título ao fim com o controle', async ({ jogo: p }) => {
-  await p.addInitScript(() => {
-    const botoes = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
-    const controle = { axes: [0, 0, 0, 0], buttons: botoes, connected: true, id: 'simulado', index: 0, mapping: 'standard', timestamp: 0 };
-    navigator.getGamepads = () => [controle as unknown as Gamepad, null, null, null];
-    Object.assign(window, { controle });
-  });
-  const botao = async (n: number) => {
-    const por = (sim: boolean) =>
-      p.evaluate(([n, sim]) => {
-        const { controle } = window as unknown as { controle: { buttons: { pressed: boolean; value: number }[] } };
-        Object.assign(controle.buttons[n as number]!, { pressed: sim, value: Number(sim) });
-      }, [n, sim] as const);
-    await quadros(p);
-    await por(true);
-    await quadros(p);
-    await por(false);
-    await quadros(p);
-  };
-  const eixo = (x: number) =>
-    p.evaluate(x => ((window as unknown as { controle: { axes: number[] } }).controle.axes[0] = x), x);
-
+  const { botao } = await ligarControle(p);
   await p.goto('/?quieto=1&semente=4');
   await naTela(p, 'subida');
   await botao(0);
@@ -132,15 +95,6 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
   await botao(0);
   await comecouAFase(p);
   await p.evaluate(() => window.__jogo!.avancar(120));
-  await eixo(1);
-  const x = await p.evaluate(() => {
-    const j = window.__jogo!;
-    const x0 = (j.estado()['posicao'] as number[])[0]!;
-    j.avancar(70);
-    return (j.estado()['posicao'] as number[])[0]! - x0;
-  });
-  expect(x).toBeLessThan(-2);
-  await eixo(0);
 
   await p.evaluate(() => window.__jogo!.parar(false));
   await botao(9);
@@ -148,9 +102,36 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
   await botao(0);
   await expect(p.getByRole('dialog', { name: 'Pausa' })).toBeHidden();
   await p.evaluate(() => window.__jogo!.parar(true));
-  expect((await pilotarAteOFim(p))['tela']).toBe('fim');
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
   await botao(0);
   await naTela(p, 'proxima');
+  await botao(0);
+  await naTela(p, 'selecao');
+});
+
+test('na neve, a seta vira a prancha', async ({ jogo: p }) => {
+  await p.goto('/?fase=neve&semente=3&quieto=1');
+  await comecouAFase(p);
+  await p.evaluate(() => window.__jogo!.avancar(120));
+  const correrCom = async (tecla: string) => {
+    await p.keyboard.down(tecla);
+    const x = await deslocamento(p);
+    await p.keyboard.up(tecla);
+    return x;
+  };
+  // A direita da tela é X menor.
+  const direita = await correrCom('ArrowRight');
+  expect(direita).toBeLessThan(-2);
+  expect(await correrCom('ArrowLeft')).toBeGreaterThan(direita + 1);
+});
+
+test('na neve, o analógico vira a prancha', async ({ jogo: p }) => {
+  const { eixo } = await ligarControle(p);
+  await p.goto('/?fase=neve&semente=4&quieto=1');
+  await comecouAFase(p);
+  await p.evaluate(() => window.__jogo!.avancar(120));
+  await eixo(1);
+  expect(await deslocamento(p)).toBeLessThan(-2);
 });
 
 test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {
@@ -271,7 +252,7 @@ test('a versão publicada abre sem as ferramentas de teste', async ({ jogo: p })
   p.on('response', async r => {
     bytes += Number(r.headers()['content-length'] ?? 0);
   });
-  await p.goto('http://localhost:3238/?quieto=1');
+  await p.goto(`${ENDERECO_PUBLICADO}/?quieto=1`);
   await expect(p.locator('#jogo')).toHaveAttribute('data-tela', 'subida', { timeout: 60_000 });
   await apertar(p, 'Enter');
   await expect(p.locator('#jogo')).toHaveAttribute('data-tela', 'titulo');
