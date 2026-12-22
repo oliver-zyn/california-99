@@ -1,14 +1,18 @@
 import { Vector3 } from 'three';
-import { aproximar, degrau, limitar } from '../../motor/contas';
+import { aproximar, limitar } from '../../motor/contas';
 import type { Sorteio } from '../../motor/sorteio';
 import type { Mapa } from './mapa';
 
 /** Altura em que o tronco acaba e a copa se abre. */
-export const TOPO = 27;
+export const TOPO = 26;
+/** Onde o salto da roda de lenhadores o deixa no tronco. */
+export const AGARRA = 4.6;
+/** Altura em que a câmera corta de cima dele para as costas. */
+export const CORTE = 7.8;
 export const VOLTA = 1.25;
 /** Do eixo do corpo à casca. */
 const FOLGA = 0.4;
-const SUBIDA = 1.55;
+const SUBIDA = 1.9;
 
 export interface Toco {
   h: number;
@@ -27,8 +31,10 @@ export interface Queda {
 }
 
 /** Raio do tronco da árvore que se escala, a `h` metros do chão. O desenho usa a mesma conta. */
-export const raioDaGigante = (h: number) =>
-  1.15 * (1 - 0.42 * degrau(12, TOPO, h)) + 0.85 * Math.exp(-Math.max(0, h) / 14) + 0.75 * Math.exp(-Math.max(0, h) / 0.9);
+export const raioDaGigante = (h: number) => {
+  const y = Math.max(0, h);
+  return 0.035 + 1.6 * Math.max(0, 1 - y / 27.8) ** 1.25 + 0.8 * Math.exp(-y / 4) + 0.75 * Math.exp(-y / 0.9);
+};
 
 /** Subida no tronco: mãos e pés na casca, saltos para cima, tocos no caminho e galhos que caem. */
 export class Escalada {
@@ -39,6 +45,8 @@ export class Escalada {
   saltando = 0;
   escorregando = 0;
   protegido = 0;
+  /** Já passou de `CORTE`. Só volta a valer se escorregar bem abaixo: a câmera não fica cortando. */
+  acima = false;
   readonly tocos: Toco[] = [];
   readonly quedas: Queda[] = [];
   aoSaltar: () => void = () => undefined;
@@ -52,8 +60,8 @@ export class Escalada {
     private readonly sorteio: Sorteio,
   ) {
     let lado = sorteio.chance(0.5) ? 1 : -1;
-    for (const h of [8.5, 12, 15.5, 19, 22]) {
-      this.tocos.push({ h: h + sorteio.entre(-0.5, 0.5), a: lado * sorteio.entre(0.1, 0.4), comprimento: sorteio.entre(0.9, 1.6) });
+    for (const h of [11, 15.5, 20]) {
+      this.tocos.push({ h: h + sorteio.entre(-0.5, 0.5), a: lado * sorteio.entre(0.1, 0.4), comprimento: sorteio.entre(0.42, 0.7) });
       lado = -lado;
     }
   }
@@ -61,8 +69,8 @@ export class Escalada {
   agarrar(posicao: Vector3): void {
     const { gigante } = this.mapa;
     this.a = limitar(Math.atan2(gigante.x - posicao.x, gigante.z - posicao.z), -VOLTA, VOLTA);
-    this.h = 0.4;
-    this.saltando = 0.45;
+    this.h = AGARRA;
+    this.saltando = 0;
   }
 
   /** Lugar do corpo colado na casca. */
@@ -107,16 +115,21 @@ export class Escalada {
         this.escorregando = 0;
       } else if (this.h < t.h && this.h + 1.75 > t.h) this.a = t.a + (Math.sign(lado || 1) * 0.62) / raio;
     }
+    this.acima = this.h > (this.acima ? CORTE - 3.5 : CORTE);
     this.#derrubarGalhos(dt, raio);
     this.ritmo = aproximar(this.ritmo, (this.h - antes) / dt, 12, dt);
   }
 
   #derrubarGalhos(dt: number, raio: number): void {
     this.#proxima -= dt;
-    if (this.#proxima <= 0 && this.h > 5 && this.h < TOPO - 5) {
-      this.#proxima = this.sorteio.entre(2.1, 3.1);
+    if (this.#proxima <= 0 && this.h > 8.5 && this.h < TOPO - 6) {
+      this.#proxima = this.sorteio.entre(2.3, 3.2);
       // Nunca na beirada: entre um toco e a beirada não haveria para onde fugir.
-      const queda = { h: this.h + 11, a: limitar(this.a + this.sorteio.entre(-0.25, 0.25), -0.6, 0.6), velocidade: 0, aviso: 0.85, passou: false };
+      const meio = Math.max(0, Math.min(0.6, VOLTA - 0.8 / raio));
+      // Com um toco logo acima, cai do lado dele: o outro lado fica sempre livre.
+      const toco = this.tocos.find(t => t.h > this.h - 1 && t.h < this.h + 5);
+      const perto = toco ? toco.a : this.a + this.sorteio.entre(-0.2, 0.2);
+      const queda = { h: this.h + 9, a: limitar(perto, -meio, meio), velocidade: 0, aviso: 0.85, passou: false };
       this.quedas.push(queda);
       this.aoAvisar(queda);
     }

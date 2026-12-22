@@ -50,19 +50,25 @@ export interface Moita {
 }
 
 /** Marcos da primeira mata, em metros de Z. */
-export const URSO = { z: 112, gatilho: 96 };
-export const BOCA = 180;
-export const EMBARQUE = 169;
+export const URSO = { z: 60, gatilho: 51.5 };
+export const CACADOR = { z: 98, gatilho: 84 };
+export const BOCA = 138;
+export const EMBARQUE = BOCA - 11;
 /** Marcos da segunda mata, contados da saída da mina. */
-export const LONGE = { queda: 15, cabana: 40, clareira: 134, arvore: 156, fim: 196 };
-export const RAIO_DA_CLAREIRA = 19;
+export const LONGE = { queda: 15, cabana: 38, clareira: 97, arvore: 111, fim: 146 };
+export const RAIO_DA_CLAREIRA = 12;
+/** A quantos metros da árvore gigante a roda de lenhadores se fecha. */
+export const CERCO = 7.2;
 export const TIPOS_DE_ARVORE = 6;
 /** Meia largura em que se anda. */
-const LARGURA = 8.5;
+const LARGURA = 5.4;
 /** Até onde há mata dos dois lados. */
 export const MATA = 58;
 
 export type Mata = 'primeira' | 'segunda';
+
+/** Para onde se vira quem chega ao topo: o lado da encosta cortada. */
+export const MORRO = -1.25;
 
 /** Frente e fundo da cabana. */
 export const CABANA = { largura: 8.4, fundo: 6 };
@@ -80,6 +86,8 @@ export class Mapa {
   readonly toras: Tora[];
   readonly estrelas: Vector3[] = [];
   readonly urso: { x: number; z: number; lado: number };
+  /** O tronco de trás do qual o caçador sai, e para que lado da trilha ele fica. */
+  readonly cacador: { x: number; z: number; lado: number };
   readonly cabana: { x: number; z: number; giro: number };
   /** A árvore que se escala. */
   readonly gigante: Arvore;
@@ -96,7 +104,8 @@ export class Mapa {
     this.saida = this.trilho.em(this.trilho.fim, 1).posicao.clone();
     const Z = this.saida.z;
     const lado = s.chance(0.5) ? 1 : -1;
-    this.urso = { x: this.centro(URSO.z) + lado * 4, z: URSO.z, lado };
+    this.urso = { x: this.centro(URSO.z) + lado * 0.8, z: URSO.z, lado };
+    this.cacador = { x: this.centro(CACADOR.z) - lado * 5.2, z: CACADOR.z, lado: -lado };
     this.cabana = { x: this.centro(Z + LONGE.cabana) + 12.5, z: Z + LONGE.cabana + 8, giro: -2.05 };
     this.moradora = { x: this.centro(Z + LONGE.cabana + 1) + 3.4, z: Z + LONGE.cabana + 1 };
     // Aberta na frente da moradora.
@@ -109,8 +118,14 @@ export class Mapa {
 
     this.toras = this.#sortearToras(s);
     this.arvores = {
-      primeira: this.#sortearArvores(s, -26, BOCA - 9, []),
-      segunda: this.#sortearArvores(s, Z + 2, Z + LONGE.fim + 34, [this.gigante]),
+      primeira: this.#sortearArvores(s, -26, BOCA - 9, [
+        this.#fincar(4.1, -5.2, 2.5, 1), this.#fincar(-4.6, -9.5, 2.6, 3), this.#fincar(-0.2, -14, 2.8, 2),
+        this.#fincar(this.cacador.x + this.cacador.lado * 0.8, CACADOR.z - 4.4, 2.6, 0),
+      ]),
+      segunda: this.#sortearArvores(s, Z + 2, Z + LONGE.fim + 34, [
+        this.gigante,
+        this.#fincar(this.centro(Z + 26) - 5.4, Z + 26, 3.1, 2), this.#fincar(this.centro(Z + 19) + 6.2, Z + 19, 2.4, 4),
+      ]),
     };
     this.pedras = {
       primeira: this.#sortearPedras(s, 6, BOCA - 16, this.arvores.primeira),
@@ -131,7 +146,7 @@ export class Mapa {
     const tora = this.toras[0]!;
     this.estrelas.push(
       alto((tora.x1 + tora.x2) / 2, (tora.z1 + tora.z2) / 2, 1.9),
-      alto(this.centro(146) - lado * 3, 146, 1.1),
+      alto(this.centro(114) - lado * 1.6, 114, 1.1),
       this.#noTrilho(this.trilho.bifurca + 46, this.trilho.ramoDaEstrela, 1.5),
       this.#noTrilho(this.trilho.vao + 6, 1, 3.2),
       alto(this.moradora.x - 1.6, this.moradora.z + 5.5, 1.15),
@@ -150,10 +165,10 @@ export class Mapa {
   /** Meio da trilha. */
   centro(z: number): number {
     const [f1, f2] = this.#fase;
-    const torto = (t: number) => 6.5 * Math.sin(t / 21 + f1) + 2.2 * Math.sin(t / 11 + f2);
-    if (z < BOCA + 40) return torto(z) * degrau(6, 40, z) * (1 - degrau(128, 162, z));
+    const torto = (t: number) => 6.2 * Math.sin(t / 18 + f1) + 1.8 * Math.sin(t / 9.5 + f2);
+    if (z < BOCA + 40) return torto(z) * degrau(6, 32, z) * (1 - degrau(BOCA - 48, BOCA - 18, z));
     const t = z - this.saida.z;
-    return this.saida.x + torto(t + 300) * degrau(26, 60, t) * (1 - degrau(96, 128, t));
+    return this.saida.x + torto(t + 300) * degrau(24, 48, t) * (1 - degrau(68, 90, t));
   }
 
   /** Rumo de quem segue a trilha. */
@@ -164,9 +179,12 @@ export class Mapa {
   /** Metade da largura em que se anda. */
   largura(z: number): number {
     const t = this.saida ? z - this.saida.z : -999;
-    if (t < -60) return LARGURA + 3.5 * degrau(94, 108, z) * (1 - degrau(126, 150, z)) - 4.7 * degrau(150, 172, z);
+    if (t < -60) return LARGURA + 2.4 * degrau(URSO.z - 16, URSO.z - 4, z) * (1 - degrau(URSO.z + 12, URSO.z + 28, z)) - 1.6 * degrau(BOCA - 30, BOCA - 8, z);
     const naClareira = Math.sqrt(Math.max(0, 1 - ((t - LONGE.clareira - 3) / (RAIO_DA_CLAREIRA + 6)) ** 2));
-    return Math.max(LARGURA - 3.5 * (1 - degrau(6, 22, t)), (RAIO_DA_CLAREIRA - 2) * naClareira);
+    // Antes da árvore a passagem afunila: quem vem pela beirada também cai no meio da roda.
+    const falta = t - LONGE.arvore + CERCO;
+    const funil = falta > 0 ? Infinity : 2.4 - falta * 0.8;
+    return Math.min(funil, Math.max(LARGURA - 1.6 * (1 - degrau(6, 22, t)), (RAIO_DA_CLAREIRA - 2) * naClareira));
   }
 
   /** Começo e fim do que se anda a pé na mata deste ponto, em Z. */
@@ -230,11 +248,11 @@ export class Mapa {
 
   #sortearToras(s: Sorteio): Tora[] {
     const Z = this.saida.z;
-    return [36, 70, 137, Z + 78, Z + 101].map(z => {
-      const zz = z + s.entre(-2.5, 2.5);
+    return [22, 36, 80, Z + 58, Z + 73].map(z => {
+      const zz = z + s.entre(-1.5, 1.5);
       const c = this.centro(zz);
       const torta = s.entre(-0.28, 0.28);
-      const [a, b] = [s.entre(7, 10), s.entre(7, 10)];
+      const [a, b] = [s.entre(5.5, 8), s.entre(5.5, 8)];
       return { x1: c - a, z1: zz - a * torta, x2: c + b, z2: zz + b * torta, raio: s.entre(0.36, 0.43) };
     });
   }
@@ -242,16 +260,22 @@ export class Mapa {
   /** Livre para andar: a faixa do meio, as clareiras, a cabana e a frente dos túneis. */
   #livre(x: number, z: number, raio: number): boolean {
     const u = Math.abs(this.desvio(x, z));
-    if (u < raio + 1.9) return false;
+    if (u < raio + 2.2) return false;
     const t = z - this.saida.z;
     if (t < -60) {
-      if (Math.hypot(x - this.centro(URSO.z), z - URSO.z) < raio + 11) return false;
-      return !(z > BOCA - 32 && u < raio + 4.5) && !(z > BOCA - 14 && u < 17);
+      if (Math.hypot(x - this.centro(URSO.z), z - URSO.z) < raio + 6.5) return false;
+      if (Math.abs(z - CACADOR.z) < raio + 3.5 && u < raio + 4) return false;
+      return !(z > BOCA - 24 && u < raio + 3.6) && !(z > BOCA - 14 && u < 17);
     }
-    if (t < 16 && u < raio + 6) return false;
+    if (t < 18 && u < raio + 4.2) return false;
     if (Math.hypot(x - this.cabana.x, z - this.cabana.z) < raio + 10.5) return false;
-    if (Math.abs(t - LONGE.cabana - 2) < 13 && u < raio + 7) return false;
-    return !this.naClareira(x, z) && !(Math.abs(t - LONGE.arvore) < 12 && u < raio + 7.5);
+    if (Math.abs(t - LONGE.cabana - 2) < 12 && u < raio + 4.5) return false;
+    return !this.naClareira(x, z) && !(Math.abs(t - LONGE.arvore) < 11 && u < raio + 7.5);
+  }
+
+  /** Troncos com lugar certo: atrás de quem começa, o esconderijo do caçador e o que recebe quem sai da mina. */
+  #fincar(x: number, z: number, raio: number, tipo: number): Arvore {
+    return { x, z, raio, topo: Infinity, tipo, giro: x + z, escala: 1.05, tom: 0.7 };
   }
 
   #sortearArvores(s: Sorteio, z0: number, z1: number, postas: Arvore[]): Arvore[] {
@@ -260,13 +284,13 @@ export class Mapa {
     const total = Math.round((z1 - z0) * 6.2);
     for (let i = 0; i < total; i++) {
       const z = s.entre(z0, z1);
-      // Mais gente perto da trilha, onde a câmera passa.
-      const u = s.chance(0.45) ? s.entre(3, 17) : s.entre(12, MATA);
+      // Na beira da trilha ficam as maiores: a câmera passa rente a elas.
+      const u = s.chance(0.5) ? s.entre(4, 14) : s.entre(11, MATA);
       const x = this.centro(z) + (s.chance(0.5) ? u : -u);
-      const perto = u < 19;
-      const raio = perto ? s.entre(0.95, 2) : s.entre(1.1, 2.7);
+      const perto = u < 14;
+      const raio = perto ? s.entre(1.9, 3.3) : s.entre(1.5, 3);
       if (!this.#livre(x, z, raio * 1.25) || !livreDaTora(x, z, raio)) continue;
-      const folga = perto ? 2.5 : 1.6;
+      const folga = perto ? 1.5 : 1.3;
       if (postas.some(a => Math.hypot(a.x - x, a.z - z) < a.raio + raio + folga)) continue;
       const vizinhas = [...postas]
         .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
@@ -288,7 +312,7 @@ export class Mapa {
       const x = this.centro(z) + u;
       const raio = s.entre(0.35, 1) * (Math.abs(u) > 7 ? 1.7 : 1);
       if (Math.abs(u) < raio + 1.9 || (this.naClareira(x, z) && raio > 0.7)) continue;
-      if (z < BOCA && z > BOCA - 26 && Math.abs(u) < 5) continue;
+      if (z < BOCA && z > BOCA - 24 && Math.abs(u) < 4) continue;
       if (Math.hypot(x - this.cabana.x, z - this.cabana.z) < 9 || Math.hypot(x - this.moradora.x, z - this.moradora.z) < 3) continue;
       if (Math.hypot(x - this.gigante.x, z - this.gigante.z) < 6) continue;
       if (arvores.some(a => Math.hypot(a.x - x, a.z - z) < a.raio + raio * 0.6)) continue;
@@ -330,6 +354,13 @@ export class Mapa {
     por('capim', area * 13, 0.4, 20, 0.7, 1.4);
     return moitas;
   }
+}
+
+/** Está no setor da encosta cortada, visto da árvore que se escala? `folga` encolhe o setor, em radianos. */
+export function noMorro({ gigante }: Mapa, x: number, z: number, folga = 0): boolean {
+  const [dx, dz] = [x - gigante.x, z - gigante.z];
+  const a = Math.atan2(dx, dz);
+  return Math.hypot(dx, dz) > 13 && a < -0.72 - folga && a > -2.5 + folga;
 }
 
 const chave = (i: number, j: number) => (i + 500) * 4096 + (j + 500);

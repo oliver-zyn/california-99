@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Cenario } from '../src/fases/floresta/cenario';
-import { LONGE, MATA, Mapa } from '../src/fases/floresta/mapa';
+import { BOCA, CACADOR, LONGE, MATA, Mapa } from '../src/fases/floresta/mapa';
 import type { RadarDaMata } from '../src/fases/floresta/radar';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { correr, semTravar } from './robo';
@@ -18,11 +18,11 @@ function semSairDaMata(semente: number, trilha: { x: number; z: number }[]): voi
 }
 
 describe('floresta jogada', () => {
-  it.each([11, 12, 13, 14])('dura de 60 a 120 s na semente %i, com estrelas e pontos', async semente => {
+  it.each([11, 12, 13, 14])('dura de 45 a 110 s na semente %i, com estrelas e pontos', async semente => {
     const { fim, segundos, placar, trilha } = await correr('floresta', semente);
     expect(fim).toBe('concluir');
-    expect(segundos).toBeGreaterThan(60);
-    expect(segundos).toBeLessThan(120);
+    expect(segundos).toBeGreaterThan(45);
+    expect(segundos).toBeLessThan(110);
     expect(placar.estrelas).toBeGreaterThanOrEqual(3);
     expect(placar.pontos).toBeGreaterThan(2000);
     semSairDaMata(semente, trilha);
@@ -40,12 +40,26 @@ describe('floresta jogada', () => {
     const { fim, trilha } = await correr('floresta', 1, (_, { fase, personagem }) => {
       const { z, y } = personagem.raiz.position;
       // Uns segundos sem segurar o corpo na primeira curva da mina.
-      if (z > 250 && y < -5 && solto < 150) return void solto++, {};
+      if (z > BOCA && y < -2 && solto < 150) return void solto++, {};
       return fase.piloto();
     });
     expect(fim).toBe('concluir');
     expect(trilha.some((p, i) => i > 0 && p.z < trilha[i - 1]!.z - 8)).toBe(true);
     semTravar(trilha);
+  });
+
+  it.each(['chuta', 'só corre'] as const)('no encontro com o caçador, quem %s', async como => {
+    const derrubados = vi.spyOn(PAINEL_NULO, 'bonus');
+    const { placar } = await correr('floresta', 2, (_, { fase, personagem }) => {
+      const { z } = personagem.raiz.position;
+      if (z > CACADOR.z + 4 && z < BOCA) derrubados.mockName('passou');
+      return como === 'chuta' || z < CACADOR.gatilho || z > CACADOR.z + 4 ? fase.piloto() : { ...fase.piloto(), pular: false };
+    });
+    const chutou = derrubados.mock.calls.some(([texto]) => texto?.startsWith('KICK'));
+    expect(derrubados.getMockName()).toBe('passou');
+    expect(chutou).toBe(como === 'chuta');
+    // Sem o chute leva tiro, mas passa.
+    if (!chutou) expect(placar.vida).toBeLessThan(1);
   });
 
   it('quem volta para trás para no começo de cada mata', async () => {
