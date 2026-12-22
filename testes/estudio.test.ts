@@ -1,6 +1,6 @@
 import { AmbientLight, DirectionalLight } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CANCELA, CHEGADA, type IdSala, SALAS, salaEm } from '../src/fases/estudio/mapa';
+import { CANCELA, CHEGADA, type IdSala, PORTAS, SALAS, salaEm } from '../src/fases/estudio/mapa';
 import type { Radar } from '../src/motor/painel/instrumentos';
 import { correr, semTravar, vigiarTremida } from './robo';
 
@@ -8,11 +8,11 @@ import { correr, semTravar, vigiarTremida } from './robo';
 const pulaSemOlhar = (passo: number) => passo % 60 < 12;
 
 describe('invasão do estúdio', () => {
-  it.each([11, 12, 13])('dura de 60 a 120 s na semente %i e passa pelos quatro cenários', async semente => {
+  it.each([11, 12, 13, 14, 15])('dura de 40 a 75 s na semente %i e passa pelos quatro cenários', async semente => {
     const { fim, segundos, placar, trilha } = await correr('estudio', semente);
     expect(fim).toBe('concluir');
-    expect(segundos).toBeGreaterThan(60);
-    expect(segundos).toBeLessThan(120);
+    expect(segundos).toBeGreaterThan(40);
+    expect(segundos).toBeLessThan(75);
     expect(placar.pontos).toBeGreaterThan(1000);
     semTravar(trilha);
     let sala: IdSala = 'patio';
@@ -64,16 +64,15 @@ describe('invasão do estúdio', () => {
     await correr('estudio', 1, (_, { fase, cena, personagem, instrumento }) => {
       const { x, z } = personagem.raiz.position;
       sala = salaEm(x, z, sala);
-      const s = SALAS[sala];
       // Longe das portas, onde a luz já trocou e a câmera já virou.
-      if (Math.abs(x - (s.x0 + s.x1) / 2) < 6 && Math.abs(z - (s.z0 + s.z1) / 2) < 12) {
+      if (PORTAS.every(o => Math.hypot(x - o.x, z - o.z) > 9.5)) {
         const cores: string[] = [];
         cena.traverseVisible(o => {
           if (o instanceof AmbientLight || (o instanceof DirectionalLight && o.castShadow)) cores.push(o.color.getHexString());
         });
         luzes.set(sala, cores.join());
         const radar = instrumento as Radar;
-        rumos.set(sala, radar.rumo);
+        if (Math.abs(radar.rumo) > Math.abs(rumos.get(sala) ?? 0)) rumos.set(sala, radar.rumo);
         vistos = Math.max(vistos, radar.contatos.length);
       }
       return fase.piloto();
