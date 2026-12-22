@@ -63,10 +63,10 @@ Copie `src/fases/exemplo` para `src/fases/<id>`. O jogo acha a pasta sozinho; n�
 **`ficha.ts`** é o que o menu lê sem carregar a fase:
 
 ```ts
-export default { id: 'neve', ordem: 2, personagem: 'buck' } satisfies FichaFase;
+export default { id: 'neve', nome: 'SNOWBOARD', ordem: 2, personagem: 'buck' } satisfies FichaFase;
 ```
 
-`ordem` vai de 1 a 11. `personagem` é quem joga a fase quando a escolha é o elenco do clipe. Com `oculta: true` a fase só abre pelo endereço.
+`nome` é o que o jogador lê, em inglês. `ordem` vai de 1 a 11. `personagem` é quem joga a fase quando a escolha é o elenco do clipe. Com `oculta: true` a fase só abre pelo endereço.
 
 **`index.ts`** exporta uma função que recebe o `Contexto` e devolve a `Fase`:
 

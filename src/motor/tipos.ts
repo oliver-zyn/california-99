@@ -33,6 +33,8 @@ export const PERSONAGENS: Record<IdPersonagem, FichaPersonagem> = {
 export interface FichaFase {
   /** Igual ao nome da pasta. */
   id: string;
+  /** Nome curto em inglês que o jogador lê. */
+  nome: string;
   /** Posição no jogo, de 1 a 11. */
   ordem: number;
   /** Personagem da fase no clipe: joga quando a escolha é o elenco e quando a fase abre pelo endereço. */

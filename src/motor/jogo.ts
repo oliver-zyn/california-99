@@ -379,7 +379,7 @@ export class Jogo {
     this.laco.zerar();
     this.#irPara('fase');
     if (!this.parametros.quieto) this.#cubo.abrir();
-    this.#dizer(`Fase ${ficha.id}`);
+    this.#dizer(`Fase ${ficha.nome}`);
     // Só depois de abrir: se a fase não carregar, vale a partida de antes.
     if (!this.#avulsa) this.#memoria.entrar(ficha.id, this.#escolhido, this.placar);
   }
