@@ -12,11 +12,22 @@ OSSOS = [
     ("coxa_E", "quadril"), ("canela_E", "coxa_E"), ("pe_E", "canela_E"), ("dedos_E", "pe_E"),
     ("coxa_D", "quadril"), ("canela_D", "coxa_D"), ("pe_D", "canela_D"), ("dedos_D", "pe_D"),
 ]
+# Ossos miúdos: dono e o que mexem. Só estes quatro modelos têm; o motor pula as trilhas deles em quem não tem.
+FINOS = {"queixo": "cabeca", "palpebras": "cabeca"} | {
+    f"{n}_{l}": pai + l for l in "ED" for n, pai in (("falange", "mao_"), ("ponta", "falange_"), ("polegar", "mao_"))}
+OSSOS += list(FINOS.items())
 ENCAIXES = [("encaixe_mao_E", "mao_E"), ("encaixe_mao_D", "mao_D"), ("encaixe_pes", None)]
 TODOS = OSSOS + ENCAIXES
 NOMES = [n for n, _ in TODOS]
 PAI = dict(TODOS)
 INDICE = {n: i for i, n in enumerate(NOMES)}
+
+
+def grosso(osso):
+    """Osso do contrato a que um osso miúdo pertence; os outros são eles mesmos."""
+    while osso in FINOS:
+        osso = FINOS[osso]
+    return osso
 
 
 def rx(g):
