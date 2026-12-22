@@ -675,8 +675,10 @@ export default function mar(ctx: Contexto): Fase {
     // Passeia devagar de um lado para o outro: o corpo aparece de costas e de lado.
     const passeio = Math.sin(total * 0.23 + 0.6);
     const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida';
+    // No anúncio e na investida a câmera vira para o tubarão: quem joga precisa vê-lo para escapar.
+    const lado = giroCurto(nadador.rumo, Math.atan2(cacador.posicao.x - p.x, cacador.posicao.z - p.z));
     const vista: Vista = {
-      volta: perigo ? 0.22 * Math.sign(passeio) : 0.5 * passeio,
+      volta: perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : 0.5 * passeio,
       distancia: 2.15 + nadador.forca * 0.45 + nadador.embalo * 0.5,
       altura: 0.62,
       desvio: perigo ? 0.6 : 0.42,
@@ -763,7 +765,7 @@ export default function mar(ctx: Contexto): Fase {
         estrelas.push(e);
         embaixo.add(e);
       }
-      proprio(personagem.raiz, m => molharVivo(m, 1, 0.75));
+      proprio(personagem.raiz, m => molharVivo(m, 0.4, 0.5));
       cena.add(embaixo, emCima, personagem.raiz, bicho.raiz, bolhas, borrifo, clarao);
       cena.add(sol, sol.target, solDaOnda, solDaOnda.target, ambiente);
       agua.imerso.value = 1;

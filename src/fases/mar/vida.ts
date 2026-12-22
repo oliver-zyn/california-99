@@ -42,7 +42,7 @@ export class Moradores extends Group {
     const feitos = new Map<Material, Material>();
     const reserva = molhar(new MeshPhongMaterial({ color: '#5f8f7a' }));
     const criar = (tipo: Morador['tipo'], modelo: Modelo | null, clipe: string | null, z: number, desvio: number, alto: number) => {
-      const objeto = modelo ? duplicar(modelo, m => molharVivo(m, 1.5, 2), feitos) : new Mesh(new CapsuleGeometry(0.25, 1.2, 4, 10).translate(0, 0.9, 0), reserva);
+      const objeto = modelo ? duplicar(modelo, m => molharVivo(m, 0.8, 2), feitos) : new Mesh(new CapsuleGeometry(0.25, 1.2, 4, 10).translate(0, 0.9, 0), reserva);
       const raiz = new Group();
       raiz.add(objeto);
       const ossos = new Map<string, Object3D>();

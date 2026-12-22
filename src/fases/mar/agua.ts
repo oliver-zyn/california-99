@@ -125,9 +125,11 @@ const LUZ = ShaderChunk.lights_fragment_begin.replace(
 
 /**
  * Põe um material de luz (Lambert ou Phong) debaixo d'água: rede de luz do sol, vermelho que some
- * e névoa azul com a mesma conta do fundo. `mais` ajusta o programa depois.
+ * e névoa azul com a mesma conta do fundo. `mais` ajusta o programa depois; os números que ele
+ * escreve no programa vão também em `chave`, senão o Three reaproveita o programa de outro material.
  */
-export function molhar<T extends Material>(material: T, mais?: (p: Programa) => void): T {
+export function molhar<T extends Material>(material: T, mais?: (p: Programa) => void, chave = ''): T {
+  material.customProgramCacheKey = () => `molhar ${chave} ${mais ?? ''}`;
   material.onBeforeCompile = p => {
     Object.assign(p.uniforms, uniformes());
     p.fragmentShader = p.fragmentShader
@@ -170,7 +172,7 @@ export function molharVivo<T extends Material>(material: T, forca = 1, some = 1.
       outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.66, 0.95, 1.0) + cheia + ${(forca * 0.22).toFixed(3)} * alto * beira * ceuAzul, imerso);
       #include <opaque_fragment>`,
     );
-  });
+  }, `${forca} ${some}`);
 }
 
 const NO_MUNDO = /* glsl */ `

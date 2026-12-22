@@ -94,14 +94,14 @@ export class Cacador {
         this.#volta += dt * 0.7 * this.#sentido;
         if (Math.abs(this.#volta) > 1) this.#sentido = this.#volta > 0 ? -1 : 1;
         const a = jogador.rumo + limitar(this.#volta, -1.1, 1.1) * 0.9;
-        alvo.set(j.x + Math.sin(a) * 16, j.y + 2.4 + Math.sin(this.tempo * 0.9) * 1.6, j.z + Math.cos(a) * 16);
+        alvo.set(j.x + Math.sin(a) * 13.5, j.y + 1.8 + Math.sin(this.tempo * 0.9) * 1.4, j.z + Math.cos(a) * 13.5);
         const longe = this.posicao.distanceTo(alvo);
         const ultimo = j.z > ULTIMO;
         rapidez = limitar(4 + longe * 0.75, 5, ultimo ? 15 : 12);
         if (ultimo) agilidade = 2.8;
         const naFrente = Math.abs(giroCurto(jogador.rumo, Math.atan2(this.posicao.x - j.x, this.posicao.z - j.z)));
         const d = this.posicao.distanceTo(j);
-        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 9 && d < 21) || this.#descanso < (ultimo ? -2.2 : -7))) {
+        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 9 && d < 17) || this.#descanso < (ultimo ? -2.2 : -7))) {
           this.#mudar('anuncio');
           this.aoAnunciar();
         }

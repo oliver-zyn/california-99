@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { MeshPhongMaterial, Vector3 } from 'three';
+import { molhar, molharVivo } from '../src/fases/mar/agua';
 import { COMECO, FIM, Fundo } from '../src/fases/mar/fundo';
 import type { Comandos } from '../src/motor/entrada';
 import { Sorteio } from '../src/motor/sorteio';
@@ -61,5 +62,19 @@ describe('mar', () => {
       for (let k = 0; k < 12 && fundo.empurrar(p, 0.5); k++);
       expect(p.y).toBeGreaterThan(fundo.altura(p.x, p.z) + 0.4);
     }
+  });
+});
+
+describe('materiais do mar', () => {
+  it('ajustes diferentes não dividem o mesmo programa', () => {
+    const chave = (m: MeshPhongMaterial): string => m.customProgramCacheKey();
+    const chaves = [
+      molhar(new MeshPhongMaterial()),
+      molharVivo(new MeshPhongMaterial(), 1, 0.5),
+      molharVivo(new MeshPhongMaterial(), 0.2, 2.4),
+      molharVivo(new MeshPhongMaterial(), 1.5, 2),
+    ].map(chave);
+    expect(new Set(chaves).size).toBe(4);
+    expect(chave(molharVivo(new MeshPhongMaterial(), 1, 0.5))).toBe(chaves[1]);
   });
 });

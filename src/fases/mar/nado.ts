@@ -16,9 +16,9 @@ const CRUZEIRO = 4.7;
 const FORTE = 6.4;
 const ARRANCADA = 7.5;
 const ESPERA_DA_ARRANCADA = 1.1;
-/** Segundos de fôlego no nado calmo. */
 /** Inclinação do comando todo para cima ou para baixo: mais que isso, só se vê o chão. */
 export const MAIOR_SUBIDA = 0.72;
+/** Segundos de fôlego no nado calmo. */
 export const FOLEGO = 38;
 
 /** Nado livre em três dimensões: o corpo vira devagar e a velocidade atrasa em relação a ele. */

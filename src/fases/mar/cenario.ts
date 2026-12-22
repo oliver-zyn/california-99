@@ -77,11 +77,11 @@ export function materialDoFundo(): MeshLambertMaterial {
         float ehAreia = smoothstep(0.72, 0.93, nM.y + (duna.b - 0.5) * 0.5 - (largo - 0.5) * 0.7);
         vec3 rocha = mix(vec3(0.07, 0.12, 0.13), vec3(0.38, 0.49, 0.49), smoothstep(0.22, 0.86, veio * 0.75 + largo * 0.4 - 0.08));
         rocha = mix(rocha, vec3(0.16, 0.27, 0.15), 0.55 * smoothstep(0.52, 0.72, largo));
-        vec3 chao = mix(vec3(0.10, 0.17, 0.19), vec3(0.66, 0.78, 0.75), smoothstep(0.24, 0.80, fibra * 0.8 + duna.b * 0.25));
+        vec3 chao = mix(vec3(0.15, 0.25, 0.28), vec3(0.58, 0.72, 0.72), smoothstep(0.24, 0.80, fibra * 0.8 + duna.b * 0.25));
         chao *= 0.86 + 0.28 * mix(0.5, grao.b, deLonge) + 0.3 * (pY.b - 0.5);
         // Manchas grandes de sombra e luz: sem elas o fundo vira um tapete igual até o horizonte.
         float mancha = texture2D(areia, noMundo.xz / vec2(71.0, 53.0) + 0.4).b * 0.6 + duna.b * 0.4;
-        chao *= mix(0.26, 1.16, smoothstep(0.36, 0.60, mancha));
+        chao *= mix(0.38, 1.12, smoothstep(0.36, 0.60, mancha));
         diffuseColor.rgb = mix(rocha, chao, ehAreia);`,
       )
       .replace(

@@ -8,7 +8,7 @@ export const VELOCIDADE_DA_ONDA = 10.5;
 export const DURACAO = 27;
 /** Segundos em que dá para armar o salto final. */
 export const JANELA_DO_SALTO = 2.6;
-const LONGE_DEMAIS = 24;
+const LONGE_DEMAIS = 14.5;
 
 export interface Encontro {
   tipo: 'barbatana' | 'estrela';
