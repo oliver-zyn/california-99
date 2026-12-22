@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Mesh, Path, RepeatWrapping, Shape, SphereGeometry, type Texture, TorusGeometry } from 'three';
+import { BoxGeometry, BufferAttribute, type BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Mesh, Path, RepeatWrapping, Shape, SphereGeometry, type Texture, TorusGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
@@ -133,10 +133,16 @@ const banca = () => mergeGeometries([
   pintada(new BoxGeometry(0.44, 0.05, 0.44).translate(0, 1.04, 0), '#a97d0c'),
 ]);
 
-const doMetal = () => material({ vertexColors: true, reflete: 0.25, shininess: 60, specular: '#7a82a0' });
+const doMetal = (parado: boolean) => material({ vertexColors: true, reflete: 0.25, shininess: 60, specular: '#7a82a0', balanca: parado, boia: parado, some: parado });
 
-const unirMalha = (partes: BufferGeometry[]): Mesh => {
-  const m = new Mesh(mergeGeometries(partes), doMetal());
+/** Cada peça parada na calçada balança com a própria fase, como os prédios. */
+function comFase(g: BufferGeometry, fase: number): BufferGeometry {
+  const n = g.attributes['position']!.count;
+  return g.setAttribute('mexe', new BufferAttribute(new Float32Array(n * 2).map((_, i) => (i % 2 ? 0 : fase)), 2));
+}
+
+const unirMalha = (partes: BufferGeometry[], parado = false): Mesh => {
+  const m = new Mesh(mergeGeometries(parado ? partes.map((p, i) => comFase(p, i * 2.4)) : partes), doMetal(parado));
   m.castShadow = m.receiveShadow = true;
   return m;
 };
@@ -150,15 +156,15 @@ export function criarMobiliario(rua: number, semente: number, perigos: readonly 
   const t = TRECHOS[rua]!;
   const partes: BufferGeometry[] = [];
   const formas = { hidrante, correio, parquimetro, lixeira, placa, banca };
-  const quedas = perigos.filter(p => p.tipo === 'poste' || p.tipo === 'racha' || p.tipo === 'passarela' || p.tipo === 'onibus').map(p => ({ d: p.s - t.de, folga: p.tipo === 'poste' ? 2 : p.tipo === 'racha' ? 3.4 : 7 }));
+  const quedas = perigos.filter(p => p.tipo === 'poste' || p.tipo === 'racha' || p.tipo === 'torre' || p.tipo === 'onibus').map(p => ({ d: p.s - t.de, folga: p.tipo === 'poste' ? 2 : p.tipo === 'racha' ? 3.4 : 7 }));
   const livre = (d: number, folga = 0) => quedas.every(q => Math.abs(q.d - d) > q.folga + folga) && t.rua.cruzamentos.every(c => Math.abs(c - d) > PAREDE + 1.5 + folga);
   const fim = t.rua.vira ? t.rua.comprimento : FENDA - t.de;
   for (const lado of [-1, 1] as const) {
     const beira = -lado * (MEIO_FIO + 0.62);
-    for (let d = lado > 0 ? 12 : 4; d < fim - 5; d += 23) {
-      if (livre(d)) partes.push(poste().rotateY(lado > 0 ? 0 : Math.PI).translate(-lado * POSTE.u, CALCADA, d));
+    for (let d = lado > 0 ? 12 : 4; d < fim - 5; d += 17) {
+      if (livre(d)) partes.push(poste().rotateZ(s.entre(-0.09, 0.09)).rotateX(s.entre(-0.1, 0.1)).rotateY(lado > 0 ? 0 : Math.PI).translate(-lado * POSTE.u, CALCADA, d));
     }
-    for (let d = 5; d < fim - 4; d += s.entre(3.4, 7.5)) {
+    for (let d = 5; d < fim - 4; d += s.entre(2.4, 5.2)) {
       if (!livre(d)) continue;
       const nome = s.escolher(['hidrante', 'correio', 'parquimetro', 'parquimetro', 'parquimetro', 'lixeira', 'lixeira', 'placa', 'placa', 'banca'] as const);
       const paraARua = lado > 0 ? 0 : Math.PI;
@@ -172,7 +178,7 @@ export function criarMobiliario(rua: number, semente: number, perigos: readonly 
     partes.push(semaforo(0).translate(-MEIO_FIO - 1.7, CALCADA, c - PAREDE - 0.4));
     if (!ultima) partes.push(semaforo(0).rotateY(Math.PI).scale(1, 1, -1).translate(MEIO_FIO + 1.7, CALCADA, c + PAREDE + 0.4));
   }
-  return unirMalha(partes);
+  return unirMalha(partes, true);
 }
 
 /** Cobertura, massa e letras da rosquinha, desenroladas: a volta do anel em x e a do tubo em y. */

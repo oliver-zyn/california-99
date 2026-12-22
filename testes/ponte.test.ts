@@ -1,7 +1,7 @@
 import { type InstancedMesh, Matrix4, type Scene } from 'three';
 import { expect, it } from 'vitest';
-import { chaoDoCabo, FIM, sortearPercurso, TORRES } from '../src/fases/ponte/cabo';
-import { FAIXAS } from '../src/fases/ponte/estrutura';
+import { alturaNoSalto, calcularSalto, chaoDoCabo, DESVIO, FIM, LARGURA, sortearPercurso, TORRES, xDoCabo } from '../src/fases/ponte/cabo';
+import { FAIXAS, SELA } from '../src/fases/ponte/estrutura';
 import type { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import { Transito } from '../src/fases/ponte/transito';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
@@ -32,9 +32,74 @@ it('nenhum obstáculo ou rajada fica em cima de uma torre', () => {
 it('dura o combinado no roteiro', async () => {
   const { fim, segundos, placar } = await correr('ponte', 3);
   expect(fim).toBe('concluir');
-  expect(segundos).toBeGreaterThan(60);
-  expect(segundos).toBeLessThan(120);
+  expect(segundos).toBeGreaterThan(45);
+  expect(segundos).toBeLessThan(100);
   expect(placar.estrelas).toBeGreaterThanOrEqual(3);
+}, 60_000);
+
+it('os três perigos aparecem em cada partida, com um respiro para a câmera entre eles', () => {
+  for (let semente = 1; semente <= 40; semente++) {
+    const { obstaculos, rajadas, respiros } = sortearPercurso(semente);
+    expect(rajadas.length).toBeGreaterThanOrEqual(2);
+    for (const placa of [true, false]) expect(obstaculos.filter(o => (o.tipo === 'placa') === placa).length).toBeGreaterThanOrEqual(2);
+    expect(respiros.length).toBeGreaterThanOrEqual(3);
+    for (const { de, ate } of respiros) {
+      for (const { z } of [...obstaculos, ...rajadas]) {
+        // Nada no trecho filmado de lado nem no segundo que vem depois dele.
+        expect(z < de - 4 || z > ate + 28).toBe(true);
+      }
+      // A rajada ainda sopra depois do ponto dela: já acabou quando a câmera vira.
+      for (const { z } of rajadas) expect(z < de - 30 || z > ate + 28).toBe(true);
+    }
+  }
+});
+
+it('todo salto de torre passa por cima do aço e chega ao cabo antes do próximo perigo', () => {
+  for (const t of TORRES.slice(1)) {
+    for (const vz of [15.5, 18]) {
+      for (let de = t - 20; de <= t - 5; de += 0.5) {
+        const salto = calcularSalto(de, vz);
+        for (let z = t - SELA.meia; z <= t + SELA.meia; z += 0.2) {
+          expect(alturaNoSalto(salto, z) - chaoDoCabo.altura(0, z)).toBeGreaterThan(SELA.altura);
+        }
+        expect(de + salto.alcance).toBeLessThan(t + 90);
+      }
+    }
+  }
+});
+
+it('o terceiro vão se desce pelo outro cabo', async () => {
+  const { trilha, placar } = await correr('ponte', 4);
+  expect(placar.vida).toBe(1);
+  const noVao = (n: number) => trilha.filter(p => p.z > TORRES[n]! + 100 && p.z < TORRES[n]! + 380);
+  for (const p of noVao(1)) expect(Math.abs(p.x)).toBeLessThan(1);
+  for (const p of noVao(2)) expect(Math.abs(p.x - LARGURA)).toBeLessThan(1);
+  // De um cabo ao outro ele vai pelo ar, sem salto de um quadro.
+  for (let i = 1; i < trilha.length; i++) expect(Math.abs(trilha[i]!.x - trilha[i - 1]!.x)).toBeLessThan(2.2);
+}, 60_000);
+
+it('da placa se livra quem se inclina para o lado aberto, e só ele', async () => {
+  const semente = 3;
+  const placa = sortearPercurso(semente).obstaculos.find(o => o.tipo === 'placa')!;
+  const vidaCom = async (alvo: number) => {
+    const placar = new Placar();
+    let depois = 1;
+    await correr('ponte', semente, (_, { fase, personagem }) => {
+      const { x, z } = personagem.raiz.position;
+      if (z > placa.z + 1) {
+        depois = Math.min(depois, placar.vida);
+        placar.tempo = 0;
+      }
+      if (z < placa.z - 22) return fase.piloto();
+      // `x` do corpo é -sen(a) vezes o raio do cabo.
+      const a = -(x - xDoCabo(z)) / 0.55;
+      return { x: Math.max(-1, Math.min(1, (alvo - a) * 4)) };
+    }, { placar });
+    return depois;
+  };
+  expect(await vidaCom(-placa.lado * DESVIO * 2.2)).toBe(1);
+  expect(await vidaCom(0)).toBeCloseTo(0.93);
+  expect(await vidaCom(placa.lado * DESVIO * 2.2)).toBeCloseTo(0.93);
 }, 60_000);
 
 it('quem não pula é jogado por cima das torres e chega ao fim', async () => {
@@ -97,7 +162,7 @@ it('o caminhão da chegada anda sempre para a frente e com a faixa livre, mesmo 
       antes = z;
       folga = Math.min(folga, folgaDoCaminhao(cena, z));
     }
-    return jogador > 1640 && jogador < 1700 && placar.vida > 0.65 ? { x: 1 } : fase.piloto();
+    return jogador > TORRES[3] + 145 && jogador < FIM - 30 && placar.vida > 0.65 ? { x: 1 } : fase.piloto();
   }, { placar });
   expect(placar.vida).toBeLessThan(0.75);
   expect(andou.length).toBeGreaterThan(20);

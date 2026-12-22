@@ -1,6 +1,7 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, TorusGeometry, type MeshPhongMaterial } from 'three';
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, Mesh, SphereGeometry, TorusGeometry, type MeshPhongMaterial } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { limitar, misturar } from '../../motor/contas';
+import { Sorteio } from '../../motor/sorteio';
 import { material } from './materiais';
 import { casco, pintada } from './montagem';
 import { type ModeloDeCarro, ONIBUS } from './roteiro';
@@ -323,62 +324,101 @@ function tingir(m: MeshPhongMaterial, cor: string): void {
   };
 }
 
-/** Ônibus azul da cidade, com letreiro na testa e o chassi inteiro por baixo. */
-export function criarOnibus(): Group {
-  const { hs, hu, altura } = ONIBUS;
-  const azul = '#5b7fae';
-  const claro = '#c5cfe2';
+/**
+ * Metade de um ônibus azul-marinho, com a origem no chão, no meio dela. A ponta quebrada fica aberta:
+ * chapa rasgada, piso e bancos. Por baixo, chapas de metal furadas, eixo e pneus.
+ */
+function meioOnibus(daFrente: boolean): Mesh {
+  const { hu, altura } = ONIBUS;
+  const h = ONIBUS.hs / 2;
+  const s = new Sorteio(daFrente ? 5 : 8);
+  // `fora` é a ponta inteira do ônibus; do outro lado ele rasgou.
+  const fora = daFrente ? 1 : -1;
+  const azul = '#232c50';
+  const escuro = '#141a30';
+  const claro = '#4a5676';
+  const janela = '#0b0e18';
   const p: BufferGeometry[] = [];
-  const zs = [-hs, -hs + 0.12, -hs + 0.4, ...Array.from({ length: 9 }, (_, i) => misturar(-hs + 0.8, hs - 0.8, i / 8)), hs - 0.4, hs - 0.12, hs];
+  const zs = [-h, -h * 0.8, -h * 0.4, 0, h * 0.4, h * 0.8, h - 0.4, h - 0.12, h].map(z => z * fora).sort((x, y) => x - y);
   const perfil = (z: number): [number, number][] => {
-    const ponta = Math.max(limitar((Math.abs(z) - hs + 0.4) / 0.4, 0, 1), 0) ** 2 * 0.14;
+    const ponta = limitar((z * fora - h + 0.4) / 0.4, 0, 1) ** 2 * 0.16;
     const w = hu - ponta;
-    return [[w * 0.98, 0.42], [w, 0.7], [w, 1.12], [w, 1.24], [w * 0.985, 2.3], [w * 0.97, 2.62], [w * 0.86, altura - 0.1 - ponta], [w * 0.5, altura - ponta], [0, altura + 0.03 - ponta]];
+    return [[w * 0.98, 0.42], [w, 0.7], [w, 1.12], [w, 1.3], [w * 0.985, 2.34], [w * 0.97, 2.7], [w * 0.86, altura - 0.1 - ponta], [w * 0.5, altura - ponta], [0, altura + 0.03 - ponta]];
   };
+  // A borda rasgada entra e sai conforme a altura.
+  const rasgo = Array.from({ length: 17 }, () => s.entre(-0.1, 0.55));
   p.push(casco(zs.length - 1, 16, (i, j) => {
-    const q = perfil(zs[i]!);
+    const z = zs[i]!;
+    const q = perfil(z);
     const [x, y] = j <= 8 ? q[j]! : q[16 - j]!;
-    return [j <= 8 ? x : -x, y, zs[i]!];
+    const noRasgo = z * fora < -h + 0.01;
+    return [(j <= 8 ? x : -x) * (noRasgo ? 0.94 : 1), y, noRasgo ? z + fora * rasgo[j]! : z];
   }, (_, j) => {
     const k = j < 8 ? j : 15 - j;
-    return k === 0 ? '#39506f' : k === 2 ? '#22365e' : k === 3 ? '#0f1424' : k >= 5 ? claro : azul;
+    return k === 0 ? escuro : k === 2 ? '#5a2436' : k === 3 ? janela : k >= 5 ? claro : azul;
   }));
-  // Montantes das janelas de lado.
   for (const x of [-1, 1]) {
-    for (let i = 0; i <= 8; i++) p.push(pintada(new BoxGeometry(0.05, 1.12, i === 0 || i === 8 ? 0.7 : 0.12).translate(x * (hu - 0.012), 1.78, misturar(-hs + 0.38, hs - 0.38, i / 8)), azul));
-    p.push(pintada(new BoxGeometry(0.03, 0.05, hs * 2 - 0.7).translate(x * (hu + 0.005), 2.05, 0), '#8f9bb5'));
+    for (let i = 0; i <= 4; i++) p.push(pintada(new BoxGeometry(0.05, 1.1, i === 4 ? 0.62 : 0.11).translate(x * (hu - 0.012), 1.84, fora * misturar(-h + 0.5, h - 0.34, i / 4)), azul));
+    p.push(pintada(new BoxGeometry(0.03, 0.06, h * 2 - 1).translate(x * (hu + 0.006), 1.28, fora * 0.2), CROMO));
   }
-  // Frente: para-brisa em duas folhas, letreiro, faróis e para-choque.
-  p.push(pintada(new BoxGeometry(hu * 1.86, 2.3, 0.08).translate(0, 1.62, hs - 0.01), azul));
-  p.push(pintada(new BoxGeometry(hu * 1.7, 0.98, 0.06).translate(0, 1.78, hs + 0.025), '#141a2c'));
-  p.push(pintada(new BoxGeometry(0.05, 0.98, 0.09).translate(0, 1.78, hs + 0.025), azul));
-  p.push(pintada(new BoxGeometry(hu * 1.5, 0.3, 0.07).translate(0, 2.5, hs + 0.02), '#0a0b10'));
-  p.push(pintada(new BoxGeometry(hu * 2, 0.24, 0.2).translate(0, 0.52, hs + 0.05), '#39404f'));
-  p.push(pintada(new BoxGeometry(hu * 1.86, 2.2, 0.08).translate(0, 1.6, -hs + 0.01), azul));
-  p.push(pintada(new BoxGeometry(hu * 1.4, 0.7, 0.06).translate(0, 2.0, -hs - 0.025), '#141a2c'));
-  p.push(pintada(new BoxGeometry(hu * 1.3, 0.5, 0.05).translate(0, 1.0, -hs - 0.03), '#2f3b54'));
-  p.push(pintada(new BoxGeometry(hu * 2, 0.24, 0.2).translate(0, 0.52, -hs - 0.05), '#39404f'));
+  // Por dentro da boca rasgada: escuro, piso, bancos e ferros.
+  p.push(pintada(new BoxGeometry(hu * 1.8, altura - 0.75, 0.05).translate(0, altura / 2 + 0.25, -fora * (h - 1.5)), '#05060a'));
+  p.push(pintada(new BoxGeometry(hu * 1.86, 0.08, 1.7).translate(0, 0.72, -fora * (h - 0.7)), '#2b2f3c'));
+  for (const x of [-0.8, 0.8]) for (const z of [0.5, 1.2]) p.push(pintada(new BoxGeometry(0.75, 0.75, 0.12).translate(x, 1.15, -fora * (h - z)), '#7a3f1c'));
+  for (let i = 0; i < 9; i++) {
+    const [x, y] = [s.entre(-1, 1) * hu * 0.95, s.escolher([s.entre(0.4, 0.7), s.entre(altura - 0.3, altura)])];
+    p.push(pintada(new BoxGeometry(s.entre(0.2, 0.55), 0.03, s.entre(0.4, 0.9)).rotateX(s.entre(-0.9, 0.9)).rotateZ(s.entre(-0.5, 0.5)).translate(x, y, -fora * (h + 0.05)), s.escolher([azul, '#8b93a8', '#5c6276'])));
+  }
+  const z = fora * h;
+  p.push(pintada(new BoxGeometry(hu * 1.84, 2.4, 0.08).translate(0, 1.66, z - fora * 0.01), azul));
+  p.push(pintada(new BoxGeometry(hu * 2, 0.26, 0.2).translate(0, 0.54, z + fora * 0.05), '#1a1e2b'));
+  if (daFrente) {
+    p.push(pintada(new BoxGeometry(hu * 1.74, 1.28, 0.06).translate(0, 1.78, z + 0.025), '#080a12'));
+    p.push(pintada(new BoxGeometry(0.04, 1.28, 0.09).translate(0, 1.78, z + 0.025), escuro));
+    p.push(pintada(new BoxGeometry(hu * 1.74, 0.3, 0.07).translate(0, 2.68, z - 0.02), '#0a0b10'));
+    // Letreiro de luzinhas, sem nome nenhum.
+    for (let i = 0; i < 15; i++) if (i % 5 !== 1) p.push(pintada(new BoxGeometry(0.07, s.escolher([0.09, 0.14]), 0.02).translate(-0.72 + i * 0.1, 2.68, z + 0.025), '#c8a53c'));
+    p.push(pintada(new BoxGeometry(0.62, 0.24, 0.04).translate(0, 0.92, z + 0.03), '#8f9a2e'));
+    for (const x of [-1, 1]) {
+      for (const d of [0.74, 0.96]) {
+        p.push(pintada(new CylinderGeometry(0.115, 0.115, 0.05, 16).rotateX(Math.PI / 2).translate(x * (hu * d - 0.16), 0.9, z + 0.035), CROMO));
+        p.push(pintada(new CylinderGeometry(0.09, 0.09, 0.05, 14).rotateX(Math.PI / 2).translate(x * (hu * d - 0.16), 0.9, z + 0.045), '#fffef0'));
+      }
+      p.push(pintada(new BoxGeometry(0.1, 0.46, 0.2).translate(x * (hu + 0.24), 1.95, z + 0.14), '#c9cedb'));
+      p.push(pintada(new BoxGeometry(0.28, 0.04, 0.04).translate(x * (hu + 0.1), 2.2, z + 0.1), '#1a1d27'));
+      p.push(pintada(new BoxGeometry(0.02, 0.6, 0.02).rotateZ(x * 0.7).translate(x * 0.4, 1.42, z + 0.07), '#2a2d38'));
+    }
+  } else {
+    p.push(pintada(new BoxGeometry(hu * 1.4, 0.74, 0.06).translate(0, 2.1, z - 0.025), janela));
+    p.push(pintada(new BoxGeometry(hu * 1.4, 0.7, 0.05).translate(0, 1.05, z - 0.03), '#8a4a16'));
+    for (let i = 0; i < 6; i++) p.push(pintada(new BoxGeometry(hu * 1.3, 0.03, 0.03).translate(0, 0.78 + i * 0.1, z - 0.06), '#3a2210'));
+    for (const x of [-1, 1]) p.push(pintada(new BoxGeometry(0.16, 0.34, 0.05).translate(x * (hu - 0.18), 1.2, z - 0.03), '#d1191c'));
+  }
+  // Barriga: chapas claras com furos pretos entre longarinas, eixo, tambor de ar e escapamento.
+  p.push(pintada(new BoxGeometry(hu * 1.92, 0.06, h * 1.96).translate(0, 0.47, 0), '#0b0c11'));
+  for (const x of [-0.98, 0.98]) p.push(pintada(new BoxGeometry(0.34, 0.09, h * 1.8).translate(x, 0.42, 0), '#767c8e'));
+  for (const x of [-0.42, 0.42]) p.push(pintada(new BoxGeometry(0.13, 0.24, h * 1.9).translate(x, 0.36, 0), '#3c404e'));
+  for (let i = 0; i < 6; i++) {
+    const zi = misturar(-h + 0.35, h - 0.35, i / 5);
+    p.push(pintada(new BoxGeometry(hu * 1.8, 0.11, 0.12).translate(0, 0.38, zi), '#565b6b'));
+    for (const x of [-0.98, 0.98]) p.push(pintada(new CylinderGeometry(0.1, 0.1, 0.03, 14).translate(x, 0.37, zi + 0.46), '#050508'));
+  }
+  p.push(pintada(new CylinderGeometry(0.075, 0.075, h * 1.7, 10).rotateX(Math.PI / 2).translate(0, 0.3, 0), '#9aa0b0'));
+  p.push(pintada(new CylinderGeometry(0.06, 0.06, h * 1.6, 10).rotateX(Math.PI / 2).translate(-0.62, 0.3, 0), '#70533c'));
+  const eixo = fora * (daFrente ? h - 2.1 : h - 2.2);
+  p.push(pintada(new CylinderGeometry(0.24, 0.24, 1.2, 16).rotateX(Math.PI / 2).translate(0.72, 0.36, eixo - fora * 1.7), '#8b90a2'));
+  p.push(pintada(new CylinderGeometry(0.1, 0.1, hu * 1.8, 12).rotateZ(Math.PI / 2).translate(0, 0.48, eixo), '#7d8394'));
+  p.push(pintada(new SphereGeometry(0.27, 16, 12).translate(0, 0.46, eixo), '#666a76'));
   for (const x of [-1, 1]) {
-    for (const d of [0.82, 1.02]) p.push(pintada(new CylinderGeometry(0.09, 0.09, 0.05, 14).rotateX(Math.PI / 2).translate(x * (hu * d - 0.16), 0.92, hs + 0.04), '#fffef0'));
-    p.push(pintada(new BoxGeometry(0.16, 0.26, 0.05).translate(x * (hu - 0.18), 1.1, -hs - 0.03), '#d1191c'));
-    p.push(pintada(new BoxGeometry(0.09, 0.42, 0.16).translate(x * (hu + 0.2), 1.95, hs + 0.12), '#1a1d27'));
-    p.push(pintada(new BoxGeometry(0.24, 0.04, 0.04).translate(x * (hu + 0.09), 2.12, hs + 0.08), '#1a1d27'));
+    p.push(...roda(x * (hu - 0.13), eixo, 0.52));
+    if (!daFrente) p.push(...roda(x * (hu - 0.42), eixo, 0.52));
+    // Arco da roda.
+    p.push(pintada(new CylinderGeometry(0.64, 0.64, 0.03, 22).rotateZ(Math.PI / 2).translate(x * (hu + 0.002), 0.52, eixo), PRETO));
   }
-  // Chassi: longarinas, tanque, cardã, eixos e molas. É o que se vê quando ele tomba.
-  p.push(pintada(new BoxGeometry(hu * 1.9, 0.08, hs * 1.95).translate(0, 0.46, 0), '#15161c'));
-  for (const x of [-0.45, 0.45]) p.push(pintada(new BoxGeometry(0.14, 0.2, hs * 1.85).translate(x, 0.36, 0), '#3a3d49'));
-  for (let i = 0; i < 9; i++) p.push(pintada(new BoxGeometry(hu * 1.8, 0.1, 0.09).translate(0, 0.38, misturar(-hs + 0.7, hs - 0.7, i / 8)), '#2c2e38'));
-  p.push(pintada(new CylinderGeometry(0.07, 0.07, 5.4, 10).rotateX(Math.PI / 2).translate(0, 0.3, -0.2), '#74787f'));
-  p.push(pintada(new CylinderGeometry(0.28, 0.28, 1.5, 14).rotateX(Math.PI / 2).translate(0.85, 0.38, 0.6), '#555a68'));
-  p.push(pintada(new BoxGeometry(0.9, 0.34, 1.3).translate(0, 0.32, -hs + 1.1), '#44474f'));
-  for (const z of [-hs + 2.4, hs - 2.5]) {
-    p.push(pintada(new CylinderGeometry(0.09, 0.09, hu * 1.8, 10).rotateZ(Math.PI / 2).translate(0, 0.48, z), '#5a5e6a'));
-    p.push(pintada(new SphereGeometry(0.24, 14, 10).translate(0, 0.46, z), '#666a76'));
-    for (const x of [-1, 1]) p.push(...roda(x * (hu - 0.13), z, 0.5));
-  }
-  const malha = new Mesh(mergeGeometries(p), material({ vertexColors: true, reflete: 0.5, shininess: 70, specular: '#8890b0' }));
+  const malha = new Mesh(mergeGeometries(p), material({ vertexColors: true, reflete: 0.32, shininess: 80, specular: '#9aa2c4' }));
   malha.castShadow = malha.receiveShadow = true;
-  const g = new Group();
-  g.add(malha);
-  return g;
+  return malha;
 }
+
+/** O ônibus já em duas metades: juntas, com as bocas encostadas, parecem um só. */
+export const criarOnibus = (): { frente: Mesh; tras: Mesh } => ({ frente: meioOnibus(true), tras: meioOnibus(false) });

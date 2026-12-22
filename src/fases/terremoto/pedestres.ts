@@ -3,19 +3,21 @@ import { aproximar, degrau, giroCurto, TAU } from '../../motor/contas';
 import type { Personagem } from '../../motor/personagem';
 import { Sorteio } from '../../motor/sorteio';
 import { type Figura, Gentes, type IdModelo } from '../calcada/gente';
-import { piso } from './corredor';
-import { passada, protegerACabeca, torcer } from './elenco';
+import { type Corredor, piso } from './corredor';
+import { passada, protegerACabeca, sombraDeUmLado, torcer } from './elenco';
+import { ondaEm } from './onda';
 import type { Perigo } from './roteiro';
 import { FENDA, naEsquina, noMundo, TRECHOS } from './trajeto';
 
 const MODELOS: readonly IdModelo[] = ['rapaz', 'moca_jeans', 'executivo', 'moca_saia', 'turista', 'senhor'];
-const QUANTOS = 12;
+const QUANTOS = 16;
 /** Metros atrás do jogador em que a pessoa sai da cena e nasce outra lá na frente. */
 const ATRAS = 9;
+const COLADO = 1.6;
 const DE_LADO = new Vector3(1, 0, 0);
 const DE_FRENTE = new Vector3(0, 0, 1);
 
-type Modo = 'foge' | 'vem' | 'cruza' | 'parado';
+type Modo = 'foge' | 'vem' | 'cruza' | 'parado' | 'agachado';
 
 interface Pessoa {
   figura: Figura;
@@ -45,9 +47,9 @@ export class Pedestres {
   readonly #paredes: Perigo[];
   readonly #lugar = { x: 0, z: 0, rumo: 0 };
 
-  constructor(semente: number, private readonly perigos: readonly Perigo[]) {
+  constructor(semente: number, private readonly perigos: readonly Perigo[], private readonly beirada: Corredor['beirada']) {
     this.#sorteio = new Sorteio(semente * 17 + 9);
-    this.#paredes = perigos.filter(p => p.tipo === 'passarela' || p.tipo === 'racha' || p.tipo === 'onibus' || p.tipo === 'predio');
+    this.#paredes = perigos.filter(p => p.tipo === 'torre' || p.tipo === 'racha' || p.tipo === 'onibus' || p.tipo === 'predio');
   }
 
   async carregar(cena: { add(o: Figura['raiz']): unknown }): Promise<void> {
@@ -56,6 +58,7 @@ export class Pedestres {
     for (let i = 0; i < QUANTOS; i++) {
       const figura = gentes.criar(MODELOS[i % MODELOS.length]!, this.#sorteio);
       if (!figura.corpo) continue;
+      sombraDeUmLado(figura.raiz);
       cena.add(figura.raiz);
       const p: Pessoa = { figura, corpo: figura.corpo, modo: 'foge', s: -99, u: 0, faixa: 0, y: 0, vy: 0, vs: 0, vu: 0, rumo: 0, fase: this.#sorteio.valor() * TAU, susto: 'corre', solta: false, quando: 0 };
       this.#nascer(p, 4, 6 + i * 5);
@@ -67,17 +70,18 @@ export class Pedestres {
     const r = this.#sorteio;
     const lado = r.chance(0.5) ? 1 : -1;
     p.s = jogador + longe;
-    p.faixa = p.u = lado * r.entre(7.9, 9.4);
+    p.faixa = p.u = lado * r.entre(6.3, 7.6);
     p.y = p.vy = p.vu = 0;
     p.solta = false;
     p.quando = r.entre(15, 27);
     const sorte = r.valor();
-    p.modo = sorte < 0.3 ? 'foge' : sorte < 0.52 ? 'vem' : sorte < 0.88 ? 'cruza' : 'parado';
+    p.modo = sorte < 0.22 ? 'foge' : sorte < 0.4 ? 'vem' : sorte < 0.64 ? 'cruza' : sorte < 0.76 ? 'parado' : 'agachado';
     // Na frente da câmera que filma RAY de frente ninguém atravessa.
     const naFrente = p.s > TRECHOS[1]!.de - 4 && p.s < TRECHOS[1]!.de + 42;
     if (p.modo === 'cruza' && (naFrente || this.perigos.some(o => Math.abs(o.s - p.s) < 6))) p.modo = 'foge';
     p.susto = r.escolher(['ergue', 'protege', 'corre'] as const);
     if (p.modo === 'parado' && p.susto === 'corre') p.susto = 'ergue';
+    if (p.modo === 'agachado') p.susto = 'protege';
     p.vs = p.modo === 'foge' ? r.entre(3.6, 5) : p.modo === 'vem' ? -r.entre(3.4, 4.6) : 0;
     if (p.modo === 'cruza') {
       p.vu = -lado * r.entre(4, 5);
@@ -86,8 +90,8 @@ export class Pedestres {
     p.rumo = Math.atan2(-p.vu, p.vs || -1);
   }
 
-  /** `buracos` já abertos engolem quem estiver em cima. */
-  desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[]): void {
+  /** `buracos` já abertos engolem quem estiver em cima. Quem chega colado em `lente` some, para não tapar a corrida. */
+  desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[], lente: Vector3): void {
     for (const p of this.#pessoas) {
       if (p.s < jogador.s - ATRAS || p.y < -14) this.#nascer(p, jogador.s, this.#sorteio.entre(34, 66));
       const { raiz } = p.figura;
@@ -96,8 +100,10 @@ export class Pedestres {
       if (!raiz.visible && p.s >= jogador.s + 60) continue;
       this.#andar(p, dt, jogador, buracos);
       noMundo(p.s, p.u, this.#lugar);
-      raiz.position.set(this.#lugar.x, p.y, this.#lugar.z);
+      const agacha = p.modo === 'agachado' && p.y > -0.05 ? 0.5 * p.corpo.raiz.scale.y : 0;
+      raiz.position.set(this.#lugar.x, p.y - agacha + ondaEm(this.#lugar.x, this.#lugar.z), this.#lugar.z);
       raiz.rotation.y = this.#lugar.rumo + p.rumo;
+      raiz.visible &&= Math.hypot(raiz.position.x - lente.x, raiz.position.z - lente.z) > COLADO;
       if (raiz.visible) this.#animar(p, dt);
     }
   }
@@ -125,7 +131,7 @@ export class Pedestres {
       p.solta = true;
     }
     if (p.modo === 'cruza') {
-      if (p.u * Math.sign(p.vu) > 8.6) {
+      if (p.u * Math.sign(p.vu) > 6.6) {
         p.modo = 'foge';
         p.faixa = p.u;
         p.vu = 0;
@@ -139,7 +145,8 @@ export class Pedestres {
       p.vu = aproximar(p.vu, (quer - p.u) * 3, 6, dt);
     }
     p.s += p.vs * dt;
-    p.u = Math.max(-10.5, Math.min(10.5, p.u + p.vu * dt));
+    const beira = this.beirada(p.s, Math.sign(p.u));
+    p.u = Math.max(-beira, Math.min(beira, p.u + p.vu * dt));
     // Direita da rua é −X de quem olha para +Z.
     const alvo = Math.hypot(p.vs, p.vu) > 0.8 ? Math.atan2(-p.vu, p.vs) : p.rumo;
     p.rumo += giroCurto(p.rumo, alvo) * (1 - Math.exp(-7 * dt));
@@ -149,11 +156,20 @@ export class Pedestres {
     const { corpo } = p;
     const rapidez = Math.hypot(p.vs, p.vu);
     if (p.y < -0.05) corpo.misturar({ caido: 1 }, 0.4);
-    else if (p.modo === 'parado' || (p.modo === 'cruza' && !p.solta)) corpo.misturar({ olhar_em_volta: 1 }, 0.3);
+    else if (p.modo === 'parado' || p.modo === 'agachado' || (p.modo === 'cruza' && !p.solta)) corpo.misturar({ olhar_em_volta: 1 }, 0.3);
     else passada(corpo, rapidez / corpo.raiz.scale.y);
     corpo.atualizar(dt);
     p.fase += dt;
-    if (p.susto === 'protege') protegerACabeca(corpo, 0.85);
+    if (p.modo === 'agachado' && p.y > -0.05) {
+      // De cócoras, tremendo, com os braços por cima da cabeça.
+      for (const lado of ['E', 'D'] as const) {
+        torcer(corpo, `coxa_${lado}`, DE_LADO, -1.75);
+        torcer(corpo, `canela_${lado}`, DE_LADO, 2.35);
+        torcer(corpo, `pe_${lado}`, DE_LADO, -0.55);
+      }
+      torcer(corpo, 'coluna', DE_LADO, 0.6 + Math.sin(p.fase * 19) * 0.02);
+      protegerACabeca(corpo, 1);
+    } else if (p.susto === 'protege') protegerACabeca(corpo, 0.85);
     else if (p.susto === 'ergue') {
       // Braços para o alto, sacudindo.
       const k = 0.75 + 0.25 * degrau(-1, 1, Math.sin(p.fase * 1.7));
