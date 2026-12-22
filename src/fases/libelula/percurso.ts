@@ -233,7 +233,7 @@ export function vaoEm(t: Trajeto, passagens: readonly Passagem[], s: number, alv
   const [largura, folga] = [t.largura(s), t.folga(s)];
   Object.assign(alvo, { u: 0, v: 0, largura, folga });
   for (const c of CENAS) {
-    const k = degrau(c.s0 - 30, c.s0, s) * (1 - degrau(c.s1, c.s1 + 15, s));
+    const k = degrau(c.s0 - (c.s0 > CEU ? 110 : 45), c.s0, s) * (1 - degrau(c.s1, c.s1 + 15, s));
     if (!k) continue;
     const vao = c.s0 > CEU ? VAO_NO_CEU : VAO_NA_CIDADE;
     const caminho = rota(passagens, s);

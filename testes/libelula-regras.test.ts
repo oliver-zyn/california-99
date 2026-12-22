@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CENAS } from '../src/fases/libelula/cenas';
 import { Libelula } from '../src/fases/libelula/libelula';
-import { rota, sortearPercurso } from '../src/fases/libelula/percurso';
+import { rota, sortearPercurso, vaoEm } from '../src/fases/libelula/percurso';
 import { CEU, Trajeto } from '../src/fases/libelula/trajeto';
-import { Voo } from '../src/fases/libelula/voo';
+import { SOBRA, type Vao, Voo } from '../src/fases/libelula/voo';
 import { Esfera } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
@@ -132,5 +133,31 @@ describe('voo', () => {
       rapido.passo(1 / 60, { x: 0, y: 0, tombar: false, acelerar: true });
     }
     expect(rapido.s - calmo.s).toBeGreaterThan(12);
+  });
+
+  it('quem entra na cena colado no canto é levado para o vão, sem tranco', () => {
+    const vao: Vao = { u: 0, v: 0, largura: 0, folga: 0 };
+    let [maior, fora] = [0, 0];
+    for (let semente = 1; semente <= 10; semente++) {
+      const t = new Trajeto(semente);
+      const { passagens } = sortearPercurso(t, semente);
+      for (const { s0, s1 } of CENAS) {
+        for (const [x, y, acelerar] of [[1, 1, false], [-1, 1, true], [1, -1, true], [-1, -1, false], [1, 1, true], [-1, 1, false], [1, -1, false], [-1, -1, true]] as const) {
+          const voo = new Voo(t);
+          voo.por(s0 - 140, -x * t.largura(s0 - 140), y * t.folga(s0 - 140), 36);
+          for (let i = 0; voo.s < s1 + 40; i++) {
+            const { u, v } = voo;
+            voo.passo(1 / 60, { x, y, tombar: false, acelerar }, vaoEm(t, passagens, voo.s, vao));
+            maior = Math.max(maior, (Math.hypot(voo.u - u, voo.v - v) * 60) / voo.vs);
+            if (voo.s < s0 + 10 || voo.s > s1) continue;
+            fora = Math.max(fora, Math.abs(voo.u - vao.u) - vao.largura - SOBRA, Math.abs(voo.v - vao.v) - vao.folga - SOBRA);
+          }
+        }
+      }
+    }
+    // Na diagonal a alavanca já faz 0,8 m de lado por metro de avanço.
+    expect(maior).toBeLessThan(0.85);
+    // E chega dentro do vão assim que a câmera vira.
+    expect(fora).toBeLessThan(0.5);
   });
 });

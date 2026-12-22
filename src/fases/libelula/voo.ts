@@ -19,6 +19,8 @@ export interface Vao {
   folga: number;
 }
 export const SOBRA = 5;
+/** Quando o vão se fecha sobre a libélula, ela é levada para dentro: no máximo, tantos metros por metro de avanço. */
+const CARONA = 0.55;
 
 /** Pontos do corpo que batem: x para a esquerda, y para cima, z para a frente. Os de `asa` só raspam. */
 export const CORPO: readonly { p: Vector3; raio: number; asa: boolean }[] = [
@@ -36,6 +38,12 @@ const PARA_O_LADO = 21;
 const PARA_CIMA = 16;
 /** Pressa da velocidade em chegar ao que o comando pede, por segundo. */
 const RESPOSTA = 5.2;
+
+/** Anda sem passar do limite e, se já está fora dele, volta sem tranco. */
+function conter(onde: number, velocidade: number, meio: number, limite: number, carona: number, dt: number): number {
+  const passo = Math.max(Math.abs(velocidade), carona) * dt;
+  return onde + limitar(limitar(onde + velocidade * dt, meio - limite, meio + limite) - onde, -passo, passo);
+}
 
 /** Voo da libélula ao longo do trajeto. O corpo vira na hora; a velocidade chega logo depois. */
 export class Voo {
@@ -82,8 +90,8 @@ export class Voo {
     if (foraV > 0) this.vv -= Math.sign(this.v - v) * Math.min(foraV, 6) * 26 * dt + this.vv * Math.min(1, foraV * 3 * dt);
 
     this.s += (this.vs * dt) / Math.max(0.4, 1 - t.curva(this.s) * this.u);
-    this.u = limitar(this.u + this.vu * dt, u - largura - SOBRA, u + largura + SOBRA);
-    this.v = limitar(this.v + this.vv * dt, v - folga - SOBRA, v + folga + SOBRA);
+    this.u = conter(this.u, this.vu, u, largura + SOBRA, this.vs * CARONA, dt);
+    this.v = conter(this.v, this.vv, v, folga + SOBRA, this.vs * CARONA, dt);
 
     const frente = Math.max(Math.abs(this.vs), 12);
     const alvo = misturar(limitar(c.x * 0.62 - (this.vu / PARA_O_LADO) * 0.28, -0.95, 0.95), this.#lado * TOMBADO, deLado);
