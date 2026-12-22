@@ -53,7 +53,7 @@ export class AtrasDoOmbro {
     this.#peito.set(alvo.x, this.#y + 1.35, alvo.z);
     this.#olho.set(this.#pe.x + s * p.distancia - dx, this.#y + p.altura, this.#pe.z + c * p.distancia - dz);
     const livre = Math.max(0.3, mundo.alcance(this.#peito, this.#olho, 0.2));
-    this.#livre = livre < this.#livre ? aproximar(this.#livre, livre, 22, dt) : aproximar(this.#livre, livre, 3, dt);
+    this.#livre = livre < this.#livre ? aproximar(this.#livre, livre, 11, dt) : aproximar(this.#livre, livre, 3, dt);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
     this.#olhar.set(this.#pe.x - dx, this.#y + p.mira, this.#pe.z - dz);
     camera.mirar({ posicao: this.#olho, olhar: this.#olhar, campo: p.campo, taxa: Infinity }, dt);

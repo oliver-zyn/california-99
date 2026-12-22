@@ -17,6 +17,8 @@ export interface Solido {
 const CORPO = 1.75;
 /** Degrau que o pé sobe sozinho. */
 export const DEGRAU = 0.42;
+/** Meia largura de poste e tronco. Passam num instante pela frente da câmera: desviar deles daria um tranco. */
+const FINO = 0.3;
 const CELA = 8;
 
 export interface Batida {
@@ -123,6 +125,7 @@ export class Mundo {
     const [dx, dy, dz] = [ate.x - de.x, ate.y - de.y, ate.z - de.z];
     const raio = Math.max(Math.abs(dx), Math.abs(dz)) + folga;
     this.perto((de.x + ate.x) / 2, (de.z + ate.z) / 2, raio, s => {
+      if (Math.max(s.hx, s.hz) < FINO) return;
       let [entra, sai] = [0, 1];
       const eixo = (o: number, d: number, min: number, max: number) => {
         if (Math.abs(d) < 1e-6) {
