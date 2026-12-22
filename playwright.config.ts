@@ -1,6 +1,5 @@
 import { defineConfig } from '@playwright/test';
-
-const PORTA = 3237;
+import { ENDERECO, ENDERECO_PUBLICADO, PORTA } from './testes/navegador/portas';
 
 export default defineConfig({
   testDir: 'testes/navegador',
@@ -10,7 +9,7 @@ export default defineConfig({
   workers: 2,
   reporter: [['list']],
   use: {
-    baseURL: `http://localhost:${PORTA}`,
+    baseURL: ENDERECO,
     channel: 'chrome',
     viewport: { width: 640, height: 480 },
     launchOptions: {
@@ -22,8 +21,9 @@ export default defineConfig({
       ],
     },
   },
+  // Um servidor já aberto pode ser o de outra cópia do projeto: porta ocupada é erro.
   webServer: [
-    { command: `npx vite --port ${PORTA} --strictPort`, url: `http://localhost:${PORTA}`, reuseExistingServer: !process.env['CI'] },
-    { command: `npx vite preview --port ${PORTA + 1} --strictPort`, url: `http://localhost:${PORTA + 1}`, reuseExistingServer: !process.env['CI'] },
+    { command: `npx vite --port ${PORTA} --strictPort`, url: ENDERECO, reuseExistingServer: false },
+    { command: `npx vite preview --port ${PORTA + 1} --strictPort`, url: ENDERECO_PUBLICADO, reuseExistingServer: false },
   ],
 });
