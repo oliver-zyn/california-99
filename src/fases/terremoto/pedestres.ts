@@ -1,0 +1,166 @@
+import { Vector3 } from 'three';
+import { aproximar, degrau, giroCurto, TAU } from '../../motor/contas';
+import type { Personagem } from '../../motor/personagem';
+import { Sorteio } from '../../motor/sorteio';
+import { type Figura, Gentes, type IdModelo } from '../calcada/gente';
+import { piso } from './corredor';
+import { passada, protegerACabeca, torcer } from './elenco';
+import type { Perigo } from './roteiro';
+import { FENDA, naEsquina, noMundo, TRECHOS } from './trajeto';
+
+const MODELOS: readonly IdModelo[] = ['rapaz', 'moca_jeans', 'executivo', 'moca_saia', 'turista', 'senhor'];
+const QUANTOS = 12;
+/** Metros atrás do jogador em que a pessoa sai da cena e nasce outra lá na frente. */
+const ATRAS = 9;
+const DE_LADO = new Vector3(1, 0, 0);
+const DE_FRENTE = new Vector3(0, 0, 1);
+
+type Modo = 'foge' | 'vem' | 'cruza' | 'parado';
+
+interface Pessoa {
+  figura: Figura;
+  corpo: Personagem;
+  modo: Modo;
+  s: number;
+  u: number;
+  /** Faixa da calçada para onde volta depois de desviar. */
+  faixa: number;
+  y: number;
+  vy: number;
+  vs: number;
+  vu: number;
+  rumo: number;
+  fase: number;
+  /** O que faz com os braços: ergue, protege a cabeça ou só corre. */
+  susto: 'ergue' | 'protege' | 'corre';
+  /** Já começou a atravessar, e a quantos metros do jogador começa. */
+  solta: boolean;
+  quando: number;
+}
+
+/** Gente apavorada na calçada: foge, vem na contramão, atravessa correndo ou se encolhe. Não atrapalha o jogador. */
+export class Pedestres {
+  readonly #pessoas: Pessoa[] = [];
+  readonly #sorteio: Sorteio;
+  readonly #paredes: Perigo[];
+  readonly #lugar = { x: 0, z: 0, rumo: 0 };
+
+  constructor(semente: number, private readonly perigos: readonly Perigo[]) {
+    this.#sorteio = new Sorteio(semente * 17 + 9);
+    this.#paredes = perigos.filter(p => p.tipo === 'passarela' || p.tipo === 'racha' || p.tipo === 'onibus' || p.tipo === 'predio');
+  }
+
+  async carregar(cena: { add(o: Figura['raiz']): unknown }): Promise<void> {
+    const gentes = new Gentes();
+    await gentes.carregar(MODELOS);
+    for (let i = 0; i < QUANTOS; i++) {
+      const figura = gentes.criar(MODELOS[i % MODELOS.length]!, this.#sorteio);
+      if (!figura.corpo) continue;
+      cena.add(figura.raiz);
+      const p: Pessoa = { figura, corpo: figura.corpo, modo: 'foge', s: -99, u: 0, faixa: 0, y: 0, vy: 0, vs: 0, vu: 0, rumo: 0, fase: this.#sorteio.valor() * TAU, susto: 'corre', solta: false, quando: 0 };
+      this.#nascer(p, 4, 6 + i * 5);
+      this.#pessoas.push(p);
+    }
+  }
+
+  #nascer(p: Pessoa, jogador: number, longe: number): void {
+    const r = this.#sorteio;
+    const lado = r.chance(0.5) ? 1 : -1;
+    p.s = jogador + longe;
+    p.faixa = p.u = lado * r.entre(7.9, 9.4);
+    p.y = p.vy = p.vu = 0;
+    p.solta = false;
+    p.quando = r.entre(15, 27);
+    const sorte = r.valor();
+    p.modo = sorte < 0.3 ? 'foge' : sorte < 0.52 ? 'vem' : sorte < 0.88 ? 'cruza' : 'parado';
+    // Na frente da câmera que filma RAY de frente ninguém atravessa.
+    const naFrente = p.s > TRECHOS[1]!.de - 4 && p.s < TRECHOS[1]!.de + 42;
+    if (p.modo === 'cruza' && (naFrente || this.perigos.some(o => Math.abs(o.s - p.s) < 6))) p.modo = 'foge';
+    p.susto = r.escolher(['ergue', 'protege', 'corre'] as const);
+    if (p.modo === 'parado' && p.susto === 'corre') p.susto = 'ergue';
+    p.vs = p.modo === 'foge' ? r.entre(3.6, 5) : p.modo === 'vem' ? -r.entre(3.4, 4.6) : 0;
+    if (p.modo === 'cruza') {
+      p.vu = -lado * r.entre(4, 5);
+      p.vs = r.entre(-1, 1.4);
+    }
+    p.rumo = Math.atan2(-p.vu, p.vs || -1);
+  }
+
+  /** `buracos` já abertos engolem quem estiver em cima. */
+  desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[]): void {
+    for (const p of this.#pessoas) {
+      if (p.s < jogador.s - ATRAS || p.y < -14) this.#nascer(p, jogador.s, this.#sorteio.entre(34, 66));
+      const { raiz } = p.figura;
+      // Na esquina a calçada faz a curva: ninguém entra nela.
+      raiz.visible = p.s < FENDA + 6 && !naEsquina(p.s, 1.5) && p.s < jogador.s + 75 && this.#aVista(p.s, jogador.s);
+      if (!raiz.visible && p.s >= jogador.s + 60) continue;
+      this.#andar(p, dt, jogador, buracos);
+      noMundo(p.s, p.u, this.#lugar);
+      raiz.position.set(this.#lugar.x, p.y, this.#lugar.z);
+      raiz.rotation.y = this.#lugar.rumo + p.rumo;
+      if (raiz.visible) this.#animar(p, dt);
+    }
+  }
+
+  /** A rua seguinte fica atrás dos prédios até o jogador chegar perto da esquina. */
+  #aVista(s: number, jogador: number): boolean {
+    const t = TRECHOS.findLast(o => o.de <= s) ?? TRECHOS[0]!;
+    return jogador > t.de - 34;
+  }
+
+  #andar(p: Pessoa, dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[]): void {
+    const dentro = buracos.some(b => b.meia > 0.4 && Math.abs(p.s - b.s) < b.meia - 0.15);
+    if (p.y < -0.05 || dentro) {
+      p.vy -= 14 * dt;
+      p.y += p.vy * dt;
+      return;
+    }
+    p.y = aproximar(p.y, piso(p.s, p.u), 12, dt);
+    // Diante do que barrou a rua, dá meia-volta.
+    const barra = this.#paredes.find(o => Math.abs(o.s - p.s) < 7);
+    if (barra && (barra.s - p.s) * p.vs > 0) p.vs = -p.vs;
+    // Espera na beira e só atravessa quando o jogador já pode ver.
+    if (p.modo === 'cruza' && !p.solta) {
+      if (p.s - jogador.s > p.quando) return;
+      p.solta = true;
+    }
+    if (p.modo === 'cruza') {
+      if (p.u * Math.sign(p.vu) > 8.6) {
+        p.modo = 'foge';
+        p.faixa = p.u;
+        p.vu = 0;
+        p.vs = 4.4;
+      }
+    } else {
+      // Abre caminho para quem vem correndo.
+      const [ds, du] = [p.s - jogador.s, p.u - jogador.u];
+      const perto = ds > -2 && ds < 5 && Math.abs(du) < 1.3;
+      const quer = perto ? jogador.u + (du >= 0 ? 1.5 : -1.5) : p.faixa;
+      p.vu = aproximar(p.vu, (quer - p.u) * 3, 6, dt);
+    }
+    p.s += p.vs * dt;
+    p.u = Math.max(-10.5, Math.min(10.5, p.u + p.vu * dt));
+    // Direita da rua é −X de quem olha para +Z.
+    const alvo = Math.hypot(p.vs, p.vu) > 0.8 ? Math.atan2(-p.vu, p.vs) : p.rumo;
+    p.rumo += giroCurto(p.rumo, alvo) * (1 - Math.exp(-7 * dt));
+  }
+
+  #animar(p: Pessoa, dt: number): void {
+    const { corpo } = p;
+    const rapidez = Math.hypot(p.vs, p.vu);
+    if (p.y < -0.05) corpo.misturar({ caido: 1 }, 0.4);
+    else if (p.modo === 'parado' || (p.modo === 'cruza' && !p.solta)) corpo.misturar({ olhar_em_volta: 1 }, 0.3);
+    else passada(corpo, rapidez / corpo.raiz.scale.y);
+    corpo.atualizar(dt);
+    p.fase += dt;
+    if (p.susto === 'protege') protegerACabeca(corpo, 0.85);
+    else if (p.susto === 'ergue') {
+      // Braços para o alto, sacudindo.
+      const k = 0.75 + 0.25 * degrau(-1, 1, Math.sin(p.fase * 1.7));
+      for (const [lado, x] of [['E', 1], ['D', -1]] as const) {
+        torcer(corpo, `braco_${lado}`, DE_LADO, (-2.55 + 0.25 * Math.sin(p.fase * 9 + x)) * k);
+        torcer(corpo, `braco_${lado}`, DE_FRENTE, -x * 0.28 * Math.sin(p.fase * 7 + x));
+      }
+    }
+  }
+}

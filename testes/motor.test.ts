@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { giroCurto, Mola } from '../src/motor/contas';
+import { texturaDeNuvens } from '../src/motor/efeitos/ceu';
 import { semZonaMorta } from '../src/motor/entrada';
 import { carregarCodigo, FASES, faseDepoisDe, primeiraFase } from '../src/motor/fases';
 import { Laco, PASSO } from '../src/motor/laco';
@@ -58,6 +59,23 @@ describe('sorteio', () => {
   it('ruído com período não tem emenda', () => {
     expect(ruido(0.3, 1.2, 4, 8)).toBeCloseTo(ruido(8.3, 9.2, 4, 8), 10);
     expect(fractal(0.3, 1.2, 4, 4, 8)).toBeCloseTo(fractal(8.3, 1.2, 4, 4, 8), 10);
+    // Textura mais larga que alta: cada lado fecha no seu período.
+    expect(fractal(0.3, 1.2, 4, 4, 8, 4)).toBeCloseTo(fractal(8.3, 5.2, 4, 4, 8, 4), 10);
+    expect(fractal(0.3, 1.2, 4, 4, 8, 4)).not.toBeCloseTo(fractal(4.3, 1.2, 4, 4, 8, 4), 3);
+  });
+
+  it('as nuvens do céu fecham dos quatro lados', () => {
+    const { data, width: l, height: a } = texturaDeNuvens().image as { data: Uint8Array; width: number; height: number };
+    for (const [canal, nome] of [[0, 'densidade'], [1, 'luz']] as const) {
+      /** Maior salto entre a linha `j` e a de baixo, ou entre a coluna `i` e a da direita. */
+      const salto = (n: number, um: (k: number) => number, outro: (k: number) => number) =>
+        Math.max(...Array.from({ length: n }, (_, k) => Math.abs(data[um(k) * 4 + canal]! - data[outro(k) * 4 + canal]!)));
+      const linha = (j: number) => salto(l, i => j * l + i, i => ((j + 1) % a) * l + i);
+      const coluna = (i: number) => salto(a, j => j * l + i, j => j * l + ((i + 1) % l));
+      const meio = Math.max(...[0.2, 0.4, 0.6, 0.8].flatMap(t => [linha(Math.floor(a * t)), coluna(Math.floor(l * t))]));
+      expect(linha(a - 1), nome).toBeLessThanOrEqual(meio * 1.5);
+      expect(coluna(l - 1), nome).toBeLessThanOrEqual(meio * 1.5);
+    }
   });
 });
 

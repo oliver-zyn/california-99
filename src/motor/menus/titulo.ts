@@ -14,10 +14,17 @@ import { criarCeuDosMenus, reflexoDoCeu } from './ceuDosMenus';
 import { estrela3d, letra3d } from './letras3d';
 
 const TEXTO = 'CALIFORNIA 99 ';
+/** Vão entre letras e entre palavras, na medida das letras (altura 1). */
+const VAO = 0.19;
+const ESPACO = 0.42;
+const RAIO = 1.7;
+/** Onde a largura da letra é contada: por dentro do meio, para os pés dos A não se tocarem. */
+const RAIO_DA_LARGURA = 1.44;
 
 export const vermelhoDePlastico = () =>
   new MeshPhongMaterial({
     color: '#d40d06',
+    emissive: '#4a0502',
     shininess: 40,
     specular: '#4a1c16',
     envMap: reflexoDoCeu(),
@@ -48,17 +55,23 @@ export class Titulo {
       combine: MixOperation,
       reflectivity: 0.35,
     });
-    [...TEXTO].forEach((c, i) => {
-      const letra = letra3d(c);
-      if (!letra) return;
-      const a = -(i / TEXTO.length) * Math.PI * 2;
-      const m = new Mesh(letra.geometria, prata);
-      const raio = 1.7;
-      m.position.set(-Math.sin(a) * raio, Math.cos(a) * raio, 0);
-      m.rotation.z = a;
-      m.scale.set(0.8, 0.72, 1);
-      this.#anel.add(m);
-    });
+    // Cada letra ocupa a parte do anel que a largura dela pede: o I não abre buraco e o O não aperta.
+    const letras = [...TEXTO].map(letra3d);
+    const total = letras.reduce((soma, l) => soma + (l ? l.largura + VAO : ESPACO), 0);
+    const porUnidade = (Math.PI * 2) / total;
+    let andado = 0;
+    for (const letra of letras) {
+      const passo = letra ? letra.largura + VAO : ESPACO;
+      if (letra) {
+        const a = -(andado + passo / 2) * porUnidade;
+        const m = new Mesh(letra.geometria, prata);
+        m.position.set(-Math.sin(a) * RAIO, Math.cos(a) * RAIO, 0);
+        m.rotation.z = a;
+        m.scale.set(porUnidade * RAIO_DA_LARGURA, 0.72, 1);
+        this.#anel.add(m);
+      }
+      andado += passo;
+    }
     this.#cena.add(this.#anel);
   }
 

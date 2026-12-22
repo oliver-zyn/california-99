@@ -20,24 +20,30 @@ export function texturaDeNuvens(): DataTexture {
   const l = 1024;
   const a = 512;
   const densidade = new Float32Array(l * a);
+  const altura = new Float32Array(l * a);
   for (let j = 0; j < a; j++) {
     for (let i = 0; i < l; i++) {
       const u = (i / l) * 8;
       const v = (j / a) * 4;
-      const torce = fractal(u, v, 3, 5, 8) * 0.5;
+      const torce = fractal(u, v, 3, 5, 8, 4) * 0.5;
       // Bolhas: o módulo do ruído, virado para cima, dá a borda de couve-flor.
-      const bolhas = Math.abs(fractal(u + torce, v + torce, 5, 21, 8)) * 1.5;
-      const forma = fractal(u * 0.5, v * 0.5, 2, 40, 4) * 1.5 + 0.5;
-      densidade[j * l + i] = limitar(forma * 0.8 + bolhas * 0.75 - 0.12 + fractal(u * 4, v * 4, 3, 60, 32) * 0.1, 0, 1);
+      const bolhas = Math.abs(fractal(u + torce, v + torce, 5, 21, 8, 4)) * 1.5;
+      const forma = fractal(u * 0.5, v * 0.5, 2, 40, 4, 2) * 1.5 + 0.5;
+      const h = forma * 0.8 + bolhas * 0.75 - 0.12 + fractal(u * 4, v * 4, 3, 60, 32, 16) * 0.1;
+      altura[j * l + i] = Math.max(h, 0);
+      densidade[j * l + i] = limitar(h, 0, 1);
     }
   }
-  const em = (i: number, j: number) => densidade[((j + a) % a) * l + ((i + l) % l)]!;
+  const ler = (mapa: Float32Array) => (i: number, j: number) => mapa[((j + a) % a) * l + ((i + l) % l)]!;
+  const em = ler(densidade);
+  // O miolo da nuvem é todo opaco: o relevo dele vem da altura, que não para em 1.
+  const alto = ler(altura);
   nuvens = pintarTextura(l, a, (u, v) => {
     const i = Math.round(u * l);
     const j = Math.round(v * a);
     let acima = 0;
     for (let k = 1; k <= 5; k++) acima += em(i - k * 2, j + k * 5);
-    const luz = limitar(1.08 - (acima / 5) * 0.75 + (em(i, j) - em(i - 2, j + 3)) * 1.6, 0, 1);
+    const luz = limitar(1.08 - (acima / 5) * 0.75 + (alto(i, j) - alto(i - 2, j + 3)) * 1.6, 0, 1);
     return [em(i, j), luz, 0];
   });
   return compartilhar(nuvens);
@@ -97,6 +103,9 @@ export function criarCeu(o: OpcoesCeu): Ceu {
         // As derivadas saltam onde o ângulo dá a volta: o nível de mipmap vem da direção.
         vec2 uv = vec2(atan(d.x, d.z) / 6.2831853 * repeticao + deslocar, asin(clamp(d.y, -1.0, 1.0)) * 0.42 * repeticao + 0.1);
         vec4 n = textureLod(mapa, uv, 0.0);
+        // Perto do zênite as voltas se fecham e riscariam a nuvem: ali ela vem de um plano.
+        float zenite = smoothstep(0.72, 0.9, d.y);
+        if (zenite > 0.0) n = mix(n, textureLod(mapa, d.xz * vec2(0.22, 0.44) * repeticao + vec2(deslocar + 0.37, 0.61), 0.0), zenite);
         float corte = 1.0 - cobertura;
         float densa = smoothstep(corte, corte + 0.45, n.r);
         vec3 corNuvem = mix(sombra, nuvem, n.g);

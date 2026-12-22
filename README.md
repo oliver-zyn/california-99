@@ -2,7 +2,11 @@
 
 Jogo 3D de navegador com o visual dos jogos do fim dos anos 90: snowboard, corrida, carro e outras fases pela Califórnia.
 
-Por enquanto dá para jogar a calçada, a neve, o mar, a floresta, o estúdio, a ponte, as flores e o carro. As outras fases estão a caminho.
+São onze fases, uma depois da outra: a calçada, a neve, o mar, a floresta, o estúdio, a ponte, o carro, a libélula, as flores, o terremoto e o centro da Terra.
+
+Na escolha de personagem, a primeira opção é o elenco do clipe: cada fase traz o seu. Quem escolhe RAY, BUCK, DUTCH ou MILO joga com ele em todas. Os pontos e o tempo passam de uma fase para a outra, e entre elas volta metade da vida e o relógio nunca começa com menos de três minutos. Quem perde pode tentar de novo a mesma fase, com os pontos que tinha ao entrar nela.
+
+O recorde e a última fase ficam guardados no navegador. Com uma partida guardada, o título oferece `CONTINUE` e `NEW GAME`.
 
 ## Rodar
 
@@ -28,6 +32,7 @@ Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do
 | Ação | Teclado | Controle |
 | --- | --- | --- |
 | Direção | setas ou WASD | analógico ou direcional |
+| Escolher nos menus | esquerda e direita | analógico ou direcional |
 | Pular, confirmar | espaço ou Enter | A |
 | Ação (na neve: segurar a prancha no ar; a pé: empurrar; no carro: voltar para a pista) | E | X ou B |
 | Especial (na neve: encolher e ganhar velocidade; a pé: disparar; no carro: turbo) | Shift | RT ou RB |
@@ -61,7 +66,7 @@ Copie `src/fases/exemplo` para `src/fases/<id>`. O jogo acha a pasta sozinho; n�
 export default { id: 'neve', ordem: 2, personagem: 'buck' } satisfies FichaFase;
 ```
 
-`ordem` vai de 1 a 11. Com `oculta: true` a fase só abre pelo endereço.
+`ordem` vai de 1 a 11. `personagem` é quem joga a fase quando a escolha é o elenco do clipe. Com `oculta: true` a fase só abre pelo endereço.
 
 **`index.ts`** exporta uma função que recebe o `Contexto` e devolve a `Fase`:
 
@@ -96,8 +101,11 @@ Um `miniatura.webp` quadrado na pasta aparece na árvore do carregamento.
 
 Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, `Radar`, `Malha`, `Oxigenio`, `Velocimetro`, `Esfera`, `Sismografo` e `CorteDaTerra`.
 
+`painel.bonus` aparece ao lado de quem joga e some em um segundo; `painel.aviso` fica no alto, no meio. Os dois diminuem a letra para caber, então prefira textos curtos.
+
 ### Regras que evitam surpresa
 
+- **Sem travada.** Depois de `iniciar`, o motor mostra tudo o que está em `cena`, inclusive o que está com `visible = false`, para a placa de vídeo receber malhas, texturas e programas ainda no carregamento. Crie e ponha na cena em `carregar` o que só aparece depois; o que nasce no meio da fase com material novo segura o jogo por 50 a 400 ms. O painel também é ensaiado ali, com as linhas e o instrumento que `iniciar` pediu. Acender ou criar uma luz também refaz os programas: deixe a luz acesa com força zero.
 - **Lados.** Y é para cima e o jogador olha para +Z. Por isso a direita da tela é **-X**: `mover.x` positivo diminui o X.
 - **Movimento.** `passo` tem sempre 1/60 s. Guarde a posição anterior e desenhe entre as duas com `alfa`.
 - **Cores.** A luz é calculada nos valores da tela, como nas placas da época: a cor que você escreve é a que aparece. Use `luzAmbiente` e `Sol`, de `src/motor/luz.ts`; força 1 dá a cor exata do material.
@@ -108,7 +116,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 
 ### Testar uma fase
 
-O robô de `testes/fases.test.ts` joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar ou ficar parada. O `testes/navegador/fases.spec.ts` faz o mesmo no Chrome, uma vez por fase que não seja oculta, e confere também o console e se o meio da tela não é de uma cor só. Uma fase nova entra nos dois sem editar nada.
+O robô joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar, ficar parada ou deixar algo na placa de vídeo. As corridas se dividem entre os arquivos `testes/robo-N.test.ts`, que rodam ao mesmo tempo. O `testes/jornada.test.ts` joga as fases em sequência com um placar só e confere se o tempo e a vida dão; o `testes/jornada-minimo.test.ts` faz o mesmo com quem entra em cada fase no pior caso. O `testes/navegador/fases.spec.ts` joga no Chrome, uma vez por fase que não seja oculta, e confere também o console e se o meio da tela não é de uma cor só. Uma fase nova entra em todos sem editar nada.
 
 No navegador, `?fase=neve&semente=1&quieto=1` abre direto na fase, sem música nem abertura; `&personagem=milo` troca quem joga. Em desenvolvimento, `window.__jogo` tem `estado()`, `parar(true)`, `avancar(60)`, `piloto(true)` e `capturar()`.
 
