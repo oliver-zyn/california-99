@@ -94,8 +94,10 @@ function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderM
           float treme = a.x * 0.6 + b.y * 0.5;
           float alto = olha.y / max(raso, 0.001);
           vec3 cor = mix(vec3(0.27, 0.3, 0.62), vec3(0.115, 0.125, 0.33), smoothstep(0.0, 1.1, alto));
-          vec2 onde = vec2(atan(olha.z, olha.x) * 0.477465 + treme * 0.006, clamp(alto * 0.95 + (a.y + b.x) * 0.02, 0.0, 1.0));
-          cor *= 1.0 - 0.34 * texture2D(cidade, onde).a * smoothstep(0.98, 0.7, onde.y);
+          vec2 onde = vec2(atan(olha.z, olha.x) * 0.477465 + treme * 0.0025, clamp(alto * 0.95 + (a.y + b.x) * 0.02, 0.0, 1.0));
+          float predio = 0.0;
+          for (int i = -3; i <= 3; i++) predio += texture2D(cidade, onde + vec2(float(i) * 0.0022, float(i * i) * 0.004 - 0.012)).a / 7.0;
+          cor *= 1.0 - 0.34 * predio * smoothstep(0.98, 0.7, onde.y);
           // Riscos deitados, mais finos ao longe.
           float risco = onda(p * vec2(0.55, 1.6), 21.0, vec2(0.03, 0.05)).x + 0.6 * onda(p * vec2(1.7, 0.6), 60.0, vec2(-0.02, 0.012)).y;
           cor += vec3(0.1, 0.11, 0.17) * smoothstep(0.05, 0.75, risco) + vec3(-0.03, -0.03, -0.05) * smoothstep(0.0, -0.7, risco);

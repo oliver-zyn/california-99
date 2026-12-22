@@ -41,7 +41,10 @@ const POR_BAIXO: Vista = { volta: 0, distancia: 1.1, altura: -1.15, mira: -0.5, 
 const RODA: Vista = { volta: 0.44, distancia: 3.9, altura: 0.66, mira: 0.74, adiante: 1, desvio: 0, campo: 58 };
 /** De lado e na altura da água: o carro cai, espirra e some até a borda das portas. */
 const NA_AGUA: Vista = { volta: 0.8, distancia: 5, altura: 0.75, mira: 0.7, adiante: 0.8, desvio: 0, campo: 54 };
-const NO_FUNDO: Vista = { volta: 0.6, distancia: 5.2, altura: 1.25, mira: 1.15, adiante: 0, desvio: 0.3, campo: 58 };
+/** Quase de trás e um pouco alta: as pedras do leito aparecem antes de chegar nelas. */
+const NO_FUNDO: Vista = { volta: 0.3, distancia: 5.3, altura: 1.95, mira: 1.35, adiante: 0, desvio: 0.75, campo: 58 };
+/** Enquanto o carro está raso a lente fica mais baixa, para a superfície não cortar o quadro. */
+const noFundo = (carro: Carro): Vista => ({ ...NO_FUNDO, altura: limitar(NIVEL_DO_RIO - 0.75 - carro.posicao.y, 0.7, NO_FUNDO.altura) });
 /** De baixo, contra o céu, com a rosquinha na frente. */
 const NA_ROSQUINHA: Vista = { volta: 0, distancia: 7.6, altura: 0.7, mira: 1.7, adiante: 0, desvio: 0.2, campo: 62 };
 
@@ -93,7 +96,7 @@ export class Planos {
     };
     switch (this.atual) {
       case 'corrida': {
-        if (submerso) return por('fundo', NO_FUNDO);
+        if (submerso) return por('fundo', noFundo(carro));
         if (noAr && s > RIO - 6 && s < RIO + 12) return por('agua', NA_AGUA);
         // A lente fica pouco atrás do meio do carro: ali o chão já tem de ter acabado.
         const folga = carro.posicao.y - Math.max(this.pista.chao(s - 1, carro.lugar.u), this.pista.chao(s - 2.6, carro.lugar.u));
@@ -116,13 +119,13 @@ export class Planos {
         return null;
       case 'roda':
         if (noAr && s > RIO - 6) return por('agua', NA_AGUA);
-        if (submerso) return por('fundo', NO_FUNDO);
+        if (submerso) return por('fundo', noFundo(carro));
         // Quem freia ou bate ali volta a ver a rua de cima.
         if (this.tempo > 0.8 && rapidez < 14) this.atual = 'corrida';
         return null;
       case 'agua':
         // O carro some na água antes de a lente ir atrás dele.
-        if (this.tempo > 0.75 && submerso && carro.posicao.y < NIVEL_DO_RIO - 1.9) return por('fundo', NO_FUNDO);
+        if (this.tempo > 0.75 && submerso && carro.posicao.y < NIVEL_DO_RIO - 1.9) return por('fundo', noFundo(carro));
         if (this.tempo > 0.75 && !noAr && !submerso) this.atual = 'corrida';
         return null;
       case 'fundo':
@@ -135,7 +138,7 @@ export class Planos {
     const { noAr, tempoNoAr, velocidade, lugar: { s } } = carro;
     const corrida = vistaDeCorrida(carro);
     switch (this.atual) {
-      case 'fundo': return { vista: NO_FUNDO, taxa: 4 };
+      case 'fundo': return { vista: noFundo(carro), taxa: 4 };
       case 'agua': return { vista: NA_AGUA, taxa: 4 };
       case 'roda': return { vista: RODA, taxa: 4 };
       case 'salto': {

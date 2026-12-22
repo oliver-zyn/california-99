@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
-import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
+import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
 import { Piloto } from '../src/fases/carro/piloto';
 import { Transito } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
@@ -90,7 +90,8 @@ describe('carro: planos de câmera', () => {
     const cai = quadros.filter(q => q.plano === 'agua');
     expect(cai.length).toBeGreaterThan(50);
     for (const q of cai) expect(q.alto).toBeGreaterThan(NIVEL_DO_RIO + 0.2);
-    expect(quadros.find(q => q.plano === 'fundo')!.alto).toBeLessThan(NIVEL_DO_RIO);
+    // E lá embaixo ela não volta a encostar na superfície até o carro subir a rampa.
+    for (const q of quadros.filter(({ plano, s }) => plano === 'fundo' && s < SAIDA - 45)) expect(q.alto, `s=${q.s.toFixed(0)}`).toBeLessThan(NIVEL_DO_RIO - 0.4);
   });
 
   it('volta à câmera de corrida quando o jogador volta para a pista', () => {

@@ -136,10 +136,12 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): { gru
   const fundo = new Bloco(pista);
   const [q, mat, v] = [new Quaternion(), new Matrix4(), new Vector3()];
   const pedras = [pedra(4), pedra(5), pedra(6)];
-  const deitar = (z: number, u: number, t: number, forma: number, cor: string, alto = 1) => {
+  /** As que contam para quem dirige têm um resto de luz própria: no escuro, é o que as mostra de longe. */
+  const visiveis = new Bloco(pista);
+  const deitar = (z: number, u: number, t: number, forma: number, cor: string, alto = 1, onde = fundo) => {
     pista.ponto(z, u, v);
     q.setFromAxisAngle(new Vector3(0, 1, 0), s.valor() * 6.28);
-    fundo.malha(pedras[forma % 3]!, cor, mat.compose(v, q, new Vector3(t * 1.15, t * alto, t)));
+    onde.malha(pedras[forma % 3]!, cor, mat.compose(v, q, new Vector3(t * 1.15, t * alto, t)));
   };
   for (let i = 0; i < 70; i++) {
     const lado = s.chance(0.5) ? 1 : -1;
@@ -147,10 +149,13 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): { gru
     deitar(s.entre(RIO + 46, SAIDA - 44), lado * (14.4 + t * 1.2 + s.valor() ** 1.7 * 10), t, i, s.escolher(['#22303c', '#1a2632', '#2a3a40']));
   }
   // Duas do tamanho de uma casa, uma de cada lado, e as duas baixas que ficam no caminho.
-  deitar(RIO + 98, 20.5, 7.2, 1, '#1c3038', 0.98);
-  deitar(RIO + 138, -21, 7.6, 2, '#1c3038', 0.94);
-  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#6d8890', 0.85);
-  g.add(fundo.pronto(afundar(m.rocha.clone(), luz), { projeta: false }));
+  deitar(RIO + 98, 20.5, 7.2, 1, '#3c6a78', 0.98, visiveis);
+  deitar(RIO + 138, -21, 7.6, 2, '#3c6a78', 0.94, visiveis);
+  for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#a9c4c8', 0.85, visiveis);
+  const acesa = afundar(m.rocha.clone(), luz);
+  acesa.emissive.set('#4e7f92');
+  acesa.emissiveMap = acesa.map;
+  g.add(fundo.pronto(afundar(m.rocha.clone(), luz), { projeta: false }), visiveis.pronto(acesa, { projeta: false }));
   g.add(algas(pista, s), barcos(pista));
   return { grupo: g, luz };
 }
