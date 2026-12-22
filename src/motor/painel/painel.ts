@@ -138,27 +138,33 @@ export class PainelJogo implements Painel {
   }
 
   #ensaiar(g: CanvasRenderingContext2D, largura: number): void {
-    for (const instrumento of [this.#anterior, this.#atual, this.#fila?.instrumento ?? null]) {
-      // Parado e no meio da troca, quando o quadro estreita.
-      for (const largo of [1, 0.6]) {
-        g.save();
-        g.translate(QUADRO.x, QUADRO.y);
-        g.scale(largo, 1);
-        this.#quadro(g, instrumento, 0);
-        g.restore();
+    const guardado = [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] as const;
+    if (!this.#linhas.length) this.#linhas = [['0123456789', 'ALTITUDE']];
+    this.#bonus = { detalhe: 'STAR +250', tempo: 0.05 };
+    this.#aviso = { texto: 'JUMP!', tempo: 0.3, duracao: 1 };
+    this.#cabeca = 'ray';
+    this.#cabecasVisiveis = 0.5;
+    // Entrando, meio transparente, e já firme.
+    for (const alfa of [0.5, 1]) {
+      g.globalAlpha = alfa;
+      this.#esquerda(g, 0);
+      this.#direita(g, largura, 0);
+      this.#centro(g, largura, 0);
+      for (const instrumento of [this.#anterior, this.#atual, this.#fila?.instrumento ?? null]) {
+        // Parado e no meio da troca, quando o quadro estreita.
+        for (const largo of [1, 0.6]) {
+          g.save();
+          g.translate(QUADRO.x, QUADRO.y);
+          g.scale(largo, 1);
+          this.#quadro(g, instrumento, 0);
+          g.restore();
+        }
       }
     }
-    this.#direita(g, largura, 0);
     // Os algarismos dos pontos crescem ao mudar: cada tamanho é uma imagem.
     for (let salto = 0; salto <= 4; salto++) escreverNumero(g, '9876543210', largura, 300, { ...PONTOS, altura: PONTOS.altura + salto });
     escreverNumero(g, '9876543210', largura, 400, RELOGIO);
-    Object.values(this.retratos).forEach((r, i) => g.drawImage(r, i * 100, 0, 100, 100));
-    const [bonus, aviso] = [this.#bonus, this.#aviso];
-    this.#bonus = { detalhe: 'STAR +250', tempo: 0.3 };
-    this.#aviso = { texto: 'JUMP!', tempo: 0.3, duracao: 1 };
-    this.#centro(g, largura, 0);
-    this.#bonus = bonus;
-    this.#aviso = aviso;
+    [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] = guardado;
   }
 
   linhas(linhas: readonly Linha[]): void {

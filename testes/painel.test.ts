@@ -13,7 +13,8 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
-import { CUBO, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
+import { CUBO, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
+import { Placar } from '../src/motor/placar';
 
 /** Pincel de mentira: conta os riscos e recusa número que não existe. */
 function criarPincel() {
@@ -72,6 +73,45 @@ describe('instrumentos do painel', () => {
     const vezes = riscar.mock.calls.length;
     riscar.mockRestore();
     expect(vezes).toBeLessThan(200);
+  });
+});
+
+describe('ensaio do painel no carregamento', () => {
+  const criar = () => {
+    const { conta, g } = criarPincel();
+    const tela = { width: 1920, height: 1080, getContext: () => g } as unknown as HTMLCanvasElement;
+    const painel = new PainelJogo(tela, new Placar());
+    painel.linhas([['1', 'MAX']]);
+    painel.localizar(-119, 37.6, new Oxigenio());
+    /** Quantos riscos um quadro leva. */
+    const quadro = () => {
+      const antes = conta.riscos;
+      painel.desenhar(1 / 60);
+      return conta.riscos - antes;
+    };
+    return { painel, quadro };
+  };
+
+  it('desenha escondido o que a fase vai mostrar e não deixa rastro', async () => {
+    const ensaiado = criar();
+    const direto = criar();
+    expect(ensaiado.quadro()).toBe(0);
+    const pronto = ensaiado.painel.preparar();
+    // Mais que um quadro da fase: tem também o instrumento que só entra depois, as cabeças e os letreiros.
+    const riscos = ensaiado.quadro();
+    ensaiado.quadro();
+    await pronto;
+    expect(ensaiado.quadro()).toBe(0);
+    ensaiado.painel.visivel = direto.painel.visivel = true;
+    const normal = direto.quadro();
+    expect(riscos).toBeGreaterThan(normal);
+    expect(ensaiado.quadro()).toBe(normal);
+  });
+
+  it('não prende o carregamento quando a aba está escondida e nada se desenha', async () => {
+    const { painel, quadro } = criar();
+    await painel.preparar();
+    expect(quadro()).toBe(0);
   });
 });
 
