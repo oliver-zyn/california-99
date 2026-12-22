@@ -6,6 +6,8 @@ import { LONGE, type Mapa, RAIO_DA_CLAREIRA, ehTora } from './mapa';
 export type EstadoDoLenhador = 'esperando' | 'cercando' | 'avisando' | 'investindo' | 'cansado' | 'em_volta';
 
 const ANDAR = 4.3;
+/** Correndo para fechar a roda, quando a vaga ficou longe. */
+const CORRER = 6.4;
 const RAIO = 0.42;
 /** Segundos com a motosserra no alto antes de investir. */
 export const AVISO = 0.8;
@@ -44,7 +46,7 @@ export class Turma {
       const x = this.#centro.x + Math.sin(a) * (RAIO_DA_CLAREIRA + 0.5);
       const zz = z + Math.cos(a) * (RAIO_DA_CLAREIRA + 0.5);
       this.todos.push({
-        x, z: zz, y: mapa.altura(x, zz), rumo: a + Math.PI, estado: 'esperando', tempo: 0, rapidez: 0, vaga: (i / 6) * TAU, acertou: false,
+        x, z: zz, y: mapa.altura(x, zz), rumo: a + Math.PI, estado: 'esperando', tempo: 0, rapidez: 0, vaga: ((i - 2.5) / 6) * TAU, acertou: false,
       });
     }
   }
@@ -100,9 +102,9 @@ export class Turma {
         return;
       case 'cercando': {
         const a = l.vaga + this.#tempo * 0.25;
-        ix = alvo.posicao.x + Math.sin(a) * 4.4 - l.x;
-        iz = alvo.posicao.z + Math.cos(a) * 4.4 - l.z;
-        querida = Math.min(ANDAR, Math.hypot(ix, iz) * 2);
+        ix = alvo.posicao.x + Math.sin(a) * 3.8 - l.x;
+        iz = alvo.posicao.z + Math.cos(a) * 3.8 - l.z;
+        querida = Math.min(CORRER, Math.hypot(ix, iz) * 2);
         break;
       }
       case 'avisando':

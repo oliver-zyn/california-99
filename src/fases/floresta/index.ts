@@ -33,7 +33,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 const VISTA = {
   trilha: { volta: 0.12, distancia: 3, altura: 1.8, mira: 1.2, desvio: 0.4, campo: 54 },
   fuga: { volta: 0.52, distancia: 5.4, altura: 2.6, mira: 1.05, desvio: 0.2, campo: 60 },
-  roda: { volta: 0.15, distancia: 5, altura: 2.5, mira: 1.1, desvio: 0.3, campo: 58 },
+  roda: { volta: 0.3, distancia: 3.9, altura: 2.1, mira: 1.1, desvio: 0.3, campo: 58 },
   mina: { volta: 0, distancia: 4.3, altura: 2.3, mira: 1.25, desvio: 0.25, campo: 62 },
   voo: { volta: 0.25, distancia: 5.6, altura: 1.4, mira: 1.7, desvio: 0.3, campo: 60 },
 } satisfies Record<string, Vista>;
@@ -600,7 +600,7 @@ export default function floresta(ctx: Contexto): Fase {
 
   function filmarTopo(dt: number): void {
     const k = degrau(0, 3.6, tempo);
-    v.set(visto.x + misturar(0.9, -0.55, k), visto.y + misturar(2.6, 1.75, k), visto.z - misturar(4.4, 3.1, k));
+    v.set(visto.x + misturar(0.9, -0.55, k), visto.y + misturar(2.6, 1.7, k), visto.z - misturar(4.4, 2.35, k));
     w.set(visto.x + misturar(0.2, 0.35, k), visto.y + 1.25, visto.z + 1);
     camera.mirar({ posicao: v, olhar: w, campo: 54, taxa: 3.2 }, dt);
   }
