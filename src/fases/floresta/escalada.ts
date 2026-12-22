@@ -102,6 +102,9 @@ export class Escalada {
       if (antes + 1.75 <= t.h && this.h + 1.75 > t.h) {
         this.h = t.h - 1.75;
         this.saltando = 0;
+      } else if (antes >= t.h && this.h < t.h) {
+        this.h = t.h;
+        this.escorregando = 0;
       } else if (this.h < t.h && this.h + 1.75 > t.h) this.a = t.a + (Math.sign(lado || 1) * 0.62) / raio;
     }
     this.#derrubarGalhos(dt, raio);
