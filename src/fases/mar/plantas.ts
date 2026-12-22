@@ -15,8 +15,8 @@ import {
 import { TAU, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { GRADE, molhar } from './agua';
-import { BAIA, FENDA, FIM, FLORESTA, type Fundo } from './fundo';
+import { molhar } from './agua';
+import { BAIA, FENDA, FIM, FLORESTA, type Fundo, NAUFRAGIO } from './fundo';
 
 /** Fita em pé, de altura 1, com `tiras` lâminas cruzadas. */
 function fita(tiras: number, partes: number, largura: number): BufferGeometry {
@@ -48,6 +48,13 @@ function fita(tiras: number, partes: number, largura: number): BufferGeometry {
   return g;
 }
 
+/** As lâminas afinam e somem entre a lente e o jogador, e também coladas na lente: nenhuma o esconde. */
+const ABRE = /* glsl */ `
+  vec3 ateEle = quem - cameraPosition;
+  float noCaminho = clamp(dot(daCamera, ateEle) / max(dot(ateEle, ateEle), 0.01), 0.0, 1.0);
+  diffuseColor.a *= smoothstep(0.7, 1.9, length(vViewPosition)) * smoothstep(0.75, 1.35, length(daCamera - ateEle * noCaminho));
+  #include <alphatest_fragment>`;
+
 /** Balanço de planta presa no chão: a ponta vai mais longe e atrasa em relação à base. */
 const BALANCO = /* glsl */ `
   float alto = instanceMatrix[1][1];
@@ -55,13 +62,13 @@ const BALANCO = /* glsl */ `
   float fase = raizDaPlanta.x * 0.21 + raizDaPlanta.z * 0.17;
   float h = position.y;
   float dobra = h * h * alto;
-  // A corrente deita as altas, e cada pé cede um tanto.
-  vec2 vai = vec2(0.34, 0.20) * dobra * inclina * (0.55 + 0.6 * fract(fase * 3.7));
-  vai += vec2(sin(tempo * 0.75 + fase - h * 2.6), cos(tempo * 0.6 + fase * 1.3 - h * 2.2)) * dobra * 0.075;
-  vai += vec2(sin(tempo * 1.7 + fase * 3.0 - h * 7.0), 0.0) * h * 0.1;`;
+  // A corrente deita todas para o mesmo lado; a base cede pouco e a ponta chega por último.
+  vec2 vai = vec2(0.93, 0.36) * (0.16 * h + 0.50 * h * h) * alto * inclina * (0.85 + 0.3 * fract(fase * 3.7));
+  vai += vec2(0.93, 0.36) * sin(tempo * 0.62 + fase - h * 2.8) * dobra * 0.07;
+  vai += vec2(-0.36, 0.93) * sin(tempo * 0.47 + fase * 1.7 - h * 3.4) * dobra * 0.05;`;
 
 function materialDePlanta(textura: ReturnType<typeof pintarTextura>, inclina: number, corte = 0.4): MeshLambertMaterial {
-  return molhar(new MeshLambertMaterial({ map: textura, alphaTest: corte, side: DoubleSide }), p => {
+  return molhar(new MeshLambertMaterial({ map: textura, alphaTest: corte, alphaToCoverage: true, side: DoubleSide }), p => {
     p.uniforms['inclina'] = { value: inclina };
     p.vertexShader = p.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float tempo, inclina;')
@@ -70,15 +77,11 @@ function materialDePlanta(textura: ReturnType<typeof pintarTextura>, inclina: nu
         `${BALANCO}
         vec4 noLugar = instanceMatrix * vec4(transformed, 1.0);
         noLugar.xz += vai;
-        noLugar.y -= dot(vai, vai) / max(alto, 0.5) * 0.35;
+        noLugar.y -= dot(vai, vai) / max(alto, 0.5) * 0.45;
         vec4 mvPosition = modelViewMatrix * noLugar;
         gl_Position = projectionMatrix * mvPosition;`,
       );
-    p.fragmentShader = p.fragmentShader.replace(
-      '#include <alphatest_fragment>',
-      `#include <alphatest_fragment>
-      if (smoothstep(1.2, 4.6, length(vViewPosition)) < ${GRADE}) discard;`,
-    );
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 quem;').replace('#include <alphatest_fragment>', ABRE);
   });
 }
 
@@ -104,29 +107,31 @@ function plantar(
 
 type Planta = Parameters<typeof plantar>[2][number];
 
-/** Feixe de fios compridos que se desfaz nas beiras, como as algas do clipe. */
-const pintarFios = () =>
-  pintarTextura(128, 512, (u, v) => {
-    const torto = Math.sin(v * 9) * 0.05 + Math.sin(v * 23 + 1) * 0.025;
-    const x = (u - 0.5 + torto) * 2;
-    const fio = ruido(u * 26 + torto * 30 + Math.sin(v * 14) * 0.6, v * 7, 5) * 0.6 + ruido(u * 60 + v * 9, v * 16, 7) * 0.4;
-    // Farto no meio do comprimento, um caule na base e fiapos na ponta.
-    const farto = 0.16 + 0.8 * Math.sin(Math.min(1, v * 1.5 + 0.04) * Math.PI * 0.5) * (1 - v ** 2.4 * 0.75);
-    const dentro = 1 - Math.abs(x) / farto;
-    const a = limitar(dentro * 1.5 + fio * 1.5 - 0.35, 0, 1) * limitar((1 - v) * 14, 0, 1);
-    const luz = 0.62 + fio * 0.75 + v * 0.25;
-    return [0.13 * luz, 0.36 * luz, 0.24 * luz, a];
+/** Lâminas compridas que se sobrepõem, cada uma com a sua curva. A transparência cai macia na beira. */
+function pintarLaminas(largura: number, quantas: number, grosso: [number, number], semente: number) {
+  const s = new Sorteio(semente);
+  const laminas = Array.from({ length: quantas }, (_, i) => ({
+    meio: (i + s.entre(0.2, 0.8)) / quantas, topo: s.entre(0.55, 0.99), torto: s.entre(-0.10, 0.10), onda: s.entre(0.006, 0.022),
+    ritmo: s.entre(4, 9), fase: s.valor() * TAU, grosso: s.entre(...grosso), luz: s.entre(0.45, 1.15),
+  }));
+  return pintarTextura(largura, 512, (u, v) => {
+    let [a, luz] = [0, 0.6];
+    for (const l of laminas) {
+      if (v >= l.topo) continue;
+      const t = v / l.topo;
+      const x = l.meio + l.torto * v * v + Math.sin(v * l.ritmo + l.fase) * l.onda;
+      const largo = l.grosso * Math.min(1, 0.35 + t * 3) * (1 - t ** 3 * 0.92);
+      const d = Math.abs(u - x) / largo;
+      if (d >= 1.5) continue;
+      const forma = limitar((1.5 - d) * 1.6, 0, 1);
+      if (forma < a) continue;
+      a = forma;
+      luz = l.luz * (0.55 + 0.5 * v + 0.25 * limitar(1 - d * 3, 0, 1)) * (0.88 + 0.24 * ruido(u * 40, v * 30, semente));
+    }
+    // Presas no chão e soltas no alto.
+    return [0.16 * luz, 0.38 * luz, 0.24 * luz, a * limitar((1 - v) * 20, 0, 1)];
   });
-
-/** Fita larga de borda ondulada e nervura no meio. */
-const pintarFitas = () =>
-  pintarTextura(64, 512, (u, v) => {
-    const x = (u - 0.5) * 2 + Math.sin(v * 11) * 0.16;
-    const largo = (0.52 + 0.12 * Math.sin(v * 46) + 0.05 * Math.sin(v * 97)) * Math.min(1, v * 7 + 0.12) * Math.sqrt(limitar((1 - v) * 3.2, 0, 1));
-    const t = Math.abs(x) / Math.max(largo, 0.01);
-    const luz = 0.68 + 0.5 * ruido(u * 12, v * 60, 8) * 0.6 + 0.35 * limitar(1 - t * 6, 0, 1) + 0.25 * limitar(t - 0.6, 0, 1);
-    return [0.20 * luz, 0.46 * luz, 0.20 * luz, t < 1 ? 1 : 0];
-  });
+}
 
 const pintarCapim = () => {
   const s = new Sorteio(19);
@@ -144,41 +149,97 @@ const pintarCapim = () => {
   });
 };
 
-/** Algas compridas em touceiras e capim no chão. */
+/** Cortinas de algas ao fundo, touceiras soltas mais à frente e capim no chão. */
 export function criarAlgas(fundo: Fundo): Group {
   const grupo = new Group();
   const s = new Sorteio(fundo.semente * 7 + 1);
+  const cortinas: Planta[] = [];
   const fios: Planta[] = [];
-  const fitas: Planta[] = [];
   const capim: Planta[] = [];
+  const por = (lista: Planta[], x: number, z: number, alto: number, largo: number, giro: number, tom: number) => {
+    const y = fundo.altura(x, z) - 0.4;
+    // Na boca e na mata a ponta não chega à superfície.
+    lista.push({ x, y, z, giro, alto: Math.min(alto, -8 - y), largo, tom });
+  };
+  /** Camadas de cortina dos dois lados, cada vez mais densas longe do caminho. */
+  const cortina = (de: number, ate: number, quantas: number, alto: [number, number], folga: number) => {
+    for (let i = 0; i < quantas; i++) {
+      const z = s.entre(de, ate);
+      const lado = i % 2 ? 1 : -1;
+      const largo = fundo.meiaLargura(z);
+      const x = fundo.centro(z) + lado * misturar(largo * 0.4, largo + 1, s.valor() ** 0.7);
+      if (Math.abs(x - fundo.caminho(z)) < folga) continue;
+      por(cortinas, x, z, s.entre(...alto), s.entre(2.6, 4.2), s.entre(-0.55, 0.55), s.entre(0.5, 1.05));
+    }
+  };
   const touceira = (de: number, ate: number, quantas: number, alto: [number, number], folga: number) => {
     for (let i = 0; i < quantas; i++) {
       const meio = fundo.semear(s, de, ate, 0);
       if (Math.abs(meio.x - fundo.caminho(meio.z)) < folga) continue;
-      const lista = s.chance(0.62) ? fios : fitas;
-      for (let k = lista === fios ? s.inteiro(3, 6) : s.inteiro(5, 9); k > 0; k--) {
-        const x = meio.x + s.entre(-1.3, 1.3);
-        const z = meio.z + s.entre(-1.3, 1.3);
-        const y = fundo.altura(x, z) - 0.3;
-        const h = Math.min(s.entre(...alto) * (lista === fios ? 1 : 0.7), -1.5 - y);
-        lista.push({ x, y, z, giro: s.valor() * TAU, alto: h, largo: (lista === fios ? 0.55 : 0.24) * s.entre(0.8, 1.25) * (0.7 + h / 22), tom: s.entre(0.6, 1.3) });
+      for (let k = s.inteiro(2, 4); k > 0; k--) {
+        por(fios, meio.x + s.entre(-1.2, 1.2), meio.z + s.entre(-1.2, 1.2), s.entre(...alto), s.entre(0.5, 0.95), s.valor() * TAU, s.entre(0.7, 1.3));
       }
     }
   };
-  touceira(-10, FENDA - 6, 44, [6, 13], 3);
-  touceira(BAIA + 14, FLORESTA, 34, [6, 13], 5);
-  touceira(FLORESTA, FIM - 44, 42, [8, 17], 3.4);
+  cortina(-4, FENDA, 18, [8, 13], 7);
+  cortina(NAUFRAGIO + 8, FLORESTA, 40, [9, 15], 9);
+  cortina(FLORESTA, FIM + 2, 110, [12, 20], 5.5);
+  touceira(-10, FENDA, 9, [5, 9], 4.5);
+  touceira(NAUFRAGIO + 6, FLORESTA, 16, [6, 12], 4);
+  touceira(FLORESTA, FIM - 40, 16, [8, 15], 3.4);
   // No fim abre uma clareira: é ali que se monta no tubarão.
-  touceira(FIM - 44, FIM - 4, 16, [7, 13], 8);
-  for (let i = 0; i < 2600; i++) {
-    const l = fundo.semear(s, -14, FIM, 1);
+  touceira(FIM - 40, FIM - 4, 9, [7, 12], 7);
+  for (let i = 0; i < 2400; i++) {
+    const l = s.chance(0.25) ? fundo.semear(s, -14, BAIA - 2, 1) : fundo.semear(s, NAUFRAGIO, FIM, 1);
     if (ruido(l.x / 7, l.z / 7, fundo.semente + 70) < 0) continue;
     capim.push({ ...l, y: l.y - 0.08, alto: s.entre(0.4, 1.25), largo: s.entre(0.4, 0.9), tom: s.entre(0.6, 1.3) });
   }
-  grupo.add(plantar(fita(2, 14, 1), materialDePlanta(pintarFios(), 1, 0.45), fios));
-  grupo.add(plantar(fita(1, 14, 1), materialDePlanta(pintarFitas(), 0.8, 0.5), fitas));
-  grupo.add(plantar(fita(3, 3, 0.9), materialDePlanta(pintarCapim(), 0.7), capim));
+  grupo.add(plantar(fita(1, 16, 1), materialDePlanta(pintarLaminas(512, 26, [0.008, 0.021], 5), 1), cortinas));
+  grupo.add(plantar(fita(2, 16, 1), materialDePlanta(pintarLaminas(128, 6, [0.03, 0.075], 11), 1), fios));
+  grupo.add(plantar(fita(3, 3, 0.9), materialDePlanta(pintarCapim(), 0.6), capim));
   return grupo;
+}
+
+/** Pedaços de alga soltos na água aberta. Sem chão nem parede, são eles que mostram a velocidade e o giro. */
+export function criarFiapos(fundo: Fundo, quantos = 64): InstancedMesh {
+  const s = new Sorteio(fundo.semente * 23 + 4);
+  const mapa = pintarTextura(64, 256, (u, v) => {
+    const x = (u - 0.5 + Math.sin(v * 5) * 0.1) * 2;
+    const farto = 0.62 * Math.sin(Math.PI * limitar(v * 1.04, 0, 1)) ** 0.7;
+    const fio = ruido(u * 16, v * 5, 5) * 0.55 + ruido(u * 34, v * 11, 7) * 0.35;
+    const luz = 0.55 + fio * 0.5;
+    return [0.12 * luz, 0.30 * luz, 0.22 * luz, limitar((1 - Math.abs(x) / Math.max(farto, 0.01)) * 1.5 + fio * 1.2 - 0.1, 0, 1)];
+  });
+  const material = molhar(new MeshLambertMaterial({ map: mapa, alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide }), p => {
+    p.vertexShader = p.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float tempo;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float f = instanceMatrix[3].x + instanceMatrix[3].z * 0.7;
+        transformed.x += sin(position.y * 4.0 + tempo * 0.8 + f) * 0.22;
+        transformed.z += (position.y - 0.5) * (position.y - 0.5) * 0.5 + sin(position.y * 3.0 - tempo * 0.6 + f) * 0.12;`,
+      );
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 quem;').replace('#include <alphatest_fragment>', ABRE);
+  });
+  const malha = new InstancedMesh(fita(1, 10, 1), material, quantos);
+  const q = new Quaternion();
+  const r = new Quaternion();
+  const cor = new Color();
+  for (let i = 0; i < quantos; i++) {
+    const comprido = i % 4 === 0;
+    const z = s.entre(BAIA + 2, NAUFRAGIO + 14);
+    const lado = s.chance(0.5) ? 1 : -1;
+    const x = fundo.caminho(z) + lado * s.entre(comprido ? 4 : 1.5, 20);
+    // Deitados para o mesmo lado das algas do chão, cada um a seu modo.
+    q.setFromAxisAngle(CIMA, s.entre(-0.5, 0.5)).multiply(r.setFromAxisAngle(FRENTE, -s.entre(0.7, 1.25)));
+    const alto = comprido ? s.entre(7, 12) : s.entre(1.4, 3.2);
+    const largo = comprido ? s.entre(0.4, 0.7) : alto * s.entre(0.16, 0.28);
+    malha.setMatrixAt(i, new Matrix4().compose(new Vector3(x, s.entre(-43, -22), z), q, new Vector3(largo, alto, largo)));
+    malha.setColorAt(i, cor.setScalar(s.entre(0.8, 1.5)));
+  }
+  malha.frustumCulled = false;
+  return malha;
 }
 
 /** Folhas largas e grossas que brotam das paredes da fenda, de um verde aceso contra a pedra escura. */
@@ -225,24 +286,24 @@ export function criarFolhas(fundo: Fundo): InstancedMesh {
       )
       // A folha é fina: a luz de cima passa por ela.
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * 0.34;\n#include <opaque_fragment>');
-  });
+  }, '', 0.24);
   const s = new Sorteio(fundo.semente * 11 + 3);
   const lugares: Matrix4[] = [];
   const cores: number[] = [];
   const cor = new Color();
   const q = new Quaternion();
   const tomba = new Quaternion();
-  for (let i = 0; i < 46; i++) {
-    const z = misturar(FENDA - 4, BAIA + 6, s.valor());
+  for (let i = 0; i < 40; i++) {
+    const z = misturar(FENDA + 2, BAIA - 3, s.valor());
     const lado = s.chance(0.5) ? 1 : -1;
-    const y = fundo.altura(fundo.centro(z), z) + s.entre(1, 11);
+    const y = fundo.altura(fundo.centro(z), z) + s.entre(1, 8);
     const tufo = s.inteiro(2, 4);
     for (let k = 0; k < tufo; k++) {
-      const [zz, yy] = [z + s.entre(-0.8, 0.8), Math.min(-2, y + s.entre(-0.9, 0.9))];
+      const [zz, yy] = [z + s.entre(-0.8, 0.8), y + s.entre(-0.9, 0.9)];
       const x = fundo.centro(zz) + lado * (fundo.parede(zz, yy, lado) + 0.35);
       q.setFromAxisAngle(CIMA, -lado * Math.PI * 0.5 + s.entre(-0.7, 0.7));
       q.multiply(tomba.setFromAxisAngle(LADO, s.entre(-0.75, 0.35)));
-      const t = s.entre(0.4, 0.85);
+      const t = s.entre(0.4, 0.95);
       lugares.push(new Matrix4().compose(new Vector3(x, yy, zz), q, new Vector3(t, t, t)));
       cor.set('#5f9a1c').lerp(new Color('#a5c832'), s.valor()).multiplyScalar(s.entre(0.65, 1.05));
       cores.push(cor.r, cor.g, cor.b);
@@ -273,8 +334,8 @@ export function criarNaufragio(fundo: Fundo): InstancedMesh {
   const pecas: Matrix4[] = [];
   const q = new Quaternion();
   const r = new Quaternion();
-  for (const [z0, lado] of [[BAIA + 38, 1], [BAIA + 74, -1]] as const) {
-    const x0 = fundo.caminho(z0) + lado * 7;
+  for (const [z0, lado] of [[NAUFRAGIO + 14, 1], [NAUFRAGIO + 29, -1]] as const) {
+    const x0 = fundo.caminho(z0) + lado * 6;
     const rumo = s.entre(-0.5, 0.5);
     const [c, n] = [Math.cos(rumo), Math.sin(rumo)];
     const no = (a: number, b: number) => [x0 + a * c + b * n, z0 - a * n + b * c] as const;

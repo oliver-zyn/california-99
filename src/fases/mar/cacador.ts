@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar } from '../../motor/contas';
 import type { Sorteio } from '../../motor/sorteio';
-import { BAIA, FIM, FLORESTA, type Fundo, type Pedra } from './fundo';
+import { BAIA, FIM, FLORESTA, type Fundo, type Pedra, TETO } from './fundo';
 import type { Nadador } from './nado';
 
 export type EstadoDoTubarao = 'longe' | 'ronda' | 'anuncio' | 'investida' | 'passou' | 'tonto';
@@ -17,6 +17,8 @@ const TRAVA = 6;
 const CORPO = 1.15;
 const VELOCIDADE_DO_ATAQUE = 11.5;
 export const ANUNCIO = 1.15;
+/** Altura em que ele espera, na água aberta. */
+const NIVEL = -31;
 /** Daqui em diante, o próximo ataque é o último. */
 const ULTIMO = FIM - 40;
 
@@ -56,8 +58,13 @@ export class Cacador {
     private readonly sorteio: Sorteio,
   ) {
     this.#volta = sorteio.valor() * TAU;
-    const z = BAIA + 58;
-    this.posicao.set(fundo.centro(z) + 14, fundo.altura(fundo.centro(z), z) + 13, z);
+    const z = BAIA + 44;
+    this.posicao.set(fundo.centro(z) + 14, NIVEL, z);
+  }
+
+  /** Nenhum ataque pelos próximos segundos: dá para a câmera sair de trás do jogador. */
+  get calmo(): boolean {
+    return this.estado === 'longe' || (this.estado === 'ronda' && this.#descanso > 1.6);
   }
 
   get focinho(): Vector3 {
@@ -89,10 +96,10 @@ export class Cacador {
       case 'longe': {
         // Passeia pela baía até o jogador chegar.
         this.#volta += dt * 0.35;
-        const z = BAIA + 58;
-        alvo.set(this.fundo.centro(z) + Math.sin(this.#volta) * 17, -14, z + Math.cos(this.#volta) * 15);
+        const z = BAIA + 44;
+        alvo.set(this.fundo.centro(z) + Math.sin(this.#volta) * 17, NIVEL, z + Math.cos(this.#volta) * 15);
         rapidez = 5;
-        if (j.z > BAIA + 12) this.#mudar('ronda');
+        if (j.z > BAIA + 10) this.#mudar('ronda');
         break;
       }
       case 'ronda': {
@@ -182,7 +189,7 @@ export class Cacador {
     this.velocidade.lerp(rota, 1 - Math.exp(-(this.estado === 'investida' ? 5 : 2.4) * dt));
     this.posicao.addScaledVector(this.velocidade, dt);
     this.fundo.empurrar(this.posicao, 1.2);
-    this.posicao.y = Math.min(this.posicao.y, -1.8);
+    this.posicao.y = Math.min(this.posicao.y, TETO + 1);
     // Na investida, só quem arrancou é jogado para o lado; os outros são mordidos.
     const rente = this.estado === 'investida' ? jogador.desdeArrancada < 0.9 : this.estado === 'passou' || this.estado === 'ronda';
     if (rente) this.#afastarJogador(dt, jogador);

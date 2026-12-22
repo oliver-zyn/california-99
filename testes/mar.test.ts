@@ -12,17 +12,18 @@ function dentroDoMar(semente: number, trilha: Corrida['trilha']): void {
     if (p.z > FIM + 6) continue;
     expect(p.z).toBeGreaterThan(COMECO - 2);
     expect(Math.abs(p.x - fundo.centro(p.z))).toBeLessThan(fundo.meiaLargura(p.z) + 9);
-    // A posição é a dos pés, que giram a 1 m do quadril.
-    expect(p.y).toBeGreaterThan(fundo.altura(p.x, p.z) - 1.3);
+    // A posição é a dos pés, que giram a 1 m do quadril: na beira de um degrau, vale o chão mais baixo ao lado.
+    const chao = Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => fundo.altura(p.x + x!, p.z + z!)));
+    expect(p.y).toBeGreaterThan(chao - 1.3);
   }
 }
 
 describe('mar', () => {
-  it.each([11, 12, 13])('dura de 60 a 120 s na semente %i, com estrelas e pontos', async semente => {
+  it.each([11, 12, 13])('dura de 45 a 110 s na semente %i, com estrelas e pontos', async semente => {
     const { fim, segundos, placar, trilha } = await correr('mar', semente);
     expect(fim).toBe('concluir');
-    expect(segundos).toBeGreaterThan(60);
-    expect(segundos).toBeLessThan(120);
+    expect(segundos).toBeGreaterThan(45);
+    expect(segundos).toBeLessThan(110);
     expect(placar.estrelas).toBeGreaterThanOrEqual(3);
     expect(placar.vida).toBeGreaterThan(0.3);
     semTravar(trilha);
