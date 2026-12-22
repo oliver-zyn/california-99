@@ -81,7 +81,7 @@ export function sortearMata(semente: number): Mata {
 
   // Espinhos ao lado do caminho, nunca nele inteiro: dá para passar pelo outro lado ou pular.
   const espinheiros: Espinheiro[] = [];
-  for (let z = 34; z < FIM - 16; z += s.entre(13, 21)) {
+  for (let z = 34; z < FIM - 16; z += z < BORDA ? s.entre(13, 20) : s.entre(8, 13)) {
     const lado = s.chance(0.5) ? 1 : -1;
     espinheiros.push({ x: caminho(z, semente) + lado * s.entre(1.3, 2.3), z, raio: s.entre(0.75, 1.1) });
   }

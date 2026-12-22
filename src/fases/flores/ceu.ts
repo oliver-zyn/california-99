@@ -24,7 +24,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TAU, degrau, limitar } from '../../motor/contas';
+import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, Sorteio } from '../../motor/sorteio';
 
@@ -120,22 +120,19 @@ export function criarDirigivel(): Group {
     const k = 0.7 + 0.1 * (1 - gomo * gomo) + 0.05 * fractal(u * 8, v * 8, 3, 5, 8) - costura - anel;
     return [k * 0.96, k * 0.98, k * 1.06];
   });
-  const casco = new Mesh(new LatheGeometry(perfil, 48).rotateX(-Math.PI / 2), new MeshPhongMaterial({ map: gomos, shininess: 26, specular: '#6a7090', emissive: '#26337a' }));
+  const casco = new Mesh(new LatheGeometry(perfil, 48).rotateX(-Math.PI / 2), new MeshPhongMaterial({ map: gomos, shininess: 26, specular: '#6a7090', emissive: '#10183a' }));
   g.add(casco);
   // O painel acompanha a barriga e os lados: quem cai vê de cima, quem olha de baixo também.
-  const cartaz = pintarTextura(512, 128, (u, v) => {
-    const borda = u < 0.012 || u > 0.988 || v < 0.05 || v > 0.95;
+  const cartaz = pintarTextura(1024, 256, (u, v) => {
     const [x, y] = [(u - 0.17) * 4, v - 0.5];
-    const a = Math.atan2(x, y);
-    const r = Math.hypot(x, y);
-    const ponta = 0.36 * (Math.cos(Math.PI / 5) / Math.cos(((a + TAU) % (TAU / 5)) - Math.PI / 5)) * 0.62;
-    const quina = Math.abs((((a + TAU) / TAU) * 5) % 1 - 0.5) * 2;
-    const estrela = r < 0.16 + 0.24 * quina ** 1.6 && r < 0.42 && ponta > 0;
-    const listra = u > 0.36 && u < 0.95 && Math.abs(((v - 0.14) * 4.2) % 1 - 0.5) < 0.24 && v > 0.14 && v < 0.86 && u - 0.36 < 0.6 - Math.floor((v - 0.14) * 4.2) * 0.11;
-    if (borda) return [0.75, 0.95, 0.98];
-    if (estrela) return [0.95, 0.98, 1];
-    if (listra) return [0.1, 0.42, 0.55];
-    return [0.24, 0.68, 0.76];
+    const quina = Math.abs((((Math.atan2(x, y) + TAU) / TAU) * 5) % 1 - 0.5) * 2;
+    const estrela = degrau(0.012, -0.012, Math.hypot(x, y) - 0.16 - 0.24 * quina ** 1.6);
+    // Três listras, cada uma mais curta que a de cima.
+    const linha = (v - 0.14) * 4.2;
+    const listra = v > 0.14 && v < 0.86 ? degrau(0.27, 0.21, Math.abs((linha % 1) - 0.5)) * degrau(0.355, 0.362, u) * degrau(0.957, 0.95, u + Math.floor(linha) * 0.11) : 0;
+    const borda = 1 - degrau(0, 0.05, Math.min(u * 4, (1 - u) * 4, v, 1 - v) - 0.02);
+    const pinta = (fundo: number, traco: number, claro: number) => misturar(misturar(misturar(fundo, traco, listra), claro, estrela), claro, borda * 0.8);
+    return [pinta(0.24, 0.1, 0.93), pinta(0.68, 0.42, 0.97), pinta(0.76, 0.55, 1)];
   });
   const material = new MeshLambertMaterial({ map: cartaz, side: 2 });
   for (const lado of [-1, 1]) {

@@ -129,10 +129,10 @@ export default function flores(ctx: Contexto): Fase {
     return alvo.set(o.x + Math.sin(o.rumo) * falta, o.y, o.z + Math.cos(o.rumo) * falta);
   }
 
-  /** Distância até bater: negativa por dentro. Devolve em `fora` a direção de saída, no plano. */
-  function encostar(o: Perigo, fora: Vector2): number {
+  /** Distância de um ponto até bater: negativa por dentro. Devolve em `fora` a direção de saída, no plano. */
+  function encostar(o: Perigo, x: number, y: number, z: number, fora: Vector2): number {
     lugarDoPerigo(o, posicao.y, w);
-    const [dx, dy, dz] = [posicao.x - w.x, posicao.y + QUADRIL - w.y, posicao.z - w.z];
+    const [dx, dy, dz] = [x - w.x, y - w.y, z - w.z];
     const [s, c] = [Math.sin(o.rumo), Math.cos(o.rumo)];
     const comprido = dx * s + dz * c;
     const lado = dx * c - dz * s;
@@ -200,7 +200,7 @@ export default function flores(ctx: Contexto): Fase {
     for (const o of ceuSorteado.perigos) {
       const falta = posicao.y - o.y;
       if (falta > 12 || falta < -14) continue;
-      const distancia = encostar(o, p2);
+      const distancia = encostar(o, posicao.x, posicao.y + QUADRIL, posicao.z, p2);
       if (distancia < 0) {
         if (protegido <= 0) {
           bater(o, p2);
@@ -520,6 +520,15 @@ export default function flores(ctx: Contexto): Fase {
       v.set(x - vel.x * 0.03, y + 4.9 + k * 0.8, z - 1.35 - vel.z * 0.03);
       w.set(x + 0.55 - vel.x * 0.02, y - 1, z - 0.32 - vel.z * 0.02);
       if (momento === 'desmaio') v.y += tempo * 5;
+      // Raspando no dirigível, a câmera escorrega por fora do casco em vez de entrar nele.
+      const [cx, cz] = [v.x, v.z];
+      const olhado = w.clone();
+      for (const o of ceuSorteado.perigos) {
+        if (o.tipo !== 'dirigivel' || Math.abs(o.y - v.y) > DIRIGIVEL.raio + 3) continue;
+        const dentro = encostar(o, cx, v.y, cz, p2) - 1.1;
+        if (dentro < 0) v.set(cx - p2.x * dentro, v.y, cz - p2.y * dentro);
+      }
+      w.copy(olhado);
       return camera.mirar({ posicao: v, olhar: w, campo: 62 + k * 12, rolagem: vel.x * 0.006, taxa: Infinity }, dt);
     }
     if (momento === 'pouso') {
@@ -531,7 +540,9 @@ export default function flores(ctx: Contexto): Fase {
         const alto = misturar(4.9, 11, degrau(0, 0.5, t)) - 8.3 * degrau(0.55, 1, t) - 0.55 * limitar(caiu / DEITADO, 0, 1);
         const a = Math.PI + 1.9 * degrau(0, 1, tempo / (dura + DEITADO));
         v.set(x + Math.sin(a) * alto * 0.2, Math.max(y - QUADRIL * degrau(0.7, 1, t) + alto, 1.2), z + Math.cos(a) * alto * 0.2);
-        w.set(x, Math.max(y - QUADRIL * degrau(0.7, 1, t), 0.2), z);
+        // Mira um pouco à esquerda dele, para o corpo não ficar atrás do painel.
+        const fora = alto * 0.13 * degrau(0, 0.3, t);
+        w.set(x - Math.cos(a) * fora, Math.max(y - QUADRIL * degrau(0.7, 1, t), 0.2), z + Math.sin(a) * fora);
         return camera.mirar({ posicao: v, olhar: w, campo: 60, taxa: tempo < 0.2 ? 5 : 9, taxaOlhar: 20 }, dt);
       }
       if (tempo - dt < dura + DEITADO + 0.05) camera.cortar();
@@ -711,7 +722,11 @@ export default function flores(ctx: Contexto): Fase {
         const veiculo = veiculos[i];
         if (!veiculo) return;
         veiculo.visible = Math.abs(y - o.y) < 900 && y > 40;
-        if (veiculo.visible) lugarDoPerigo(o, y, veiculo.position);
+        if (!veiculo.visible) return;
+        lugarDoPerigo(o, y, veiculo.position);
+        // Depois de passar pela asa ele fica embaixo dela: por um instante o avião taparia a tela.
+        const acima = o.y - y;
+        if (o.tipo === 'aviao' && acima > 0.4 && acima < 8 && Math.hypot(veiculo.position.x - visto.x, veiculo.position.z - visto.z) < 11) veiculo.visible = false;
       });
       let bando = 0;
       for (const o of ceuSorteado.perigos) {
