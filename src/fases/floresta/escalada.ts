@@ -1,0 +1,141 @@
+import { Vector3 } from 'three';
+import { aproximar, degrau, limitar } from '../../motor/contas';
+import type { Sorteio } from '../../motor/sorteio';
+import type { Mapa } from './mapa';
+
+/** Altura em que o tronco acaba e a copa se abre. */
+export const TOPO = 27;
+export const VOLTA = 1.25;
+/** Do eixo do corpo à casca. */
+const FOLGA = 0.4;
+const SUBIDA = 1.55;
+
+export interface Toco {
+  h: number;
+  /** Ângulo no tronco: 0 é a face de quem chega, positivo vai para a direita da tela. */
+  a: number;
+  comprimento: number;
+}
+
+export interface Queda {
+  h: number;
+  a: number;
+  velocidade: number;
+  /** Segundos de estalo antes de cair. */
+  aviso: number;
+  passou: boolean;
+}
+
+/** Raio do tronco da árvore que se escala, a `h` metros do chão. O desenho usa a mesma conta. */
+export const raioDaGigante = (h: number) =>
+  1.15 * (1 - 0.42 * degrau(12, TOPO, h)) + 0.85 * Math.exp(-Math.max(0, h) / 14) + 0.75 * Math.exp(-Math.max(0, h) / 0.9);
+
+/** Subida no tronco: mãos e pés na casca, saltos para cima, tocos no caminho e galhos que caem. */
+export class Escalada {
+  h = 0;
+  a = 0;
+  /** Velocidade para cima neste passo, para acertar a animação. */
+  ritmo = 0;
+  saltando = 0;
+  escorregando = 0;
+  protegido = 0;
+  readonly tocos: Toco[] = [];
+  readonly quedas: Queda[] = [];
+  aoSaltar: () => void = () => undefined;
+  aoAvisar: (queda: Queda) => void = () => undefined;
+  aoAcertar: () => void = () => undefined;
+  #espera = 0;
+  #proxima = 1.2;
+
+  constructor(
+    private readonly mapa: Mapa,
+    private readonly sorteio: Sorteio,
+  ) {
+    let lado = sorteio.chance(0.5) ? 1 : -1;
+    for (const h of [8.5, 12, 15.5, 19, 22]) {
+      this.tocos.push({ h: h + sorteio.entre(-0.5, 0.5), a: lado * sorteio.entre(0.1, 0.4), comprimento: sorteio.entre(0.9, 1.6) });
+      lado = -lado;
+    }
+  }
+
+  agarrar(posicao: Vector3): void {
+    const { gigante } = this.mapa;
+    this.a = limitar(Math.atan2(gigante.x - posicao.x, gigante.z - posicao.z), -VOLTA, VOLTA);
+    this.h = 0.4;
+    this.saltando = 0.45;
+  }
+
+  /** Lugar do corpo colado na casca. */
+  ponto(saida: Vector3, h = this.h, a = this.a): Vector3 {
+    const { gigante } = this.mapa;
+    const r = raioDaGigante(h) + FOLGA;
+    const chao = this.mapa.altura(gigante.x, gigante.z);
+    return saida.set(gigante.x - Math.sin(a) * r, chao + h, gigante.z - Math.cos(a) * r);
+  }
+
+  passo(dt: number, c: { x: number; y: number; pular: boolean }): void {
+    this.protegido = Math.max(0, this.protegido - dt);
+    this.#espera = Math.max(0, this.#espera - dt);
+    const raio = raioDaGigante(this.h) + FOLGA;
+    const antes = this.h;
+    if (this.escorregando > 0) {
+      this.escorregando -= dt;
+      this.h = Math.max(0.5, this.h - 3.4 * dt);
+    } else if (this.saltando > 0) {
+      this.saltando -= dt;
+      this.h += 4.4 * dt;
+    } else {
+      this.h += (c.y >= 0 ? c.y * SUBIDA : c.y * 1.1) * dt;
+      if (c.pular && this.#espera <= 0) {
+        this.saltando = 0.45;
+        this.#espera = 0.95;
+        this.aoSaltar();
+      }
+    }
+    this.h = Math.max(0.4, this.h);
+    this.a = limitar(this.a + (c.x * 1.7 * dt) / raio, -VOLTA, VOLTA);
+
+    for (const t of this.tocos) {
+      const lado = (this.a - t.a) * raio;
+      if (Math.abs(lado) > 0.62) continue;
+      // A cabeça bate no toco por baixo; por cima, ele serve de apoio.
+      if (antes + 1.75 <= t.h && this.h + 1.75 > t.h) {
+        this.h = t.h - 1.75;
+        this.saltando = 0;
+      } else if (antes >= t.h && this.h < t.h) {
+        this.h = t.h;
+        this.escorregando = 0;
+      } else if (this.h < t.h && this.h + 1.75 > t.h) this.a = t.a + (Math.sign(lado || 1) * 0.62) / raio;
+    }
+    this.#derrubarGalhos(dt, raio);
+    this.ritmo = aproximar(this.ritmo, (this.h - antes) / dt, 12, dt);
+  }
+
+  #derrubarGalhos(dt: number, raio: number): void {
+    this.#proxima -= dt;
+    if (this.#proxima <= 0 && this.h > 5 && this.h < TOPO - 5) {
+      this.#proxima = this.sorteio.entre(2.1, 3.1);
+      // Nunca na beirada: entre um toco e a beirada não haveria para onde fugir.
+      const queda = { h: this.h + 11, a: limitar(this.a + this.sorteio.entre(-0.25, 0.25), -0.6, 0.6), velocidade: 0, aviso: 0.85, passou: false };
+      this.quedas.push(queda);
+      this.aoAvisar(queda);
+    }
+    for (const q of this.quedas) {
+      if (q.aviso > 0) {
+        q.aviso -= dt;
+        continue;
+      }
+      q.velocidade += 13 * dt;
+      q.h -= q.velocidade * dt;
+      if (q.passou || q.h > this.h + 1.8) continue;
+      q.passou = true;
+      if (Math.abs(q.a - this.a) * raio < 0.66 && this.protegido <= 0) {
+        this.escorregando = 0.75;
+        this.saltando = 0;
+        this.protegido = 2;
+        this.aoAcertar();
+      }
+    }
+    while (this.quedas[0] && this.quedas[0].h < -3) this.quedas.shift();
+  }
+}

@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Group, type Object3D, Scene, type Vector3 } from 'three';
 import { expect } from 'vitest';
 import { PENHASCO, Relevo } from '../src/fases/neve/relevo';
 import { CameraJogo } from '../src/motor/camera';
@@ -6,6 +6,7 @@ import type { Acao, Comandos, Entrada } from '../src/motor/entrada';
 import { carregarCodigo } from '../src/motor/fases';
 import { Fisica, prepararFisica } from '../src/motor/fisica';
 import { PASSO } from '../src/motor/laco';
+import type { Instrumento } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Personagem } from '../src/motor/personagem';
 import { Placar } from '../src/motor/placar';
@@ -36,6 +37,8 @@ export interface Corrida {
   placar: Placar;
   /** Posição do personagem a cada décimo de segundo. */
   trilha: { x: number; y: number; z: number }[];
+  /** Avisos grandes do painel, na ordem: `+10 SEC`, `-2 SEC`. */
+  avisos: string[];
 }
 
 export interface Partida {
@@ -43,6 +46,9 @@ export interface Partida {
   cena: Scene;
   fisica: Fisica;
   personagem: Personagem;
+  placar: Placar;
+  /** O radar ou medidor que a fase pôs no painel. */
+  instrumento: Instrumento | null;
 }
 
 /** Joga a fase inteira sem navegador: com o piloto dela ou com os comandos de `mandar`. `opcoes` troca peças do contexto. */
@@ -59,9 +65,23 @@ export async function correr(
   const camera = new CameraJogo();
   const personagem = new Personagem('buck');
   let fim: Corrida['fim'] = 'tempo';
+  let instrumento: Instrumento | null = null;
+  const avisos: string[] = [];
   const contexto: Contexto = {
     cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
-    painel: PAINEL_NULO, som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: true,
+    // Anota e repassa: há teste que espia o `PAINEL_NULO`.
+    painel: {
+      ...PAINEL_NULO,
+      aviso(...a) {
+        avisos.push(a[0]);
+        PAINEL_NULO.aviso(...a);
+      },
+      localizar(...a) {
+        instrumento = a[2];
+        PAINEL_NULO.localizar(...a);
+      },
+    },
+    som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: true,
     ...opcoes,
     congelar() {},
     concluir: () => (fim = 'concluir'),
@@ -73,7 +93,7 @@ export async function correr(
   const trilha: Corrida['trilha'] = [];
   let passos = 0;
   for (; passos < 60 * 240 && fim === 'tempo'; passos++) {
-    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, personagem }) : fase.piloto());
+    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, personagem, placar, instrumento }) : fase.piloto());
     fisica.passo();
     fase.passo(PASSO);
     if (placar.passo(PASSO)) fim = 'falhar';
@@ -84,7 +104,7 @@ export async function correr(
   }
   fase.encerrar();
   fisica.liberar();
-  return { fim, segundos: passos * PASSO, placar, trilha };
+  return { fim, segundos: passos * PASSO, placar, trilha, avisos };
 }
 
 /** Nunca mais de 6 s no mesmo lugar, e sempre numa posição que existe. */
@@ -94,6 +114,28 @@ export function semTravar(trilha: Corrida['trilha']): void {
     const [a, b] = [trilha[i - 60]!, trilha[i]!];
     expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(1);
   }
+}
+
+/**
+ * Quantas vezes algo em cena não começou o passo de onde o anterior o deixou. Entre dois passos a fase desenha no meio
+ * do caminho: quem para de receber passo e guarda o ponto antigo fica tremendo entre os dois num monitor rápido.
+ */
+export function vigiarTremida(): { olhar(partida: Partida): void; tremidas: number } {
+  const vistos = new Map<Object3D, Vector3>();
+  return {
+    tremidas: 0,
+    olhar({ fase, cena }) {
+      fase.desenhar(0, 0);
+      for (const [o, onde] of vistos) {
+        const d = o.visible ? o.position.distanceTo(onde) : 0;
+        // Mais que isso é alguém posto em outro lugar, de propósito.
+        if (d > 0.002 && d < 0.3) this.tremidas++;
+      }
+      vistos.clear();
+      fase.desenhar(1, 0);
+      for (const o of cena.children) if (o.visible && o instanceof Group) vistos.set(o, o.position.clone());
+    },
+  };
 }
 
 /** Na descida da neve: nunca longe da pista nem por baixo da montanha. */
