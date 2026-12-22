@@ -20,10 +20,14 @@ import type { Elenco } from '../modelos';
 import { escrever, escreverNumero } from '../painel/fonte';
 import type { Personagem } from '../personagem';
 import { fractal } from '../sorteio';
-import { type IdPersonagem, PERSONAGENS } from '../tipos';
+import { type Escolha, type IdPersonagem, PERSONAGENS } from '../tipos';
 import { criarCeuDosMenus } from './ceuDosMenus';
 
-const ORDEM: IdPersonagem[] = ['ray', 'buck', 'dutch', 'milo'];
+const GENTE: IdPersonagem[] = ['ray', 'buck', 'dutch', 'milo'];
+export const ORDEM: readonly Escolha[] = ['elenco', ...GENTE];
+const FACES = 4;
+/** Os quatro juntos: lado, frente e quem é. RAY na frente, como na abertura do clipe. */
+const JUNTOS: [number, number, IdPersonagem][] = [[-0.93, 0, 'dutch'], [-0.3, 0.2, 'ray'], [0.33, 0, 'buck'], [0.95, 0.12, 'milo']];
 const L = 3.05;
 const A = 2.39;
 /** Distância do eixo até a face da frente. */
@@ -68,13 +72,16 @@ function cetim(claro: (u: number, v: number) => number): MeshBasicMaterial {
   return new MeshBasicMaterial({ map: mapa });
 }
 
-/** Escolha de personagem: prisma vermelho de quatro faces que gira de um para o outro. */
+/** Escolha de quem joga: prisma vermelho que gira de um para o outro. A face que chega recebe a próxima opção. */
 export class Selecao {
   indice = 0;
   readonly #cena = new Scene();
   readonly #camera = new PerspectiveCamera(30, 1, 0.1, 100);
   readonly #prisma = new Group();
-  readonly #gente: Personagem[];
+  readonly #faces: Group[];
+  /** Quem aparece em cada opção, na mesma ordem de `ORDEM`. */
+  readonly #opcoes: { grupo: Group; gente: Personagem[] }[];
+  #face = 0;
   readonly #ceu = criarCeuDosMenus();
   #angulo = 0;
   #de = 0;
@@ -91,7 +98,7 @@ export class Selecao {
     const painel = cetim((u, v) => degrau(0.35, 1.1, u * 0.85 + (1 - v) * 0.55 - 0.1) * 0.85 + 0.05);
     const abas = { '-1': cetim(() => 0.95), '1': cetim((u, v) => degrau(0.6, 1.4, u + 1 - v) * 0.4) };
     const linha = new MeshBasicMaterial({ color: '#ffb36a' });
-    this.#gente = ORDEM.map((id, i) => {
+    this.#faces = Array.from({ length: FACES }, (_, i) => {
       const face = new Group();
       face.rotation.y = (i * Math.PI) / 2;
       const frente = new Mesh(quadrilatero([[-L / 2, -A / 2, R], [L / 2, -A / 2, R], [L / 2, A / 2, R], [-L / 2, A / 2, R]]), painel);
@@ -108,24 +115,35 @@ export class Selecao {
       const borda = new Mesh(moldura(2.74, 2.17, 0.17, 0.011), linha);
       borda.position.z = R + 0.004;
       face.add(borda);
-      const p = elenco.criar(id);
-      p.raiz.position.set(0, -0.9, R + 0.36);
-      p.raiz.scale.setScalar(0.92);
-      p.tocar(PERSONAGENS[id].toca, { transicao: 0 });
-      face.add(p.raiz);
       this.#prisma.add(face);
-      return p;
+      return face;
+    });
+    this.#opcoes = ORDEM.map(quem => {
+      const grupo = new Group();
+      const por = (id: IdPersonagem, x: number, z: number, tamanho: number) => {
+        const p = elenco.criar(id);
+        p.raiz.position.set(x, -0.9, R + 0.36 + z);
+        p.raiz.scale.setScalar(tamanho);
+        p.tocar(PERSONAGENS[id].toca, { transicao: 0 });
+        grupo.add(p.raiz);
+        return p;
+      };
+      const gente = quem === 'elenco' ? JUNTOS.map(([x, z, id]) => por(id, x, z, 0.8)) : [por(quem, 0, 0, 0.92)];
+      return { grupo, gente };
     });
     this.#cena.add(this.#prisma);
   }
 
-  get atual(): IdPersonagem {
+  get atual(): Escolha {
     return ORDEM[this.indice]!;
   }
 
-  iniciar(quem?: IdPersonagem): void {
-    if (quem) this.indice = ORDEM.indexOf(quem);
-    this.#angulo = this.#de = -(this.indice * Math.PI) / 2;
+  iniciar(quem: Escolha = this.atual): void {
+    this.indice = ORDEM.indexOf(quem);
+    this.#face = 0;
+    this.#angulo = this.#de = 0;
+    for (const { grupo } of this.#opcoes) grupo.removeFromParent();
+    this.#faces[0]!.add(this.#opcoes[this.indice]!.grupo);
     this.#giro = 1;
     this.#tempo = 0;
     this.#contagem = 0;
@@ -137,7 +155,13 @@ export class Selecao {
     if (this.#escolhido) return;
     this.#de = this.#prisma.rotation.y;
     this.#angulo -= (lado * Math.PI) / 2;
+    const saindo = this.#opcoes[this.indice]!.grupo;
     this.indice = (this.indice + lado + ORDEM.length) % ORDEM.length;
+    this.#face = (this.#face + lado + FACES) % FACES;
+    const chegando = this.#opcoes[this.indice]!.grupo;
+    // Só quem sai e quem chega ficam no prisma: as outras faces giram vazias.
+    for (const { grupo } of this.#opcoes) if (grupo !== saindo && grupo !== chegando) grupo.removeFromParent();
+    this.#faces[this.#face]!.add(chegando);
     this.#giro = 0;
     this.#contagem = 0;
     this.#aceso = { lado, tempo: 0.28 };
@@ -145,12 +169,12 @@ export class Selecao {
 
   confirmar(): void {
     this.#escolhido = true;
-    this.#gente[this.indice]!.tocar('vitoria', { transicao: 0.12 });
+    for (const p of this.#opcoes[this.indice]!.gente) p.tocar('vitoria', { transicao: 0.12 });
     this.#tempo = 10;
   }
 
   soltar(): void {
-    this.#gente[this.indice]!.tocar(PERSONAGENS[this.atual].toca, { transicao: 0 });
+    for (const p of this.#opcoes[this.indice]!.gente) p.tocar(PERSONAGENS[p.id].toca, { transicao: 0 });
   }
 
   desenhar(renderer: WebGLRenderer, g: CanvasRenderingContext2D, aspecto: number, dt: number): void {
@@ -163,10 +187,10 @@ export class Selecao {
     const entra = 1 - saidaCubica(limitar(this.#tempo / 0.6, 0, 1));
     this.#prisma.position.set(0, 0, -R - recuo - entra * 9);
     this.#prisma.rotation.x = entra * 1.1;
-    this.#gente.forEach((p, i) => {
-      const visivel = i === this.indice || this.#giro < 1;
-      p.raiz.visible = visivel;
-      if (visivel) p.atualizar(dt);
+    this.#opcoes.forEach(({ grupo, gente }, i) => {
+      if (!grupo.parent) return;
+      if (i !== this.indice && this.#giro >= 1) grupo.removeFromParent();
+      else for (const p of gente) p.atualizar(dt);
     });
     this.#ceu.material.uniforms['deslocar']!.value = 0.4 + this.#tempo * 0.012;
     const camera = this.#camera;
@@ -192,9 +216,10 @@ export class Selecao {
       peso: 1.45,
       relevo: 'rgba(20,24,110,.55)',
     });
-    const ficha = PERSONAGENS[this.atual];
+    const { atual } = this;
+    const nome = atual === 'elenco' ? 'ALL FOUR' : PERSONAGENS[atual].nome;
     if (this.#giro > 0.55) {
-      escrever(g, ficha.nome, 720, 922, { altura: 70, cor: '#ffffff', alinhar: 'centro', peso: 1.6, relevo: 'rgba(20,24,110,.6)' });
+      escrever(g, nome, 720, 922, { altura: 70, cor: '#ffffff', alinhar: 'centro', peso: 1.6, relevo: 'rgba(20,24,110,.6)' });
     }
     for (const [lado, x] of [[-1, 125], [1, 1310]] as const) {
       const aceso = this.#aceso.lado === lado && this.#aceso.tempo > 0;
@@ -210,6 +235,11 @@ export class Selecao {
       g.stroke();
     }
     if (this.#giro < 0.7) return;
+    if (atual === 'elenco') {
+      escrever(g, 'EACH STAGE PICKS ITS OWN', 720, 1012, { altura: 25, cor: '#e4e8ff', alinhar: 'centro', peso: 1.15, relevo: 'rgba(20,24,110,.6)' });
+      return;
+    }
+    const ficha = PERSONAGENS[atual];
     const t = saidaCubica(this.#contagem);
     const [talento, forca, folego, agilidade, carisma, ritmo] = ficha.atributos;
     const claro = '#ffe3dc';

@@ -23,6 +23,7 @@ import { criarCeu } from '../efeitos/ceu';
 import { luzAmbiente } from '../luz';
 import type { Elenco } from '../modelos';
 import type { Personagem } from '../personagem';
+import { prepararCena } from '../preparo';
 import { type IdPersonagem, PERSONAGENS } from '../tipos';
 import { CUBO } from './painel';
 
@@ -31,17 +32,23 @@ interface Plano {
   camera: [number, number, number];
   alvo: [number, number, number];
   campo: number;
+  /** Segundos até a próxima face. */
+  dura: number;
 }
 
+/** Cortes de perto, como no clipe: rosto e ombros, mãos no instrumento, costas, e de vez em quando o corpo. */
 const PLANOS: Plano[] = [
-  { quem: 'milo', camera: [1.5, 1.2, 1.5], alvo: [0.05, 1.22, 0.1], campo: 42 },
-  { quem: 'ray', camera: [-0.35, 1.6, 1.35], alvo: [0, 1.52, 0], campo: 40 },
-  { quem: 'buck', camera: [-1.05, 1.75, -0.95], alvo: [0.05, 1.5, 0.15], campo: 42 },
-  { quem: 'dutch', camera: [0.4, 0.9, 2.5], alvo: [0, 1.05, 0], campo: 46 },
-  { quem: 'milo', camera: [0.3, 1.05, 1.05], alvo: [0.12, 1.1, 0.15], campo: 38 },
-  { quem: 'buck', camera: [0.9, 1.45, 1.4], alvo: [0, 1.42, 0.1], campo: 40 },
-  { quem: 'ray', camera: [1.2, 1.35, 1.9], alvo: [0, 1.25, 0], campo: 44 },
-  { quem: 'dutch', camera: [-0.9, 1.65, 1.1], alvo: [0, 1.45, 0], campo: 42 },
+  { quem: 'milo', camera: [0.58, 1.24, 1.0], alvo: [0.03, 1.33, 0.08], campo: 40, dura: 3 },
+  { quem: 'ray', camera: [-0.22, 1.6, 0.98], alvo: [0.02, 1.5, 0], campo: 38, dura: 3.4 },
+  { quem: 'buck', camera: [-0.62, 1.5, -0.66], alvo: [0.04, 1.32, 0.12], campo: 42, dura: 2.6 },
+  { quem: 'milo', camera: [0.28, 1.12, 0.72], alvo: [0.02, 1.08, 0.12], campo: 42, dura: 2.4 },
+  { quem: 'dutch', camera: [0.46, 1.06, 0.98], alvo: [0.02, 1.24, 0.06], campo: 40, dura: 3 },
+  { quem: 'ray', camera: [0.75, 1.42, -0.85], alvo: [0, 1.34, 0], campo: 42, dura: 2.6 },
+  { quem: 'buck', camera: [0.5, 1.2, 1.2], alvo: [0.02, 1.34, 0.12], campo: 38, dura: 3 },
+  { quem: 'dutch', camera: [-0.18, 0.98, 0.85], alvo: [-0.02, 0.98, 0.1], campo: 42, dura: 2.4 },
+  { quem: 'ray', camera: [0.55, 1.5, 0.9], alvo: [0, 1.46, 0.02], campo: 36, dura: 3.2 },
+  { quem: 'milo', camera: [1.15, 1.25, 1.35], alvo: [0.05, 1.12, 0.1], campo: 44, dura: 2.6 },
+  { quem: 'dutch', camera: [-0.62, 1.48, 0.78], alvo: [0.02, 1.38, 0.04], campo: 38, dura: 3 },
 ];
 
 function guitarra(cor: string, comprimento: number): Group {
@@ -138,7 +145,7 @@ export function darInstrumento(personagem: Personagem): void {
   }
 }
 
-const GIRO = 0.75;
+const GIRO = 0.6;
 const D = 1600;
 
 /** O cubo do canto do painel: os personagens tocando contra o céu, em tempo real. */
@@ -213,6 +220,15 @@ export class Cubo {
     this.#lente.position.z = D;
   }
 
+  /** Passa os quatro e o próprio cubo pela placa de vídeo, no carregamento, para a primeira fase não travar. */
+  async preparar(renderer: WebGLRenderer): Promise<void> {
+    const camera = this.#olho;
+    camera.position.set(0, 1.2, 3);
+    camera.lookAt(0, 1.2, 0);
+    for (const alvo of this.#alvos) await prepararCena(renderer, this.#palco, camera, alvo);
+    await prepararCena(renderer, this.#cena, this.#lente);
+  }
+
   /** Começa com a banda na tela inteira e encolhe até o canto, como no clipe. */
   abrir(): void {
     this.#abertura = 0;
@@ -227,7 +243,7 @@ export class Cubo {
   desenhar(renderer: WebGLRenderer, aspecto: number, dt: number): void {
     this.#abertura = Math.min(1, this.#abertura + dt / 1.5);
     this.#tempo += dt;
-    if (this.#giro >= 1 && this.#tempo > 5.2) {
+    if (this.#giro >= 1 && this.#tempo > PLANOS[this.#plano]!.dura) {
       this.#giro = 0;
       this.#eixo.fromArray([[0, 1, 0], [1, 0, 0], [0, -1, 0], [-1, 0, 0]][this.#plano % 4]!);
     }
@@ -281,7 +297,7 @@ export class Cubo {
     const plano = PLANOS[indice]!;
     for (const [id, p] of this.#banda) p.raiz.visible = id === plano.quem;
     this.#olho.position.set(...plano.camera);
-    this.#olho.position.x += Math.sin(this.#tempo * 0.5 + indice) * 0.12;
+    this.#olho.position.x += Math.sin(this.#tempo * 0.5 + indice) * 0.05;
     this.#olho.lookAt(...plano.alvo);
     this.#olho.fov = plano.campo;
     this.#olho.updateProjectionMatrix();
@@ -294,13 +310,13 @@ export class Cubo {
 
   /** As quatro cabeças soltas da troca de personagem, como imagens de fundo transparente. */
   retratar(renderer: WebGLRenderer): Partial<Record<IdPersonagem, HTMLCanvasElement>> {
-    const lado = 192;
+    const lado = 224;
     const alvo = new WebGLRenderTarget(lado, lado, { samples: 4 });
     const cena = new Scene();
     const luz = new DirectionalLight('#ffffff', 4);
     luz.position.set(2, 1.5, 2);
     cena.add(luz, luzAmbiente('#ffffff', 0.16));
-    const olho = new PerspectiveCamera(18, 1, 0.1, 10);
+    const olho = new PerspectiveCamera(17, 1, 0.1, 10);
     const retratos: Partial<Record<IdPersonagem, HTMLCanvasElement>> = {};
     const pixels = new Uint8Array(lado * lado * 4);
     for (const [id, p] of this.#banda) {
@@ -309,12 +325,12 @@ export class Cubo {
       p.raiz.visible = true;
       cena.add(p.raiz);
       const cabeca = p.posicaoDoOsso('cabeca');
-      olho.position.set(cabeca.x + 0.25, cabeca.y + 0.12, cabeca.z + 1.15);
-      olho.lookAt(cabeca.x, cabeca.y + 0.115, cabeca.z);
-      // Só o que está acima da linha do queixo à nuca aparece.
+      olho.position.set(cabeca.x + 0.16, cabeca.y + 0.05, cabeca.z + 1.17);
+      olho.lookAt(cabeca.x, cabeca.y + 0.05, cabeca.z);
+      // Só o que está acima da linha do queixo à nuca aparece: a cabeça inteira, sem pescoço.
       const corte = new Plane().setFromNormalAndCoplanarPoint(
-        new Vector3(0, 1, 0.55).normalize(),
-        new Vector3(cabeca.x, cabeca.y - 0.04, cabeca.z),
+        new Vector3(0, 1, 1.1).normalize(),
+        new Vector3(cabeca.x, cabeca.y - 0.045, cabeca.z),
       );
       renderer.setRenderTarget(alvo);
       renderer.setClearColor(0, 0);

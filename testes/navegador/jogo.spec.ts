@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { apertar, comecouAFase, estado, naTela, quadros, test } from './base';
+import { FICHAS } from './fichas';
 import { ENDERECO_PUBLICADO } from './portas';
 
 /** Acaba com o tempo do jogo: chega ao fim em qualquer fase, sem depender do que ela pede. */
@@ -64,38 +65,102 @@ async function ligarControle(p: Page) {
   };
 }
 
-test('do carregamento ao NEXT GAME? com o teclado', async ({ jogo: p }) => {
+const voz = (p: Page) => p.getByRole('status').first();
+const quem = (p: Page) => p.evaluate(() => window.__jogo!.jogo.personagem!.id);
+/** Personagem que a fase tem no clipe. */
+const doClipe = (p: Page) => p.evaluate(() => window.__jogo!.jogo.ficha!.personagem);
+
+/** Do carregamento à escolha de personagem, com o teclado. */
+async function irParaASelecao(p: Page) {
   await p.goto('/?quieto=1&semente=3');
   await naTela(p, 'subida');
   await apertar(p, 'Enter');
   await naTela(p, 'titulo');
   await apertar(p, 'Enter');
   await naTela(p, 'selecao');
+}
+
+test('do carregamento ao fim com o teclado, e de novo na fase em que perdeu', async ({ jogo: p }) => {
+  await irParaASelecao(p);
   await apertar(p, 'ArrowRight');
-  await expect(p.getByRole('status').first()).toContainText('buck');
+  await expect(voz(p)).toContainText('RAY');
   await p.waitForTimeout(700);
   await apertar(p, 'Enter');
   await comecouAFase(p);
   expect((await estado(p))['fase']).toBe(await primeira(p));
+  // Quem escolhe um personagem joga com ele também na fase que no clipe é de outro.
+  expect(await quem(p)).toBe('ray');
+  expect(await doClipe(p)).not.toBe('ray');
   await p.evaluate(() => window.__jogo!.avancar(120));
 
   expect((await acabarOJogo(p))['tela']).toBe('fim');
   await apertar(p, 'Enter');
   await naTela(p, 'proxima');
+  await expect(voz(p)).toContainText('mesma fase');
   await apertar(p, 'Enter');
-  await naTela(p, 'selecao');
+  await comecouAFase(p);
+  expect(await estado(p)).toMatchObject({ fase: await primeira(p), pontos: 0, vida: 1 });
+  expect((await estado(p))['tempo']).toBeGreaterThan(170);
+  expect(await quem(p)).toBe('ray');
 });
 
-test('do título ao fim com o controle', async ({ jogo: p }) => {
-  const { botao } = await ligarControle(p);
+test('com o elenco do clipe cada fase traz o seu, e a partida continua depois de recarregar', async ({ jogo: p }) => {
+  await irParaASelecao(p);
+  await expect(voz(p)).toContainText('os quatro');
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  const antes = { fase: (await estado(p))['fase'], quem: await quem(p) };
+  expect(antes).toEqual({ fase: await primeira(p), quem: await doClipe(p) });
+
+  await p.evaluate(antes => {
+    const j = window.__jogo!;
+    j.piloto(true);
+    for (let i = 1; i < 14_000 && j.jogo.ficha!.id === antes; i++) j.jogo.avancar(1);
+    j.parar(false);
+  }, antes.fase);
+  await expect.poll(async () => (await estado(p))['fase'], { timeout: 60_000 }).not.toBe(antes.fase);
+  await comecouAFase(p);
+  expect(await quem(p)).toBe(await doClipe(p));
+  expect(await quem(p)).not.toBe(antes.quem);
+  const salvo = await p.evaluate(() => JSON.parse(localStorage.getItem('california99.partida')!) as { partida: { fase: string; pontos: number } });
+  expect(salvo.partida.pontos).toBeGreaterThan(0);
+
+  await p.reload();
+  await naTela(p, 'subida');
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  await expect(voz(p)).toContainText(`Continuar na fase ${salvo.partida.fase}`);
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  expect(await estado(p)).toMatchObject({ fase: salvo.partida.fase, pontos: salvo.partida.pontos });
+  expect(await quem(p)).toBe(await doClipe(p));
+});
+
+test('do título ao jogo novo com o controle', async ({ jogo: p }) => {
+  const { botao, eixo } = await ligarControle(p);
+  const paraADireita = async () => {
+    await eixo(1);
+    await quadros(p);
+    await eixo(0);
+    await quadros(p);
+  };
   await p.goto('/?quieto=1&semente=4');
   await naTela(p, 'subida');
   await botao(0);
   await naTela(p, 'titulo');
   await botao(0);
   await naTela(p, 'selecao');
+  // Uma volta inteira passa pelos quatro e chega de novo no elenco do clipe.
+  await expect(voz(p)).toContainText('os quatro');
+  for (const nome of ['RAY', 'BUCK', 'DUTCH', 'MILO', 'os quatro']) {
+    await p.waitForTimeout(600);
+    await paraADireita();
+    await expect(voz(p)).toContainText(nome);
+  }
+  await p.waitForTimeout(600);
   await botao(0);
   await comecouAFase(p);
+  expect(await quem(p)).toBe(await doClipe(p));
   await p.evaluate(() => window.__jogo!.avancar(120));
 
   await p.evaluate(() => window.__jogo!.parar(false));
@@ -107,8 +172,79 @@ test('do título ao fim com o controle', async ({ jogo: p }) => {
   expect((await acabarOJogo(p))['tela']).toBe('fim');
   await botao(0);
   await naTela(p, 'proxima');
+  // Não continuar volta ao começo, e o título ainda oferece a partida guardada.
+  await paraADireita();
+  await botao(0);
+  await naTela(p, 'subida');
+  await botao(0);
+  await naTela(p, 'titulo');
+  await expect(voz(p)).toContainText('jogo novo');
+  await paraADireita();
   await botao(0);
   await naTela(p, 'selecao');
+});
+
+/** O piloto joga até a fase mudar ou o jogo acabar. */
+const jogarAFase = (p: Page) =>
+  p.evaluate(() => {
+    const j = window.__jogo!;
+    const { id } = j.jogo.ficha!;
+    j.piloto(true);
+    for (let i = 1; i < 14_000 && j.jogo.telaAtual === 'fase' && j.jogo.ficha!.id === id; i++) j.jogo.avancar(1);
+    j.parar(false);
+  });
+const guardado = (p: Page) =>
+  p.evaluate(() => JSON.parse(localStorage.getItem('california99.partida')!) as { recorde: number; partida: { fase: string } | null });
+const comPartida = (p: Page, fase: string) =>
+  p.addInitScript(fase => {
+    // Só na primeira visita: depois vale o que o jogo gravar.
+    if (localStorage.getItem('california99.partida')) return;
+    const partida = { fase, escolha: 'elenco', pontos: 700, tempo: 240, estrelas: 1 };
+    localStorage.setItem('california99.partida', JSON.stringify({ recorde: 0, partida }));
+  }, fase);
+
+test('fase aberta pelo endereço não mexe na partida, e dela se entra no jogo de verdade', async ({ jogo: p }) => {
+  await comPartida(p, 'neve');
+  await p.goto('/?fase=exemplo&quieto=1&semente=3');
+  await comecouAFase(p);
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
+  expect(await guardado(p)).toMatchObject({ recorde: 0, partida: { fase: 'neve', pontos: 700 } });
+  await apertar(p, 'Enter');
+  await naTela(p, 'proxima');
+  await expect(voz(p)).toContainText('de novo');
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  const comeco = await primeira(p);
+  expect((await guardado(p)).partida).toMatchObject({ fase: comeco });
+
+  await jogarAFase(p);
+  await expect.poll(async () => (await estado(p))['fase'], { timeout: 60_000 }).not.toBe(comeco);
+  await comecouAFase(p);
+  const { recorde, partida } = await guardado(p);
+  expect(partida!.fase).toBe((await estado(p))['fase']);
+  expect(recorde).toBeGreaterThan(0);
+  // O recorde caiu na fase anterior: perder aqui sem somar nada ainda é jogo de recorde.
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
+  await expect(voz(p)).toContainText('Recorde!');
+});
+
+test('terminar a última fase guarda o recorde e encerra a partida', async ({ jogo: p }) => {
+  const ultima = FICHAS.at(-1)!.id;
+  await comPartida(p, ultima);
+  await p.goto('/?quieto=1&semente=3');
+  await naTela(p, 'subida');
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  expect((await estado(p))['fase']).toBe(ultima);
+  expect((await guardado(p)).partida).toMatchObject({ fase: ultima, pontos: 700 });
+  await jogarAFase(p);
+  await naTela(p, 'fim');
+  await expect(voz(p)).toContainText('Recorde!');
+  expect(await guardado(p)).toEqual({ recorde: (await estado(p))['pontos'], partida: null });
 });
 
 test('na neve, a seta vira a prancha', async ({ jogo: p }) => {
@@ -134,6 +270,23 @@ test('na neve, o analógico vira a prancha', async ({ jogo: p }) => {
   await p.evaluate(() => window.__jogo!.avancar(120));
   await eixo(1);
   expect(await deslocamento(p)).toBeLessThan(-2);
+});
+
+test('no carro, a seta e o analógico viram para o mesmo lado', async ({ jogo: p }) => {
+  const { eixo } = await ligarControle(p);
+  await p.goto('/?fase=carro&semente=4&quieto=1');
+  await comecouAFase(p);
+  await p.evaluate(() => window.__jogo!.avancar(60));
+  await p.keyboard.down('ArrowLeft');
+  // A esquerda da tela é X maior.
+  expect(await deslocamento(p)).toBeGreaterThan(1);
+  await p.keyboard.up('ArrowLeft');
+  // De volta a uma faixa livre: seguindo na contramão, uma batida no trânsito empurraria para o outro lado.
+  await p.keyboard.down('KeyE');
+  await p.evaluate(() => window.__jogo!.avancar(2));
+  await p.keyboard.up('KeyE');
+  await eixo(-1);
+  expect(await deslocamento(p)).toBeGreaterThan(1);
 });
 
 test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {

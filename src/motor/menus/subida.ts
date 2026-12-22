@@ -4,7 +4,7 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
-  DoubleSide,
+  Fog,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
@@ -19,12 +19,14 @@ import {
   PlaneGeometry,
   Scene,
   ShaderMaterial,
+  Vector3,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { distanciaDaBorda, relevoDaCalifornia } from '../california';
 import { degrau, entradaSaida, limitar, misturar } from '../contas';
+import { criarCeu } from '../efeitos/ceu';
 import { luzAmbiente } from '../luz';
 import { descartar } from '../descarte';
 import { pintarTextura, repetir } from '../efeitos/texturas';
@@ -34,23 +36,50 @@ import { fractal, ruido, Sorteio } from '../sorteio';
 const SUBIR = 3.3;
 const ILHA = 1.9;
 const VIRAR = 0.75;
+const NEVOA = '#a4acf2';
 export const DURACAO_DA_SUBIDA = SUBIR + ILHA + VIRAR;
 
-function folhaDeSamambaia(comprimento: number): BufferGeometry {
+/** Folha com lóbulos largos e tortos, cada um de um tamanho, meio dobrados sobre a nervura. */
+function folhaDeSamambaia(comprimento: number, sorteio: Sorteio): BufferGeometry {
   const pontos: number[] = [];
-  const pares = 26;
-  const eixo = (t: number): [number, number] => [t * comprimento, 0.25 * Math.sin(t * 2.4) - t * t * 0.95];
-  for (let i = 1; i < pares; i++) {
-    const t = i / pares;
-    const [x, y] = eixo(t);
-    const tamanho = 0.42 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.12)) ** 0.7;
-    for (const s of [-1, 1]) {
-      const px = x + tamanho * 0.35;
-      const pz = s * tamanho;
-      const py = y - 0.1 * tamanho;
-      pontos.push(x - 0.03, y, 0, px, py, pz, x + 0.055, y + 0.02, 0);
-      pontos.push(x + 0.055, y + 0.02, 0, px, py, pz, x - 0.03, y, 0);
+  const pares = 34;
+  const eixo = (t: number): [number, number, number] => [
+    t * comprimento,
+    0.25 * Math.sin(t * 2.4) - t * t * 0.95,
+    torto * Math.sin(t * 2.6) * 0.16,
+  ];
+  const torto = sorteio.entre(-1, 1);
+  const triangulo = (...p: [number, number, number][]) => {
+    for (const q of [...p, p[2]!, p[1]!, p[0]!]) pontos.push(...q);
+  };
+  for (const s of [-1, 1]) {
+    for (let i = 1; i < pares; i++) {
+      // Falta um lóbulo aqui e ali, como em folha de verdade.
+      if (sorteio.chance(0.05)) continue;
+      const t = (i + sorteio.entre(-0.3, 0.3)) / pares;
+      const [x, y, z] = eixo(t);
+      const tamanho = 0.4 * Math.sin(Math.PI * Math.min(1, t * 0.88 + 0.14)) ** 0.7 * sorteio.entre(0.72, 1.12);
+      const largo = (comprimento / pares) * sorteio.entre(0.42, 0.62);
+      const avanco = tamanho * sorteio.entre(0.28, 0.62);
+      const cai = tamanho * sorteio.entre(0.05, 0.34);
+      const meio: [number, number, number] = [x + avanco * 0.45, y + tamanho * 0.07, z + s * tamanho * 0.52];
+      const ponta: [number, number, number] = [x + avanco, y - cai, z + s * tamanho];
+      const antes: [number, number, number] = [x - largo, y, z];
+      const depois: [number, number, number] = [x + largo, y, z];
+      const a1: [number, number, number] = [meio[0] - largo * 0.95, meio[1] - 0.012, meio[2]];
+      const b1: [number, number, number] = [meio[0] + largo * 0.85, meio[1] - 0.012, meio[2]];
+      triangulo(antes, a1, b1);
+      triangulo(antes, b1, depois);
+      triangulo(a1, ponta, b1);
     }
+  }
+  // Nervura: uma fita fina por cima.
+  for (let i = 0; i < 16; i++) {
+    const [x1, y1, z1] = eixo(i / 16);
+    const [x2, y2, z2] = eixo((i + 1) / 16);
+    const g1 = 0.022 * (1 - i / 17);
+    triangulo([x1, y1 + 0.012, z1 - g1], [x2, y2 + 0.012, z2 - g1], [x2, y2 + 0.012, z2 + g1]);
+    triangulo([x1, y1 + 0.012, z1 - g1], [x2, y2 + 0.012, z2 + g1], [x1, y1 + 0.012, z1 + g1]);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pontos), 3));
@@ -60,7 +89,7 @@ function folhaDeSamambaia(comprimento: number): BufferGeometry {
 
 function palmeira(folhas: number, comprimento: number, sorteio: Sorteio): BufferGeometry {
   const partes = Array.from({ length: folhas }, (_, i) => {
-    const g = folhaDeSamambaia(comprimento * sorteio.entre(0.82, 1.1));
+    const g = folhaDeSamambaia(comprimento * sorteio.entre(0.82, 1.1), sorteio);
     g.rotateZ(sorteio.entre(-0.1, 0.35));
     g.rotateY((i / folhas) * Math.PI * 2 + sorteio.entre(-0.12, 0.12));
     return g;
@@ -139,9 +168,14 @@ export class Subida {
     this.#montarCidade();
     const mapa = texturaDaIlha();
     const mar = new Mesh(new PlaneGeometry(2.9, 2.9), new MeshBasicMaterial({ map: mapa }));
-    const fundo = new Mesh(new PlaneGeometry(40, 40), new MeshBasicMaterial({ color: new Color(0.012, 0.05, 0.34) }));
+    const fundo = new Mesh(new PlaneGeometry(120, 120), new MeshBasicMaterial({ color: new Color(0.012, 0.05, 0.34) }));
     fundo.position.z = -0.01;
-    this.#ilha.add(fundo, mar);
+    // Quando a câmera levanta o olhar, o mar acaba numa linha de névoa clara e começa o céu do título.
+    const ceu = criarCeu({ topo: '#2a35a8', horizonte: NEVOA, nuvem: '#c3c6f6', sombraDaNuvem: '#6a74cc', cobertura: 0.6, repeticao: 3 });
+    // Aqui o alto é +Z: o mapa fica deitado no plano XY.
+    ceu.rotation.x = Math.PI / 2;
+    this.#ilha.fog = new Fog(NEVOA, 9, 30);
+    this.#ilha.add(ceu, fundo, mar);
 
     this.#borrao = new Mesh(
       new PlaneGeometry(2, 2),
@@ -170,19 +204,24 @@ export class Subida {
     const cena = this.#cidade;
     const s = new Sorteio(1999);
     const sol = new DirectionalLight('#fff4e0', 5);
-    sol.position.set(-60, 110, 45);
+    // Alto: a sombra dos viadutos cai perto deles, e o mato em volta da folha fica no sol.
+    sol.position.set(-20, 120, 16);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
     sol.shadow.bias = -0.0006;
     sol.shadow.normalBias = 0.06;
+    // Debaixo das pistas ainda se vê o mato: sombra cheia vira um triângulo preto.
+    sol.shadow.intensity = 0.72;
     Object.assign(sol.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 320 });
-    cena.add(sol, luzAmbiente('#8a93b8', 0.2));
+    cena.add(sol, luzAmbiente('#9aa3c4', 0.34));
 
-    const mato = pintarTextura(256, 256, (u, v) => {
-      const folha = Math.abs(fractal(u * 24, v * 24, 3, 4, 24));
-      const terra = degrau(0.05, 0.4, fractal(u * 4, v * 4, 3, 9, 4));
-      const luz = 0.3 + folha * 1.5;
-      return [misturar(0.13 * luz, 0.36, terra * 0.8), misturar(0.4 * luz, 0.26, terra * 0.8), misturar(0.05 * luz, 0.13, terra * 0.8)];
+    const mato = pintarTextura(512, 512, (u, v) => {
+      const moita = 0.5 + 0.9 * fractal(u * 7, v * 7, 3, 4, 7);
+      const folha = 0.55 + 1.1 * fractal(u * 44, v * 44, 3, 14, 44) + 0.5 * ruido(u * 170, v * 170, 6, 170);
+      const terra = degrau(0.02, 0.34, fractal(u * 4, v * 4, 3, 9, 4)) * 0.85;
+      const luz = limitar(moita, 0.2, 1.2) * limitar(folha, 0.15, 1.5);
+      const chao = 0.55 + 0.45 * folha;
+      return [misturar(0.13 * luz, 0.27 * chao, terra), misturar(0.36 * luz, 0.2 * chao, terra), misturar(0.05 * luz, 0.1 * chao, terra)];
     });
     const chao = new Mesh(new PlaneGeometry(2600, 2600), new MeshPhongMaterial({ map: repetir(mato, 110), shininess: 0 }));
     chao.rotation.x = -Math.PI / 2;
@@ -190,13 +229,24 @@ export class Subida {
     chao.receiveShadow = true;
     cena.add(chao);
 
-    const verde = new MeshPhongMaterial({ color: '#2f5a22', side: DoubleSide, shininess: 22, specular: '#3c5a2c' });
+    const verde = new MeshPhongMaterial({ color: '#1d3a14', shininess: 18, specular: '#22361a' });
     for (const [x, z, folhas, tamanho] of [[0, 0, 13, 2.3], [-5.5, 2.4, 11, 1.5], [-4.2, -3.6, 10, 1.4], [3.8, 5.6, 11, 1.5], [6.5, -5, 10, 1.7]] as const) {
       const planta = new Mesh(palmeira(folhas, tamanho, s), verde);
       planta.position.set(x, x === 0 ? -0.35 : -1.5, z);
       planta.castShadow = planta.receiveShadow = true;
       cena.add(planta);
     }
+    const moitas = new InstancedMesh(palmeira(7, 0.62, s), new MeshPhongMaterial({ shininess: 10, specular: '#1c2a14' }), 110);
+    const onde = new Matrix4();
+    for (let i = 0; i < moitas.count; i++) {
+      const [giro, longe, tamanho] = [s.entre(0, 6.28), 1.9 + 15 * s.valor() ** 0.8, s.entre(0.55, 1.5)];
+      onde.makeRotationY(s.entre(0, 6.28)).scale(new Vector3(tamanho, tamanho, tamanho));
+      onde.setPosition(Math.cos(giro) * longe, -2.3, Math.sin(giro) * longe);
+      moitas.setMatrixAt(i, onde);
+      moitas.setColorAt(i, new Color('#3d7a24').lerp(new Color('#16330f'), s.valor()));
+    }
+    moitas.castShadow = moitas.receiveShadow = true;
+    cena.add(moitas);
     const pedra = new MeshPhongMaterial({ color: '#6d5238', shininess: 4 });
     for (let i = 0; i < 9; i++) {
       const g = new IcosahedronGeometry(s.entre(0.25, 0.6), 3);
@@ -225,7 +275,7 @@ export class Subida {
       [5, 1.12, 11.5, 13], [10, -0.42, -15, 13], [17, 1.72, 21, 16], [17, 1.6, -23, 15], [29, 0.24, 33, 24], [29, 0.17, -35, 22],
     ] as const) {
       const grupo = new Group();
-      const comprimento = 900;
+      const comprimento = 1700;
       const mapa = repetir(asfalto.clone(), 1, comprimento / 24);
       mapa.needsUpdate = true;
       const pista = new Mesh(new BoxGeometry(largura, 0.8, comprimento), [
@@ -306,7 +356,7 @@ export class Subida {
       const longe = misturar(0.14, 2.35, chegou) + (t - SUBIR) * 0.02;
       camera.up.set(0, 1, 0);
       camera.near = 0.01;
-      camera.far = 50;
+      camera.far = 90;
       camera.position.set(misturar(0.12, 0, chegou), misturar(-0.35, 0, chegou), longe);
       camera.lookAt(camera.position.x, camera.position.y, 0);
       camera.rotateX(vira * 1.35);
