@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { aproximar, giroCurto, limitar } from '../../motor/contas';
 import type { Personagem } from '../../motor/personagem';
-import type { Batida, Mundo } from './mundo';
+import { type Batida, CORPO, type Mundo } from './mundo';
 
 export const RAIO = 0.34;
 export const CORRER = 6.6;
@@ -192,8 +192,18 @@ export class Corredor {
     } else v.y = 0;
 
     const antes = this.rapidez;
+    const altura = this.estado === 'caido' ? 0.6 : CORPO;
+    const cabeca = p.y + altura;
     p.addScaledVector(v, dt);
-    const batida = this.mundo.resolver(p, RAIO, this.estado === 'caido' ? 0.6 : undefined);
+    if (v.y > 0) {
+      const teto = this.mundo.teto(p.x, p.z, cabeca, RAIO);
+      if (p.y + altura >= teto) {
+        // Um fio abaixo: encostado, `resolver` o tiraria de lado.
+        p.y = teto - altura - 0.001;
+        v.y = 0;
+      }
+    }
+    const batida = this.mundo.resolver(p, RAIO, altura);
     if (batida) {
       const contra = -(v.x * batida.nx + v.z * batida.nz);
       if (contra > 0) {

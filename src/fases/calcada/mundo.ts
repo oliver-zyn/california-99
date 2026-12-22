@@ -14,7 +14,7 @@ export interface Solido {
 }
 
 /** Altura do corpo de pé, para passar por baixo de coisas. */
-const CORPO = 1.75;
+export const CORPO = 1.75;
 /** Degrau que o pé sobe sozinho. */
 export const DEGRAU = 0.42;
 /** Meia largura de poste e tronco. Passam num instante pela frente da câmera: desviar deles daria um tranco. */
@@ -70,6 +70,16 @@ export class Mundo {
       if (s.topo <= y + DEGRAU && s.topo > alto) alto = s.topo;
     });
     return alto;
+  }
+
+  /** Altura do que está suspenso acima de `cabeca`, ou Infinity com o caminho livre. */
+  teto(x: number, z: number, cabeca: number, raio: number): number {
+    let baixo = Infinity;
+    this.perto(x, z, raio, s => {
+      if (s.base === undefined || s.base < cabeca || Math.abs(x - s.x) > s.hx + raio || Math.abs(z - s.z) > s.hz + raio) return;
+      baixo = Math.min(baixo, s.base);
+    });
+    return baixo;
   }
 
   /** Empurra um corpo redondo para fora do que ele atravessa. Devolve a batida mais funda, se houver. */
