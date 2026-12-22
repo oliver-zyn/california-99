@@ -448,7 +448,8 @@ export default function ponte(ctx: Contexto): Fase {
     percurso.respiros.forEach(({ de, ate }, i) => {
       if (cruzou(de) && !prancha.noAr) {
         folga = true;
-        tela.percorrer(RESPIROS[i % RESPIROS.length]!, true);
+        const plano = RESPIROS[i % RESPIROS.length]!;
+        tela.percorrer(plano, plano[0]![0] === 0);
       }
       if (cruzou(ate) && torre < 0) voltarParaTras();
     });
@@ -470,6 +471,8 @@ export default function ponte(ctx: Contexto): Fase {
     if (!folga) return;
     folga = false;
     protegido = Math.max(protegido, 0.4);
+    // Já atrás dele, a câmera só desliza de volta.
+    if (Math.cos(tela.vista.volta) > 0.8) return tela.largar();
     // O corte esconde a troca: ele volta a andar de frente.
     prancha.trocada = false;
     tela.cortar(vista());
