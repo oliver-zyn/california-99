@@ -67,7 +67,9 @@ export function materialDaMontanha(): MeshLambertMaterial {
     3.6,
   );
   const pedra = pintarGrao(256, (u, v) => limitar(fractal(u * 6, v * 6, 5, 15, 6) * 1.7, -1, 1), 2.4);
-  return comSol(new MeshLambertMaterial(), p => {
+  const material = new MeshLambertMaterial();
+  material.userData['texturas'] = [grao, pedra];
+  return comSol(material, p => {
     p.uniforms['grao'] = { value: grao };
     p.uniforms['pedra'] = { value: pedra };
     p.vertexShader = p.vertexShader

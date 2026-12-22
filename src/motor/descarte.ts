@@ -1,6 +1,9 @@
 import { InstancedMesh, type Material, type Mesh, type Object3D, SkinnedMesh, Texture } from 'three';
 
-/** Libera da placa de vídeo tudo o que está embaixo de `raiz`, menos o que é compartilhado. */
+/**
+ * Libera da placa de vídeo tudo o que está embaixo de `raiz`, menos o que é compartilhado.
+ * Textura que só o `onBeforeCompile` conhece vai também em `material.userData.texturas`.
+ */
 export function descartar(raiz: Object3D): void {
   const vistos = new Set<object>();
   const soltar = (coisa: { dispose(): void; userData?: Record<string, unknown> } | null | undefined) => {
@@ -9,7 +12,7 @@ export function descartar(raiz: Object3D): void {
     coisa.dispose();
   };
   const texturas = (material: Material) => {
-    const valores: unknown[] = Object.values(material);
+    const valores: unknown[] = [...Object.values(material), ...((material.userData['texturas'] as unknown[]) ?? [])];
     const uniforms = (material as { uniforms?: Record<string, { value: unknown }> }).uniforms;
     if (uniforms) valores.push(...Object.values(uniforms).map(u => u.value));
     for (const v of valores) if (v instanceof Texture) soltar(v);
