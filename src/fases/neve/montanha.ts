@@ -25,7 +25,13 @@ const eixoY = new Vector3(0, 1, 0);
 
 /** Sombra que a montanha faz no ponto, com o sol do trecho em que ele está. */
 export const solEm = (relevo: Relevo, x: number, y: number, z: number) =>
-  relevo.luzDoSol(x, y, z, z > PENHASCO + 1 ? SOL_DO_VALE : z > TROCA_DO_SOL ? SOL : SOL_DE_LADO);
+  relevo.luzDoSol(x, y, z, z > PENHASCO + 1 ? SOL_DO_VALE : z > TROCA_DO_SOL ? SOL : SOL_DE_LADO) * claroNoVale(x, z);
+
+/** Perto do túnel a neve à direita da estrada some no breu, e a da esquerda fica na penumbra. */
+const claroNoVale = (x: number, z: number) => {
+  const perto = degrau(PENHASCO + 70, PENHASCO + 135, z);
+  return 1 - perto * misturar(0.98, 0.35, degrau(-13, -4, x));
+};
 
 function comAtributos(geometria: BufferGeometry, rocha: Float32Array, sol: Float32Array): BufferGeometry {
   geometria.setAttribute('rocha', new BufferAttribute(rocha, 1));
@@ -417,8 +423,8 @@ export function criarArcos(relevo: Relevo, material: MeshLambertMaterial): Group
 
 /** Morros e serra do fundo. Andam junto com a câmera: nunca chegam mais perto. */
 export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
-  const voltas = 420;
-  const faixas = 72;
+  const voltas = 640;
+  const faixas = 104;
   const posicoes: number[] = [];
   const indices: number[] = [];
   const altura = (a: number, r: number) => {
@@ -430,7 +436,9 @@ export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
     if (r < 1700) return morro;
     // Serra: poucos picos largos, com vãos entre eles.
     const torce = fractal(x / 900, z / 900, 2, 304) * 0.5;
-    const serra = Math.max(0, 1 - Math.abs(fractal(x / 1300 + torce, z / 1300 - torce, 3, 301) * 1.9));
+    // O fio da crista é arredondado: mais fino que um passo da malha, ele viraria uma fileira de dentes iguais.
+    const fio = fractal(x / 1300 + torce, z / 1300 - torce, 3, 301) * 1.9;
+    const serra = Math.max(0, 1 - Math.sqrt(fio * fio + 0.035));
     const maior = 0.55 + 0.6 * degrau(-0.35, 0.6, ruido(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2, 302));
     const pico = -170 + serra ** 1.35 * 830 * maior + fractal(x / 300, z / 300, 3, 303) * 120;
     return misturar(morro, pico, degrau(1700, 2700, r));
