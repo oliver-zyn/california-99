@@ -15,41 +15,48 @@ import {
   Vector4,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { limitar } from '../../motor/contas';
 import { criarCanteiro, type Detalhe, pintarDeCima } from './planta';
 
 const LADO = 4;
 /** Até quantos metros da câmera vai cada nível de detalhe. */
-const ALCANCE = [8.5, 34, 112] as const;
+const ALCANCE = [7, 27, 112] as const;
 const VARIANTES = 2;
 /** Canteiros à vista ao mesmo tempo, por nível e variante. */
-const VAGAS = [28, 110, 900] as const;
+const VAGAS = [24, 90, 900] as const;
 /** Pontos do corpo que deitam as flores. */
-const TOQUES = 5;
-
-/** Elipse da mata no chão: meio e meias-medidas. */
-export const MATA = { x: 0, z: 196, meiaX: 82, meiaZ: 104 };
+/** Altura da câmera em que as plantas começam a sair do chão. */
+const NASCEM = 27;
+export const TOQUES = 8;
 
 const criarUniformes = () => ({
   tempo: { value: 0 } as IUniform<number>,
-  /** Centro (x, z) e raio da florada, em metros. */
-  florada: { value: new Vector3(0, 0, -30) },
+  /** Quanto do campo floriu, de 0 a 1. O laranja entra em manchas, pelo campo inteiro. */
+  florada: { value: 0 } as IUniform<number>,
+  /** x, z, raio e força de cada ponto que deita as plantas. */
   toques: { value: Array.from({ length: TOQUES }, () => new Vector4(0, 0, 0.001, 0)) },
-  /** Quanto a mata escurece o chão dela. */
-  breu: { value: 0.3 } as IUniform<number>,
-  mata: { value: new Vector4(MATA.x, MATA.z, MATA.meiaX, MATA.meiaZ) },
+  /** Quanto a mata fechou a luz, de 0 a 1. */
+  breu: { value: 0 } as IUniform<number>,
   verde: { value: null } as IUniform<unknown>,
   florido: { value: null } as IUniform<unknown>,
 });
 type Uniformes = ReturnType<typeof criarUniformes>;
 
 const COMUM = /* glsl */ `
-  uniform vec3 florada;
-  uniform vec4 mata;
-  uniform float breu;
-  /** 1 dentro da mata, 0 fora. */
-  float naMata(vec2 p) {
-    return 1.0 - smoothstep(0.86, 1.06, length((p - mata.xy) / mata.zw));
+  uniform float florada, breu;
+  float acaso(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float manchas(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(acaso(i), acaso(i + vec2(1, 0)), f.x), mix(acaso(i + vec2(0, 1)), acaso(i + vec2(1, 1)), f.x), f.y);
+  }
+  /** Quanto floriu neste ponto; \`sorte\` é a pressa de cada flor. */
+  float floriu(vec2 p, float sorte) {
+    float demora = manchas(p / 23.0) * 0.45 + manchas(p / 7.0) * 0.3 + sorte * 0.25;
+    return smoothstep(0.0, 0.3, florada * 1.3 - demora);
+  }
+  /** Luz que sobra embaixo das copas: poças claras no escuro. */
+  float clareira(vec2 p) {
+    return 1.0 - breu * (0.72 - 0.6 * smoothstep(0.45, 0.85, manchas(p / 3.1 + 5.0)));
   }`;
 
 function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes): void {
@@ -69,16 +76,19 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
       /* glsl */ `
       vec3 transformed = position;
       vec2 pe = (instanceMatrix * vec4(centro.x, 0.0, centro.z, 1.0)).xz;
-      // A florada abre em onda, a partir de onde ele cai. Cada flor tem a sua pressa.
-      float sorte = fract(sin(dot(pe, vec2(12.9898, 78.233))) * 43758.5453);
-      float aberta = smoothstep(0.0, 9.0, florada.z - distance(pe, florada.xy) - sorte * 7.0);
+            float sorte = fract(sin(dot(pe, vec2(12.9898, 78.233))) * 43758.5453);
+      float aberta = floriu(pe, sorte);
       // No fim do alcance ela murcha: canteiro nenhum aparece de repente.
-      aberta *= 1.0 - smoothstep(86.0, 106.0, distance(cameraPosition, vec3(pe.x, 0.0, pe.y)));
-      float some = mix(1.0, step(sorte, 0.62), naMata(pe));
+      float ate = distance(cameraPosition, vec3(pe.x, 0.0, pe.y));
+      aberta *= (1.0 - smoothstep(86.0, 106.0, ate)) * step(0.62 * smoothstep(22.0, 75.0, ate) * (1.0 - smoothstep(4.0, 16.0, cameraPosition.y)), fract(sorte * 31.7));
       // Do vermelho ao amarelo, e folhas mais novas ou mais velhas.
-      vColor.rgb *= mix(vec3(mix(0.75, 1.5, fract(sorte * 5.3))), vec3(1.0, mix(0.62, 1.4, pow(fract(sorte * 9.7), 1.6)), 1.0), centro.w);
+      vColor.rgb *= mix(vec3(mix(0.7, 1.35, fract(sorte * 5.3))), vec3(1.0, mix(0.7, 1.35, pow(fract(sorte * 9.7), 1.8)), 1.0), centro.w);
       // De longe a flor cresce: do tamanho certo, sumiria entre as folhas.
-      transformed = mix(transformed, centro.xyz + (transformed - centro.xyz) * aberta * some * (1.0 + 2.4 * smoothstep(5.0, 45.0, cameraPosition.y)), centro.w);
+      // Flor colada na lente taparia a tela: ali ela encolhe.
+      float naLente = smoothstep(0.2, 0.75, distance(cameraPosition, (instanceMatrix * vec4(centro.xyz, 1.0)).xyz));
+      // Do alto o campo é só a textura do chão: as plantas saem dela, uma a uma, nos últimos metros.
+      float saiu = 1.0 - smoothstep(16.0, 26.0, cameraPosition.y + sorte * 9.0);
+      transformed = centro.xyz + (transformed - centro.xyz) * saiu * (1.0 + mix(0.35, 2.2, centro.w) * smoothstep(3.0, 18.0, cameraPosition.y)) * mix(1.0, aberta * naLente, centro.w);
       float alto = transformed.y;
       // Lufadas largas que correm pelo campo e um tremor de cada planta.
       float lufada = 0.5 + 0.5 * sin(pe.x * 0.21 + pe.y * 0.33 - tempo * 1.9 + sin(pe.y * 0.11) * 2.0);
@@ -96,14 +106,14 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
       vec3 mexe = vec3(anda.x, 0.0, anda.y);
       transformed += mexe * mat3(instanceMatrix);
       transformed.y = alto * (1.0 - baixa * 0.72) - dot(anda, anda) * 0.6;
-      vSombra = 1.0 - naMata(pe) * breu;
+      vSombra = mix(clareira(pe), 1.0 - breu * 0.15, centro.w * 0.55);
       vPetala = centro.w;`,
     );
   p.fragmentShader = p.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vSombra, vPetala;')
+    .replace('#include <common>', '#include <common>\nvarying float vSombra, vPetala;\nuniform float breu;')
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vSombra;')
     // A pétala é fina: a luz passa por ela e nem o miolo fica escuro.
-    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vPetala * mix(0.34, 0.2, 1.0 - vSombra);')
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vPetala * (0.34 + 0.22 * breu);')
     // Os dois lados da pétala e da folha recebem a mesma luz: elas deixam o sol passar.
     .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
 }
@@ -120,12 +130,6 @@ function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes)
       varying vec2 vChao;
       uniform sampler2D verde, florido;
       ${COMUM}
-      float acaso(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float manchas(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(acaso(i), acaso(i + vec2(1, 0)), f.x), mix(acaso(i + vec2(0, 1)), acaso(i + vec2(1, 1)), f.x), f.y);
-      }
       vec3 relva(vec2 p, float passo, float flor) {
         // Cada oitava gira um pouco: a repetição não forma linha.
         float a = passo * 1.7;
@@ -137,20 +141,18 @@ function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes)
       '#include <color_fragment>',
       /* glsl */ `
       float d = distance(cameraPosition, vec3(vChao.x, 0.0, vChao.y));
-      float flor = smoothstep(0.0, 12.0, florada.z - distance(vChao, florada.xy));
-      // O grão tem sempre o mesmo tamanho na tela: conforme ele cai, uma escala dá lugar à outra.
-      float nivel = max(0.0, log2(max(d, 1.0) / mix(30.0, 9.0, flor)));
+      float flor = floriu(vChao, 0.5) * (1.0 - 0.6 * smoothstep(25.0, 90.0, d) * (1.0 - smoothstep(4.0, 30.0, cameraPosition.y)));
+      // O grão cresce na tela conforme ele cai, mas nunca some de tão miúdo nem vira borrão.
+      float nivel = max(0.0, mix(0.72 * log2(max(d, 1.0) / 26.0), 1.0 + 0.5 * log2(max(d, 1.0) / 11.0), smoothstep(6.0, 20.0, cameraPosition.y)));
       float n0 = floor(nivel);
-      vec3 cor = mix(relva(vChao, n0, flor), relva(vChao, n0 + 1.0, flor), smoothstep(0.25, 1.0, nivel - n0));
-      cor += vec3(1.3, 0.36, 0.0) * max(0.0, cor.r - cor.g) * flor;
-      float grande = manchas(vChao / 170.0) * 0.6 + manchas(vChao / 47.0) * 0.4;
-      cor *= 0.62 + 0.85 * grande;
-      cor = mix(cor, cor * vec3(1.25, 1.12, 0.6), smoothstep(0.5, 0.8, manchas(vChao / 330.0 + 7.0)) * 0.7);
-      float m = naMata(vChao);
-      vec3 copa = vec3(0.02, 0.075, 0.03) * (0.4 + 1.6 * manchas(vChao / 4.5));
-      cor = mix(cor, copa, m * smoothstep(24.0, 70.0, d));
-      cor *= (1.0 - m * breu) * mix(0.32, 1.0, smoothstep(5.0, 16.0, d));
-      diffuseColor.rgb = cor * 1.25;`,
+      vec3 cor = mix(relva(vChao, n0, flor), relva(vChao, n0 + 1.0, flor), smoothstep(0.2, 1.0, nivel - n0));
+      cor += vec3(1.5, 0.22, 0.0) * max(0.0, cor.r - cor.g) * flor;
+      // Manchas de tamanho fixo no chão: são elas que chegam correndo.
+      float grande = manchas(vChao / 90.0) * 0.4 + manchas(vChao / 31.0 + 3.0) * 0.32 + manchas(vChao / 9.0 + 9.0) * 0.28;
+      cor *= 0.35 + 1.35 * grande;
+      cor = mix(cor, cor * vec3(1.35, 1.1, 0.6), smoothstep(0.45, 0.8, manchas(vChao / 55.0 + 7.0)) * 0.7);
+      cor *= clareira(vChao) * mix(0.3, 1.0, smoothstep(4.0, 15.0, d));
+      diffuseColor.rgb = cor * mix(vec3(1.25), vec3(3.1, 1.75, 1.4), smoothstep(6.0, 24.0, cameraPosition.y));`,
     );
 }
 
@@ -202,7 +204,7 @@ export class Campo extends Group {
     this.uniformes.tempo.value += dt;
     const usados = this.#niveis.map(() => [0, 0]);
     const olho = camera.position;
-    if (olho.y < ALCANCE[2]) {
+    if (olho.y < NASCEM) {
       camera.updateMatrixWorld();
       this.#frustum.setFromProjectionMatrix(this.#m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const alcance = Math.sqrt(ALCANCE[2] ** 2 - olho.y ** 2);
@@ -245,10 +247,4 @@ export class Campo extends Group {
       }),
     );
   }
-}
-
-/** Quanto um ponto está dentro da mata: 0 fora, 1 bem dentro. */
-export function dentroDaMata(x: number, z: number, folga = 0): number {
-  const r = Math.hypot((x - MATA.x) / (MATA.meiaX + folga), (z - MATA.z) / (MATA.meiaZ + folga));
-  return limitar((1.02 - r) / 0.16, 0, 1);
 }
