@@ -63,10 +63,10 @@ Copie `src/fases/exemplo` para `src/fases/<id>`. O jogo acha a pasta sozinho; n�
 **`ficha.ts`** é o que o menu lê sem carregar a fase:
 
 ```ts
-export default { id: 'neve', ordem: 2, personagem: 'buck' } satisfies FichaFase;
+export default { id: 'neve', nome: 'SNOWBOARD', ordem: 2, personagem: 'buck' } satisfies FichaFase;
 ```
 
-`ordem` vai de 1 a 11. `personagem` é quem joga a fase quando a escolha é o elenco do clipe. Com `oculta: true` a fase só abre pelo endereço.
+`nome` é o que o jogador lê, em inglês. `ordem` vai de 1 a 11. `personagem` é quem joga a fase quando a escolha é o elenco do clipe. Com `oculta: true` a fase só abre pelo endereço.
 
 **`index.ts`** exporta uma função que recebe o `Contexto` e devolve a `Fase`:
 
@@ -107,7 +107,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 
 - **Sem travada.** Depois de `iniciar`, o motor mostra tudo o que está em `cena`, inclusive o que está com `visible = false`, para a placa de vídeo receber malhas, texturas e programas ainda no carregamento. Crie e ponha na cena em `carregar` o que só aparece depois; o que nasce no meio da fase com material novo segura o jogo por 50 a 400 ms. O painel também é ensaiado ali, com as linhas e o instrumento que `iniciar` pediu. Acender ou criar uma luz também refaz os programas: deixe a luz acesa com força zero.
 - **Lados.** Y é para cima e o jogador olha para +Z. Por isso a direita da tela é **-X**: `mover.x` positivo diminui o X.
-- **Movimento.** `passo` tem sempre 1/60 s. Guarde a posição anterior e desenhe entre as duas com `alfa`. Vale também para o tempo que move a câmera: num monitor de 240 Hz cada passo dura quatro quadros, e `tempo` sozinho anda aos pulos. Em `desenhar`, use `tempo - (1 - alfa) * PASSO`. Os valores dos instrumentos do painel o motor já mistura; um instrumento novo faz isso com `guardar` e `entre`.
+- **Movimento.** `passo` tem sempre 1/60 s. Guarde a posição anterior e desenhe entre as duas com `alfa`. Vale também para o tempo que move a câmera: num monitor de 240 Hz cada passo dura quatro quadros, e `tempo` sozinho anda aos pulos. Em `desenhar`, use `noDesenho(tempo, alfa)`, de `src/motor/laco.ts`, e misture o resto que a câmera lê como as posições; `testes/cameras.test.ts` confere as aberturas. Os valores dos instrumentos do painel o motor já mistura; um instrumento novo faz isso com `guardar` e `entre`.
 - **Cores.** A luz é calculada nos valores da tela, como nas placas da época: a cor que você escreve é a que aparece. Use `luzAmbiente` e `Sol`, de `src/motor/luz.ts`; força 1 dá a cor exata do material.
 - **Texturas por código.** Use `pintarTextura`, não canvas: o robô roda no Node, sem navegador.
 - **Passo.** Chame `personagem.acompanhar(velocidade)` em cada passo de quem anda ou corre: o ritmo da animação segue os metros por segundo e o pé não escorrega. As outras notas de cada clipe (`assento`, `volante`, `parede`) saem de `personagem.notas(nome)` e estão em [blender/personagens](blender/personagens/README.md).

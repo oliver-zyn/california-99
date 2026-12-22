@@ -1,5 +1,6 @@
 import { AdditiveBlending, Color, Fog, type Object3D, PointLight, Quaternion, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
@@ -101,6 +102,10 @@ export default function flores(ctx: Contexto): Fase {
   let brotou = -1;
   const posicao = new Vector3(0, TOPO, 0);
   const vel = new Vector3();
+  /** Como estavam no passo anterior, para a câmera. */
+  const velAntes = new Vector3();
+  let desceAntes = QUEDA;
+  const velVista = new Vector3();
   const pouso = { de: new Vector3(), dura: 2.6, alto: FLORADA };
   /** Centro do corpo: muda quando ele se vira de costas para o chão. */
   const pivo = DE_BRUCOS.clone();
@@ -731,6 +736,8 @@ export default function flores(ctx: Contexto): Fase {
     passo(dt) {
       antes.posicao.copy(agora.posicao);
       antes.giro.copy(agora.giro);
+      velAntes.copy(vel);
+      desceAntes = desce;
       tempo += dt;
       desdeOComeco += dt;
       if (momento === 'abertura') {
@@ -845,7 +852,8 @@ export default function flores(ctx: Contexto): Fase {
       }
       alerta.material.opacity = clareia * 0.8;
       petalas.atualizar(dt);
-      filmagem.filmar(camera, { momento, tempo, corpo: visto, vel, desce, dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
+      velVista.lerpVectors(velAntes, vel, alfa);
+      filmagem.filmar(camera, { momento, tempo: noDesenho(tempo, alfa), corpo: visto, vel: velVista, desce: misturar(desceAntes, desce, alfa), dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
       iluminar(dt);
       foco.value.copy(visto).y += chao ? 1.05 : 0.1;
       riscos.visible = y > 12;

@@ -1,3 +1,3 @@
 import type { FichaFase } from '../../motor/tipos';
 
-export default { id: 'mar', ordem: 3, personagem: 'ray' } satisfies FichaFase;
+export default { id: 'mar', nome: 'DEEP SEA', ordem: 3, personagem: 'ray' } satisfies FichaFase;

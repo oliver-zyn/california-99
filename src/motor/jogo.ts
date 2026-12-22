@@ -222,7 +222,7 @@ export class Jogo {
           { rotulo: 'Continuar', ...CONTINUAR, aoClicar: escolher(true) },
           { rotulo: 'Jogo novo', ...NOVO, aoClicar: escolher(false) },
         ]);
-        this.#dizer(`California 99. Continuar na fase ${partida.fase} ou começar um jogo novo?`);
+        this.#dizer(`California 99. Continuar na fase ${acharFase(partida.fase)!.nome} ou começar um jogo novo?`);
       } else {
         this.#tela.porBotoes([{ rotulo: 'Jogar', x: 0, y: 0, l: 1440, a: 1080, aoClicar: confirmar }]);
         this.#dizer('California 99. Aperte Enter para jogar.');
@@ -379,7 +379,7 @@ export class Jogo {
     this.laco.zerar();
     this.#irPara('fase');
     if (!this.parametros.quieto) this.#cubo.abrir();
-    this.#dizer(`Fase ${ficha.id}`);
+    this.#dizer(`Fase ${ficha.nome}`);
     // Só depois de abrir: se a fase não carregar, vale a partida de antes.
     if (!this.#avulsa) this.#memoria.entrar(ficha.id, this.#escolhido, this.placar);
   }
@@ -509,9 +509,14 @@ export class Jogo {
         this.#limparMenu();
         this.#chamada();
         break;
-      case 'selecao':
-        this.#selecao.desenhar(renderer, g, aspecto, dt);
+      case 'selecao': {
+        const player = this.#musica.lugarDoPlayer;
+        const u = this.#tela.unidade;
+        // De pixels para o quadro de 1440 × 1080, centrado na tela.
+        const coberto = player && { esquerda: player.esquerda / u - aspecto * 540 + 720, fundo: player.fundo / u };
+        this.#selecao.desenhar(renderer, g, aspecto, dt, coberto);
         break;
+      }
       case 'proxima':
         desenharProxima(g, this.#sim, this.#perdeu ? 'CONTINUE?' : 'NEXT GAME?');
         break;

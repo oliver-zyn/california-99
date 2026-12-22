@@ -75,7 +75,19 @@ body {
 
 .youtube iframe {
   display: block;
+  width: 100%;
+  height: 100%;
   border: 0;
+}
+
+/* Em tela pequena, o menor tamanho que o YouTube aceita, colado no canto: assim não encosta em quem está na seleção. */
+@container (max-width: 800px) {
+  [data-tela='selecao'] .youtube {
+    top: 0;
+    right: 0;
+    width: 200px;
+    border-radius: 0 0 0 10px;
+  }
 }
 
 .pausa {

@@ -133,7 +133,7 @@ export function darInstrumento(personagem: Personagem): void {
   if (id === 'dutch') prender('coluna', guitarra('#d8402c', 0.58), new Vector3(-0.1, 1.0, 0.14), [0, -0.18, 0.5]);
   if (id === 'ray') {
     const mao = personagem.posicaoDoOsso('encaixe_mao_D').sub(raiz.position);
-    prender('mao_D', microfone(), mao, [0.4, 0, 0]);
+    prender('mao_D', microfone(), mao.add(new Vector3(0.016, 0.004, -0.012)), [0.8, 0, -0.3]);
   }
   if (id === 'buck') {
     raiz.add(bateria());
