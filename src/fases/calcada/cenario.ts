@@ -119,7 +119,13 @@ export class Rua {
     m('pintura').reflectivity = 0.15;
     m('metal').reflectivity = 0.2;
     m('cartaz').color.set('#c8c6c8');
-    for (const [nome, k] of [['reboco', 1.7], ['tijolo', 3.2], ['predio', 3.7], ['janela', 3.4]] as const) m(nome).color.setScalar(k);
+    for (const [nome, k] of [['reboco', 1.15], ['tijolo', 1.9], ['predio', 2.8], ['janela', 3]] as const) {
+      const fachada = m(nome);
+      fachada.color.setScalar(k);
+      // O lado da sombra não fecha em preto: guarda um resto da luz do céu.
+      fachada.emissive.set('#363246');
+      fachada.emissiveMap = fachada.map;
+    }
     m('cartaz').specular.set('#101010');
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');
