@@ -1,5 +1,6 @@
 import { Color, Fog, type Group, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
 import { Flocos } from '../../motor/efeitos/particulas';
@@ -632,8 +633,8 @@ export default function neve(ctx: Contexto): Fase {
     desfazer.value = sol === solDoVale ? 1 : 1 / forca;
   }
 
-  function filmarAbertura(dt: number): void {
-    const t = tempo;
+  function filmarAbertura(alfa: number, dt: number): void {
+    const t = noDesenho(tempo, alfa);
     const p = visto;
     const alvo = w;
     if (t < 1.25) {
@@ -679,8 +680,8 @@ export default function neve(ctx: Contexto): Fase {
     return vista;
   }
 
-  function filmar(dt: number): void {
-    if (momento === 'abertura') return filmarAbertura(dt);
+  function filmar(alfa: number, dt: number): void {
+    if (momento === 'abertura') return filmarAbertura(alfa, dt);
     if (momento === 'teto') {
       const noTunel = degrau(TUNEL - 30, TUNEL + 5, visto.z);
       // A viagem dura uns 7 s: a câmera passeia de um lado para o outro e chega ao túnel por trás dele.
@@ -846,7 +847,7 @@ export default function neve(ctx: Contexto): Fase {
       borrifo.atualizar(dt);
       escolherPlano(dt);
       pintarAmbiente(dt);
-      filmar(dt);
+      filmar(alfa, dt);
 
       const c = camera.three.position;
       cordilheira.position.set(c.x, c.y - 20, c.z);
