@@ -105,7 +105,7 @@ export class Jogo {
     addEventListener('pointerdown', liberar);
     addEventListener('keydown', liberar);
     const largar = () => {
-      if (this.telaAtual === 'fase' && !this.pausado && !this.entrada.piloto) this.pausar(true);
+      if (this.telaAtual === 'fase' && !this.#indo && !this.pausado && !this.entrada.piloto) this.pausar(true);
     };
     addEventListener('blur', largar);
     document.addEventListener('visibilitychange', () => document.hidden && largar());

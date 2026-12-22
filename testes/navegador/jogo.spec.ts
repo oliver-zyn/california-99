@@ -152,6 +152,20 @@ test('a pausa guarda volume e música do jogador', async ({ jogo: p }) => {
   await expect(pausa).toBeHidden();
 });
 
+test('perder o foco ao sair da fase não deixa a pausa presa no menu', async ({ jogo: p }) => {
+  await p.goto('/?fase=exemplo&quieto=1');
+  await naTela(p, 'fase');
+  const pausados = await p.evaluate(() => {
+    const { jogo } = window.__jogo!;
+    dispatchEvent(new Event('blur'));
+    const comFoco = jogo.pausado;
+    document.querySelector<HTMLElement>('button[aria-label="Sair para o menu" i]')!.click();
+    dispatchEvent(new Event('blur'));
+    return [comFoco, jogo.pausado];
+  });
+  expect(pausados).toEqual([true, false]);
+});
+
 test('sem vida, o jogo acaba', async ({ jogo: p }) => {
   await p.goto('/?fase=neve&semente=2&quieto=1');
   await comecouAFase(p);
