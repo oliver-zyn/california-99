@@ -379,7 +379,9 @@ export default function fase(ctx: Contexto): Fase {
   function rodarNaTrombada(dt: number): void {
     carro.passo(dt, { x: 0, y: -0.4, freioDeMao: true, turbo: false });
     transito.passo(dt, carro, true);
-    if (tempo < 1.5) return;
+    // Quem não quer ver o carro rodar volta na hora.
+    const pular = !acabou && entrada.apertou('acao');
+    if (tempo < 1.5 && !pular) return;
     if (acabou) ctx.falhar();
     else voltar();
   }

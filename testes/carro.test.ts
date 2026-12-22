@@ -450,6 +450,30 @@ describe('carro: trânsito no lugar dele', () => {
 });
 
 describe('carro: regras da fase', () => {
+  it('na trombada de frente, a tecla de voltar corta a rodada', async () => {
+    /** Passos entre a pancada que para o carro e a volta para a pista. */
+    const esperar = async (apertar: boolean) => {
+      const placar = new Placar();
+      const lugar = seguir();
+      let [parou, voltou, antes] = [0, 0, 0];
+      await correr('carro', 4, (passo, partida) => {
+        placar.vida = 1;
+        partida.fase.desenhar(1, 0);
+        const { s, u } = lugar(partida);
+        const anda = s - antes;
+        antes = s;
+        if (!parou && u < -1 && passo > 60 && anda < 0.3) parou = passo;
+        else if (parou && !voltou && anda < -4) voltou = passo;
+        if (voltou) return partida.fase.piloto();
+        return parou ? { acao: apertar && passo === parou + 40 } : { x: u > -5.65 ? -1 : 0, y: 1, especial: true };
+      }, { placar });
+      return voltou - parou;
+    };
+    const [com, sem] = [await esperar(true), await esperar(false)];
+    expect(com).toBeGreaterThan(0);
+    expect(com).toBeLessThan(sem - 20);
+  });
+
   it('a cancela quebra quando o bico encosta nela', async () => {
     const lugar = seguir();
     const bicos: number[] = [];
