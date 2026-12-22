@@ -24,6 +24,12 @@ describe('laço', () => {
     expect(contar([3]).passos).toBeLessThanOrEqual(5);
   });
 
+  it('não conta para o desenho o tempo em que a aba ficou escondida', () => {
+    const desenhar = vi.fn();
+    new Laco(() => undefined, desenhar).quadro(600);
+    expect(desenhar.mock.calls[0]![1]).toBeLessThanOrEqual(0.25);
+  });
+
   it('entrega alfa entre 0 e 1', () => {
     for (const a of contar(Array(200).fill(1 / 144)).alfas) {
       expect(a).toBeGreaterThanOrEqual(0);

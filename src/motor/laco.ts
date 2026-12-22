@@ -1,5 +1,7 @@
 export const PASSO = 1 / 60;
 const MAXIMO_POR_QUADRO = 5;
+/** Depois de uma travada ou da aba escondida, o jogo continua de onde parou, em segundos. */
+const MAIOR_QUADRO = 0.25;
 
 /** Passo de física fixo de 60 Hz, com o resto do tempo entregue ao desenho como `alfa` (0 a 1). */
 export class Laco {
@@ -18,8 +20,9 @@ export class Laco {
     this.#congelado = Math.max(this.#congelado, segundos);
   }
 
-  quadro(dt: number): void {
-    let tempo = Math.min(dt, 0.25);
+  quadro(real: number): void {
+    const dt = Math.min(real, MAIOR_QUADRO);
+    let tempo = dt;
     if (this.#congelado > 0) {
       const parado = Math.min(this.#congelado, tempo);
       this.#congelado -= parado;

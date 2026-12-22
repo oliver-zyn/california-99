@@ -591,7 +591,8 @@ export class Sismografo implements Instrumento {
   #sobra = 0;
 
   desenhar(g: CanvasRenderingContext2D, dt: number): void {
-    this.#sobra += dt;
+    // Mais que dois segundos não cabem no papel.
+    this.#sobra = Math.min(this.#sobra + dt, 2);
     while (this.#sobra > 1 / 90) {
       this.#sobra -= 1 / 90;
       this.#tempo += 1 / 90;

@@ -76,7 +76,7 @@ export interface Fase {
   passo(dt: number): void;
   /**
    * Uma vez por quadro. `alfa` (0 a 1) é quanto do próximo passo já correu: mostre
-   * posição = anterior + (atual - anterior) × alfa. `dt` é o tempo real do quadro.
+   * posição = anterior + (atual - anterior) × alfa. `dt` é o tempo real do quadro, até 0,25 s.
    */
   desenhar(alfa: number, dt: number): void;
   /** Solte o que não está na cena: sons contínuos, ouvintes, temporizadores. */
