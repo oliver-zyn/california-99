@@ -118,32 +118,53 @@ export class Mapa implements Instrumento {
     g.lineJoin = 'round';
     g.lineWidth = 0.6 + t * 2.6;
     g.strokeStyle = '#0c0d10';
-    const alto = (i: number, j: number) => grade[j * colunas + i]!;
-    for (let j = 0; j < linhas - 1; j++) {
-      for (let i = 0; i < colunas - 1; i++) {
-        const a = alto(i, j);
-        const b = alto(i + 1, j);
-        const c = alto(i + 1, j + 1);
-        const d = alto(i, j + 1);
-        if (a <= 0 || b <= 0 || c <= 0 || d <= 0) continue;
-        const p = projetar(...Mapa.#ponto(i, j), a);
-        if (p[0] < -60 || p[0] > LARGURA + 60 || p[1] < -60 || p[1] > ALTURA + 60) continue;
-        const q = projetar(...Mapa.#ponto(i + 1, j), b);
-        const r = projetar(...Mapa.#ponto(i + 1, j + 1), c);
-        const s = projetar(...Mapa.#ponto(i, j + 1), d);
-        const luz = limitar(0.78 + (a - b) * 2.8 + (d - a) * 1.4, 0.25, 1);
-        const v = Math.round(luz * 245);
-        g.fillStyle = `rgb(${v},${v},${Math.min(255, v + 4)})`;
-        g.beginPath();
-        g.moveTo(...p);
-        g.lineTo(...q);
-        g.lineTo(...r);
-        g.lineTo(...s);
-        g.closePath();
-        g.fill();
-        g.stroke();
+    // Cada ponto serve a quatro quadrados: projeta uma vez só.
+    const px = new Float32Array(grade.length);
+    const py = new Float32Array(grade.length);
+    for (let j = 0, k = 0; j < linhas; j++) {
+      for (let i = 0; i < colunas; i++, k++) {
+        if (grade[k]! > 0) [px[k], py[k]] = projetar(...Mapa.#ponto(i, j), grade[k]!);
       }
     }
+    const tons = 24;
+    // São milhares de quadrados: os do mesmo tom vão num traçado só. De longe, o mapa todo de uma vez;
+    // de perto, fileira por fileira, do fundo para cá, porque a serra da frente cobre a de trás.
+    const porFileira = zoom >= 460;
+    let porTom: number[][] = [];
+    const tracar = (quadrados: readonly number[]) => {
+      for (const k of quadrados) {
+        g.moveTo(px[k]!, py[k]!);
+        g.lineTo(px[k + 1]!, py[k + 1]!);
+        g.lineTo(px[k + colunas + 1]!, py[k + colunas + 1]!);
+        g.lineTo(px[k + colunas]!, py[k + colunas]!);
+        g.closePath();
+      }
+    };
+    const pintar = () => {
+      porTom.forEach((quadrados, tom) => {
+        const v = Math.round((tom / tons) * 245);
+        g.fillStyle = `rgb(${v},${v},${Math.min(255, v + 4)})`;
+        g.beginPath();
+        tracar(quadrados);
+        g.fill();
+      });
+      g.beginPath();
+      porTom.forEach(tracar);
+      g.stroke();
+      porTom = [];
+    };
+    for (let j = 0; j < linhas - 1; j++) {
+      for (let i = 0; i < colunas - 1; i++) {
+        const k = j * colunas + i;
+        const [a, b, c, d] = [grade[k]!, grade[k + 1]!, grade[k + colunas + 1]!, grade[k + colunas]!];
+        if (a <= 0 || b <= 0 || c <= 0 || d <= 0) continue;
+        if (px[k]! < -60 || px[k]! > LARGURA + 60 || py[k]! < -60 || py[k]! > ALTURA + 60) continue;
+        const tom = Math.round(limitar(0.78 + (a - b) * 2.8 + (d - a) * 1.4, 0.25, 1) * tons);
+        (porTom[tom] ??= []).push(k);
+      }
+      if (porFileira && porTom.length) pintar();
+    }
+    if (porTom.length) pintar();
 
     const [mx, my] = projetar(ax, ay, altoAlvo);
     const raio = misturar(6, 82, t ** 1.6) * (1 + Math.sin(this.#tempo * 9) * 0.05);
