@@ -156,6 +156,7 @@ describe('barbatanas do surfe', () => {
         batidas++;
         if (s.d < COMODO - 2) perto++;
         expect(s.aVista(e), `semente ${semente}, ${s.tempo.toFixed(1)}`).toBeGreaterThanOrEqual(1);
+        expect(s.distancia(e) - s.d, `semente ${semente}, ${s.tempo.toFixed(1)}`).toBeLessThanOrEqual(0.5);
       };
       // Vai ao encontro de cada uma, sem nunca se afastar da quebra.
       while (s.tempo < DURACAO) {

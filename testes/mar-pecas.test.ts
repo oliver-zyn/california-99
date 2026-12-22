@@ -122,6 +122,21 @@ describe('pernas na frente da lente', () => {
   });
 });
 
+it('o tubarão que cruza a lente a empurra para o lado, sem passar por dentro dela', () => {
+  const fundo = new Fundo(1);
+  const tela = new Mergulhadora(fundo);
+  const camera = new CameraJogo();
+  const alvo = new Vector3(fundo.caminho(90), -28, 90);
+  const vista = { volta: 0, distancia: 2.6, altura: 0.62, desvio: 0, campo: 60 };
+  tela.cortar(0, 0, vista);
+  for (let i = 0; i < 30; i++) tela.mirar(camera, alvo, 0, 0, 0, vista, 1 / 60);
+  // De través, meio metro acima de onde a lente quer ficar.
+  const tubarao = { posicao: camera.three.position.clone().add(new Vector3(0, 0.5, 0)), frente: new Vector3(1, 0, 0) };
+  for (let i = 0; i < 60; i++) tela.mirar(camera, alvo, 0, 0, 0, vista, 1 / 60, tubarao);
+  const p = camera.three.position.clone().sub(tubarao.posicao);
+  expect(Math.hypot(p.y, p.z)).toBeGreaterThan(1.5);
+});
+
 type Reacao = (c: Cacador, n: Nadador) => Partial<ComandosDoNado>;
 
 /** Nada da saída da fenda ao último ataque em várias sementes e conta os ataques e as mordidas. */

@@ -147,7 +147,8 @@ export class Surfista {
     for (const e of this.encontros) {
       if (e.feito) continue;
       const falta = this.d - this.distancia(e);
-      if (falta < -3) {
+      // A barbatana que já passou mergulha: não pode machucar pelas costas de quem a viu ir embora.
+      if (falta < (e.tipo === 'barbatana' ? -0.5 : -3)) {
         e.feito = true;
         continue;
       }
