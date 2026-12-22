@@ -2,23 +2,31 @@ import { Vector3 } from 'three';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 
-/** Trechos ao longo de +Z, em metros: jardim de algas, fenda, baía e floresta de pedras. */
-export const FENDA = 46;
-export const BAIA = 82;
-export const FLORESTA = 186;
-export const FIM = 262;
+/**
+ * Trechos ao longo de +Z, em metros: a boca escura, a fenda de teto fechado, a água aberta sem chão à vista, o
+ * naufrágio e a mata de algas e pedras.
+ */
+export const FENDA = 12;
+export const BAIA = 56;
+export const NAUFRAGIO = 124;
+export const FLORESTA = 158;
+export const FIM = 214;
 export const COMECO = -16;
-/** A superfície da água fica em Y = 0. */
-export const TETO = -1.1;
+/** A superfície da água fica em Y = 0. Quem nada para bem abaixo dela, onde ela já sumiu no azul. */
+export const TETO = -15;
+/** Na água aberta o chão está fundo demais para se ver: ninguém desce além daqui. */
+export const SOLEIRA = -42;
 
 type Chave = readonly [z: number, valor: number];
 
 /** Meia largura da passagem. */
 const LARGURAS: Chave[] = [
-  [-26, 2], [-14, 11], [6, 17], [32, 16], [44, 6.5], [50, 4.6], [62, 3.9], [74, 4.6], [80, 7.5], [94, 30], [180, 33],
-  [200, 22], [244, 20], [258, 10], [270, 2],
+  [-26, 2], [-14, 9], [-2, 11], [8, 7.5], [16, 4.4], [46, 3.4], [56, 3.6], [62, 24], [72, 38], [118, 36], [146, 26],
+  [162, 20], [198, 19], [210, 10], [222, 2],
 ];
-const PISOS: Chave[] = [[-20, -12], [0, -13.5], [30, -17.5], [48, -21], [78, -22.5], [100, -25], [180, -26], [215, -23.5], [262, -22]];
+const PISOS: Chave[] = [
+  [-20, -31], [0, -32], [20, -34], [50, -34.5], [58, -37], [70, -80], [108, -80], [128, -38.5], [160, -37.5], [214, -35.5],
+];
 
 function entreChaves(chaves: readonly Chave[], z: number): number {
   if (z <= chaves[0]![0]) return chaves[0]![1];
@@ -50,6 +58,8 @@ export interface Lugar {
 }
 
 const FOLGA_DO_CAMINHO = 2.6;
+/** Até onde se sobe dentro da fenda, um pouco antes de as paredes se tocarem. */
+const TETO_DA_FENDA = -23.5;
 
 /** O fundo do mar inteiro como contas: o desenho, o jogador, o tubarão e a câmera leem as mesmas. */
 export class Fundo {
@@ -64,8 +74,9 @@ export class Fundo {
 
   centro(z: number): number {
     const s = this.semente % 97;
-    const calmo = degrau(4, 40, z) * (1 - degrau(236, 262, z));
-    return (Math.sin(z / 31 + s) * 4.2 + Math.sin(z / 13 + s * 2.1) * 1.5) * calmo;
+    // Na fenda a passagem quase não vira: a fresta azul do fim fica à vista desde a boca.
+    const calmo = degrau(BAIA - 4, BAIA + 34, z) * (1 - degrau(FIM - 26, FIM, z));
+    return (Math.sin(z / 31 + s) * 4.2 + Math.sin(z / 13 + s * 2.1) * 1.5) * calmo + Math.sin(z / 17 + s) * 0.7 * degrau(4, 20, z) * (1 - calmo);
   }
 
   meiaLargura(z: number): number {
@@ -78,17 +89,26 @@ export class Fundo {
     return this.centro(z) + ruido(z / 34, 3.3, this.semente + 9) * Math.max(0, largo - 5) * 0.55;
   }
 
-  /** Distância do centro até a parede na altura `y`. Ela abre para cima e tem barrigas. */
+  /** Quanto o teto da fenda está fechado em `z`, de 0 a 1. */
+  fecha(z: number): number {
+    return degrau(FENDA - 4, FENDA + 6, z) * (1 - degrau(BAIA - 5, BAIA + 2, z));
+  }
+
+  /** Distância do centro até a parede na altura `y`. Ela tem barrigas; na fenda as duas se encontram no alto. */
   parede(z: number, y: number, lado: number): number {
     const w = this.meiaLargura(z);
     const s = this.semente + (lado > 0 ? 40 : 60);
     const barriga = Math.min(3.4, w * 0.3);
-    const alto = limitar((y + 26) / 26, 0, 1);
+    const h = y - entreChaves(PISOS, z);
+    const alto = limitar(h / 26, 0, 1);
+    const fecha = this.fecha(z);
     return (
-      w +
+      (w +
       alto * alto * Math.min(4, w * 0.35) +
       ruido(z / 7.5, y / 5.2, s) * barriga +
-      Math.abs(ruido(z / 3.1, y / 2.6, s + 3)) * Math.min(0.9, w * 0.14)
+      Math.abs(ruido(z / 3.1, y / 2.6, s + 3)) * Math.min(0.9, w * 0.14)) *
+        (1 - fecha * degrau(5, 13.5, h)) -
+      fecha * degrau(10, 14, h) * 1.2
     );
   }
 
@@ -102,6 +122,11 @@ export class Fundo {
       Math.abs(ruido(x / 6, z / 4.4, this.semente + 6)) * 0.8 +
       beira * Math.min(4.5, w * 0.5)
     );
+  }
+
+  /** O mais fundo a que se chega: o chão ou, na água aberta, o limite antes do escuro. */
+  piso(x: number, z: number): number {
+    return Math.max(this.altura(x, z), SOLEIRA);
   }
 
   normalDoPiso(x: number, z: number, alvo: Vector3): Vector3 {
@@ -162,7 +187,12 @@ export class Fundo {
       p.x = c + lado * limite;
       soma(-lado, 0, 0);
     }
-    const chao = this.altura(p.x, p.z) + raio;
+    const teto = misturar(4, TETO_DA_FENDA, this.fecha(p.z)) - raio;
+    if (p.y > teto) {
+      p.y = teto;
+      soma(0, -1, 0);
+    }
+    const chao = this.piso(p.x, p.z) + raio;
     if (p.y < chao) {
       p.y = chao;
       soma(0, 1, 0);
@@ -198,24 +228,16 @@ export class Fundo {
     const longeDasOutras = (x: number, z: number, raio: number) =>
       this.pedras.every(o => Math.hypot(o.x - x, o.z - z) > Math.max(o.rx, o.rz) + raio + 2.4);
 
-    // Boca da fenda e saída: dois arcos de pedra.
-    for (const [z, abre] of [[40, 6.6], [92, 9]] as const) {
-      const c = this.caminho(z);
-      const chao = this.altura(c, z);
-      for (const lado of [-1, 1]) por(c + lado * (abre + 2.8), chao + 4, z + lado, 3, 8, 3.2);
-      por(c, chao + 12, z, abre + 5.5, 3.2, 3.4);
-    }
-    // Pedras baixas do jardim e da baía: dá para passar por cima.
-    for (let z = 4; z < FLORESTA; z += s.entre(5, 9)) {
-      if (z > FENDA - 10 && z < BAIA + 16) continue;
+    // Pedras baixas do naufrágio: dá para passar por cima.
+    for (let z = NAUFRAGIO + 6; z < FLORESTA; z += s.entre(5, 9)) {
       const x = this.centro(z) + s.entre(-1, 1) * (this.meiaLargura(z) - 3);
       const r = s.entre(1.2, 3.1);
       if (!longeDoCaminho(x, z, r) || !longeDasOutras(x, z, r)) continue;
       const h = r * s.entre(0.6, 1.1);
       por(x, this.altura(x, z) + h * 0.35, z, r, h, r * s.entre(0.75, 1.2));
     }
-    // Floresta de pedras: pilares altos que obrigam a serpentear.
-    for (let z = FLORESTA + 6; z < FIM - 12; z += s.entre(3.2, 5)) {
+    // Mata: pilares altos que obrigam a serpentear.
+    for (let z = FLORESTA + 2; z < FIM - 12; z += s.entre(2.8, 4.6)) {
       const x = this.centro(z) + s.entre(-1, 1) * (this.meiaLargura(z) - 2);
       const r = s.entre(1.5, 2.7);
       if (!longeDoCaminho(x, z, r) || !longeDasOutras(x, z, r)) continue;
@@ -225,16 +247,16 @@ export class Fundo {
 
     const perto = (z: number, desvio: number, alto: number): Lugar => {
       const x = this.caminho(z) + desvio;
-      return { x, y: this.altura(x, z) + alto, z };
+      return { x, y: this.piso(x, z) + alto, z };
     };
     this.estrelas.push(
-      perto(24, s.entre(-2, 2), 3),
-      perto(64, 0, s.entre(4, 9)),
-      perto(140, s.entre(-3, 3) * 2, s.entre(5, 12)),
-      perto(214, 0, s.entre(3, 6)),
+      perto(28, 0, s.entre(3, 5)),
+      perto(88, s.entre(-3, 3) * 2, s.entre(6, 13)),
+      perto(143, s.entre(-2, 2), s.entre(3, 6)),
+      perto(178, 0, s.entre(3, 6)),
     );
-    for (const z of [36, 72, 104, 142, 178, 206, 236]) {
-      const lugar = perto(z + s.entre(-2, 2), z === 72 ? 0 : s.entre(1.4, 2.4) * (s.chance(0.5) ? 1 : -1), 0);
+    for (const z of [18, 45, 74, 102, 132, 160, 190]) {
+      const lugar = perto(z + s.entre(-2, 2), z < BAIA ? 0.6 : s.entre(1.4, 2.4) * (s.chance(0.5) ? 1 : -1), 0);
       this.bolsoes.push(lugar);
     }
     for (const e of this.estrelas) {

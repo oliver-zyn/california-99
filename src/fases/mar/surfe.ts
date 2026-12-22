@@ -5,10 +5,12 @@ import { linhaDaEspuma, naFace } from './onda';
 
 /** Metros por segundo com que a onda quebra ao longo da praia. */
 export const VELOCIDADE_DA_ONDA = 10.5;
-export const DURACAO = 27;
+export const DURACAO = 17.5;
 /** Segundos em que dá para armar o salto final. */
 export const JANELA_DO_SALTO = 2.6;
 const LONGE_DEMAIS = 14.5;
+/** Dali para cima a parede já dobra em lábio. */
+const MAIS_ALTO = 0.76;
 
 export interface Encontro {
   tipo: 'barbatana' | 'estrela';
@@ -20,8 +22,11 @@ export interface Encontro {
 
 /** Distância da quebra em que o percurso é medido. */
 export const COMODO = 9.5;
-/** Metros por segundo com que as coisas vêm de encontro ao jogador. */
-export const APROXIMACAO = 6.5;
+/**
+ * Metros por segundo com que as coisas alcançam o jogador. Elas saem da espuma, atrás dele: é para lá que a câmera
+ * olha, então tudo aparece bem antes de chegar.
+ */
+export const APROXIMACAO = 3.6;
 
 /** Surfe nas costas do tubarão: descer a face dá velocidade, o pé da onda freia, a quebra persegue. */
 export class Surfista {
@@ -47,22 +52,21 @@ export class Surfista {
   constructor(sorteio: Sorteio) {
     let antes = 0.4;
     const por = (tipo: Encontro['tipo'], quando: number, f: number) => this.encontros.push({ tipo, quando, f, feito: false });
-    for (let t = 6; t < DURACAO - 4.5; t += sorteio.entre(1.9, 2.7)) {
-      // Cada barbatana pede uma mudança de altura.
-      let f = sorteio.entre(0.15, 0.8);
-      if (Math.abs(f - antes) > 0.45) f = antes + Math.sign(f - antes) * 0.45;
+    for (let t = 4.6; t < DURACAO - 3; t += sorteio.entre(1.9, 2.6)) {
+      // Cada barbatana mira perto de onde o jogador está: a que passou pediu uma altura, a próxima pede outra.
+      const f = limitar(antes + sorteio.entre(-0.28, 0.28), 0.14, 0.66);
       por('barbatana', t, f);
-      if (sorteio.chance(0.4)) por('barbatana', t + 0.35, limitar(f + (f > 0.45 ? -0.34 : 0.34), 0.1, 0.85));
-      antes = f;
+      if (sorteio.chance(0.45)) por('barbatana', t + 0.3, f > 0.4 ? f - 0.3 : f + 0.3);
+      antes = f > 0.4 ? sorteio.entre(0.16, 0.34) : sorteio.entre(0.46, 0.62);
     }
-    por('estrela', 10.2, sorteio.entre(0.62, 0.8));
-    por('estrela', 18.4, sorteio.entre(0.2, 0.7));
+    por('estrela', 6.4, sorteio.entre(0.5, 0.66));
+    por('estrela', 11.6, sorteio.entre(0.2, 0.6));
     this.encontros.sort((a, b) => a.quando - b.quando);
     // Estrela em cima de barbatana é castigo, não prêmio.
     for (const e of this.encontros) {
       if (e.tipo !== 'estrela') continue;
       for (const b of this.encontros) {
-        if (b.tipo === 'barbatana' && Math.abs(b.quando - e.quando) < 1.1 && Math.abs(b.f - e.f) < 0.3) b.f = e.f > 0.5 ? 0.15 : 0.85;
+        if (b.tipo === 'barbatana' && Math.abs(b.quando - e.quando) < 1.1 && Math.abs(b.f - e.f) < 0.3) b.f = e.f > 0.4 ? 0.14 : 0.66;
       }
     }
     this.#medir();
@@ -74,7 +78,7 @@ export class Surfista {
 
   /** Quantos metros à frente da quebra o encontro está agora. */
   distancia(e: Encontro): number {
-    return COMODO + (e.quando - this.tempo) * APROXIMACAO;
+    return COMODO - (e.quando - this.tempo) * APROXIMACAO;
   }
 
   /** 0 longe da quebra, 1 com a espuma nas costas. */
@@ -112,8 +116,8 @@ export class Surfista {
     const alvoF = y * 0.62 * comando - 0.035;
     this.vf = aproximar(this.vf, this.voando ? this.vf * 0.6 : alvoF, 4.5, dt);
     this.f += this.vf * dt;
-    if (this.f > 0.96 || this.f < 0.02) {
-      this.f = limitar(this.f, 0.02, 0.96);
+    if (this.f > MAIS_ALTO || this.f < 0.02) {
+      this.f = limitar(this.f, 0.02, MAIS_ALTO);
       this.vf *= 0.4;
     }
     // A quebra vem em arrancos: às vezes fecha uma seção inteira de uma vez.
@@ -130,8 +134,8 @@ export class Surfista {
 
     for (const e of this.encontros) {
       if (e.feito) continue;
-      const falta = this.distancia(e) - this.d;
-      if (falta < -4) {
+      const falta = this.d - this.distancia(e);
+      if (falta < -3) {
         e.feito = true;
         continue;
       }

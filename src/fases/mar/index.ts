@@ -23,6 +23,7 @@ import {
   Colunas,
   criarAzul,
   criarEspelho,
+  ESPELHO_SOME,
   Feixes,
   FRAGMENTO_DE_BOLHA,
   molharVivo,
@@ -31,15 +32,16 @@ import {
 } from './agua';
 import { CorpoDeTubarao, COSTAS, criarBarbatana } from './bicho';
 import { Cacador, FOCINHO } from './cacador';
-import { Mergulhadora, type Vista } from './camera';
+import { Diretor, Mergulhadora, type Vista } from './camera';
 import { Cardumes, criarFundo, criarPedras, materialDoFundo } from './cenario';
-import { criarAlgas, criarFolhas, criarNaufragio } from './plantas';
-import { BAIA, FENDA, FIM, FLORESTA, Fundo } from './fundo';
+import { criarAlgas, criarFiapos, criarFolhas, criarNaufragio } from './plantas';
+import { BAIA, FENDA, FIM, FLORESTA, Fundo, NAUFRAGIO, TETO } from './fundo';
 import { buscarModelo, proprio } from './modelos';
 import { MAIOR_SUBIDA, Nadador } from './nado';
-import { andadoNaFace, Explosao, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
+import { aguaEm, andadoNaFace, CORTES_NA_AGUA, Explosao, FRAGMENTO_DE_RESPINGO, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
 import { type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
-import { Moradores } from './vida';
+import { desfazer, levarMao } from '../centro/poses';
+import { abrirCaminho, Moradores } from './vida';
 
 type Momento = 'abertura' | 'nado' | 'tombo' | 'carona' | 'surfe' | 'caldo' | 'salto';
 
@@ -59,14 +61,14 @@ const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
 const ESQUERDA = new Vector3(1, 0, 0);
 
-/** Cores da água por trecho: verde-escuro no jardim, breu na fenda, azul aberto na baía, petróleo no fim. */
+/** Cores da água por trecho: noite na boca, a fresta azul vista da fenda, azul aberto, petróleo na mata. */
 const TRECHOS: [z: number, fundo: string, meio: string, alto: string, turva: number, sol: number][] = [
-  [0, '#0a1b46', '#1d3f86', '#3a72bf', 0.027, 0.85],
-  [FENDA, '#081536', '#1a3a80', '#3468b8', 0.026, 0.8],
-  [BAIA - 6, '#0a1840', '#1f4392', '#3d76c8', 0.024, 0.85],
-  [BAIA + 34, '#10265f', '#23499c', '#4482d4', 0.021, 1],
-  [FLORESTA - 10, '#0e2456', '#214690', '#3f7ac6', 0.022, 1.05],
-  [FIM - 30, '#081a3c', '#1a3a74', '#3268ae', 0.026, 1.1],
+  [0, '#050d26', '#1c3c80', '#234a94', 0.026, 0.8],
+  [FENDA, '#081536', '#2350a4', '#2a5cb4', 0.024, 0.8],
+  [BAIA - 6, '#0b1f56', '#2450a6', '#3468bc', 0.022, 0.9],
+  [BAIA + 24, '#10265f', '#234a9e', '#3f7ac8', 0.021, 1],
+  [NAUFRAGIO + 6, '#0e2456', '#214690', '#3f7ac6', 0.022, 1.05],
+  [FLORESTA + 6, '#081a3c', '#1a3a74', '#3268ae', 0.025, 1.1],
 ];
 
 /** Do jardim de algas à onda: nadar, escapar do tubarão, montar nele e surfar até o salto. */
@@ -77,6 +79,7 @@ export default function mar(ctx: Contexto): Fase {
   const cacador = new Cacador(fundo, sorteio);
   const surfista = new Surfista(sorteio);
   const tela = new Mergulhadora(fundo);
+  const diretor = new Diretor();
   const instrumento = new Oxigenio();
 
   const sol = new Sol({ direcao: SOL_DO_FUNDO, sombra: 46, forca: 1, cor: '#d8fbff' });
@@ -88,7 +91,8 @@ export default function mar(ctx: Contexto): Fase {
   bolhas.material.fragmentShader = FRAGMENTO_DE_BOLHA;
   bolhas.gravidade = 1.6;
   bolhas.arrasto = 1.5;
-  const borrifo = new Discos(500, '#f4fcff');
+  const borrifo = new Discos(700, '#f4fcff');
+  borrifo.material.fragmentShader = FRAGMENTO_DE_RESPINGO;
   borrifo.gravidade = -9;
   const lente = new Lente(SOL_DA_ONDA);
   const clarao = criarClarao();
@@ -250,13 +254,19 @@ export default function mar(ctx: Contexto): Fase {
     }
   }
 
+  /** Água que o corpo levanta: gotas miúdas e alguns tufos, sempre em grupo, da linha em que ele corta a onda. */
   function espirrar(quantos: number, forca: number): void {
     for (let i = 0; i < quantos; i++) {
+      const tufo = i % 5 === 0;
       v.copy(agora.tubarao);
-      v.z += sorteio.entre(-1.8, 1.6);
-      v.x += sorteio.entre(-0.6, 0.6);
-      w.set(sorteio.entre(-1, 0.4) * forca * 0.5, forca * sorteio.entre(0.4, 1), VELOCIDADE_DA_ONDA * 0.55);
-      borrifo.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.5, vida: 0.7, tamanho: sorteio.entre(0.05, 0.22), alfa: 0.8 });
+      v.z += sorteio.entre(-2, 1.4);
+      v.x += sorteio.entre(-0.75, -0.35);
+      v.y -= 0.1;
+      w.set(sorteio.entre(-1, 0.1) * forca * 0.5, forca * sorteio.entre(0.3, 0.9), VELOCIDADE_DA_ONDA * 0.7);
+      borrifo.emitir({
+        posicao: v, velocidade: w, espalhar: forca * 0.35, vida: tufo ? 0.55 : 0.7,
+        tamanho: tufo ? sorteio.entre(0.3, 0.6) : sorteio.entre(0.02, 0.055), alfa: tufo ? 0.3 : 0.85,
+      });
     }
   }
 
@@ -301,9 +311,15 @@ export default function mar(ctx: Contexto): Fase {
     agora.posicao.copy(agora.tubarao).add(v);
   }
 
+  /** Ao lado da barbatana e arrastado por ela: o quadril fica atrás, os braços esticam até a beira da frente. */
+  function naBarbatana(): void {
+    v.set(-0.42, 0.98, -1.35).applyQuaternion(agora.giroDoTubarao);
+    agora.posicao.copy(agora.tubarao).add(v).sub(w.set(0, QUADRIL, 0).applyQuaternion(agora.giroDoTubarao));
+  }
+
   function comandosDoNado() {
     return {
-      x: entrada.mover.x,
+      x: diretor.lateral(entrada.mover.x),
       y: entrada.mover.y,
       arrancar: entrada.apertou('pular'),
       forte: entrada.segurando('especial'),
@@ -320,6 +336,7 @@ export default function mar(ctx: Contexto): Fase {
     cacador.afastar(nadador);
     posarNadador();
     guardar();
+    diretor.parar();
     tela.cortar(nadador.rumo);
     camera.cortar();
   }
@@ -328,7 +345,7 @@ export default function mar(ctx: Contexto): Fase {
 
   function cuidarDoAr(dt: number): void {
     const p = nadador.posicao;
-    let respira = p.y > -1.5;
+    let respira = false;
     for (const b of fundo.bolsoes) {
       if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6 + (p.y - b.y) * 0.08 && p.y > b.y - 1 && p.y < b.y + 14) {
         respira = true;
@@ -363,6 +380,7 @@ export default function mar(ctx: Contexto): Fase {
     nadador.passo(dt, comandosDoNado());
     cacador.passo(dt, nadador);
     if (momento !== 'nado') return;
+    if (diretor.passo(dt, nadador.posicao.z, daParaCortar())) cortarNoNado();
     cuidarDoAr(dt);
     if (acabou) return ctx.falhar();
     for (const [i, e] of estrelas.entries()) {
@@ -387,12 +405,24 @@ export default function mar(ctx: Contexto): Fase {
     }
   }
 
+  /** Sem tubarão por perto, com ar e sem pedra logo à frente: a câmera pode sair das costas dele. */
+  function daParaCortar(): boolean {
+    if (!cacador.calmo || cacador.posicao.distanceToSquared(nadador.posicao) < 81 || nadador.oxigenio < 0.3) return false;
+    v.copy(nadador.posicao).addScaledVector(nadador.frente(w), 7);
+    return fundo.livre(v.x, v.y, v.z, 0.6);
+  }
+
+  function cortarNoNado(): void {
+    tela.cortar(nadador.rumo, nadador.subida * 0.75, diretor.plano ?? vistaDoNado());
+    camera.cortar();
+  }
+
   function passoDoTombo(dt: number): void {
     // O corpo gira solto e a água segura.
     nadador.velocidade.multiplyScalar(Math.exp(-1.6 * dt));
     nadador.posicao.addScaledVector(nadador.velocidade, dt);
     fundo.empurrar(nadador.posicao, 0.6);
-    nadador.posicao.y = Math.min(nadador.posicao.y, -1.1);
+    nadador.posicao.y = Math.min(nadador.posicao.y, TETO);
     const resta = 1 - limitar(tempo / TOMBO, 0, 1);
     rodopio.giro += resta * 9 * dt;
     rodopio.inclina += resta * 6 * dt;
@@ -412,6 +442,10 @@ export default function mar(ctx: Contexto): Fase {
   function montar(): void {
     momento = 'carona';
     tempo = 0;
+    diretor.parar();
+    painel.aviso('', 0);
+    tela.cortar(cacador.rumo, 0, vistaDaCarona());
+    camera.cortar();
     placar.somar(500);
     painel.bonus('SHARK RIDE +500');
     som.tocar('bonus');
@@ -420,7 +454,7 @@ export default function mar(ctx: Contexto): Fase {
     subidaDaCarona.subida = cacador.subida;
     subidaDaCarona.rapidez = 1;
     subidaDaCarona.rola = 0;
-    personagem.tocar('montar', { transicao: 0.35 });
+    personagem.tocar('queda_livre', { transicao: 0.3 });
   }
 
   function passoDaCarona(dt: number): void {
@@ -430,7 +464,7 @@ export default function mar(ctx: Contexto): Fase {
     const meio = Math.atan2(fundo.centro(FIM - 28) - p.x, FIM - 28 - p.z);
     c.rumo += limitar(giroCurto(c.rumo, meio), -1, 1) * 2.2 * dt * degrau(0.2, 1, tempo);
     c.rumo -= entrada.mover.x * 0.5 * dt;
-    c.subida = aproximar(c.subida, degrau(0.7, 1.7, tempo) * 1.12, 3, dt);
+    c.subida = aproximar(c.subida, degrau(0.7, 1.7, tempo) * 0.92, 3, dt);
     const falta = Math.max(0.05, CARONA - tempo);
     // Acelera o bastante para furar a superfície na hora certa.
     const precisa = tempo > 1.5 ? (0.6 - p.y) / falta / Math.max(0.35, Math.sin(c.subida)) : 5.5;
@@ -444,7 +478,7 @@ export default function mar(ctx: Contexto): Fase {
     cacador.subida = c.subida;
     agora.tubarao.copy(p);
     giroDe(c.rumo, c.subida, c.rola, agora.giroDoTubarao);
-    nasCostas(-0.44, 0.25);
+    naBarbatana();
     v.copy(agora.posicao);
     const chega = degrau(0, 0.5, tempo);
     agora.posicao.lerpVectors(antes.posicao, v, chega);
@@ -467,7 +501,7 @@ export default function mar(ctx: Contexto): Fase {
     solDaOnda.visible = true;
     agua.imerso.value = 0;
     ambiente.color.set('#8fa6e6');
-    ambiente.intensity = 0.52 * Math.PI;
+    ambiente.intensity = 0.6 * Math.PI;
     personagem.tocar('surfar', { transicao: 0 });
     painel.aviso('SURF!', 1.6);
     posarNaOnda(0);
@@ -477,6 +511,7 @@ export default function mar(ctx: Contexto): Fase {
 
   const lugar = new Vector3();
   const normal = new Vector3();
+  const inclinado = new Quaternion();
   /** Lugar da onda no mundo: a origem da malha anda com a quebra. */
   function posarNaOnda(dt: number): void {
     const s = surfista;
@@ -490,12 +525,14 @@ export default function mar(ctx: Contexto): Fase {
     // Nem deitado na parede nem de pé como no chão: no meio, inclinado para dentro.
     normal.copy(s.normal).lerp(CIMA, 0.42).normalize();
     // O focinho vai levantado, com a barriga batendo na água.
-    const sobe = limitar(0.13 + balanco * 0.6 + s.vf * 0.85 + s.vh * 0.045, -0.6, 0.6);
+    const sobe = limitar(0.12 + balanco * 0.6 + s.vf * 1.35 + s.vh * 0.045, -0.8, 0.8);
     u.set(0, sobe, 1);
     u.addScaledVector(normal, -u.dot(normal)).normalize();
     v.crossVectors(normal, u).normalize();
     q.setFromRotationMatrix(matriz.makeBasis(v, normal, u));
-    if (dt) agora.giroDoTubarao.slerp(q, 1 - Math.exp(-9 * dt));
+    // Para subir ele deita para dentro da parede; para descer, para fora.
+    q.multiply(inclinado.setFromAxisAngle(FRENTE, limitar(-s.vf * 0.75, -0.45, 0.45)));
+    if (dt) agora.giroDoTubarao.slerp(q, 1 - Math.exp(-7 * dt));
     else agora.giroDoTubarao.copy(q);
     if (s.tonto > 0) agora.giroDoTubarao.multiply(q.setFromAxisAngle(FRENTE, Math.sin(s.tonto * 14) * 0.22 * s.tonto));
     nasCostas(-0.02);
@@ -520,7 +557,7 @@ export default function mar(ctx: Contexto): Fase {
     if (noFim && (pular || surfista.tempo > DURACAO)) return saltar(pular);
     const engolido = surfista.passo(dt, x, y, pular);
     posarNaOnda(dt);
-    if (!surfista.voando && sorteio.chance(0.8)) espirrar(1, 1.6 + Math.abs(surfista.vf) * 3);
+    if (!surfista.voando && total % 0.05 < dt) espirrar(5, 1.5 + Math.abs(surfista.vf) * 3.4);
     if (acabou) return ctx.falhar();
     if (engolido) tomarCaldo();
   }
@@ -603,6 +640,14 @@ export default function mar(ctx: Contexto): Fase {
     }
   }
 
+  /** As duas mãos na barbatana de cima. */
+  function agarrar(): void {
+    const quanto = degrau(0.1, 0.5, tempo);
+    for (const [lado, x, y, z] of [['E', -0.05, 1.02, -0.42], ['D', -0.07, 0.86, -0.3]] as const) {
+      levarMao(personagem, lado, w.set(x, y, z).applyQuaternion(bicho.raiz.quaternion).add(bicho.raiz.position), quanto, u.set(-1, -0.3, 0).applyQuaternion(bicho.raiz.quaternion));
+    }
+  }
+
   function clarear(qual: string, forca: number): void {
     const { uniforms } = clarao.material;
     (uniforms['cor']!.value as Color).set(qual);
@@ -627,7 +672,7 @@ export default function mar(ctx: Contexto): Fase {
     // Como no clipe, a barra de profundidade sobe até encher na superfície.
     const y = momento === 'carona' ? cacador.posicao.y : p.y;
     instrumento.oxigenio = nadador.oxigenio;
-    instrumento.profundidade = embaixo.visible ? limitar(1 + y / 27, 0.02, 1) : 1;
+    instrumento.profundidade = embaixo.visible ? limitar(1 + y / 40, 0.02, 1) : 1;
     if (total < 5) {
       painel.linhas([
         [(492.9 + p.z * 5.2).toFixed(1), 'X-COORD'],
@@ -658,7 +703,7 @@ export default function mar(ctx: Contexto): Fase {
     const b = TRECHOS[i + 1]!;
     const t = degrau(a[0], b[0], z);
     // Perto da superfície tudo clareia.
-    const alto = degrau(-13, -1, camera.three.position.y) * 0.35;
+    const alto = degrau(-24, -2, camera.three.position.y) * 0.5;
     agua.fundo.value.set(a[1]).lerp(cor.set(b[1]), t).lerp(cor.set('#2a5fb0'), alto);
     agua.meio.value.set(a[2]).lerp(cor.set(b[2]), t).lerp(cor.set('#3f86d8'), alto);
     agua.alto.value.set(a[3]).lerp(cor.set(b[3]), t);
@@ -666,61 +711,107 @@ export default function mar(ctx: Contexto): Fase {
     sol.intensity = Math.PI * misturar(a[5], b[5], t) * (1 + alto * 0.5);
   }
 
+  /** De lado e um pouco abaixo, para os dois subirem em diagonal contra a luz. */
+  const vistaDaCarona = (): Vista => ({
+    volta: 1.42 + tempo * 0.07,
+    distancia: misturar(4.3, 5, degrau(0, 2, tempo)),
+    altura: misturar(0.1, -1, degrau(0.6, 2.6, tempo)),
+    desvio: 0.2,
+    campo: misturar(56, 62, degrau(2, 4, tempo)),
+  });
+
+  /** Atrás dele e colada: o corpo atravessa o quadro. A câmera abre e olha para o tubarão quando é preciso vê-lo. */
+  function vistaDoNado(): Vista {
+    const p = nadador.posicao;
+    // Passeia devagar de um lado para o outro: o corpo aparece de costas e de lado.
+    const passeio = Math.sin(total * 0.42 + 0.6);
+    const aberta = degrau(BAIA, BAIA + 12, p.z);
+    const tonto = cacador.estado === 'tonto';
+    const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida';
+    const lado = giroCurto(nadador.rumo, Math.atan2(cacador.posicao.x - p.x, cacador.posicao.z - p.z));
+    return {
+      volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : misturar(0.35, 0.72, aberta) * passeio,
+      distancia: (perigo || tonto ? 2.25 : misturar(1.9, 1.7, aberta)) + nadador.forca * 0.3 + nadador.embalo * 0.5,
+      altura: perigo ? 0.62 : 0.5,
+      desvio: perigo ? 0.6 : 0.36,
+      campo: 62 + nadador.forca * 6,
+    };
+  }
+
+  const eixo = { posicao: vistoTubarao, frente: new Vector3() };
   function filmarNado(dt: number): void {
     const p = v.copy(visto);
     if (momento === 'abertura') {
-      // De frente e de baixo, entre as algas; depois a câmera dá a volta para as costas.
+      // De frente e de baixo, contra o azul; depois a câmera dá a volta para as costas.
       const k = degrau(0.9, ABERTURA, tempo);
-      const vista: Vista = { volta: misturar(2.5, 0.55, k), distancia: misturar(3.2, 3.3, k), altura: misturar(-0.4, 0.7, k), desvio: 0.4, campo: 58 };
+      const vista: Vista = { volta: misturar(2.5, 0.35, k), distancia: misturar(2.6, 2, k), altura: misturar(-0.5, 0.5, k), desvio: 0.36, campo: 60 };
       return tela.mirar(camera, p, nadador.rumo, nadador.subida * 0.5, 0, vista, dt);
     }
     if (momento === 'carona') {
-      const k = degrau(0, 1.4, tempo);
-      const vista: Vista = { volta: 0.55 + tempo * 0.12, distancia: misturar(3.4, 5.6, k), altura: 1, desvio: 0.6, campo: misturar(60, 72, degrau(2, 4, tempo)) };
-      return tela.mirar(camera, vistoTubarao, subidaDaCarona.rumo, subidaDaCarona.subida * 0.75, 0, vista, dt);
+      // O meio dos dois: a cabeça dele de um lado, o focinho do outro.
+      p.copy(vistoTubarao).lerp(visto, 0.3);
+      return tela.mirar(camera, p, subidaDaCarona.rumo, 0, 0, vistaDaCarona(), dt);
     }
-    // Passeia devagar de um lado para o outro: o corpo aparece de costas e de lado.
-    const passeio = Math.sin(total * 0.23 + 0.6);
-    const tonto = cacador.estado === 'tonto';
-    const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida';
-    // A câmera vira para o tubarão quando quem joga precisa vê-lo: para escapar ou para montar.
-    const lado = giroCurto(nadador.rumo, Math.atan2(cacador.posicao.x - p.x, cacador.posicao.z - p.z));
-    const vista: Vista = {
-      volta: tonto ? limitar(lado * 0.9, -1.7, 1.7) : perigo && Math.abs(lado) < 1.9 ? limitar(lado * 0.85, -0.95, 0.95) : 0.5 * passeio,
-      distancia: 2.15 + nadador.forca * 0.45 + nadador.embalo * 0.5,
-      altura: 0.62,
-      desvio: perigo ? 0.6 : 0.42,
-      campo: 60 + nadador.forca * 6,
-    };
-    tela.mirar(camera, p, nadador.rumo, nadador.subida * 0.75, nadador.rolagem * 0.35, vista, dt);
+    if (diretor.plano) {
+      const { plano } = diretor;
+      return tela.mirar(camera, p, nadador.rumo, nadador.subida * 0.6, plano.rolagem, plano, dt);
+    }
+    const perigo = cacador.estado === 'anuncio' || cacador.estado === 'investida' || cacador.estado === 'tonto';
+    // Na água aberta não há horizonte: a câmera deita na curva, até uns 50 graus, e boia entre uma e outra.
+    const solta = degrau(BAIA, BAIA + 14, p.z) * misturar(1, 0.45, degrau(NAUFRAGIO - 6, NAUFRAGIO + 14, p.z)) * (perigo ? 0.35 : 1);
+    const rolagem = nadador.rolagem * (0.35 + solta) + Math.sin(total * 0.5) * 0.28 * solta;
+    cacador.frente(eixo.frente);
+    tela.mirar(camera, p, nadador.rumo, nadador.subida * 0.75, rolagem, vistaDoNado(), dt, eixo);
   }
 
-  const lenteDaOnda = { giro: 0.8, distancia: 6.2, altura: 1.6, desvio: 1.4, campo: 50 };
+  /**
+   * Planos do surfe: sempre à frente do tubarão e baixos, como no clipe, com a cortina de espuma à esquerda e a crista
+   * fora do quadro. `giro` 0 é de lado; mais que isso, o focinho vem para a lente.
+   */
+  const PLANOS_DA_ONDA = [
+    { ate: 3.4, giro: 1.05, distancia: 5.6, altura: 0.5, desvio: 0.1, campo: 50 },
+    { ate: 6.6, giro: 1.3, distancia: 5.2, altura: 0.1, desvio: -0.1, campo: 50 },
+    { ate: 10, giro: 0.86, distancia: 6, altura: 1.9, desvio: 0, campo: 52 },
+    { ate: 13.4, giro: 1.36, distancia: 4.7, altura: -0.1, desvio: -0.1, campo: 54 },
+    { ate: Infinity, giro: 1.1, distancia: 6, altura: 0.6, desvio: 0, campo: 52 },
+  ] as const;
+  let planoDaOnda = 0;
+  /** Barbatana já fora da espuma e ainda atrás dele: não é hora de trocar de plano. */
+  const vemBarbatana = () => surfista.encontros.some(e => {
+    const falta = surfista.d - surfista.distancia(e);
+    return e.tipo === 'barbatana' && !e.feito && falta > -0.5 && falta < 5.5;
+  });
   function filmarOnda(dt: number): void {
     const s = surfista;
-    const L = lenteDaOnda;
     if (momento === 'salto') {
-      // De baixo, contra o céu, na frente dele.
-      const k = degrau(0, 0.5, tempo);
-      // Segue a cintura, porque os pés dão a volta no mortal.
+      // Colada nele e um palmo abaixo: o corpo enche o quadro e o horizonte fica embaixo, do começo ao fim.
+      const k = degrau(0, 0.45, tempo);
       w.set(0, QUADRIL, 0).applyQuaternion(personagem.raiz.quaternion).add(visto);
-      v.set(w.x - 3.3, Math.max(1.6, w.y - 1.2 - k * 0.8), w.z + 2.2);
-      camera.mirar({ posicao: v, olhar: w, campo: 54, taxa: 11, taxaOlhar: 20 }, dt);
+      const longe = misturar(4.6, 3.1, k);
+      const a = misturar(0.95, 1.25, degrau(0, SALTO, tempo));
+      v.set(w.x - Math.cos(a) * longe, w.y - 0.7 * k, w.z + Math.sin(a) * longe);
+      w.x += Math.sin(a) * 0.2;
+      w.z += Math.cos(a) * 0.2;
+      camera.mirar({ posicao: v, olhar: w, campo: 52, rolagem: 0, taxa: 16, taxaOlhar: 22 }, dt);
       return;
     }
-    // Começa e acaba como no clipe, de frente; no meio, abre para se ver o que vem.
-    const jogando = degrau(3.2, 5.2, s.tempo) * (1 - degrau(DURACAO - 4.2, DURACAO - 2.4, s.tempo));
-    const alvo = { giro: misturar(0.86, 0.3, jogando), distancia: misturar(5.6, 6.8, jogando), altura: misturar(1.1, 1.35, jogando), desvio: misturar(0.1, 1.7, jogando), campo: misturar(50, 60, jogando) };
-    for (const k of Object.keys(L) as (keyof typeof L)[]) L[k] = dt ? aproximar(L[k], alvo[k], 2, dt) : alvo[k];
-    const perna = vistoTubarao.y;
-    v.set(vistoTubarao.x - Math.cos(L.giro) * L.distancia, 0, vistoTubarao.z + Math.sin(L.giro) * L.distancia);
-    v.y = Math.max(1.15, perna * 0.62 + L.altura);
+    if (momento === 'surfe' && s.tempo > PLANOS_DA_ONDA[planoDaOnda]!.ate && !vemBarbatana() && !s.voando) {
+      planoDaOnda++;
+      camera.cortar();
+    }
+    const L = PLANOS_DA_ONDA[planoDaOnda]!;
+    // Cada plano ainda anda um pouco: a câmera nunca fica pregada.
+    const giro = L.giro + Math.sin(s.tempo * 0.7) * 0.07;
+    const { x, y, z } = vistoTubarao;
+    v.set(x - Math.cos(giro) * L.distancia, 0, z + Math.sin(giro) * L.distancia);
+    v.y = Math.max(0.75, y * 0.72 + L.altura);
+    // Acima da água do lugar e de um passo ao redor: na parede íngreme, a do lado é bem mais alta.
+    const quebraVista = onda.position.z;
+    for (const [dx, dz] of [[0, 0], [0.5, 0], [0, -1]] as const) v.y = Math.max(v.y, aguaEm(v.z + dz - quebraVista, v.x + dx) + 0.55);
     // Na hora do salto a mira sobe, para o aviso não cobrir a cabeça.
-    w.set(vistoTubarao.x, perna + 1.05 + 0.75 * degrau(DURACAO - 3.6, DURACAO - 2.4, s.tempo), vistoTubarao.z);
-    // Desloca a mira na direção da viagem: sobra tela à frente do jogador.
-    w.z += L.desvio;
-    w.x -= Math.sin(L.giro) * L.desvio;
-    camera.mirar({ posicao: v, olhar: w, campo: L.campo, taxa: 9, taxaOlhar: 11 }, dt);
+    const mira = 1.0 + 0.6 * degrau(DURACAO - 3.6, DURACAO - 2.4, s.tempo);
+    w.set(x - Math.sin(giro) * L.desvio, y + mira, z - Math.cos(giro) * L.desvio);
+    camera.mirar({ posicao: v, olhar: w, campo: L.campo, rolagem: limitar(-s.vf * 0.22, -0.12, 0.12), taxa: 10, taxaOlhar: 12 }, dt);
   }
 
   return {
@@ -729,11 +820,11 @@ export default function mar(ctx: Contexto): Fase {
         progresso(parte);
         await new Promise<void>(r => setTimeout(r, 0));
       };
-      Object.assign(seguro, { x: fundo.caminho(0), y: fundo.altura(fundo.caminho(0), 0) + 3.4, z: 0 });
+      Object.assign(seguro, { x: fundo.caminho(0), y: fundo.altura(fundo.caminho(0), 0) + 3, z: 0 });
       const material = materialDoFundo();
       embaixo.add(criarFundo(fundo, material));
       await pausa(0.25);
-      embaixo.add(criarPedras(fundo, material), criarAlgas(fundo), criarFolhas(fundo), criarNaufragio(fundo));
+      embaixo.add(criarPedras(fundo, material), criarAlgas(fundo), criarFolhas(fundo), criarNaufragio(fundo), criarFiapos(fundo));
       await pausa(0.45);
       cardumes = new Cardumes(fundo);
       espelho = criarEspelho();
@@ -747,8 +838,8 @@ export default function mar(ctx: Contexto): Fase {
       ]);
       const peles = new Map<Material, Material>();
       bicho = new CorpoDeTubarao(tubarao, peles);
-      vigias = [BAIA + 40, BAIA + 88, FLORESTA + 40].map((z, i) => ({ corpo: new CorpoDeTubarao(tubarao, peles), fase: i * 2.1 + semente, z }));
-      moradores = new Moradores(fundo, sereia, mergulhador, animacoes?.animacoes ?? []);
+      vigias = [BAIA + 22, BAIA + 44, NAUFRAGIO + 10, FLORESTA + 16].map((z, i) => ({ corpo: new CorpoDeTubarao(tubarao, peles), fase: i * 2.1 + semente, z }));
+      moradores = new Moradores(fundo, sereia, mergulhador, animacoes?.animacoes ?? [], new CorpoDeTubarao(tubarao, peles));
       embaixo.add(...vigias.map(g => g.corpo.raiz), moradores);
       await pausa(0.75);
       onda = new Onda();
@@ -764,6 +855,7 @@ export default function mar(ctx: Contexto): Fase {
           continue;
         }
         const barbatana = criarBarbatana(peles);
+        barbatana.scale.setScalar(1.1);
         barbatanas.set(e, barbatana);
         emCima.add(barbatana);
       }
@@ -845,7 +937,9 @@ export default function mar(ctx: Contexto): Fase {
       vistoTubarao.copy(bicho.raiz.position);
       // O que a câmera segue é o quadril, que não balança com a pose.
       visto.set(0, embaixo.visible ? QUADRIL : 0, 0).applyQuaternion(raiz.quaternion).add(raiz.position);
+      desfazer();
       personagem.atualizar(dt);
+      if (momento === 'carona') agarrar();
       bolhas.atualizar(dt);
       borrifo.atualizar(dt);
       pintarAgua(dt);
@@ -855,8 +949,9 @@ export default function mar(ctx: Contexto): Fase {
         bicho.animar(dt, rapidez, cacador.curva, cacador.boca, momento === 'carona' ? 0.5 : 0);
         for (const g of vigias) rondar(g, dt);
         cardumes.atualizar(total, visto);
-        moradores.atualizar(total, dt, visto);
+        moradores.atualizar(total, dt, visto, nadador.velocidade, camera.three.position, momento === 'nado' && !['anuncio', 'investida', 'tonto'].includes(cacador.estado));
         filmarNado(dt);
+        espelho.visible = camera.three.position.y > ESPELHO_SOME;
         const c = camera.three.position;
         espelho.position.set(c.x, 0, c.z);
         v.copy(visto);
@@ -871,18 +966,23 @@ export default function mar(ctx: Contexto): Fase {
       const { d, f, voando, tempo: t } = surfista;
       mundoDaOnda.esteira.value = [d - 1.6, andadoNaFace(d, f), voando || momento !== 'surfe' ? 0 : degrau(0.4, 1.4, tempo), limitar(-surfista.vf * 0.55, -0.5, 0.5)];
       ceu.material.uniforms['deslocar']!.value += dt * 0.0015;
+      let corte = 0;
+      for (const c of mundoDaOnda.cortes.value) c.z = 0;
       for (const [e, malha] of [...barbatanas, ...estrelasDaOnda] as [Encontro, Mesh][]) {
         const onde = surfista.distancia(e);
-        const vivo = t > 0 && onde > -6 && onde < 60 && momento !== 'salto';
-        malha.visible = vivo && !(e.tipo === 'estrela' && e.feito);
+        // Depois de passar por ele, a barbatana mergulha antes de chegar à câmera.
+        const passou = onde - d;
+        malha.visible = t > 0 && onde > -3 && passou < 2.4 && momento !== 'salto' && !(e.tipo === 'estrela' && e.feito);
         if (!malha.visible) continue;
         naFace(onde, e.f, lugar, normal);
         malha.position.copy(lugar).setZ(z + onde);
-        if (e.tipo === 'estrela') malha.position.addScaledVector(normal, 1.25);
-        else {
-          malha.quaternion.setFromUnitVectors(CIMA, w.copy(normal).lerp(CIMA, 0.4).normalize());
-          malha.position.addScaledVector(normal, -0.12 + Math.sin(total * 3 + e.quando) * 0.07);
+        if (e.tipo === 'estrela') {
+          malha.position.addScaledVector(normal, 1.25);
+          continue;
         }
+        malha.quaternion.setFromUnitVectors(CIMA, w.copy(normal).lerp(CIMA, 0.4).normalize());
+        malha.position.addScaledVector(normal, -0.12 + Math.sin(total * 3 + e.quando) * 0.07 - degrau(0.7, 2.3, passou) * 2);
+        if (corte < CORTES_NA_AGUA) mundoDaOnda.cortes.value[corte++]!.set(andadoNaFace(onde, e.f), onde, degrau(2.3, 1, passou));
       }
       filmarOnda(dt);
       solDaOnda.seguir(visto);
@@ -890,6 +990,7 @@ export default function mar(ctx: Contexto): Fase {
     },
 
     encerrar() {
+      desfazer();
       for (const s of Object.values(sons ?? {})) s.parar();
       agua.imerso.value = 1;
     },
@@ -900,12 +1001,13 @@ export default function mar(ctx: Contexto): Fase {
   /** Tubarões do fundo da cena: passam longe e não atacam. */
   function rondar(g: (typeof vigias)[number], dt: number): void {
     const { raiz } = g.corpo;
-    raiz.visible = Math.abs(g.z - visto.z) < 80;
+    raiz.visible = Math.abs(g.z - visto.z) < 60;
     if (!raiz.visible) return;
     const a = g.fase + total * 0.24;
-    const largo = Math.min(20, fundo.meiaLargura(g.z) - 6);
-    raiz.position.set(fundo.centro(g.z) + Math.sin(a) * largo, -10 + Math.sin(a * 2.3) * 3, g.z + Math.cos(a) * 13);
-    raiz.rotation.set(0, Math.atan2(Math.cos(a) * largo, -Math.sin(a) * 13), -0.12, 'YXZ');
+    const largo = Math.min(13, fundo.meiaLargura(g.z) - 6);
+    raiz.position.set(fundo.centro(g.z) + Math.sin(a) * largo, -29 + Math.sin(a * 2.3 + g.fase) * 5, g.z + Math.cos(a) * 11);
+    raiz.rotation.set(0, Math.atan2(Math.cos(a) * largo, -Math.sin(a) * 11), -0.12, 'YXZ');
+    abrirCaminho(raiz.position, camera.three.position, visto, 2.4);
     g.corpo.animar(dt, 4.5, 0.24, 0.1);
   }
 
@@ -917,7 +1019,7 @@ export default function mar(ctx: Contexto): Fase {
       else {
         const z = p.z + 7;
         alvo.set(fundo.caminho(z), 0, z);
-        alvo.y = fundo.altura(alvo.x, z) + misturar(4.5, 8.5, degrau(BAIA + 6, BAIA + 24, z) * (1 - degrau(FLORESTA - 6, FLORESTA + 8, z)));
+        alvo.y = fundo.piso(alvo.x, z) + misturar(3.6, 9, degrau(BAIA, BAIA + 16, z) * (1 - degrau(NAUFRAGIO - 12, NAUFRAGIO + 8, z)));
         // No fim da passagem dá meia-volta, pelo outro lado, enquanto o tubarão não vem.
         if (p.z > FIM - 22 || (p.z > FIM - 40 && Math.cos(nadador.rumo) < 0)) {
           const volta = FIM - 60;
@@ -943,18 +1045,24 @@ export default function mar(ctx: Contexto): Fase {
         y = 0.3;
         pular = d < 4.8;
       }
-      return { x, y, pular, especial: nadador.oxigenio > 0.7 && cacador.estado !== 'tonto' };
+      return { x: diretor.comando(x), y, pular, especial: nadador.oxigenio > 0.7 && cacador.estado !== 'tonto' };
     }
     if (momento === 'surfe') {
       const s = surfista;
-      let alvo = 0.5;
-      const perto = s.encontros.filter(e => !e.feito && s.distancia(e) > s.d - 1.5 && s.distancia(e) < s.d + 13);
+      let alvo = 0.42;
+      const falta = (e: Encontro) => s.d - s.distancia(e);
+      const perto = s.encontros.filter(e => !e.feito && falta(e) > -1.5 && falta(e) < 7);
       const estrela = perto.find(e => e.tipo === 'estrela');
       if (estrela) alvo = estrela.f;
-      const barbatana = perto.filter(e => e.tipo === 'barbatana' && s.distancia(e) < s.d + 9);
-      for (const b of barbatana) if (Math.abs(b.f - alvo) < 0.2) alvo = b.f + (b.f > 0.45 ? -0.26 : 0.26);
-      const pular = barbatana.some(b => Math.abs(b.f - s.f) < 0.12 && s.distancia(b) - s.d < 1.9 && s.distancia(b) - s.d > 0.4);
-      const noFim = s.tempo > DURACAO - JANELA_DO_SALTO + 0.8;
+      const barbatana = perto.filter(e => e.tipo === 'barbatana');
+      // A altura mais perto da que ele quer em que nenhuma delas passa.
+      const livre = (f: number) => barbatana.every(b => Math.abs(b.f - f) > 0.16);
+      for (let k = 0; k <= 0.7 && !livre(alvo); k += 0.03) {
+        if (alvo + k < 0.74 && livre(alvo + k)) alvo += k;
+        else if (alvo - k > 0.05 && livre(alvo - k)) alvo -= k;
+      }
+      const pular = barbatana.some(b => Math.abs(b.f - s.f) < 0.12 && falta(b) < 1.9 && falta(b) > 0.4);
+      const noFim = s.tempo > DURACAO - JANELA_DO_SALTO + 1.1;
       return { x: limitar((10.5 - s.d) * 0.6, -1, 1), y: limitar((alvo - s.f) * 5 + 0.06, -1, 1), pular: pular || noFim };
     }
     return {};

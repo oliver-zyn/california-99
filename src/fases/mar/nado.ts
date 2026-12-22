@@ -109,6 +109,8 @@ export class Nadador {
         if (contra > 2.2) this.aoBater(contra);
       }
     }
+    // Perto do limite a água segura a subida aos poucos.
+    if (p.y > TETO - 4 && v.y > 0) v.y *= 1 - degrau(TETO - 4, TETO, p.y) * (1 - Math.exp(-9 * dt));
     if (p.y > TETO) {
       p.y = TETO;
       v.y = Math.min(0, v.y);
