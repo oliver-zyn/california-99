@@ -3,7 +3,7 @@ import { MeshPhongMaterial, Vector3 } from 'three';
 import { molhar, molharVivo } from '../src/fases/mar/agua';
 import { ANUNCIO, Cacador } from '../src/fases/mar/cacador';
 import { Mergulhadora } from '../src/fases/mar/camera';
-import { COMECO, FIM, Fundo } from '../src/fases/mar/fundo';
+import { BAIA, COMECO, FIM, Fundo } from '../src/fases/mar/fundo';
 import { type ComandosDoNado, Nadador } from '../src/fases/mar/nado';
 import { linhaDaEspuma } from '../src/fases/mar/onda';
 import { COMODO, Surfista } from '../src/fases/mar/surfe';
@@ -25,7 +25,7 @@ describe('fundo do mar', () => {
       const fundo = new Fundo(semente);
       for (let z = -8; z < FIM - 10; z += 1) {
         const x = fundo.caminho(z);
-        const livre = [2.5, 3.5, 4.5, 6].some(alto => fundo.livre(x, fundo.altura(x, z) + alto, z, 0.9));
+        const livre = [2.5, 3.5, 4.5, 6].some(alto => fundo.livre(x, fundo.piso(x, z) + alto, z, 0.9));
         expect(livre, `semente ${semente}, z ${z}`).toBe(true);
       }
     }
@@ -39,13 +39,13 @@ describe('fundo do mar', () => {
       const conferir = () => {
         fundo.empurrar(p, 0.5);
         const onde = `semente ${semente}, ${p.toArray().map(n => n.toFixed(2)).join(' ')}`;
-        expect(p.y, onde).toBeGreaterThan(fundo.altura(p.x, p.z) + 0.4);
+        expect(p.y, onde).toBeGreaterThan(fundo.piso(p.x, p.z) + 0.4);
         const lado = p.x > fundo.centro(p.z) ? 1 : -1;
         expect(Math.abs(p.x - fundo.centro(p.z)), onde).toBeLessThan(fundo.parede(p.z, p.y, lado));
         expect(noFundoDaPedra(fundo, p), onde).toBeGreaterThan(1);
       };
       for (let i = 0; i < 3000; i++) {
-        p.set(s.entre(-40, 40), s.entre(-30, -2), s.entre(COMECO, FIM));
+        p.set(s.entre(-40, 40), s.entre(-44, -2), s.entre(COMECO, FIM));
         conferir();
       }
       for (const r of fundo.pedras) {
@@ -60,7 +60,7 @@ describe('nado', () => {
   it('ganha velocidade aos poucos e o corpo ainda vira depois de soltar', () => {
     const fundo = new Fundo(1);
     const n = new Nadador(fundo);
-    n.por(fundo.caminho(120), -12, 120, 0, 0);
+    n.por(fundo.caminho(90), -30, 90, 0, 0);
     const parado = { x: 0, y: 0, arrancar: false, forte: false };
     n.passo(1 / 60, parado);
     expect(n.rapidez).toBeLessThan(0.5);
@@ -74,16 +74,15 @@ describe('nado', () => {
     expect(Math.abs(n.rumo - rumo)).toBeGreaterThan(0.1);
   });
 
-  // Nestas sementes a verga do arco entra na parede e já prendeu a câmera dentro da pedra.
   it.each([1, 5, 20, 29])('a câmera nunca entra na pedra, no chão nem na parede, na semente %i', semente => {
     const fundo = new Fundo(semente);
     const n = new Nadador(fundo);
     const camera = new CameraJogo();
-    for (const z of [38, 44, 60, 89, 200]) {
+    for (const z of [4, 22, 44, 57, 89, 128, 175, 196]) {
       for (const lado of [-1, 1]) {
         const s = new Sorteio(semente * 100 + z + lado);
         const tela = new Mergulhadora(fundo);
-        n.por(fundo.caminho(z) + lado * 9, fundo.altura(fundo.caminho(z), z) + 12, z, s.entre(-3, 3), 3);
+        n.por(fundo.caminho(z) + lado * 9, fundo.piso(fundo.caminho(z), z) + 8, z, s.entre(-3, 3), 3);
         for (let i = 0; i < 5; i++) fundo.empurrar(n.posicao, 0.55);
         tela.cortar(n.rumo);
         let c: ComandosDoNado = { x: 0, y: 0, arrancar: false, forte: false };
@@ -105,7 +104,7 @@ describe('nado', () => {
 
 type Reacao = (c: Cacador, n: Nadador) => Partial<ComandosDoNado>;
 
-/** Nada pela baía por 35 s em várias sementes e conta os ataques e as mordidas. */
+/** Nada da saída da fenda ao último ataque em várias sementes e conta os ataques e as mordidas. */
 function atacar(reagir: Reacao): { ataques: number; mordidas: number; menorAviso: number; dentro: number } {
   const conta = { ataques: 0, mordidas: 0, menorAviso: Infinity, dentro: 0 };
   const eixo = new Vector3();
@@ -122,12 +121,12 @@ function atacar(reagir: Reacao): { ataques: number; mordidas: number; menorAviso
       conta.menorAviso = Math.min(conta.menorAviso, t - aviso);
     };
     c.aoMorder = () => conta.mordidas++;
-    n.por(fundo.caminho(105), -14, 105, 0, 4);
-    for (; t < 35 && n.posicao.z < 215; t += 1 / 60) {
+    n.por(fundo.caminho(BAIA + 8), -32, BAIA + 8, 0, 4);
+    for (; t < 35 && n.posicao.z < FIM - 42; t += 1 / 60) {
       const z = n.posicao.z + 7;
       const quer = Math.atan2(fundo.caminho(z) - n.posicao.x, 7);
       const x = limitar(-giroCurto(n.rumo, quer) * 2.4, -1, 1);
-      const y = limitar((fundo.altura(fundo.caminho(z), z) + 7 - n.posicao.y) * 0.3, -1, 1);
+      const y = limitar((fundo.piso(fundo.caminho(z), z) + 7 - n.posicao.y) * 0.3, -1, 1);
       n.passo(1 / 60, { x, y, arrancar: false, forte: false, ...reagir(c, n) });
       c.passo(1 / 60, n);
       ate.copy(n.posicao).sub(c.posicao);

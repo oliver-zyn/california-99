@@ -26,7 +26,7 @@ export const COMODO = 9.5;
  * Metros por segundo com que as coisas alcançam o jogador. Elas saem da espuma, atrás dele: é para lá que a câmera
  * olha, então tudo aparece bem antes de chegar.
  */
-export const APROXIMACAO = 3.6;
+export const APROXIMACAO = 3.2;
 
 /** Surfe nas costas do tubarão: descer a face dá velocidade, o pé da onda freia, a quebra persegue. */
 export class Surfista {
@@ -56,7 +56,7 @@ export class Surfista {
       // Cada barbatana mira perto de onde o jogador está: a que passou pediu uma altura, a próxima pede outra.
       const f = limitar(antes + sorteio.entre(-0.28, 0.28), 0.14, 0.66);
       por('barbatana', t, f);
-      if (sorteio.chance(0.45)) por('barbatana', t + 0.3, f > 0.4 ? f - 0.3 : f + 0.3);
+      if (sorteio.chance(0.45)) por('barbatana', t + 0.3, f > 0.4 ? f - 0.3 : f + 0.26);
       antes = f > 0.4 ? sorteio.entre(0.16, 0.34) : sorteio.entre(0.46, 0.62);
     }
     por('estrela', 6.4, sorteio.entre(0.5, 0.66));

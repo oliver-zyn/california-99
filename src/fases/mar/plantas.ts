@@ -48,6 +48,13 @@ function fita(tiras: number, partes: number, largura: number): BufferGeometry {
   return g;
 }
 
+/** As lâminas afinam e somem entre a lente e o jogador, e também coladas na lente: nenhuma o esconde. */
+const ABRE = /* glsl */ `
+  vec3 ateEle = quem - cameraPosition;
+  float noCaminho = clamp(dot(daCamera, ateEle) / max(dot(ateEle, ateEle), 0.01), 0.0, 1.0);
+  diffuseColor.a *= smoothstep(0.7, 1.9, length(vViewPosition)) * smoothstep(0.75, 1.35, length(daCamera - ateEle * noCaminho));
+  #include <alphatest_fragment>`;
+
 /** Balanço de planta presa no chão: a ponta vai mais longe e atrasa em relação à base. */
 const BALANCO = /* glsl */ `
   float alto = instanceMatrix[1][1];
@@ -74,11 +81,7 @@ function materialDePlanta(textura: ReturnType<typeof pintarTextura>, inclina: nu
         vec4 mvPosition = modelViewMatrix * noLugar;
         gl_Position = projectionMatrix * mvPosition;`,
       );
-    p.fragmentShader = p.fragmentShader.replace(
-      '#include <alphatest_fragment>',
-      `diffuseColor.a *= smoothstep(0.7, 1.9, length(vViewPosition));
-      #include <alphatest_fragment>`,
-    );
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 quem;').replace('#include <alphatest_fragment>', ABRE);
   });
 }
 
@@ -217,7 +220,7 @@ export function criarFiapos(fundo: Fundo, quantos = 64): InstancedMesh {
         transformed.x += sin(position.y * 4.0 + tempo * 0.8 + f) * 0.22;
         transformed.z += (position.y - 0.5) * (position.y - 0.5) * 0.5 + sin(position.y * 3.0 - tempo * 0.6 + f) * 0.12;`,
       );
-    p.fragmentShader = p.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= smoothstep(0.8, 2.2, length(vViewPosition));\n#include <alphatest_fragment>');
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 quem;').replace('#include <alphatest_fragment>', ABRE);
   });
   const malha = new InstancedMesh(fita(1, 10, 1), material, quantos);
   const q = new Quaternion();

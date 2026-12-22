@@ -24,6 +24,8 @@ const RAIO_DA_LENTE = 0.42;
 const MAIS_ALTO = -0.75;
 const PERTO_DEMAIS = 0.12;
 const LONGE_DA_PERNA = 0.85;
+/** Radianos para cada lado em que a câmera procura a pedra que vem. */
+const ESPIA = 0.35;
 
 /** Câmera que nada atrás do jogador. Encurta a distância quando há pedra no caminho. */
 export class Mergulhadora {
@@ -65,6 +67,11 @@ export class Mergulhadora {
     return p;
   }
 
+  /** Quanto estaria livre se a lente estivesse `mais` radianos ao lado. Na fenda a parede é sempre rente: não conta. */
+  #aoLado(mais: number, alvo: Vector3): number {
+    return this.fundo.fecha(alvo.z) > 0 ? 1 : this.fundo.alcance(alvo, this.#lugar(this.#contorno + mais, alvo, prova), RAIO_DA_LENTE);
+  }
+
   /** Com pedra chegando atrás da lente, para que lado dar a volta antes de precisar encurtar. */
   #desviar(alvo: Vector3): number {
     // Na fenda não há para onde ir, e a parede rente é o quadro.
@@ -88,9 +95,10 @@ export class Mergulhadora {
 
     this.#contorno = aproximar(this.#contorno, this.#desviar(alvo), 3.5, dt);
     const p = this.#lugar(this.#contorno, alvo, this.posicao);
-    // Encurta na hora, estica devagar: nunca atravessa a pedra nem fica pulando.
+    // Encurta antes de a pedra ao lado entrar na frente, estica devagar: nunca a atravessa nem fica pulando.
     const livre = this.fundo.alcance(alvo, p, RAIO_DA_LENTE);
-    this.#folga = livre < this.#folga ? livre : aproximar(this.#folga, livre, 2.2, dt);
+    const logo = Math.min(livre, this.#aoLado(-ESPIA, alvo), this.#aoLado(ESPIA, alvo));
+    this.#folga = Math.min(livre, aproximar(this.#folga, logo, logo < this.#folga ? 7 : 2.2, dt));
     // Colada no jogador, a lente ainda cabe na bola livre em volta dele.
     p.lerpVectors(alvo, p, Math.max(this.#folga, PERTO_DEMAIS / p.distanceTo(alvo)));
     // Encurtada, a lente iria parar entre as botas: sai para cima e para o lado das pernas esticadas.

@@ -94,7 +94,6 @@ export function criarBarbatana(feitos: Map<Material, Material>): Mesh {
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
   g.setIndex(indices);
   g.computeVertexNormals();
-  const malha = new Mesh(g, pele);
-  malha.castShadow = true;
-  return malha;
+  // Sem `castShadow`: a onda não recebe sombra, e ligar isso compilaria um programa no meio do surfe.
+  return new Mesh(g, pele);
 }

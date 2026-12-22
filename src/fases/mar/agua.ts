@@ -85,6 +85,8 @@ export const agua = {
   /** Força da rede de luz. */
   rede: { value: 1 },
   solDaAgua: { value: SOL_DO_FUNDO },
+  /** Onde está quem nada: as plantas se abrem entre a câmera e ele. */
+  quem: { value: new Vector3() },
   mapaDaRede: { value: null as DataTexture | null },
 } satisfies Record<string, IUniform>;
 

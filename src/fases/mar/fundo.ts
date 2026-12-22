@@ -187,7 +187,8 @@ export class Fundo {
       p.x = c + lado * limite;
       soma(-lado, 0, 0);
     }
-    const teto = misturar(4, TETO_DA_FENDA, this.fecha(p.z)) - raio;
+    // Desce antes de as paredes se juntarem: entre as duas não sobra canto dentro da pedra.
+    const teto = misturar(4, TETO_DA_FENDA, degrau(0, 0.45, this.fecha(p.z))) - raio;
     if (p.y > teto) {
       p.y = teto;
       soma(0, -1, 0);

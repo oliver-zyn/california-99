@@ -454,6 +454,11 @@ export default function mar(ctx: Contexto): Fase {
     subidaDaCarona.subida = cacador.subida;
     subidaDaCarona.rapidez = 1;
     subidaDaCarona.rola = 0;
+    // O corte esconde o pulo: ele já aparece chegando por cima da barbatana, e não por dentro do corpo do tubarão.
+    naBarbatana();
+    agora.posicao.add(v.set(-0.5, 0.6, -0.9).applyQuaternion(agora.giroDoTubarao));
+    agora.giro.copy(agora.giroDoTubarao);
+    guardar();
     personagem.tocar('queda_livre', { transicao: 0.3 });
   }
 
@@ -473,7 +478,13 @@ export default function mar(ctx: Contexto): Fase {
     const k = Math.cos(c.subida);
     v.set(Math.sin(c.rumo) * k, Math.sin(c.subida), Math.cos(c.rumo) * k);
     p.addScaledVector(v, c.rapidez * dt);
-    if (p.y < -2.4) fundo.empurrar(p, 1.3);
+    if (p.y < -2.4) {
+      fundo.empurrar(p, 1.3);
+      // O focinho também não entra no pilar à frente: ele escorrega para o lado, sem tranco.
+      w.copy(p).addScaledVector(v, FOCINHO - 0.4);
+      u.copy(w);
+      if (fundo.empurrar(u, 0.7)) p.addScaledVector(u.sub(w).setY(0), Math.min(1, 9 * dt));
+    }
     cacador.rumo = c.rumo;
     cacador.subida = c.subida;
     agora.tubarao.copy(p);
@@ -786,14 +797,14 @@ export default function mar(ctx: Contexto): Fase {
     const s = surfista;
     if (momento === 'salto') {
       // Colada nele e um palmo abaixo: o corpo enche o quadro e o horizonte fica embaixo, do começo ao fim.
-      const k = degrau(0, 0.45, tempo);
+      const k = degrau(0, 0.7, tempo);
       w.set(0, QUADRIL, 0).applyQuaternion(personagem.raiz.quaternion).add(visto);
-      const longe = misturar(4.6, 3.1, k);
-      const a = misturar(0.8, 0.2, degrau(0.1, SALTO * 0.8, tempo));
+      const longe = misturar(7, 3.1, k);
+      const a = misturar(0.8, 0.2, degrau(0.1, SALTO * 0.7, tempo));
       v.set(w.x - Math.cos(a) * longe, w.y - 0.7 * k, w.z + Math.sin(a) * longe);
       w.x += Math.sin(a) * 0.2;
       w.z += Math.cos(a) * 0.2;
-      camera.mirar({ posicao: v, olhar: w, campo: 52, rolagem: 0, taxa: 16, taxaOlhar: 22 }, dt);
+      camera.mirar({ posicao: v, olhar: w, campo: 52, rolagem: 0, taxa: misturar(6, 16, k), taxaOlhar: misturar(8, 22, k) }, dt);
       return;
     }
     if (momento === 'surfe' && s.tempo > PLANOS_DA_ONDA[planoDaOnda]!.ate && !vemBarbatana() && !s.voando) {
@@ -952,6 +963,7 @@ export default function mar(ctx: Contexto): Fase {
         cardumes.atualizar(total, visto);
         moradores.atualizar(total, dt, visto, nadador.velocidade, camera.three.position, momento === 'nado' && !['anuncio', 'investida', 'tonto'].includes(cacador.estado));
         filmarNado(dt);
+        agua.quem.value.copy(visto);
         espelho.visible = camera.three.position.y > ESPELHO_SOME;
         const c = camera.three.position;
         espelho.position.set(c.x, 0, c.z);
