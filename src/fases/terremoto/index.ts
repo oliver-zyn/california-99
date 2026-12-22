@@ -400,7 +400,7 @@ export default function terremoto(ctx: Contexto): Fase {
     if (t.rua.quem === 'buck') Object.assign(base, { altura: 1.15, mira: 1.42, campo: 64 + corre * 6, distancia: 3.7 });
     if (t.rua.quem === 'dutch') {
       const predio = abalos.achar('predio').p.s;
-      if (quem.s > predio + 7 && quem.s < predio + 25) return { ...base, volta: -2.6, distancia: 4, altura: 1.35, mira: 1.5, desvio: -0.4, campo: 64 };
+      if (quem.s > predio + 7 && quem.s < predio + 25) return { ...base, volta: -2.6, distancia: 4, altura: 1.35, mira: 1.5, desvio: 0.45, campo: 64 };
       const alto = degrau(FENDA - 60, FENDA - SOZINHO, quem.s);
       Object.assign(base, { altura: misturar(2, 6.4, alto), distancia: misturar(4.2, 6.6, alto), mira: misturar(1.2, 0.2, alto), campo: 62 });
     }
