@@ -12,7 +12,7 @@ import { Filmagem, LIMITES } from './filmagem';
 import { AGENTES, Gentes, PEDESTRES } from './gente';
 import { Clarao, Contraste, Reflexos } from './luzes';
 import {
-  COMECO, CRUZAMENTOS, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, type Mapa, MEIO_FIO, PAREDE, paredesDaRua, RUA, sortearMapa, TAPETE,
+  colado, COMECO, CRUZAMENTOS, FIM, LADO_DIREITO, LADO_ESQUERDO, MARCOS, type Mapa, MEIO_FIO, PAREDE, paredesDaRua, RUA, sortearMapa, TAPETE,
 } from './mapa';
 import { Multidao, type Pessoa } from './multidao';
 import { Mundo } from './mundo';
@@ -27,6 +27,10 @@ type Momento = 'abertura' | 'corrida' | 'atropelado' | 'final';
 const PERTO: Plano = { distancia: 1.5, altura: 1.52, mira: 1.36, desvio: 0.42, volta: 0, campo: 58 };
 /** Com o caminho fechado à frente a câmera recua, para dar tempo de ver. */
 const ABERTO: Plano = { distancia: 2.15, altura: 1.72, mira: 1.3, desvio: 0.46, volta: 0, campo: 60 };
+/** Colada nas costas, com ele à direita e cortado no quadril: a rua corre livre à esquerda. */
+const COLADA: Plano = { distancia: 1.02, altura: 1.5, mira: 1.43, desvio: 0.52, volta: 0, campo: 58 };
+/** Diante dos agentes: de mais longe e com menos campo, o que está na frente dele chega perto na tela. */
+const CERCO: Plano = { distancia: 3, altura: 1.75, mira: 1.3, desvio: 0.35, volta: 0, campo: 44 };
 const VOLTA_INTEIRA = 0.62;
 /** Onde a calçada fecha de lado a lado, em Z. */
 const PASSAGENS = [
@@ -314,7 +318,8 @@ export default function calcada(ctx: Contexto): Fase {
       return 3.4;
     }
     const fechado = PASSAGENS.some(z => p.z > z - 13 && p.z < z + 1);
-    Object.assign(plano, fechado || jogador.rapidez > 7.6 ? ABERTO : PERTO);
+    const cerco = [MARCOS.agentes, MARCOS.agentes3].some(z => p.z > z - 13 && p.z < z);
+    Object.assign(plano, cerco ? CERCO : colado(p.z) ? COLADA : fechado || jogador.rapidez > 7.6 ? ABERTO : PERTO);
     if (CRUZAMENTOS.some(c => Math.abs(p.z - 1 - c) < RUA / 2 + 0.5)) {
       Object.assign(plano, ABERTO, { distancia: 2.4, altura: 1.95 });
       // Um carro vai passar às costas dele: a câmera encosta, para ficar na frente do carro.
@@ -379,11 +384,12 @@ export default function calcada(ctx: Contexto): Fase {
       gente.povoar(cena, gentes, mapa.gente);
       transito.montar(cena, sorte => rua.carro(sorte));
       await pausa(0.9);
-      ceu = criarCeu({ topo: '#4a4e98', horizonte: '#8a8eb4', sombraDaNuvem: '#6c6ea6', sol: SOL, corDoSol: '#ffa868', cobertura: 0.36, repeticao: 2 });
+      ceu = criarCeu({ topo: '#4a4e98', horizonte: '#546ca4', sombraDaNuvem: '#6c6ea6', sol: SOL, corDoSol: '#ffa868', cobertura: 0.36, repeticao: 2 });
       ceu.material.uniforms['forcaDoSol']!.value = 0.3;
       cena.add(ceu, sol, sol.target, luzAmbiente('#b8a4b0', 0.2), rua.preenchimento, rebatedor, poeira, faiscas);
-      cena.add(new Clarao(SOL, '#ffe8c8', '#58240c'), new Contraste(0.7), reflexos);
-      cena.fog = new Fog('#7a72a8', 90, 1000);
+      cena.add(new Clarao(SOL, '#ffe8c8', '#38180a'), new Contraste(0.03, 0.87), reflexos);
+      // Névoa curta: o preto fica só perto da câmera, e o fim da rua sobe para o meio-tom.
+      cena.fog = new Fog('#9c98a0', 1, 118);
       for (const [i, lugar] of mapa.estrelas.entries()) {
         const e = criarEstrela();
         e.position.set(lugar.x, lugar.y, lugar.z);
@@ -474,7 +480,7 @@ export default function calcada(ctx: Contexto): Fase {
       const longe = Math.max(0.1, Math.hypot(c.x - visto.x, c.z - visto.z));
       const k = Math.min(0.65, 1.3 / longe);
       rebatedor.position.set(visto.x + (c.x - visto.x) * k - 0.5, visto.y + 1.9, visto.z + (c.z - visto.z) * k);
-      rebatedor.intensity = filmagem.tomada && filmagem.tomada !== 'salto' ? 2.2 : 2.6 * limitar(longe / 1.5, 0.35, 1);
+      rebatedor.intensity = filmagem.tomada === 'frente' ? 2.4 : filmagem.tomada && filmagem.tomada !== 'salto' ? 1.3 : 0.9 * limitar(longe / 1.5, 0.35, 1);
       esconderDaFrente(gente.ativas);
       reflexos.atualizar(camera.three, rua.solVisivel(camera.three.position), dt);
     },
