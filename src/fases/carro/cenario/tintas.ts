@@ -175,7 +175,7 @@ export function pintarMato(): DataTexture {
 /** Rocha marrom com camadas deitadas e fendas, como o corte da estrada no clipe. 14 m de lado. */
 export function pintarRocha(): DataTexture {
   const n = lado(1024);
-  const [clara, funda, ferrugem] = [cor('#a07a50'), cor('#3a281c'), cor('#8a5226')];
+  const [clara, funda, ferrugem] = [cor('#8d7458'), cor('#33271f'), cor('#6f4a30')];
   return pintarTextura(n, n, (u, v) => {
     const torce = fractal(u * 4, v * 4, 4, 101, 4) * 0.12;
     const camada = fractal(u * 3, (v + torce) * 22, 5, 102, 1) + 0.5 * fractal(u * 9, (v + torce) * 60, 3, 103, 3);
@@ -244,7 +244,7 @@ export function pintarListras(a: string, b: string): DataTexture {
 
 /** Massa da rosquinha com o nome em volta do furo. `u` dá a volta grande e `v`, a volta do gomo. */
 export function pintarRosquinha(emCima: string, embaixo: string): DataTexture {
-  const [massa, casca, creme] = [cor('#c39a4c'), cor('#8d6424'), cor('#f3e6b4')];
+  const [massa, casca, creme] = [cor('#c4a062'), cor('#9a7440'), cor('#f6ecc6')];
   const palavras = [escrever(emCima, 1.5), escrever(embaixo, 1.5)];
   return pintarTextura(lado(2048), lado(512), (u, v) => {
     const assado = fractal(u * 24, v * 6, 4, 141, 6);

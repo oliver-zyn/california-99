@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { PointLight, Quaternion, Vector3 } from 'three';
 import { degrau, giroCurto, limitar } from '../../motor/contas';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
@@ -24,6 +24,7 @@ type Momento = 'abertura' | 'corrida' | 'trombada' | 'voo';
 const LONGITUDE = -122.48;
 const LATITUDE = 37.82;
 const ABERTURA = 5.2;
+const DURA_O_MAPA = 4.6;
 /** Batida de frente acima disto para o carro; abaixo, só tira vida e velocidade. */
 const TROMBADA = 40;
 const VOLTAS = { antes: '06:22', melhor: '05:07' };
@@ -44,6 +45,8 @@ export default function fase(ctx: Contexto): Fase {
   const faiscas = new Discos(260, '#ffd890', true);
   const poeira = new Discos(420, '#b9b6c4');
   const espuma = new Discos(700, '#e8efff');
+  /** O sol vem de trás: sem um rebatedor, o rosto some nas cenas de frente. */
+  const rebatedor = new PointLight('#ffe9d6', 0, 5, 1);
   let cenario: Cenario;
   let sons: Record<'motor' | 'vento' | 'neve', ReturnType<typeof som.continuo>>;
 
@@ -64,6 +67,8 @@ export default function fase(ctx: Contexto): Fase {
   const antes = { posicao: new Vector3(), giro: new Quaternion() };
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
   const visto = new Vector3();
+  /** Giro que o clipe deu aos ossos que a fase vira por conta própria. */
+  const soltos = new Map(['coluna', 'cabeca'].map(nome => [nome, personagem.osso(nome)?.quaternion.clone() ?? new Quaternion()]));
   const v = new Vector3();
   const w = new Vector3();
 
@@ -396,6 +401,10 @@ export default function fase(ctx: Contexto): Fase {
   }
 
   function linhas(): void {
+    velocimetro.velocidade = Math.min(166, carro.mph);
+    velocimetro.giro = carro.rotacao;
+    // O mapa da localização ocupa o lugar dos dados no começo.
+    if (volta < DURA_O_MAPA) return;
     painel.linhas([
       [relogio(volta).padStart(5, '0'), 'LAP TIME'],
       [VOLTAS.antes, 'PREV LAP'],
@@ -403,8 +412,6 @@ export default function fase(ctx: Contexto): Fase {
       [String(carro.marcha), 'GEAR'],
       [carro.combustivel.toFixed(1), 'FUEL'],
     ]);
-    velocimetro.velocidade = Math.min(166, carro.mph);
-    velocimetro.giro = carro.rotacao;
   }
 
   function soar(): void {
@@ -473,7 +480,13 @@ export default function fase(ctx: Contexto): Fase {
     raiz.position.copy(BANCO);
     conversivel.corpo.localToWorld(raiz.position);
     conversivel.corpo.getWorldQuaternion(raiz.quaternion);
+    // Osso parado no clipe não é reescrito a cada quadro: sem devolver, os giros se somariam.
+    for (const [nome, giro] of soltos) personagem.osso(nome)?.quaternion.copy(giro);
     personagem.atualizar(dt);
+    for (const [nome, giro] of soltos) {
+      const osso = personagem.osso(nome);
+      if (osso) giro.copy(osso.quaternion);
+    }
     const vira = carro.volante;
     personagem.girarOsso('coluna', v.set(0, 0, 1), vira * 0.09);
     personagem.girarOsso('cabeca', v.set(0, 1, 0), -vira * 0.32);
@@ -493,6 +506,8 @@ export default function fase(ctx: Contexto): Fase {
       await pausa(0.2);
       cenario = new Cenario(pista, transito, semente);
       await cenario.montar(cena, camera, pausa);
+      conversivel.corpo.add(rebatedor);
+      rebatedor.position.set(0.1, 1.75, 1.2);
       cena.add(conversivel, frota, cenario, faiscas, poeira, espuma, personagem.raiz);
       faiscas.gravidade = -12;
       poeira.gravidade = 0.5;
@@ -558,6 +573,7 @@ export default function fase(ctx: Contexto): Fase {
       poeira.atualizar(dt);
       espuma.atualizar(dt);
       filmar(dt);
+      rebatedor.intensity = momento === 'abertura' && tempo > 2.3 && tempo < 3.9 ? 3.4 : 0.8;
       frota.desenhar((1 - alfa) / 60, dt);
       cenario.desenhar(carro, visto, alfa, dt);
     },

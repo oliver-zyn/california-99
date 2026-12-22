@@ -138,7 +138,7 @@ export function erguerCidade(pista: Percurso, m: Materiais, semente: number, pla
   // O pouso é mais aberto; as ladeiras, apertadas; perto do parque os prédios baixam.
   const trechos: [number, number, readonly [number, number]][] = [[SALTO + 40, LADEIRAS - 3, [16, 30]]];
   CRUZAMENTOS.slice(0, -1).forEach((c, i) => trechos.push([c + CRUZAMENTO + 2.6, CRUZAMENTOS[i + 1]! - 2.6, i < 3 ? [15, 33] : [12, 25]]));
-  trechos.push([CRUZAMENTOS[5]! + CRUZAMENTO + 2.6, PARQUE - 2, [11, 20]], [SAIDA + 8, ROSQUINHA - 13, [7, 11]], [ROSQUINHA + 13, TRAVESSA - 2.6, [9, 20]], [TRAVESSA + CRUZAMENTO + 2.6, COLINA - 26, [8, 16]]);
+  trechos.push([CRUZAMENTOS[5]! + CRUZAMENTO + 2.6, PARQUE - 2, [11, 20]], [ROSQUINHA + 13, TRAVESSA - 2.6, [9, 20]], [TRAVESSA + CRUZAMENTO + 2.6, COLINA - 26, [8, 16]]);
   for (let i = 0; i < trechos.length; i += 2) {
     const q = new Quarteirao(pista, s);
     for (const [de, ate, altos] of trechos.slice(i, i + 2)) encher(q, s, de, ate, altos);
@@ -163,7 +163,9 @@ export function erguerCidade(pista: Percurso, m: Materiais, semente: number, pla
   }
   for (let z = SALTO + 14; z < SALTO + 38; z += 8) for (const lado of [-1, 1]) plantas.push({ especie: s.chance(0.5) ? 'pinheiro' : 'frondosa', ...pista.ponto(z, lado * s.entre(15, 24), { x: 0, y: 0, z: 0 }), altura: s.entre(8, 13) });
 
-  // Letreiro da rua sem saída aparece no alto da última ladeira.
+  for (let z = SAIDA + 8; z < ROSQUINHA - 9; z += 6) for (const lado of [-1, 1]) plantas.push({ especie: s.chance(0.6) ? 'frondosa' : 'moita', ...pista.ponto(z, lado * s.entre(17, 40), { x: 0, y: 0, z: 0 }), altura: s.entre(4, 7) });
+
+  // Nome de cada travessa no poste do semáforo.
   const nomes = ['SUNSET ST', 'OCEAN AVE', 'PALM ST', 'GOLDEN ST', 'BAY ST', 'RIVER ST'];
   CRUZAMENTOS.forEach((c, i) => {
     const placa = new Mesh(new PlaneGeometry(2.2, 0.5), new MeshLambertMaterial({ map: pintarPlaca([nomes[i]!], 4.4, '#1d5a48', '#eef2f0', 64) }));

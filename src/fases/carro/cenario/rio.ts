@@ -40,7 +40,7 @@ export function erguerParque(pista: Percurso, m: Materiais, semente: number, pla
     const b = 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z);
     const beira = -pista.chao(z) * degrau(RIO - 6, RIO + 10, z);
     const h = (u: number) => 0.12 + (0.7 + 1.5 * fractal(z / 22, (u * lado) / 22, 3, 171)) * degrau(11, 24, u) * (1 - degrau(RIO - 22, RIO - 2, z)) + beira * 0.1;
-    const pontos = [b, 9, 10.8, 14, 19, 26, 36, 50, 75, 120, 260, 700].map(u => [lado * u, h(u)] as const);
+    const pontos = [b - 0.3, 9, 10.8, 14, 19, 26, 36, 50, 75, 120, 260, 700].map(u => [lado * u, u < b ? -0.15 : h(u)] as const);
     return lado > 0 ? pontos : pontos.reverse();
   };
   for (const lado of [-1, 1]) g.add(perfil(pista, m.mato, { de: PARQUE - 1, ate: RIO + 2, passo: 3, pontos: grama(lado), cores: Array(11).fill('#8fbf62') as string[], uv: 9 }));
@@ -83,7 +83,7 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): Group
       const solto = (1.4 + 3.6 * fractal(z / 26, u / 26, 4, 182)) * degrau(12.5, 24, a);
       return (duna + Math.max(-1, solto)) * deriva;
     };
-    return [-420, -160, -90, -60, -42, -30, -22, -16, -12.5, -8, -4, 0, 4, 8, 12.5, 16, 22, 30, 42, 60, 90, 160, 420].map(u => [u, h(u)] as const).reverse();
+    return [-420, -160, -90, -60, -42, -30, -22, -16, -12.5, -8, -4, 0, 4, 8, 12.5, 16, 22, 30, 42, 60, 90, 160, 420].map(u => [u, h(u)] as const);
   };
   const areia = new MeshLambertMaterial({ map: m.concreto.map, vertexColors: true });
   // Rede de luz no fundo, que anda com as ondas.
@@ -263,7 +263,7 @@ export function erguerRosquinha(pista: Percurso, m: Materiais): { grupo: Group; 
   grupo.add(obra.pronto(m.liso), loja.pronto(m.loja), metal.pronto(m.metal), aceso.pronto(m.aceso, { projeta: false }));
   const malha = new Mesh(
     new TorusGeometry(FURO + GOMO, GOMO, 28, 72),
-    new MeshPhongMaterial({ map: pintarRosquinha('SUNNY', 'DONUTS'), specular: '#5a4a2a', shininess: 30 }),
+    new MeshPhongMaterial({ map: pintarRosquinha('SUNNY', 'DONUTS'), specular: '#1c160a', shininess: 18 }),
   );
   pista.ponto(ROSQUINHA, 0, malha.position);
   malha.position.y = ALTURA_DA_ROSQUINHA;

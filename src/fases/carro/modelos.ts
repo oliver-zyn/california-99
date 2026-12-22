@@ -55,7 +55,7 @@ export interface Lataria {
 
 export function materiaisDoCarro(reflexo: Texture, mapa: Texture | null): Lataria {
   return {
-    pintura: new MeshPhongMaterial({ map: mapa, color: mapa ? '#ffffff' : '#0a0b60', specular: '#9aa6e0', shininess: 95, envMap: reflexo, combine: MixOperation, reflectivity: 0.13 }),
+    pintura: new MeshPhongMaterial({ map: mapa, color: mapa ? '#ffffff' : '#0a0b60', specular: '#5c68b4', shininess: 110, envMap: reflexo, combine: MixOperation, reflectivity: 0.13 }),
     cromo: new MeshPhongMaterial({ vertexColors: true, specular: '#ffffff', shininess: 120, envMap: reflexo, combine: MixOperation, reflectivity: 0.42, emissive: '#1c1e26' }),
     vidro: new MeshPhongMaterial({ color: '#8fa0d8', specular: '#ffffff', shininess: 160, envMap: reflexo, combine: MultiplyOperation, reflectivity: 0.4, transparent: true, opacity: 0.17, side: DoubleSide, depthWrite: false }),
     cores: new MeshPhongMaterial({ vertexColors: true, specular: '#5a5c68', shininess: 45 }),
