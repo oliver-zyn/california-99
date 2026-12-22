@@ -171,9 +171,30 @@ export function criarMorros(relevo: Relevo, material: MeshLambertMaterial): Grou
     }
     grupo.add(new Mesh(comAtributos(g, rocha, sol), material));
   };
+  /** O penhasco segue para os lados: sem ele, visto da queda, o morro cortado é uma folha solta no ar. */
+  const penhasco = (us: readonly number[]) => {
+    const g = new BufferGeometry();
+    const posicoes: number[] = [];
+    const indices: number[] = [];
+    us.forEach((u, i) => {
+      for (const z of [PENHASCO - 0.1, PENHASCO + 0.1]) {
+        const x = relevo.centroLivre(z) + u;
+        // O pé desce um pouco além da neve do vale.
+        posicoes.push(x, relevo.alturaLivre(x, z) - (z > PENHASCO ? 6 : 0), z);
+      }
+      const k = i * 2;
+      if (i + 1 < us.length) indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+    });
+    g.setAttribute('position', new BufferAttribute(new Float32Array(posicoes), 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const cheio = () => new Float32Array(us.length * 2).fill(1);
+    grupo.add(new Mesh(comAtributos(g, cheio(), cheio()), material));
+  };
   const fora = Array.from({ length: COLUNAS_LARGAS }, (_, i) => MEIA_LARGURA - 7 + 620 * (i / (COLUNAS_LARGAS - 1)) ** 1.7);
   // Cortada no penhasco: senão um triângulo só desceria os 135 m, em rampa.
   for (const lado of [fora, fora.map(u => -u).reverse()]) {
+    penhasco(lado);
     for (const [de, ate] of [[-60, 350], [350, 760], [760, PENHASCO - 0.1], [PENHASCO + 0.1, FUNDO + 300]] as const) faixa(lado, de, ate);
   }
   const atras = Array.from({ length: 27 }, (_, i) => (i - 13) * 26 * (1 + Math.abs(i - 13) * 0.08));
