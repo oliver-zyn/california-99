@@ -396,7 +396,7 @@ export default function ponte(ctx: Contexto): Fase {
     prancha.rumo = 0;
     if (torre >= 0) {
       desdeATorre += dt;
-      if (piruetaLimpa) pirueta = TAU * degrau(0.3, 2.15, desdeATorre);
+      if (piruetaLimpa && salto) pirueta = TAU * degrau(0.3, Math.min(2.15, salto.segundos - 0.2), desdeATorre);
     }
     pegarEstrelas();
 
@@ -441,10 +441,11 @@ export default function ponte(ctx: Contexto): Fase {
     for (const r of percurso.rajadas) {
       if (!cruzou(r.z - AVISO_DO_VENTO)) continue;
       rajada = { lado: r.lado, tempo: -AVISO_DO_VENTO / Math.max(prancha.rapidez, 12) };
-      ensinar(-r.lado);
+      if (!placaPerto()) ensinar(-r.lado);
       som.tocar('rajada', { volume: 0.9 });
     }
-    for (const o of percurso.obstaculos) if (o.tipo === 'placa' && cruzou(o.z - AVISO_DA_PLACA)) ensinar(-o.lado);
+    const placa = placaPerto();
+    if (placa) ensinar(-placa.lado);
     percurso.respiros.forEach(({ de, ate }, i) => {
       if (cruzou(de) && !prancha.noAr) {
         folga = true;
@@ -458,6 +459,10 @@ export default function ponte(ctx: Contexto): Fase {
     if (p.z > TORRES[3] + 40) chamarCaminhao(dt);
     if (p.z > FIM - 20) saltar();
   }
+
+  /** Com a câmera de frente os lados se invertem: a placa só é anunciada depois da volta. */
+  const placaPerto = () =>
+    folga ? undefined : percurso.obstaculos.find(o => o.tipo === 'placa' && o.z > prancha.posicao.z && o.z < prancha.posicao.z + AVISO_DA_PLACA);
 
   /** O texto só aparece nas primeiras vezes; depois bastam a placa, a névoa e as setas do nível. */
   function ensinar(lado: number): void {
@@ -473,7 +478,8 @@ export default function ponte(ctx: Contexto): Fase {
     protegido = Math.max(protegido, 0.4);
     // Já atrás dele, a câmera só desliza de volta.
     if (Math.cos(tela.vista.volta) > 0.8) return tela.largar();
-    // O corte esconde a troca: ele volta a andar de frente.
+    // O corte esconde a troca: ele volta a andar de frente, já virado.
+    if (prancha.trocada) rumoVisto += Math.PI;
     prancha.trocada = false;
     tela.cortar(vista());
   }
@@ -747,8 +753,8 @@ export default function ponte(ctx: Contexto): Fase {
       malha.velocidade = momento === 'teto' ? caminhaoV * 2.24 : rapidez * 2.24;
       malha.nivel = limitar((agora.posicao.y - MAR) / (ALTO - MAR + 8), 0.02, 0.98);
       malha.tombo = momento === 'cabo' ? a / LIMITE : 0;
-      const placa = percurso.obstaculos.find(o => o.tipo === 'placa' && o.z > prancha.posicao.z && o.z < prancha.posicao.z + AVISO_DA_PLACA);
-      malha.incline = momento === 'cabo' ? ((-(rajada?.lado ?? placa?.lado ?? 0) || 0) as -1 | 0 | 1) : 0;
+      // A placa manda: resistir ao vento bem na frente dela poria o corpo no lado tapado.
+      malha.incline = momento === 'cabo' ? ((-(placaPerto()?.lado ?? rajada?.lado ?? 0) || 0) as -1 | 0 | 1) : 0;
     },
 
     desenhar(alfa, dt) {

@@ -310,9 +310,17 @@ export function criarPista(material: MeshLambertMaterial): Group {
     postes.setMatrixAt(i * 2, m.makeTranslation(de - 0.5, 0, z));
     postes.setMatrixAt(i * 2 + 1, m.makeRotationY(Math.PI).setPosition(ate + 0.5, 0, z));
   });
-  // Bloco de ancoragem, onde o cabo acaba.
-  const ancora = juntar([0, LARGURA].flatMap(x => [caixa(3.4, 10, 14, x, 2.6, FIM + 5), caixa(4, 0.8, 15, x, 7.8, FIM + 5)]), 5);
-  const pedra = new Mesh(ancora, new MeshLambertMaterial({ color: '#9b9691', map: repetir(pintarAco(), 1) }));
+  // Bloco de ancoragem, onde o cabo acaba: uma rampa baixa, para não tapar o salto da chegada.
+  const perfil = new Shape([[-1.6, -2.4], [9, -2.4], [9, 1.2], [6.5, 1.6], [1.2, 6.9], [-1.6, 7.3]].map(([z, y]) => new Vector2(-z!, y)));
+  const ancora = juntar(
+    [0, LARGURA].flatMap(x => [
+      new ExtrudeGeometry(perfil, { depth: 2.2, bevelEnabled: false }).rotateY(Math.PI / 2).translate(x - 1.1, 0, FIM),
+      caixa(2.7, 0.5, 3.4, x, 0.2, FIM + 7.6),
+    ]),
+    5,
+  );
+  // O lado que a câmera vê fica na sombra: um pouco de luz própria faz as vezes do céu.
+  const pedra = new Mesh(ancora, new MeshLambertMaterial({ color: '#b7b4b4', emissive: '#30323f', map: repetir(pintarConcreto(), 1) }));
 
   for (const malha of [chao, calcadas, trelicas, fundo, postes, pedra]) {
     malha.frustumCulled = false;
@@ -322,6 +330,17 @@ export function criarPista(material: MeshLambertMaterial): Group {
   trelicas.castShadow = postes.castShadow = pedra.castShadow = true;
   return pista;
 }
+
+/** Concreto de fôrma: placas com emenda, furos e escorridos. Uma volta são 5 m. */
+const pintarConcreto = () =>
+  pintarTextura(256, 256, (u, v) => {
+    const [pu, pv] = [(u * 2) % 1, (v * 4) % 1];
+    const emenda = Math.min(pu, 1 - pu) < 0.012 || Math.min(pv, 1 - pv) < 0.024 ? 0.3 : 0;
+    const furo = Math.hypot(Math.min(pu, 1 - pu) - 0.12, (pv - 0.5) / 2) < 0.02 ? 0.35 : 0;
+    const placa = 0.09 * ruido(Math.floor(u * 2), Math.floor(v * 4) * 7, 9, 0);
+    const g = limitar(0.84 + placa + 0.16 * fractal(u * 4, v * 4, 4, 51, 4) + 0.12 * fractal(u * 16, v * 2, 3, 52, 16) - emenda - furo, 0, 1);
+    return [g, g * 0.985, g * 0.96];
+  });
 
 /** Setas grossas, amarelas e pretas, que apontam para +U. */
 const pintarSetas = () =>
