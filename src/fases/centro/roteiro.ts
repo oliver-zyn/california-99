@@ -2,12 +2,27 @@ import { TAU } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 
 /** Metros do alto do poço até a plataforma, que fica em y = 0. */
-export const ALTO = 960;
+export const ALTO = 640;
 /** Onde o poço se abre na caverna. */
-export const BOCA = 46;
+export const BOCA = 34;
+/** Raio do poço e da boca, em metros. */
+export const RAIO = 9.8;
+export const RAIO_DA_BOCA = 14.5;
+/** Alturas em que a rocha fria vira gruta de cristais, e a gruta vira garganta de lava. */
+export const CRISTAIS = 440;
+export const GARGANTA = 235;
+/**
+ * Trechos sem perigo, onde a câmera pode sair de cima dele: de `de` a `corte` ela filma de lado;
+ * de `corte` a `ate` já voltou, e ainda falta mais de um segundo para o próximo perigo.
+ */
+export const VAOS = [
+  { de: ALTO, corte: ALTO - 27, ate: ALTO - 74 },
+  { de: CRISTAIS + 32, corte: CRISTAIS + 2, ate: CRISTAIS - 42 },
+  { de: GARGANTA + 32, corte: GARGANTA + 2, ate: GARGANTA - 42 },
+] as const;
 /** Meia largura em que o jogador se move dentro do poço. */
 export const RAIO_LIVRE = 6.6;
-export const LAVA = -1.9;
+export const LAVA = -0.75;
 /** Metros por segundo: caindo, de braços abertos e de cabeça. */
 export const QUEDA = 23;
 export const FREADA = 16;
@@ -25,14 +40,13 @@ export type Perigo = Comum &
     | { tipo: 'arco'; angulo: number; desvio: number; raio: number }
     /** Ponta de cristal que sai da parede em `angulo` e chega até `alcance` metros do meio. */
     | { tipo: 'cristal'; angulo: number; alcance: number }
-    /** Fio de lava que cai rente a quem cai: começa em `y` e desce `comprido` metros. */
-    | { tipo: 'jato'; x: number; z: number; comprido: number }
+    /** Pedra em brasa que a lava cospe para cima, ao encontro do jogador. */
+    | { tipo: 'brasa'; x: number; z: number; raio: number }
     /** Carro da rua, caindo mais devagar que o jogador. */
     | { tipo: 'carro'; x: number; z: number; cor: number }
   );
 export type Tipo = Perigo['tipo'];
 
-export const RAIO_DO_JATO = 1.25;
 export const RAIO_DO_CARRO = 2.1;
 export const RAIO_DO_CRISTAL = 0.95;
 const PAREDE = 11;
@@ -49,23 +63,34 @@ export function sortearDescida(semente: number): Descida {
     const [a, d] = [r.entre(0, TAU), Math.sqrt(r.valor()) * max];
     return { x: Math.sin(a) * d, z: Math.cos(a) * d };
   };
-  const ordem: Tipo[] = ['pedra', 'carro', 'pedra', 'arco', 'cristal', 'pedra', 'arco', 'carro', 'cristal', 'jato', 'arco', 'pedra', 'cristal', 'jato', 'arco', 'pedra'];
-  let y = ALTO - 95;
-  for (let i = 0; y > BOCA + 45; i++) {
+  const noTrecho = (alto: number): readonly Tipo[] =>
+    alto > CRISTAIS ? ['pedra', 'carro', 'arco', 'pedra', 'arco'] : alto > GARGANTA ? ['cristal', 'cristal', 'arco', 'cristal', 'pedra'] : ['brasa', 'arco', 'brasa', 'pedra'];
+  let y: number = VAOS[0].ate;
+  let antes: Tipo | null = null;
+  for (let i = 0; y > BOCA + 42; i++) {
+    const vao = VAOS.find(v => y < v.de + 8 && y > v.ate);
+    if (vao) {
+      y = vao.ate;
+      continue;
+    }
     // Cada vez mais perto um do outro, nunca a menos de um segundo na queda normal.
     const fundo = 1 - y / ALTO;
-    const tipo = i < 2 ? ordem[i]! : r.escolher(ordem.slice(fundo < 0.3 ? 0 : fundo < 0.55 ? 2 : 6));
+    const tipos = noTrecho(y);
+    let tipo: Tipo = i < 2 ? tipos[i]! : r.escolher(tipos);
+    // Três iguais seguidos cansam: do mesmo só até dois.
+    if (tipo === antes) tipo = r.escolher(tipos);
+    antes = tipo;
     if (tipo === 'pedra') perigos.push({ tipo, y, ...noPoco(4.6), raio: r.entre(1.5, 2.5) });
+    else if (tipo === 'brasa') perigos.push({ tipo, y, ...noPoco(4.4), raio: r.entre(1.1, 1.7) });
     else if (tipo === 'arco') perigos.push({ tipo, y, angulo: r.entre(0, Math.PI), desvio: r.entre(-3, 3), raio: r.entre(0.95, 1.4) });
     else if (tipo === 'cristal') {
       const a = r.entre(0, TAU);
       perigos.push({ tipo, y, angulo: a, alcance: r.entre(-1.6, 1.4) });
-      if (fundo > 0.5) perigos.push({ tipo, y: y - 5, angulo: a + r.entre(1.7, 2.6), alcance: r.entre(0.6, 2) });
-    } else if (tipo === 'jato') perigos.push({ tipo, y: y + 12, ...noPoco(4), comprido: r.entre(38, 55) });
-    else perigos.push({ tipo, y, ...noPoco(4), cor: r.valor() });
-    y -= r.entre(37, 44) - fundo * 6;
+      if (fundo > 0.45) perigos.push({ tipo, y: y - 5, angulo: a + r.entre(1.7, 2.6), alcance: r.entre(0.6, 2) });
+    } else perigos.push({ tipo, y, ...noPoco(4), cor: r.valor() });
+    y -= r.entre(35, 41) - fundo * 6;
   }
-  const estrelas = [0.16, 0.36, 0.56, 0.74, 0.88].map(k => {
+  const estrelas = [0.18, 0.36, 0.52, 0.7, 0.86].map(k => {
     const alvo = ALTO * (1 - k);
     // No meio do vão entre dois perigos.
     const antes = perigos.findLast(p => p.y >= alvo) ?? perigos[0]!;
@@ -76,8 +101,17 @@ export function sortearDescida(semente: number): Descida {
   return { perigos, estrelas };
 }
 
-/** Onde o carro está quando o jogador passa pela altura `y`. */
-export const alturaDoCarro = (o: Perigo, y: number) => o.y + (y - o.y) * 0.42;
+/** Onde o perigo está quando o jogador passa pela altura `y`: o carro cai junto, a brasa vem ao encontro. */
+export const alturaDe = (o: Perigo, y: number) => o.y + (y - o.y) * (o.tipo === 'carro' ? 0.42 : o.tipo === 'brasa' ? -0.45 : 0);
+
+/**
+ * Metros até a lava que se veem de `y`. De longe ela parece mais perto do que está: assim a boca acesa
+ * cresce a queda inteira, em vez de ser um ponto até o último segundo.
+ */
+export const ateALava = (y: number) => {
+  const d = y - BOCA;
+  return d <= 0 ? d : d * 0.55 + 11.25 * (1 - Math.exp(-d / 25));
+};
 
 /**
  * Metros do ponto até encostar no perigo: negativo é dentro. Escreve em `fora` a direção de saída no
@@ -91,13 +125,14 @@ export function ateBater(o: Perigo, x: number, y: number, z: number, fora: { x: 
     return d;
   };
   switch (o.tipo) {
-    case 'pedra': {
-      const dy = y - o.y;
+    case 'pedra':
+    case 'brasa': {
+      const dy = y - alturaDe(o, y);
       if (Math.abs(dy) > o.raio + CORPO) return 99;
       return sair(x - o.x, z - o.z) - Math.sqrt((o.raio + CORPO) ** 2 - dy * dy);
     }
     case 'carro': {
-      const dy = y - alturaDoCarro(o, y);
+      const dy = y - alturaDe(o, y);
       if (Math.abs(dy) > 1.6) return 99;
       return sair(x - o.x, z - o.z) - RAIO_DO_CARRO - CORPO;
     }
@@ -116,9 +151,6 @@ export function ateBater(o: Perigo, x: number, y: number, z: number, fora: { x: 
       const ao = Math.min(PAREDE, Math.max(o.alcance, x * s + z * c));
       return sair(x - s * ao, z - c * ao) - RAIO_DO_CRISTAL - CORPO;
     }
-    case 'jato':
-      if (y > o.y || y < o.y - o.comprido) return 99;
-      return sair(x - o.x, z - o.z) - RAIO_DO_JATO - CORPO;
   }
 }
 
@@ -127,14 +159,14 @@ const saida = { x: 0, y: 0 };
 export function livre(perigos: readonly Perigo[], y: number, x: number, z: number, alcance = 48, folga = 0.7): { x: number; z: number } {
   let melhor = { x, z };
   let menor = Infinity;
-  const perto = perigos.filter(o => (o.tipo === 'jato' ? o.y - o.comprido < y && o.y > y - alcance : o.y < y + 2 && o.y > y - alcance));
+  const perto = perigos.filter(o => o.y < y + 2 && o.y > y - alcance);
   for (let i = -6; i <= 6; i++) {
     for (let k = -6; k <= 6; k++) {
       const [px, pz] = [i, k];
       if (Math.hypot(px, pz) > RAIO_LIVRE - 0.3) continue;
       let custo = Math.hypot(px - x, pz - z) * 0.15;
       for (const o of perto) {
-        const d = ateBater(o, px, o.tipo === 'jato' ? Math.min(y, o.y) - 0.01 : o.y, pz, saida);
+        const d = ateBater(o, px, o.y, pz, saida);
         if (d < folga) custo += (folga - d + 1) * (60 / (8 + Math.max(0, y - o.y)));
       }
       if (custo < menor) [menor, melhor] = [custo, { x: px, z: pz }];

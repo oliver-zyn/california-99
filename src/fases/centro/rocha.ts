@@ -9,37 +9,82 @@ import {
   type IUniform,
   MeshPhongMaterial,
   type MeshPhongMaterialParameters,
+  ShaderMaterial,
   type Texture,
   Vector3,
+  Vector4,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { RAIO, RAIO_DA_BOCA } from './roteiro';
 
 export interface Pedraria {
   pedra: Texture;
   relevo: Texture;
+  /** Camadas deitadas, para a rocha fria do alto. */
+  camadas: Texture;
+  relevoDasCamadas: Texture;
 }
 
-/** Quanto a rocha já está no calor do fundo, de 0 (terra dourada) a 1 (quase preta, com luz de lava). */
-export const calor: IUniform<number> = { value: 0 };
+/** Quantas luzes soltas cada pedra soma: cristais, rachaduras e brasas em volta de quem cai. */
+export const FOCOS = 10;
 
-/** Rocha com a textura projetada pelos três lados: não estica em parede nenhuma. */
-export function rochoso({ pedra, relevo }: Pedraria, porMetro = 0.125, resto: MeshPhongMaterialParameters = {}): MeshPhongMaterial {
+/** O que todas as rochas dividem. */
+export const clima = {
+  /** De 0 (rocha fria do alto) a 1 (junto da lava). */
+  calor: { value: 0 },
+  /** Altura, no mundo, em que a boca aparece: ali o poço se alarga e acaba. */
+  boca: { value: -1e4 },
+  /** Luz da rua que ainda entra por cima. */
+  dia: { value: 0 },
+  /** Clarão da lava subindo pela parede. */
+  clarao: { value: 0 },
+  /** Posição no mundo e alcance de cada luz solta. */
+  focos: { value: Array.from({ length: FOCOS }, () => new Vector4(0, -1e4, 0, 1)) },
+  coresDosFocos: { value: Array.from({ length: FOCOS }, () => new Color(0, 0, 0)) },
+} satisfies Record<string, IUniform>;
+
+/** O módulo sobrevive à fase: a próxima partida começa do zero. */
+export function apagarClima(): void {
+  clima.calor.value = clima.dia.value = clima.clarao.value = 0;
+  clima.boca.value = -1e4;
+  for (const c of clima.coresDosFocos.value) c.setRGB(0, 0, 0);
+}
+
+export interface OpcoesDaRocha extends MeshPhongMaterialParameters {
+  /** Voltas da textura por metro. */
+  porMetro?: number;
+  /** Parede do poço: alarga e acaba na boca. */
+  poco?: boolean;
+  /** Contorno aceso, para o que vem de encontro ser visto a tempo. */
+  contorno?: number;
+}
+
+/**
+ * Rocha com a textura projetada pelos três lados. Fica no preto e só acende onde bate uma mancha de
+ * luz do dia, um foco solto ou o clarão da lava.
+ */
+export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, { porMetro = 0.125, poco = false, contorno = 0, ...resto }: OpcoesDaRocha = {}): MeshPhongMaterial {
   const m = new MeshPhongMaterial({ shininess: 14, specular: '#2a1c12', ...resto });
-  m.userData['texturas'] = [pedra, relevo];
-  m.customProgramCacheKey = () => `rochoso ${porMetro}`;
+  m.userData['texturas'] = [pedra, relevo, camadas, relevoDasCamadas];
+  m.customProgramCacheKey = () => `rochoso ${porMetro} ${poco} ${contorno}`;
   m.onBeforeCompile = p => {
-    Object.assign(p.uniforms, { pedra: { value: pedra }, relevoDaPedra: { value: relevo }, calor });
+    Object.assign(p.uniforms, { pedra: { value: pedra }, relevoDaPedra: { value: relevo }, camadas: { value: camadas }, relevoDasCamadas: { value: relevoDasCamadas } }, clima);
     p.vertexShader = p.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPedra;\nvarying vec3 vEixo;')
+      .replace('#include <common>', '#include <common>\nuniform float boca;\nvarying vec3 vPedra;\nvarying vec3 vEixo;\nvarying vec3 vMundo;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        ${poco ? `float alto = (modelMatrix * vec4(position, 1.0)).y - boca;
+        transformed.xz *= 1.0 + ${(RAIO_DA_BOCA / RAIO - 1).toFixed(3)} * smoothstep(75.0, 0.0, alto);` : ''}
         float maior = 1.0;
+        vec4 noMundo = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           maior = length(instanceMatrix[0].xyz);
+          noMundo = instanceMatrix * noMundo;
         #endif
+        vMundo = (modelMatrix * noMundo).xyz;
         vPedra = position * ${porMetro.toFixed(4)} * maior;
         vEixo = normal;`,
       );
@@ -47,34 +92,123 @@ export function rochoso({ pedra, relevo }: Pedraria, porMetro = 0.125, resto: Me
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D pedra, relevoDaPedra;
-        uniform float calor;
+        uniform sampler2D pedra, relevoDaPedra, camadas, relevoDasCamadas;
+        uniform float calor, boca, dia, clarao;
+        uniform vec4 focos[${FOCOS}];
+        uniform vec3 coresDosFocos[${FOCOS}];
         varying vec3 vPedra;
         varying vec3 vEixo;
-        vec3 pesosDaPedra;`,
+        varying vec3 vMundo;
+        vec3 pesosDaPedra;
+        float friaDaPedra;
+        float acasoDaPedra(vec3 p) { return fract(sin(dot(p, vec3(12.71, 78.23, 37.72))) * 43758.5); }
+        float manchaDaPedra(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(acasoDaPedra(i), acasoDaPedra(i + vec3(1, 0, 0)), f.x), mix(acasoDaPedra(i + vec3(0, 1, 0)), acasoDaPedra(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(acasoDaPedra(i + vec3(0, 0, 1)), acasoDaPedra(i + vec3(1, 0, 1)), f.x), mix(acasoDaPedra(i + vec3(0, 1, 1)), acasoDaPedra(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        ${poco ? 'if (vMundo.y < boca - 1.5) discard;' : ''}
+        friaDaPedra = 1.0 - smoothstep(0.1, 0.45, calor);
         pesosDaPedra = pow(abs(normalize(vEixo)), vec3(5.0));
         pesosDaPedra /= pesosDaPedra.x + pesosDaPedra.y + pesosDaPedra.z;
         vec3 cor = texture2D(pedra, vPedra.zy).rgb * pesosDaPedra.x + texture2D(pedra, vPedra.xz).rgb * pesosDaPedra.y + texture2D(pedra, vPedra.xy).rgb * pesosDaPedra.z;
-        // Manchas largas quebram a repetição.
-        float mancha = texture2D(pedra, vPedra.xy * 0.13 + vPedra.z * 0.11).g;
-        cor *= 0.55 + mancha * 1.3;
-        diffuseColor.rgb *= mix(cor * vec3(1.15, 0.98, 0.72), cor * vec3(0.62, 0.46, 0.4), calor);`,
+        vec3 deitada = texture2D(camadas, vPedra.zy).rgb * pesosDaPedra.x + texture2D(camadas, vPedra.xz).rgb * pesosDaPedra.y + texture2D(camadas, vPedra.xy).rgb * pesosDaPedra.z;
+        cor = mix(cor, deitada, friaDaPedra);
+        float cinza = dot(cor, vec3(0.4, 0.4, 0.2));
+        vec3 fria = mix(vec3(cinza), cor, 0.3) * vec3(1.75, 1.72, 1.55);
+        vec3 quente = mix(vec3(cinza), cor, 0.35) * vec3(1.35, 1.15, 1.1);
+        diffuseColor.rgb *= mix(quente, fria, friaDaPedra);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        vec2 ex = texture2D(relevoDaPedra, vPedra.zy).xy * 2.0 - 1.0;
-        vec2 ey = texture2D(relevoDaPedra, vPedra.xz).xy * 2.0 - 1.0;
-        vec2 ez = texture2D(relevoDaPedra, vPedra.xy).xy * 2.0 - 1.0;
+        vec2 ex = mix(texture2D(relevoDaPedra, vPedra.zy).xy, texture2D(relevoDasCamadas, vPedra.zy).xy, friaDaPedra) * 2.0 - 1.0;
+        vec2 ey = mix(texture2D(relevoDaPedra, vPedra.xz).xy, texture2D(relevoDasCamadas, vPedra.xz).xy, friaDaPedra) * 2.0 - 1.0;
+        vec2 ez = mix(texture2D(relevoDaPedra, vPedra.xy).xy, texture2D(relevoDasCamadas, vPedra.xy).xy, friaDaPedra) * 2.0 - 1.0;
         vec3 torce = vec3(0.0, ex.y, ex.x) * pesosDaPedra.x + vec3(ey.x, 0.0, ey.y) * pesosDaPedra.y + vec3(ez.x, ez.y, 0.0) * pesosDaPedra.z;
-        normal = normalize(normal + (viewMatrix * vec4(torce, 0.0)).xyz * 1.1);`,
+        normal = normalize(normal + (viewMatrix * vec4(torce, 0.0)).xyz * 1.3);`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `vec3 paraOlho = normalize(vViewPosition);
+        vec3 solta = vec3(0.0);
+        float ardendo = 0.0;
+        // Luz do dia: entra de viés e só pega um terço da parede, em manchas de borda dura.
+        float recorte = smoothstep(0.54, 0.7, manchaDaPedra(vMundo * vec3(0.13, 0.07, 0.13)) + (manchaDaPedra(vMundo * 0.5) - 0.5) * 0.26);
+        vec3 deCima = (viewMatrix * vec4(normalize(vec3(0.5, 0.62, 0.6)), 0.0)).xyz;
+        vec3 deLado = (viewMatrix * vec4(normalize(vec3(-0.75, 0.5, -0.42)), 0.0)).xyz;
+        solta += vec3(0.96, 0.92, 0.8) * dia * (0.03 + recorte) * (pow(max(0.0, dot(normal, deCima)), 1.5) * 1.5 + pow(max(0.0, dot(normal, deLado)), 1.5) * 1.1);
+        for (int i = 0; i < ${FOCOS}; i++) {
+          vec3 ate = focos[i].xyz - vMundo;
+          float longe = length(ate);
+          if (longe > focos[i].w) continue;
+          vec3 dir = (viewMatrix * vec4(ate / longe, 0.0)).xyz;
+          float perto = 1.0 - longe / focos[i].w;
+          solta += coresDosFocos[i] * max(0.0, dot(normal, dir)) * perto * perto * 2.6;
+          ardendo += step(coresDosFocos[i].b * 2.0, coresDosFocos[i].r) * coresDosFocos[i].r * smoothstep(0.5, 0.95, perto);
+        }
+        // Rachaduras acesas em volta dos bolsões de lava.
+        float racha = abs(manchaDaPedra(vMundo * vec3(0.9, 0.55, 0.9)) - 0.5 + (manchaDaPedra(vMundo * 3.1) - 0.5) * 0.34);
+        float grossa = 0.03 + 0.09 * manchaDaPedra(vMundo * 0.7 + 3.0);
+        outgoingLight += mix(vec3(0.9, 0.2, 0.01), vec3(1.0, 0.5, 0.08), smoothstep(grossa, 0.0, racha)) * ardendo * smoothstep(grossa, grossa * 0.35, racha);
+        // Clarão da lava: vem de baixo, morre em poucos metros e também só pega manchas.
+        vec3 daLava = vec3(0.0, boca - 6.0, 0.0) - vMundo;
+        float altura = length(daLava);
+        float brilhoDaLava = clarao * exp(-altura / 26.0) * (0.06 + 0.94 * smoothstep(0.5, 0.72, manchaDaPedra(vMundo * 0.15 + 7.0)));
+        solta += vec3(1.0, 0.36, 0.06) * brilhoDaLava * max(0.0, dot(normal, (viewMatrix * vec4(daLava / altura, 0.0)).xyz) + 0.12);
+        ${poco ? 'outgoingLight *= 0.08;' : ''}
+        outgoingLight += diffuseColor.rgb * solta;
+        ${contorno ? `float beira = pow(1.0 - clamp(dot(normalize(vNormal), paraOlho), 0.0, 1.0), 2.4);
+        vec3 corDaBeira = mix(mix(vec3(0.5, 0.4, 1.0), vec3(1.0, 0.36, 0.05), smoothstep(0.55, 0.72, calor)), vec3(0.75, 0.78, 0.86), friaDaPedra);
+        outgoingLight += corDaBeira * beira * ${contorno.toFixed(2)} * (0.35 + 0.65 * diffuseColor.g);` : ''}
+        #include <opaque_fragment>`,
       );
   };
   return m;
+}
+
+/** Pedra em brasa: crosta preta rachada, com a lava viva por dentro. */
+export function incandescente(grao: Texture, tempo: IUniform<number>): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { grao: { value: grao }, tempo },
+    vertexShader: /* glsl */ `
+      varying vec3 vP;
+      varying vec3 vN;
+      varying vec3 vOlho;
+      void main() {
+        vP = position;
+        vec4 visao = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vOlho = normalize(-visao.xyz);
+        gl_Position = projectionMatrix * visao;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D grao;
+      uniform float tempo;
+      varying vec3 vP;
+      varying vec3 vN;
+      varying vec3 vOlho;
+      void main() {
+        vec3 w = pow(abs(normalize(vP)), vec3(4.0));
+        w /= w.x + w.y + w.z;
+        vec4 t = texture2D(grao, vP.zy * 0.21) * w.x + texture2D(grao, vP.xz * 0.21) * w.y + texture2D(grao, vP.xy * 0.21) * w.z;
+        vec4 t2 = texture2D(grao, vP.zy * 0.47 + 0.3) * w.x + texture2D(grao, vP.xz * 0.47 + 0.3) * w.y + texture2D(grao, vP.xy * 0.47 + 0.3) * w.z;
+        float fenda = 1.0 - smoothstep(0.0, 0.13, abs(t.g - 0.5 + (t2.g - 0.5) * 0.45));
+        float quente = fenda * (0.82 + 0.18 * sin(tempo * 7.0 + t.g * 30.0));
+        float frente = clamp(dot(normalize(vN), normalize(vOlho)), 0.0, 1.0);
+        vec3 crosta = vec3(0.085, 0.03, 0.02) * (0.5 + t2.r) + vec3(0.5, 0.09, 0.01) * smoothstep(0.62, 0.35, t.g) * 0.5;
+        vec3 cor = mix(crosta, vec3(1.0, 0.34, 0.03), smoothstep(0.1, 0.55, quente));
+        cor = mix(cor, vec3(1.0, 0.86, 0.45), smoothstep(0.6, 1.0, quente));
+        cor += vec3(1.0, 0.3, 0.04) * pow(1.0 - frente, 2.0) * 0.8;
+        gl_FragColor = vec4(cor, 1.0);
+      }`,
+  });
 }
 
 /** Pedregulho de raio 1: bojos, fendas e lados chapados. */
@@ -137,25 +271,38 @@ export function cristal(semente: number): BufferGeometry {
   return g;
 }
 
-/** Cristal roxo com miolo claro: a borda acende e as faces brilham como vidro. */
-export function cristalino(cor: ColorRepresentation = '#8f7be8'): MeshPhongMaterial {
-  const m = new MeshPhongMaterial({ color: cor, flatShading: true, shininess: 120, specular: '#ffffff', transparent: true, opacity: 0.94 });
-  const base = new Color(cor);
-  m.customProgramCacheKey = () => `cristalino ${base.getHexString()}`;
+/**
+ * Cristal lilás de faces duras, meio transparente, com o miolo aceso. Cada face reflete três janelas de
+ * luz fixas no mundo: ao girar, uma face inteira acende de branco e apaga.
+ */
+export function cristalino(cor: ColorRepresentation = '#a598d8', alfa = 0.8): MeshPhongMaterial {
+  const m = new MeshPhongMaterial({ color: cor, flatShading: true, shininess: 90, specular: '#ffffff', transparent: true, opacity: alfa });
+  m.customProgramCacheKey = () => 'cristalino';
   m.onBeforeCompile = p => {
+    Object.assign(p.uniforms, { calor: clima.calor });
     p.vertexShader = p.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDentro;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDentro = position;');
     p.fragmentShader = p.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDentro;')
+      .replace('#include <common>', '#include <common>\nuniform float calor;\nvarying vec3 vDentro;')
       .replace(
         '#include <opaque_fragment>',
-        `float frente = abs(dot(normal, normalize(vViewPosition)));
-        // Planos internos: riscos claros que mudam com o ângulo, como falhas dentro do vidro.
-        float falha = abs(sin(vDentro.y * 2.3 + vDentro.x * 4.0 + frente * 5.0));
-        float miolo = smoothstep(1.3, 0.0, length(vDentro.xz)) * smoothstep(1.7, -0.6, vDentro.y);
-        vec3 dentro = mix(vec3(0.2, 0.14, 0.5), vec3(0.98, 0.95, 1.0), clamp(miolo * 0.75 + pow(falha, 6.0) * 0.45, 0.0, 1.0));
-        outgoingLight = outgoingLight * 0.45 + dentro * (0.34 + 0.4 * frente) + vec3(0.55, 0.42, 1.0) * pow(1.0 - frente, 2.5) * 0.7;
+        `vec3 olho = normalize(vViewPosition);
+        float frente = abs(dot(normal, olho));
+        vec3 reflexo = (vec4(reflect(-olho, normal), 0.0) * viewMatrix).xyz;
+        float janela = smoothstep(0.62, 1.0, dot(reflexo, normalize(vec3(0.4, 0.8, 0.45))))
+          + smoothstep(0.7, 1.0, dot(reflexo, normalize(vec3(-0.75, 0.25, 0.6))))
+          + smoothstep(0.7, 1.0, dot(reflexo, normalize(vec3(0.5, 0.1, -0.86)))) * 0.8;
+        janela *= 0.75 + 0.35 * sin(vDentro.y * 3.1 + vDentro.z * 5.0);
+        // Planos internos: falhas claras que mudam com o ângulo, como dentro do quartzo.
+        float falha = pow(abs(sin(vDentro.y * 2.3 + vDentro.x * 4.0 + frente * 5.0)), 7.0);
+        float miolo = smoothstep(1.15, 0.0, length(vDentro.xz)) * smoothstep(1.5, -0.4, abs(vDentro.y + 0.3));
+        float claro = clamp(miolo * 0.6 * frente + falha * 0.3 + janela, 0.0, 1.0);
+        vec3 dentro = mix(diffuseColor.rgb * vec3(0.42, 0.36, 0.62), vec3(0.97, 0.95, 1.0), claro);
+        // A lava aparece pelo lado de baixo.
+        dentro += vec3(1.0, 0.34, 0.08) * smoothstep(-0.2, -1.0, reflexo.y) * 0.4 * smoothstep(0.55, 0.8, calor);
+        outgoingLight = outgoingLight * 0.3 + dentro * (0.5 + 0.5 * frente) + vec3(0.6, 0.5, 1.0) * pow(1.0 - frente, 2.5) * 0.55;
+        diffuseColor.a = clamp(diffuseColor.a * (0.55 + 0.45 * pow(1.0 - frente, 1.5)) + claro * 0.5, 0.0, 1.0);
         #include <opaque_fragment>`,
       );
   };

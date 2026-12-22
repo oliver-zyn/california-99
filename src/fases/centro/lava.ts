@@ -1,0 +1,32 @@
+import { type IUniform, ShaderMaterial, type Texture } from 'three';
+
+/** Lava do lago: laranja quase liso, com redemoinhos de meio tom e o meio mais claro. */
+export function lavaLisa(grao: Texture, tempo: IUniform<number>): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { grao: { value: grao }, tempo },
+    vertexShader: /* glsl */ `
+      varying vec2 vLugar;
+      void main() {
+        vec4 mundo = modelMatrix * vec4(position, 1.0);
+        vLugar = mundo.xz;
+        gl_Position = projectionMatrix * viewMatrix * mundo;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D grao;
+      uniform float tempo;
+      varying vec2 vLugar;
+      void main() {
+        vec2 p = vLugar * 0.011;
+        float t = tempo * 0.006;
+        // Cada volta torce a seguinte: as manchas viram fios enrolados.
+        vec2 a = vec2(texture2D(grao, p + t).g, texture2D(grao, p + vec2(0.37, 0.71) - t).g) - 0.5;
+        vec2 b = vec2(texture2D(grao, p * 1.6 + a * 0.55 - t).g, texture2D(grao, p * 1.6 + a * 0.55 + vec2(0.61, 0.13)).g) - 0.5;
+        float fio = texture2D(grao, p * 1.1 + b * 0.6 + a * 0.3).g;
+        float meio = smoothstep(34.0, 2.0, length(vLugar));
+        vec3 cor = mix(vec3(0.84, 0.31, 0.0), vec3(0.93, 0.43, 0.015), smoothstep(0.3, 0.66, fio));
+        cor = mix(cor, vec3(1.0, 0.52, 0.05), smoothstep(0.66, 0.8, fio) * 0.6);
+        cor *= 0.8 + 0.24 * meio;
+        gl_FragColor = vec4(cor, 1.0);
+      }`,
+  });
+}

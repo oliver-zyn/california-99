@@ -1,5 +1,5 @@
-import { Fog, Group, HemisphereLight, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
-import { aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { CylinderGeometry, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshPhongMaterial, type Object3D, PointLight, Quaternion, type Texture, Vector3 } from 'three';
+import { aproximar, degrau, giroCurto, limitar, misturar, TAU } from '../../motor/contas';
 import { criarCeu } from '../../motor/efeitos/ceu';
 import { criarEstrela } from '../../motor/estrela';
 import { luzAmbiente, Sol } from '../../motor/luz';
@@ -7,23 +7,24 @@ import { Elenco } from '../../motor/modelos';
 import { CorteDaTerra } from '../../motor/painel/instrumentos';
 import { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase, IdPersonagem } from '../../motor/tipos';
-import { alcancar } from '../floresta/membros';
+import { Garagem } from '../terremoto/carros';
 import { Chao, type Racha } from '../terremoto/chao';
 import { criarPredios } from '../terremoto/cidade';
-import { endireitar, torcer } from '../terremoto/elenco';
 import { criarFachadas } from '../terremoto/fachadas';
-import { criarLava } from '../terremoto/lava';
-import { carregarTextura, CEU, comum, NEBLINA, pintarGrao, semTela, SOL } from '../terremoto/materiais';
-import { criarMobiliario } from '../terremoto/mobiliario';
+import { carregarTextura, comum, pintarGrao, semTela, SOL } from '../terremoto/materiais';
+import { criarMobiliario, criarSinal } from '../terremoto/mobiliario';
 import { FASE_DA_FENDA, FENDA, TRECHOS } from '../terremoto/trajeto';
+import { filmarPouso, filmarQueda, filmarRoda, filmarRua, planoEm } from './camera';
 import { Caverna } from './caverna';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from './creditos';
 import { CuboNoMundo } from './cubo';
 import { Explosao } from './explosao';
 import { Poco } from './poco';
+import { desfazer, ESTRELA, FLECHA, QUEDAS, vestir } from './poses';
 import { type Retrato, retratar } from './retrato';
-import { calor } from './rocha';
-import { alturaDoCarro, ALTO, ateBater, BOCA, FREADA, livre, MERGULHO, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida } from './roteiro';
+import { apagarClima, clima } from './rocha';
+import { CUBO, LADO_DO_CUBO, Roda, RODA, TODOS } from './roda';
+import { alturaDe, ALTO, ateALava, ateBater, BOCA, CRISTAIS, FREADA, GARGANTA, livre, MERGULHO, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from './roteiro';
 
 type Momento = 'rua' | 'queda' | 'pouso' | 'roda' | 'fim' | 'desmaio';
 
@@ -37,14 +38,46 @@ const RUA = ALTO + 60;
 const MEIA_FENDA = 8.6;
 const BEIRA = -9.2;
 /** Segundos da abertura: corrida, salto e a passagem pela beira. */
-const ABERTURA = { salto: 2.3, corte: 3.35, fim: 4.4 };
-const POUSO = 2.5;
-/** Segundos da roda, a partir do pouso de RAY. */
-const RODA = { milo: 1.1, buck: 1.8, maos: 2.7, carga: 3.1, apaga: 4.3, estouro: 6.3 };
-const CUBO = new Vector3(0, 1.3, 0);
-/** Lugar de cada um em volta do cubo: ângulo e distância. */
-const LUGARES: Record<IdPersonagem, [number, number]> = { ray: [-0.95, 1.4], dutch: [-2.5, 1.36], buck: [0.5, 1.42], milo: [1.6, 1.4] };
-const TODOS = Object.keys(LUGARES) as IdPersonagem[];
+const ABERTURA = { beira: 1.5, salto: 1.95, fim: 2.95 };
+const POUSO = 2;
+/** Altura do quadril em que o pouso corta para a plataforma, com ele ainda no ar. */
+const CORTE_DO_POUSO = 6;
+/** Segundos de cada pose na queda, e da passagem para a seguinte. */
+const POSE = { dura: 1.9, troca: 0.55 };
+const FIM_DE_TARDE = { topo: '#232c66', horizonte: '#7f86b8', neblina: '#4b527c' };
+
+/** Carros largados e sinais dos dois lados da fenda. `s` é onde ela corta a rua. */
+function transito(s: number): Group {
+  const g = new Group();
+  const garagem = new Garagem();
+  for (const [modelo, cor, x, z, giro] of [
+    ['sedan', '#2b3f78', 4.4, -20, 0.1], ['cupe', '#2f3b56', -4.6, -15, Math.PI], ['sedan', '#4b4f5e', 3.2, 15.5, 0.5], ['fusca', '#5d6b52', -3.6, 19, 2.7],
+    ['cupe', '#7488a6', 0.8, 25, 1.9], ['sedan', '#7c1d16', -1.4, 34, 0.1], ['sedan', '#6b7f9e', 3.9, 40, Math.PI], ['cupe', '#a7aebf', -4.4, 46, 0],
+  ] as const) {
+    const carro = garagem.criar(modelo, cor);
+    carro.position.set(x, 0, s + z);
+    carro.rotation.y = giro;
+    g.add(carro);
+  }
+  const ferro = new MeshPhongMaterial({ color: '#23262f', shininess: 60, specular: '#6a7088' });
+  const mastro = new CylinderGeometry(0.09, 0.14, 6.4, 10).translate(0, 3.2, 0);
+  const braco = new CylinderGeometry(0.05, 0.08, 6.4, 8).rotateZ(Math.PI / 2 - 0.05).translate(3.1, 6.1, 0);
+  for (const [lado, z] of [[1, -11.5], [-1, 12.5], [1, 13.5], [-1, 33], [1, 36]] as const) {
+    const poste = new Group().add(new Mesh(mastro, ferro), new Mesh(braco, ferro));
+    for (const [x, y] of [[5.9, 6.0], [3.4, 5.9], [0.35, 3.3]] as const) {
+      const sinal = criarSinal();
+      // Com o poste virado, a frente do sinal também vira.
+      sinal.position.set(x, y, lado * 0.2);
+      sinal.rotation.y = lado > 0 ? 0 : Math.PI;
+      poste.add(sinal);
+    }
+    poste.position.set(lado * 7.6, 0.16, s + z);
+    // O braço vem para o meio da rua, e as luzes olham para quem corre.
+    if (lado > 0) poste.rotation.y = Math.PI;
+    g.add(poste);
+  }
+  return g;
+}
 
 /** A queda pela fenda até o centro da Terra, a roda em volta do cubo e o fim do jogo. */
 export default function centro(ctx: Contexto): Fase {
@@ -54,12 +87,13 @@ export default function centro(ctx: Contexto): Fase {
   const creditos = new Creditos();
   const estrelas = descida.estrelas.map(e => ({ ...e, malha: criarEstrela() }));
   const passados = new Set<Perigo>();
-  const sol = new Sol({ direcao: SOL, sombra: 44, forca: 0.7, cor: '#fff4e2' });
-  const ambiente = luzAmbiente('#a3aede', 0.6);
+  const sol = new Sol({ direcao: SOL, sombra: 44, forca: 0.4, cor: '#ffd9b8' });
+  const ambiente = luzAmbiente('#8e98cc', 0.6);
   const brasas = new HemisphereLight('#3a2c4e', '#ff7022', 0);
-  const lanterna = new PointLight('#ffd9b4', 6, 26, 1.1);
+  /** Contraluz: do fundo do poço, e depois de trás da roda. */
+  const lanterna = new PointLight('#ff7a2a', 0, 26, 1.1);
   const luzDoCubo = new PointLight('#d9d4ff', 0, 14, 1.2);
-  const nevoa = new Fog(NEBLINA, 55, 330);
+  const nevoa = new Fog(FIM_DE_TARDE.neblina, 40, 260);
   const rua = new Group();
   const debaixo = new Group();
   let quatro: Record<IdPersonagem, Personagem>;
@@ -68,6 +102,7 @@ export default function centro(ctx: Contexto): Fase {
   let poco: Poco;
   let caverna: Caverna;
   let cubo: CuboNoMundo;
+  let roda: Roda;
   let explosao: Explosao;
   let sons: Record<'vento' | 'lava', ReturnType<typeof som.continuo>>;
 
@@ -102,6 +137,9 @@ export default function centro(ctx: Contexto): Fase {
   const w = new Vector3();
   const fora = { x: 0, y: 0 };
   const corpos = TODOS.map(() => new Vector3());
+  const noAlto = { lugar: visto, vel, mergulho: 0, perigos: descida.perigos };
+  /** Quanto o fundo sobe ao encontro de quem ainda está longe. */
+  let sobe = 0;
 
   som.receita('gongo', (a, s, t, tom) => {
     for (const [f, x] of [[62, 0.6], [93, 0.35], [147, 0.22], [221, 0.12]] as const) a.nota(a.envelope(s, t, x, 3, 0.02), t, f * tom, f * tom * 0.98, 2.9, 'triangle');
@@ -125,13 +163,6 @@ export default function centro(ctx: Contexto): Fase {
     a.nota(a.envelope(s, t, 0.8, 0.28), t, 120 * tom, 40, 0.24, 'triangle');
   });
 
-  const lugarDe = (id: IdPersonagem, alvo: Vector3) => {
-    const [a, d] = LUGARES[id];
-    // Depois do estouro a roda aperta: é uma conversa.
-    const perto = momento === 'fim' ? d * 0.75 : d;
-    return alvo.set(Math.sin(a) * perto, 0, Math.cos(a) * perto);
-  };
-
   function irPara(novo: Momento): void {
     momento = novo;
     tempo = 0;
@@ -144,7 +175,7 @@ export default function centro(ctx: Contexto): Fase {
     posicao.set(0, ALTO, 0);
     vel.set(0, 0, 0);
     girado = 0;
-    quatro.ray.misturar({ queda_livre: 1 }, 0.1);
+    quatro.ray.misturar({ ar: 1 }, 0.1);
     painel.cabecas(null);
     painel.aviso('DODGE!', 1.6);
     camera.cortar();
@@ -162,16 +193,11 @@ export default function centro(ctx: Contexto): Fase {
       if (tempo + dt >= ABERTURA.salto) {
         ray.misturar({ ar: 1 }, 0.12);
         som.tocar('pulo');
-        vel.set(0, 5.4, 6.2);
+        vel.set(-0.3, 4.6, 5.4);
       }
     } else {
       vel.y -= 13 * dt;
       posicao.addScaledVector(vel, dt);
-      if (tempo - dt < ABERTURA.corte && tempo >= ABERTURA.corte) {
-        ray.misturar({ queda_livre: 1 }, 0.4);
-        som.tocar('zunido');
-        camera.cortar();
-      }
       if (tempo > ABERTURA.fim) cairNoPoco();
     }
   }
@@ -187,7 +213,7 @@ export default function centro(ctx: Contexto): Fase {
     camera.tremer(0.6);
     entrada.vibrar(1, 0.25);
     ctx.congelar(0.06);
-    if (!placar.ferir(o.tipo === 'jato' ? 0.2 : 0.15)) irPara('desmaio');
+    if (!placar.ferir(o.tipo === 'brasa' ? 0.2 : 0.15)) irPara('desmaio');
   }
 
   function passoDaQueda(dt: number): void {
@@ -218,8 +244,8 @@ export default function centro(ctx: Contexto): Fase {
     if (Math.floor(tempo * 3) !== Math.floor((tempo - dt) * 3)) placar.somar(desce / 2);
 
     for (const o of descida.perigos) {
-      const altura = o.tipo === 'carro' ? alturaDoCarro(o, posicao.y) : o.y;
-      const passou = posicao.y < (o.tipo === 'jato' ? o.y - o.comprido : altura);
+      const altura = alturaDe(o, posicao.y);
+      const passou = posicao.y < altura;
       if (altura < posicao.y - 6 || (passou && passados.has(o))) continue;
       const d = ateBater(o, posicao.x, posicao.y, posicao.z, fora);
       if (d < 0) {
@@ -259,23 +285,19 @@ export default function centro(ctx: Contexto): Fase {
     const k = tempo / POUSO;
     rodopio = 0;
     girado = aproximar(girado, 0, 3, dt);
-    lugarDe('ray', w);
+    roda.lugar('ray', 0, 0, w);
     const leva = degrau(0, 0.9, k);
     posicao.x = misturar(chegada.x, w.x, leva);
     posicao.z = misturar(chegada.z, w.z, leva);
-    posicao.y = misturar(chegada.y, QUADRIL, k ** 1.12);
+    posicao.y = misturar(chegada.y, CORTE_DO_POUSO, k ** 0.94);
     if (k < 1) return;
     irPara('roda');
-    posicao.y = QUADRIL;
-    placar.somar(500);
-    painel.bonus('LANDING +500');
-    pousar('ray');
     camera.cortar();
   }
 
-  function pousar(id: IdPersonagem): void {
-    const p = quatro[id];
-    p.misturar({ prancha_base: 1 }, 0.05);
+  function pousar(): void {
+    placar.somar(500);
+    painel.bonus('LANDING +500');
     som.tocar('pouso', { volume: 0.9 });
     som.tocar('gongo', { volume: 0.5 });
     camera.tremer(0.4);
@@ -293,17 +315,14 @@ export default function centro(ctx: Contexto): Fase {
     placar.devolverTempo(dt);
     const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
     if (pular && tempo < RODA.estouro - 0.75) {
-      // O que ficaria para trás acontece agora: todos de pé e o painel apagado.
+      // O que ficaria para trás acontece agora: o painel apagado e todos no lugar.
       if (tempo < RODA.apaga) apagarPainel();
-      for (const p of Object.values(quatro)) p.misturar({ parado: 1 }, 0.2);
       tempo = RODA.estouro - 0.75;
     }
     const passou = (t: number) => tempo - dt < t && tempo >= t;
-    for (const id of ['milo', 'buck'] as const) {
-      if (passou(RODA[id])) pousar(id);
-      if (passou(RODA[id] + 0.55)) quatro[id].misturar({ parado: 1 }, 0.5);
-    }
-    if (passou(0.55)) quatro.ray.misturar({ parado: 1 }, 0.5);
+    if (passou(RODA.pousa)) pousar();
+    for (const id of ['buck', 'dutch'] as const) if (passou(RODA.chegam + (id === 'dutch' ? 0.25 : 0))) quatro[id].misturar({ parado: 1 }, 0.3);
+    if (tempo > RODA.entram && tempo < RODA.chegam && Math.floor(tempo * 6) !== Math.floor((tempo - dt) * 6)) som.tocar('passo', { volume: 0.5 });
     if (passou(RODA.carga)) som.tocar('carga', { volume: 0.9 });
     if (passou(RODA.apaga)) apagarPainel();
     if (tempo > RODA.carga) {
@@ -355,22 +374,22 @@ export default function centro(ctx: Contexto): Fase {
       return;
     }
     if (momento === 'roda' || momento === 'fim') {
-      lugarDe('ray', agora.posicao);
-      agora.giro.setFromAxisAngle(CIMA, LUGARES.ray[0] + Math.PI);
+      agora.giro.setFromAxisAngle(CIMA, roda.lugar('ray', tempo, momento === 'fim' ? 1 : 0, agora.posicao));
       return;
     }
-    const cai = momento === 'pouso' ? degrau(0.55, 1, tempo / POUSO) : 0;
+    // Uma volta inteira em cada trecho sem perigo; fora deles, só um vaivém.
+    const voltas = VAOS.reduce((soma, p) => soma + degrau(p.de, p.ate, posicao.y), 0) * TAU;
     agora.giro
-      .setFromAxisAngle(CIMA, girado + cai * (LUGARES.ray[0] + Math.PI))
+      .setFromAxisAngle(CIMA, girado)
       .multiply(q.setFromAxisAngle(FRENTE, inclina.lado))
-      .multiply(q.setFromAxisAngle(ESQUERDA, misturar(inclina.frente, 0, cai)));
+      .multiply(q.setFromAxisAngle(ESQUERDA, inclina.frente))
+      .multiply(q.setFromAxisAngle(CIMA, voltas + Math.sin(desdeOComeco * 0.83) * 0.5));
     v.set(0, QUADRIL, 0).applyQuaternion(agora.giro);
     agora.posicao.copy(posicao).sub(v);
   }
 
   function medir(): void {
     const k = momento === 'rua' ? 0 : momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? limitar(1 - posicao.y / ALTO, 0, 1) : 1;
-    calor.value = degrau(0.12, 0.6, k);
     if (momento !== 'fim' && !(momento === 'roda' && tempo >= RODA.apaga)) {
       corte.avanco = k * 0.62;
       corte.profundidade = k ** 1.5 * 26568;
@@ -386,125 +405,105 @@ export default function centro(ctx: Contexto): Fase {
     sons.lava.ajustar(k * 0.4, 0.35);
   }
 
-  /** Luz e névoa: da rua clara ao breu do poço, e dali ao laranja do lago. */
-  function iluminar(dt: number, k: number): void {
+  /** Luz e névoa: da rua no fim da tarde ao breu do poço, e dali ao vermelho do lago. */
+  function iluminar(): void {
     const naRua = momento === 'rua';
     const naRoda = momento === 'roda' || momento === 'fim';
-    const depoisDoEstouro = depois > 0 ? degrau(0, 0.9, depois) : 0;
-    ambiente.intensity = Math.PI * (naRua ? 0.6 : misturar(0.2, 0.07, k));
-    brasas.intensity = naRua ? 0 : Math.PI * misturar(0.16, 0.5, degrau(0.1, 0.9, k)) * misturar(1, 0.6, depoisDoEstouro);
-    nevoa.color.set(naRua ? NEBLINA : '#000000');
-    if (!naRua) nevoa.color.setRGB(misturar(0.05, 0.3, k), misturar(0.03, 0.075, k), misturar(0.024, 0.012, k));
-    nevoa.near = naRua ? 55 : naRoda ? 14 : 8;
-    nevoa.far = naRua ? 330 : naRoda ? 90 : misturar(95, 130, k);
+    const { y } = visto;
+    const frio = naRua ? 1 : naRoda ? 0 : degrau(CRISTAIS - 20, CRISTAIS + 70, y);
+    const garganta = naRua ? 0 : naRoda ? 1 : degrau(GARGANTA + 30, GARGANTA - 40, y);
+    const estourou = depois > 0 ? degrau(0, 0.9, depois) : 0;
+    clima.calor.value = 0.5 * (1 - frio) + 0.5 * garganta;
+    clima.dia.value = naRoda ? 0 : degrau(CRISTAIS - 10, ALTO - 70, y) * 0.9 + frio * 0.08;
+    clima.clarao.value = naRoda ? 1.5 : 1;
+    clima.boca.value = naRoda ? 5 : BOCA + sobe;
+    nevoa.color.set(naRua ? FIM_DE_TARDE.neblina : '#000000');
+    if (!naRua) nevoa.color.setRGB(misturar(0.006, naRoda ? 0.035 : 0.05, garganta), misturar(0.006, 0.01, garganta), misturar(0.01, 0.003, garganta));
+    nevoa.near = naRua ? 30 : naRoda ? 9 : 10;
+    nevoa.far = naRua ? 230 : naRoda ? 44 : 120;
+
+    ambiente.intensity = Math.PI * (naRua ? 0.52 : naRoda ? misturar(0.05, 0.07, estourou) : misturar(misturar(0.1, 0.16, frio), 0.012, garganta));
+    brasas.intensity = Math.PI * (naRua ? 0 : naRoda ? misturar(0.3, 0.26, estourou) : misturar(0.05, 0.5, garganta));
+    // No poço não há onde a sombra cair, e a caixa dela pegaria o próprio corpo.
+    sol.shadow.intensity = naRua || naRoda ? 1 : 0;
     if (naRua) {
-      sol.intensity = Math.PI * 0.62;
-      sol.color.set('#fff4e2');
+      sol.intensity = Math.PI * 0.3;
+      sol.color.set('#ffd2b0');
       sol.seguir(v.set(0, RUA, visto.z + 6));
-    } else {
-      // Embaixo da terra a mesma luz vira o clarão frio dos cristais, e quente depois do estouro.
-      sol.intensity = Math.PI * (naRoda ? misturar(0.5, 0.92, depoisDoEstouro) : misturar(0.75, 0.3, k));
-      sol.color.set(depois > 0 ? '#ffdcae' : naRoda ? '#cfd2ff' : '#ffc98a');
+    } else if (naRoda) {
+      // Uma luz só, estreita e de lado: metade de cada corpo fica no preto.
+      const a = depois > 0 ? Math.atan2(camera.three.position.x, camera.three.position.z) - 1.12 : -1.72;
+      sol.position.set(Math.sin(a) * 34, depois > 0 ? 17 : 15, Math.cos(a) * 34);
       sol.target.position.set(0, 0, 0);
-      if (depois > 0) {
-        // Luz de cinema: vem de cima e de lado, sempre pela frente de quem filma.
-        const a = Math.atan2(camera.three.position.x, camera.three.position.z) - 0.85;
-        sol.position.set(Math.sin(a) * 34, 24, Math.cos(a) * 34);
-      } else if (naRoda) sol.position.set(-22, 34, 26);
-      else {
-        // No poço ela vem de cima, da rua que ficou para trás, e acompanha a queda.
-        sol.position.set(visto.x + 14, visto.y + 60, visto.z - 9);
-        sol.target.position.copy(visto);
-      }
-      sol.target.updateMatrixWorld();
+      sol.intensity = Math.PI * misturar(0.72, 0.95, estourou);
+      sol.color.set(depois > 0 ? '#ffd9a6' : '#ffc9a0');
+    } else {
+      // Do alto vem a rua; na gruta, o lilás dos cristais; na garganta não sobra nada além da lava.
+      sol.position.set(visto.x + misturar(30, 12, frio), y + misturar(6, 40, frio), visto.z - misturar(20, 14, frio));
+      sol.target.position.copy(visto);
+      sol.intensity = Math.PI * misturar(misturar(0.5, 0.78, frio), 0.02, garganta);
+      sol.color.setRGB(misturar(0.66, 1, frio), misturar(0.6, 0.93, frio), misturar(1, 0.8, frio));
     }
-    lanterna.intensity = aproximar(lanterna.intensity, naRoda ? 2.4 : naRua ? 7 : misturar(9, 5, k), 4, dt);
-    lanterna.position.copy(camera.three.position).lerp(visto, naRoda ? 0.25 : 0.55);
-    lanterna.position.y += naRoda ? 0.6 : 0.4;
+    sol.target.updateMatrixWorld();
+    if (naRoda) {
+      // Atrás da roda, rente à lava: acende a beira dos corpos vistos de frente.
+      const c = camera.three.position;
+      const longe = Math.hypot(c.x, c.z) || 1;
+      lanterna.position.set((-c.x / longe) * 3.6, 0.5, (-c.z / longe) * 3.6);
+      lanterna.intensity = 9;
+    } else {
+      lanterna.position.set(visto.x * 0.6, y - 4.5, visto.z * 0.6 + 1.5);
+      lanterna.intensity = naRua ? 0 : misturar(1.5, 26, garganta);
+    }
   }
 
   function filmar(dt: number): void {
-    const { x, y, z } = visto;
-    if (momento === 'rua') {
-      if (agora.tempo < ABERTURA.corte) {
-        v.set(x + 0.7, RUA + 1.75, z - 4.6);
-        w.set(x + 0.25, RUA + 1.25, z + 2);
-        return camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: Infinity }, dt);
-      }
-      // Já dentro da fenda, colada na parede dourada, com ele passando.
-      v.set(3.4, RUA - 9.5, 3.4);
-      w.set(x, y + 0.9, z);
-      return camera.mirar({ posicao: v, olhar: w, campo: 62, rolagem: 0.12, taxa: Infinity }, dt);
-    }
+    if (momento === 'rua') return filmarRua(camera, visto, agora.tempo, BEIRA, RUA, ABERTURA.beira, dt);
     if (momento === 'queda' || momento === 'desmaio') {
-      const k = degrau(QUEDA, MERGULHO, desce);
-      v.set(x * 0.86 - vel.x * 0.02, y + 4.5 + k * 0.7, z * 0.86 - 1.15 - vel.z * 0.02);
-      w.set(x * 0.95 + 0.42, y - 2.5, z * 0.95 - 0.1);
-      if (momento === 'desmaio') v.y += tempo * 6;
-      return camera.mirar({ posicao: v, olhar: w, campo: 66 + k * 12, rolagem: vel.x * 0.008, taxa: Infinity }, dt);
+      noAlto.mergulho = degrau(QUEDA, MERGULHO, desce);
+      return filmarQueda(camera, noAlto, desdeOComeco, dt);
     }
-    if (momento === 'pouso') {
-      const k = tempo / POUSO;
-      v.set(x * 0.8 + 0.6, y + misturar(4.6, 6.4, degrau(0, 0.6, k)), z * 0.8 - 1.2 - k * 1.6);
-      w.set(x * 0.4 + 0.4, 0, z * 0.4);
-      return camera.mirar({ posicao: v, olhar: w, campo: 66, rolagem: -0.35 * degrau(0, 1, k), taxa: 9 }, dt);
-    }
-    // A câmera dá a volta na roda, por fora da grade. O estouro esconde o corte para o outro lado.
-    const naRoda = momento === 'roda';
-    const a = naRoda ? -0.16 + tempo * 0.05 : 1.12 + depois * 0.13;
-    const d = naRoda ? misturar(7, 6.2, degrau(0, RODA.estouro, tempo)) : 6.5;
-    // Durante os créditos os quatro ficam à direita dos nomes; no fim, voltam para o meio.
-    const deLado = naRoda ? 0.3 : 0.75 * degrau(2.2, 3.4, depois) * (1 - saiu);
-    v.set(Math.sin(a) * d - Math.cos(a) * deLado, naRoda ? 1.4 : 1.3, Math.cos(a) * d + Math.sin(a) * deLado);
-    w.set(-Math.cos(a) * deLado, naRoda ? 1.0 : 0.96, Math.sin(a) * deLado);
-    camera.mirar({ posicao: v, olhar: w, campo: 25, taxa: (naRoda && tempo < 0.1) || depois < 0.1 ? Infinity : 7 }, dt);
+    if (momento === 'pouso') return filmarPouso(camera, visto, desdeOComeco, tempo / POUSO, dt);
+    filmarRoda(camera, agora.tempo, depois, saiu, dt);
   }
 
-  /** Braços até o cubo, com a palma virada para ele. */
-  function estender(p: Personagem, quanto: number): void {
-    if (quanto <= 0.01) return;
-    const [braco, antebraco, mao] = ['braco_D', 'antebraco_D', 'mao_D'].map(n => p.osso(n));
-    if (!braco || !antebraco || !mao) return;
-    p.raiz.updateWorldMatrix(true, true);
-    p.posicaoDoOsso('mao_D', v);
-    w.copy(p.raiz.position).setY(0).normalize().multiplyScalar(0.62).add(CUBO);
-    const alvo = v.lerp(w, quanto).clone();
-    const polo = new Vector3(0, -1, 0);
-    alcancar(braco, antebraco, mao, alvo, polo);
+  /** O corpo na queda: troca de pose sozinho, fecha em flecha no mergulho e abre para frear. */
+  function posarNaQueda(): void {
+    const { ray } = quatro;
+    const n = Math.floor(desdeOComeco / POSE.dura);
+    const troca = degrau(0, POSE.troca, desdeOComeco - n * POSE.dura);
+    vestir(ray, QUEDAS[n % QUEDAS.length]!, QUEDAS[(n + 1) % QUEDAS.length]!, troca);
+    vestir(ray, FLECHA, undefined, 0, degrau(QUEDA + 2, MERGULHO, desce));
+    vestir(ray, ESTRELA, undefined, 0, degrau(QUEDA - 1.5, FREADA + 0.5, desce));
+    // O vento sacode braços e pernas.
+    const x = desdeOComeco;
+    for (const [i, nome] of ['braco_E', 'braco_D', 'coxa_E', 'coxa_D', 'canela_E', 'canela_D'].entries()) {
+      ray.girarOsso(nome, i % 2 ? ESQUERDA : FRENTE, Math.sin(x * (7 + i * 1.3) + i * 2) * 0.07 + Math.sin(x * 3.1 + i) * 0.06);
+    }
   }
 
   function desenharOsQuatro(dt: number, alfa: number): void {
     const naRoda = momento === 'roda' || momento === 'fim';
     // Ao trocar de momento o tempo recomeça: aí não há de onde misturar.
-    const t = momento === 'fim' ? 99 : misturar(Math.min(antes.tempo, agora.tempo), agora.tempo, alfa);
+    const t = momento === 'fim' ? RODA.estouro : misturar(Math.min(antes.tempo, agora.tempo), agora.tempo, alfa);
     for (const id of TODOS) {
       const p = quatro[id];
       if (id === 'ray') {
         p.raiz.visible = !(protegido > 0 && momento === 'queda' && Math.floor(protegido * 12) % 3 === 2);
+      } else if (naRoda) {
+        p.raiz.visible = roda.aparece(id, t, depois);
+        p.raiz.rotation.y = roda.lugar(id, t, depois, p.raiz.position);
       } else {
-        const chega = id === 'dutch' ? -1 : RODA[id];
-        const cai = Math.max(0, chega - t);
-        p.raiz.visible = (naRoda && cai < 0.8) || (id === 'dutch' && momento === 'pouso');
-        lugarDe(id, p.raiz.position).y = cai * 17;
-        p.raiz.rotation.y = LUGARES[id][0] + Math.PI;
-        if (cai > 0) p.misturar({ ar: 1 }, 0);
+        // MILO já espera lá embaixo, com o cubo.
+        p.raiz.visible = id === 'milo' && momento !== 'rua' && visto.y < GARGANTA;
+        p.raiz.rotation.y = roda.lugar(id, 0, 0, p.raiz.position);
+        p.raiz.position.y += sobe;
       }
       if (!p.raiz.visible) continue;
       p.atualizar(dt);
-    }
-    if (!naRoda) return;
-    const maos = momento === 'roda' ? degrau(RODA.maos, RODA.maos + 0.7, t) : degrau(1.6, 0.4, depois);
-    for (const id of TODOS) {
-      const p = quatro[id];
-      if (momento === 'roda' && maos > 0) torcer(p, 'coluna', ESQUERDA, 0.12 * maos);
-      if (depois > 0.8) {
-        // Conversam: cada um olha para um, depois para outro.
-        const n = TODOS.indexOf(id);
-        const fala = Math.sin(depois * 0.55 + n * 1.9);
-        torcer(p, 'cabeca', CIMA, 0.5 * Math.tanh(fala * 2.4));
-        torcer(p, 'peito', CIMA, 0.12 * Math.tanh(fala * 2.4));
-      }
-      estender(p, maos);
+      if (id === 'ray' && !naRoda) {
+        if (momento !== 'rua') posarNaQueda();
+      } else if (naRoda) roda.posar(id, t, depois, desdeOComeco);
       p.raiz.getWorldPosition(corpos[TODOS.indexOf(id)]!);
     }
   }
@@ -517,21 +516,21 @@ export default function centro(ctx: Contexto): Fase {
       };
       const [pedra, relevo, paredao, relevoDoParedao] = await Promise.all(
         ['terremoto/estrato.webp', 'terremoto/estrato_relevo.webp', 'centro/paredao.webp', 'centro/paredao_relevo.webp'].map(carregarTextura),
-      ) as [Awaited<ReturnType<typeof carregarTextura>>, Awaited<ReturnType<typeof carregarTextura>>, Awaited<ReturnType<typeof carregarTextura>>, Awaited<ReturnType<typeof carregarTextura>>];
+      ) as [Texture, Texture, Texture, Texture];
       const grao = pintarGrao();
       await pausa(0.2);
       // A rua em que DUTCH caiu, com a mesma fenda aberta no meio.
       const doLocal = FENDA - TRECHOS[3]!.de;
       const fenda: Racha = { s: doLocal, meia: MEIA_FENDA, fase: FASE_DA_FENDA, fundo: 34 };
-      const chao = new Chao(3, { grao, pedra, relevo, lava: () => criarLava(grao, comum.tempo, 0.035, 1, 0.12) }, [fenda]);
-      rua.add(chao, criarPredios(3, criarFachadas(), semente, null), criarMobiliario(3, semente, []));
+      const chao = new Chao(3, { grao, pedra, relevo, lava: () => new MeshBasicMaterial({ color: '#050304' }) }, [fenda]);
+      rua.add(chao, criarPredios(3, criarFachadas(), semente, null), criarMobiliario(3, semente, []), transito(doLocal));
       rua.position.set(0, RUA, -doLocal);
-      ceu = criarCeu({ topo: CEU.topo, horizonte: CEU.horizonte, nuvem: '#eef2ff', sombraDaNuvem: '#a9b6ea', cobertura: 0.35, sol: SOL, repeticao: 2 });
+      ceu = criarCeu({ topo: FIM_DE_TARDE.topo, horizonte: FIM_DE_TARDE.horizonte, nuvem: '#8e93bd', sombraDaNuvem: '#4a5288', cobertura: 0.5, sol: SOL, repeticao: 2 });
       cena.add(rua, ceu);
       await pausa(0.5);
 
-      const pedraria = { pedra: paredao, relevo: relevoDoParedao };
-      poco = new Poco(descida, pedraria, grao, comum.tempo);
+      const pedraria = { pedra: paredao, relevo: relevoDoParedao, camadas: pedra, relevoDasCamadas: relevo };
+      poco = new Poco(descida, pedraria, grao, comum.tempo, semente);
       await pausa(0.65);
       caverna = new Caverna(pedraria, grao, comum.tempo, semente);
       await pausa(0.8);
@@ -540,15 +539,16 @@ export default function centro(ctx: Contexto): Fase {
       const criar = (id: IdPersonagem) => (semTela ? new Personagem(id) : elenco.criar(id));
       quatro = Object.fromEntries(TODOS.map(id => [id, criar(id)])) as Record<IdPersonagem, Personagem>;
       retratos = TODOS.map(id => retratar(quatro[id]));
-      cubo = new CuboNoMundo([criar('buck'), criar('milo')]);
-      cubo.position.copy(CUBO);
+      roda = new Roda(quatro);
+      cubo = new CuboNoMundo([criar('buck'), criar('milo')], LADO_DO_CUBO);
+      caverna.add(cubo);
       explosao = new Explosao(comum.tempo, CUBO);
       for (const e of estrelas) {
         e.malha.position.set(e.x, e.y, e.z);
         e.malha.scale.setScalar(1.5);
         debaixo.add(e.malha);
       }
-      debaixo.add(poco, caverna, cubo, explosao);
+      debaixo.add(poco, caverna, explosao);
       cena.add(debaixo, ...TODOS.map(id => quatro[id].raiz));
       cena.add(sol, sol.target, ambiente, brasas, lanterna, luzDoCubo);
       luzDoCubo.position.copy(CUBO);
@@ -563,10 +563,14 @@ export default function centro(ctx: Contexto): Fase {
       comum.forca.value = 0.35;
       painel.instrumento(corte);
       for (const id of TODOS) quatro[id].raiz.visible = id === 'ray';
+      for (const id of ['buck', 'dutch'] as const) {
+        quatro[id].misturar({ correr: 1 }, 0);
+        quatro[id].acompanhar(3.4);
+      }
       if (ctx.quieto) cairNoPoco();
       else {
         debaixo.visible = false;
-        posicao.set(0, RUA, BEIRA + 0.3 - ABERTURA.salto * 7.6);
+        posicao.set(-0.2, RUA, BEIRA + 0.3 - ABERTURA.salto * 7.6);
         quatro.ray.misturar({ correr: 1 }, 0);
         painel.cabecas('ray');
         painel.aviso('JUMP IN, RAY!', 1.8);
@@ -594,8 +598,10 @@ export default function centro(ctx: Contexto): Fase {
       }
       const mergulha = degrau(QUEDA + 2, MERGULHO, desce);
       const abre = degrau(QUEDA - 2, FREADA, desce);
-      inclina.lado = aproximar(inclina.lado, limitar(-vel.x / PARA_O_LADO, -1, 1) * 0.5, 6, dt);
-      inclina.frente = aproximar(inclina.frente, -0.8 - mergulha * 0.5 + abre * 0.75 + limitar(vel.z / PARA_O_LADO, -1, 1) * 0.25, 5, dt);
+      const deLado = planoEm(posicao.y) >= 0 ? 0.45 : 0;
+      inclina.lado = aproximar(inclina.lado, limitar(-vel.x / PARA_O_LADO, -1, 1) * 0.55, 6, dt);
+      // Negativo é de costas para o fundo, com os pés na frente.
+      inclina.frente = aproximar(inclina.frente, -0.74 + mergulha * 0.34 - abre * 0.5 + deLado - limitar(vel.z / PARA_O_LADO, -1, 1) * 0.28, 5, dt);
       posar();
       medir();
       for (const e of estrelas) e.malha.rotation.y += dt * 2.6;
@@ -617,10 +623,10 @@ export default function centro(ctx: Contexto): Fase {
       visto.copy(ray.raiz.position);
       if (momento !== 'rua' && momento !== 'roda' && momento !== 'fim') visto.add(v.set(0, QUADRIL, 0).applyQuaternion(ray.raiz.quaternion));
       ctx.personagem.raiz.position.copy(visto);
-      endireitar();
+      sobe = momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? Math.max(0, visto.y - BOCA - ateALava(visto.y)) : 0;
+      desfazer();
       desenharOsQuatro(dt, alfa);
 
-      const k = momento === 'rua' ? 0 : momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? limitar(1 - visto.y / ALTO, 0, 1) : 1;
       if (quadros < 2) {
         const primeiro = quadros++ === 0;
         for (const r of retratos) r.trocar(primeiro);
@@ -631,26 +637,30 @@ export default function centro(ctx: Contexto): Fase {
       }
       if (debaixo.visible) {
         poco.visible = momento === 'queda' || momento === 'pouso' || momento === 'desmaio';
-        if (poco.visible) poco.desenhar(visto.y, desdeOComeco);
-        caverna.visible = visto.y < 230;
-        if (caverna.visible) caverna.desenhar(desdeOComeco);
-        cubo.visible = caverna.visible && depois < 0.25;
-        cubo.rotation.set(0.12 * Math.sin(desdeOComeco * 0.9), 0.45 + desdeOComeco * 0.55, 0.1 * Math.sin(desdeOComeco * 0.7));
-        cubo.position.y = CUBO.y + Math.sin(desdeOComeco * 1.8) * 0.03;
+        const naRoda = !poco.visible;
+        caverna.position.y = sobe;
+        roda.cubo(naRoda ? agora.tempo : 0, desdeOComeco, cubo.position);
+        cubo.visible = depois < 0.25 && visto.y < 190;
+        const solto = naRoda ? degrau(RODA.solta, RODA.solta + 1, agora.tempo) : 0;
+        cubo.rotation.set(0.12 * solto * Math.sin(desdeOComeco * 0.9), 0.35 + solto * 0.9 * Math.sin(desdeOComeco * 0.5), 0.1 * solto * Math.sin(desdeOComeco * 0.7));
         const carga = momento === 'roda' ? degrau(RODA.carga, RODA.estouro, agora.tempo) : momento === 'fim' ? 1 : 0;
         cubo.acende = carga ** 2;
         cubo.atualizar(dt);
-        luzDoCubo.intensity = (momento === 'roda' || momento === 'fim' ? 3 + carga * 60 : 0) * (depois > 0 ? degrau(1.1, 0, depois) : 1);
+        luzDoCubo.intensity = (naRoda ? 1.6 + carga * 60 : 0) * (depois > 0 ? degrau(1.1, 0, depois) : 1);
         if (depois > 0.06 && !trocou) {
           trocou = true;
           for (const r of retratos) r.trocar(true);
         }
         filmar(dt);
         camera.three.updateMatrixWorld();
+        const olho = camera.three.position;
+        if (poco.visible) poco.desenhar(visto.y, desdeOComeco, olho, desce, BOCA + sobe);
+        else caverna.acender();
+        caverna.desenhar(desdeOComeco, naRoda ? olho : undefined);
         explosao.enquadrar(camera.three, corpos);
         explosao.desenhar(carga, depois, corpos);
       } else filmar(dt);
-      iluminar(dt, k);
+      iluminar();
     },
 
     encerrar() {
@@ -658,8 +668,9 @@ export default function centro(ctx: Contexto): Fase {
       cubo?.soltar();
       for (const r of retratos) r.soltar();
       ctx.personagem.raiz.visible = true;
-      comum.forca.value = calor.value = 0;
-      endireitar();
+      comum.forca.value = 0;
+      apagarClima();
+      desfazer();
     },
 
     piloto() {
