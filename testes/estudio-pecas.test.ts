@@ -1,8 +1,8 @@
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Corredor, PARADO } from '../src/fases/calcada/corredor';
-import { Gentes } from '../src/fases/calcada/gente';
 import { Mundo } from '../src/fases/calcada/mundo';
+import { Elenco } from '../src/fases/estudio/elenco';
 import { Equipe } from '../src/fases/estudio/equipe';
 import { BARRIL, type IdSala, PORTAS, salaEm, sortearMapa, Trilho } from '../src/fases/estudio/mapa';
 import { abertura, type AvisosDoCenario, Mecanismos } from '../src/fases/estudio/mecanismos';
@@ -23,7 +23,7 @@ describe('equipe', () => {
     const { mundo, mapa, jogador } = montar();
     const nada = () => undefined;
     const equipe = new Equipe(mundo, new Trilho(), { esbarrou: nada, agarrou: nada, soltou: nada, expulsou: nada, derrubou: nada, saltou: nada });
-    equipe.povoar(new Scene(), new Gentes(), mapa.gente, 1);
+    equipe.povoar(new Scene(), new Elenco(), mapa.gente, 1);
     const guarda = equipe.pessoas.find(p => p.persegue)!;
     jogador.por(guarda.posicao.x, 0, guarda.posicao.z - 0.7, 0);
     equipe.passo(PASSO, jogador, 'patio', jogador.posicao.z + 10, false);
@@ -40,7 +40,7 @@ describe('volta do estúdio', () => {
     const nada = () => undefined;
     const trilho = new Trilho();
     const equipe = new Equipe(mundo, trilho, { esbarrou: nada, agarrou: nada, soltou: nada, expulsou: nada, derrubou: nada, saltou: nada });
-    equipe.povoar(new Scene(), new Gentes(), mapa.gente, 1);
+    equipe.povoar(new Scene(), new Elenco(), mapa.gente, 1);
     const quem = equipe.pessoas.filter(p => p.alguem.papel === 'perseguidor');
     for (let s = 16; s < trilho.fim; s += 4) {
       equipe.recuar(s);
@@ -92,7 +92,7 @@ describe('mecanismos', () => {
       let acertos = 0;
       const { mecanismos, jogador } = montar({ laser: () => acertos++ });
       const raio = mecanismos.lasers[0]!;
-      jogador.por(raio.x, y, 170, 0);
+      jogador.por(raio.x, y, (raio.z0 + raio.z1) / 2, 0);
       for (let t = 0; t < raio.periodo && !acertos; t += PASSO) mecanismos.passo(t, jogador);
       expect(acertos).toBe(vezes);
     }
