@@ -1,4 +1,5 @@
 import { Sorteio } from '../../motor/sorteio';
+import type { IdModelo } from '../calcada/gente';
 import type { Solido } from '../calcada/mundo';
 
 export type IdSala = 'patio' | 'espaco' | 'cozinha' | 'castelo' | 'atelie';
@@ -15,11 +16,11 @@ export interface Sala {
 
 /** Cada cenário é um retângulo; o pátio corre em +Z e a direita da tela, de quem entra, é -X. */
 export const SALAS: Record<IdSala, Sala> = {
-  patio: { id: 'patio', x0: -7, x1: 7, z0: -16, z1: 186, alto: 12 },
-  espaco: { id: 'espaco', x0: -62, x1: -7, z0: 150, z1: 192, alto: 9 },
-  cozinha: { id: 'cozinha', x0: -72, x1: -46, z0: 192, z1: 246, alto: 7 },
-  castelo: { id: 'castelo', x0: -46, x1: 34, z0: 226, z1: 242, alto: 8 },
-  atelie: { id: 'atelie', x0: 8, x1: 44, z0: 242, z1: 284, alto: 9 },
+  patio: { id: 'patio', x0: -5, x1: 5, z0: -16, z1: 120, alto: 12 },
+  espaco: { id: 'espaco', x0: -33, x1: -5, z0: 92, z1: 118, alto: 8 },
+  cozinha: { id: 'cozinha', x0: -36, x1: -20, z0: 118, z1: 150.5, alto: 7 },
+  castelo: { id: 'castelo', x0: -20, x1: 44, z0: 141, z1: 152, alto: 8 },
+  atelie: { id: 'atelie', x0: 29, x1: 47, z0: 152, z1: 178, alto: 9 },
 };
 
 export interface Porta {
@@ -33,20 +34,38 @@ export interface Porta {
 }
 
 export const PORTAS: readonly Porta[] = [
-  { x: -7, z: 170, eixo: 'x', vao: 4.2, de: 'patio', para: 'espaco' },
-  { x: -56, z: 192, eixo: 'z', vao: 4.2, de: 'espaco', para: 'cozinha' },
-  { x: -46, z: 234, eixo: 'x', vao: 4.2, de: 'cozinha', para: 'castelo' },
-  { x: 24, z: 242, eixo: 'z', vao: 4.6, de: 'castelo', para: 'atelie' },
+  { x: -5, z: 106, eixo: 'x', vao: 4.2, de: 'patio', para: 'espaco' },
+  { x: -28, z: 118, eixo: 'z', vao: 4.2, de: 'espaco', para: 'cozinha' },
+  { x: -20, z: 146.5, eixo: 'x', vao: 4.2, de: 'cozinha', para: 'castelo' },
+  { x: 34, z: 152, eixo: 'z', vao: 4.6, de: 'castelo', para: 'atelie' },
+];
+
+/** Parede de cenário no meio de uma sala: pintada de um lado, sarrafo do outro. */
+export interface Tapadeira {
+  sala: IdSala;
+  eixo: 'x' | 'z';
+  em: number;
+  de: number;
+  ate: number;
+  alto: number;
+  /** Lado pintado. */
+  frente: 1 | -1;
+}
+
+export const TAPADEIRAS: readonly Tapadeira[] = [
+  { sala: 'espaco', eixo: 'z', em: 107.8, de: -24.4, ate: -13.4, alto: 5.6, frente: -1 },
+  { sala: 'cozinha', eixo: 'z', em: 136.2, de: -35.7, ate: -25.2, alto: 5.2, frente: -1 },
+  { sala: 'cozinha', eixo: 'x', em: -34.6, de: 118.3, ate: 136.2, alto: 5.2, frente: 1 },
 ];
 
 export const CANCELA = 31;
-export const CAVALETE = { x: 24, z: 280 } as const;
-export const CHEGADA = { x: 24, z: 277, raio: 2.7 } as const;
+export const CAVALETE = { x: 37.7, z: 173.2 } as const;
+export const CHEGADA = { x: 36, z: 169.3, raio: 2.2 } as const;
 
 /** Linha que liga a entrada ao cavalete: dela saem o rumo da câmera e o caminho de quem persegue. */
 const PONTOS: readonly (readonly [number, number])[] = [
-  [0, -10], [0, 150], [-1.2, 163], [-6, 170], [-16, 170], [-28, 180], [-42, 163], [-53, 177], [-56, 188], [-56, 198], [-62, 210], [-57, 224],
-  [-52, 233.6], [-40, 234], [15, 234], [22.4, 236.6], [24, 246], [26.4, 262], [24, 277],
+  [0, -14], [0, 90], [-0.8, 101], [-5, 106], [-10.5, 105.2], [-16, 99.6], [-23, 97], [-28.4, 101], [-27.4, 109], [-28, 118], [-28.2, 127.4],
+  [-25.2, 133], [-23.2, 137.4], [-26, 142], [-24.4, 146.2], [-20, 146.5], [27, 146.5], [32.4, 148.8], [34, 152], [34.6, 160], [36, 169.3],
 ];
 
 export class Trilho {
@@ -136,12 +155,12 @@ export type PapelNoEstudio = 'perseguidor' | 'pega' | 'figurante';
 
 export interface Alguem {
   papel: PapelNoEstudio;
-  modelo: 'seguranca' | 'tecnico' | 'cozinheiro' | 'cavaleiro' | 'astronauta';
+  modelo: Exclude<IdModelo, 'rainha' | 'rosquinha'> | 'mestre';
   sala: IdSala;
   x: number;
   z: number;
   rumo: number;
-  /** Animação de quem só faz figura. */
+  /** Clipe ou pose de quem só faz figura. */
   faz?: string;
 }
 
@@ -161,15 +180,21 @@ export interface Mapa {
   estrelas: { x: number; y: number; z: number }[];
 }
 
-export const BARRIL = { de: 32, ate: -22, rapidez: 5.2, periodo: 13, raio: 0.46 } as const;
-/** Colunas do castelo e meia largura das paredes que seguram as grades. */
-const COLUNAS = [-40, -33, -19, -12, -5, 12, 19, 30];
-/** Colunas da fileira de arcos que corta o ateliê ao meio. */
-export const ARCADA = [11.4, 17.4, 23.4, 29.4, 35.4, 41.4] as const;
+export const BARRIL = { de: 30, ate: -9, rapidez: 5.2, periodo: 11, raio: 0.46 } as const;
+/** Pares de colunas do castelo, junto das paredes. */
+export const COLUNAS = [-17, -11, 1.5, 7, 11.5, 22, 29, 40] as const;
+export const GRADES = [-4, 16] as const;
+/** Fileira de arcos no fundo do ateliê: centro de cada vão. */
+export const ARCADA = { z: 175.2, vaos: [31.25, 35.75, 40.25, 44.75], escala: 0.75 } as const;
 const COSTAS = Math.PI;
 
 /** Giro de quem está em (x, z) e olha para o alvo. */
 const mirando = (x: number, z: number, alvoX: number, alvoZ: number) => Math.atan2(alvoX - x, alvoZ - z);
+
+const MEIAS = {
+  caixa_grande: [0.95, 0.95, 1.8], caixote: [0.45, 0.45, 0.9], camera_tripe: [0.42, 0.42, 1.7], holofote: [0.46, 0.46, 2.4], refletor: [0.42, 0.42, 2.2],
+  refletor_grande: [0.5, 0.5, 3], cadeira: [0.35, 0.35, 0.95], bandeira: [0.42, 0.42, 2.4], escada: [0.4, 0.55, 2.3], armadura: [0.4, 0.4, 2],
+} as const;
 
 export function sortearMapa(semente: number): Mapa {
   const s = new Sorteio(semente * 17 + 11);
@@ -181,166 +206,196 @@ export function sortearMapa(semente: number): Mapa {
     const y = mais.y ?? 0;
     m.solidos.push({ x, z, hx: meia[0], hz: meia[1], topo: y + meia[2], base: y });
   };
+  /** Equipamento de tamanho conhecido, virado para um ponto. */
+  const equipar = (sala: IdSala, peca: keyof typeof MEIAS, x: number, z: number, alvoX: number, alvoZ: number, mais: Partial<Lugar> = {}) => {
+    const k = mais.escala ?? 1;
+    const [a, b, c] = MEIAS[peca];
+    por(sala, peca, x, z, [a * k, b * k, c * k], mirando(x, z, alvoX, alvoZ), mais);
+  };
+  const figurar = (sala: IdSala, modelo: Alguem['modelo'], x: number, z: number, alvoX: number, alvoZ: number, faz: string) =>
+    m.gente.push({ papel: 'figurante', modelo, sala, x, z, rumo: mirando(x, z, alvoX, alvoZ), faz });
+  /** Cadeira de diretor com alguém sentado. */
+  const sentar = (sala: IdSala, modelo: Alguem['modelo'], x: number, z: number, alvoX: number, alvoZ: number) => {
+    equipar(sala, 'cadeira', x, z, alvoX, alvoZ);
+    figurar(sala, modelo, x, z, alvoX, alvoZ, 'sentado');
+  };
 
   // ------------------------------------------------ pátio
-  for (const lado of [-1, 1]) {
-    por('patio', 'pilar', lado * 5.6, 26, [0.95, 0.95, 4]);
-    m.solidos.push({ x: lado * 6.9, z: 26, hx: 0.6, hz: 0.4, topo: 4 });
-  }
-  por('patio', 'guarita', 5.75, CANCELA + 0.6, [1.2, 1.4, 3.2]);
+  for (const lado of [-1, 1]) por('patio', 'pilar', lado * 4.5, 24, [0.95, 0.95, 4]);
+  por('patio', 'guarita', 4.75, CANCELA + 2.2, [1.2, 1.4, 3.2]);
   m.solidos.push({ x: 0, z: CANCELA, hx: 5, hz: 0.09, topo: 1.02, base: 0.6 });
-  por('patio', 'moto', 4.9, 40.5, [0.45, 1.05, 1.1], 0.2);
-  por('patio', 'camera_tripe', -5.6, 41, [0.45, 0.45, 1.7], mirando(-5.6, 41, 0, 50));
-  por('patio', 'caixote', 4.75, 51.4, [0.45, 0.45, 0.9]);
-  por('patio', 'container', 4.75, 55.4, [1.25, 3.05, 2.25]);
-  por('patio', 'van', -5.3, 58, [0.98, 2.45, 1.95], 0, { tinta: '#5c6470' });
-  por('patio', 'carro_1', 5.1, 68, [0.92, 2.25, 1.3], 0.12, { tinta: '#9a1fa8' });
-  por('patio', 'holofote', -5.8, 66, [0.5, 0.5, 2.4], mirando(-5.8, 66, 0, 72));
-  por('patio', 'caixa_grande', -5.2, 80, [0.95, 0.95, 1.8]);
-  por('patio', 'caixote', -3.7, 79.6, [0.45, 0.45, 0.9], 0.3);
-  por('patio', 'camera_tripe', 5.4, 84, [0.45, 0.45, 1.7], mirando(5.4, 84, 0, 76));
-  por('patio', 'carro_0', 5.0, 95, [0.94, 2.4, 1.36], 0, { tinta: '#d8d4c8' });
-  por('patio', 'cadeira', -5.6, 91, [0.35, 0.35, 0.95], mirando(-5.6, 91, 0, 88));
-  por('patio', 'cadeira', -5.7, 92.6, [0.35, 0.35, 0.95], mirando(-5.7, 92.6, 0, 94));
-  // Barreira de obra: três peças fecham o pátio, menos uma ponta que muda de lado.
+  por('patio', 'moto', 3.3, 38.4, [0.45, 1.05, 1.1], 0.5);
+  por('patio', 'moto', 4.3, 40.2, [0.45, 1.05, 1.1], 0.35);
+  por('patio', 'container', 3.9, 45.4, [1.25, 3.05, 2.25]);
+  por('patio', 'carro_1', 3.5, 53, [0.92, 2.25, 1.3], 0.16, { tinta: '#a01cb0' });
+  por('patio', 'van', -3.7, 47.6, [0.98, 2.45, 1.95], 0.06, { tinta: '#5a6486' });
+  equipar('patio', 'camera_tripe', -3.5, 38.4, 0, 45);
+  equipar('patio', 'refletor_grande', -4.1, 42.6, 0, 47);
+  equipar('patio', 'refletor_grande', 4.1, 49.6, 0, 46);
+  equipar('patio', 'holofote', 4.2, 57.2, 0, 52);
+  por('patio', 'caixa_grande', -3.95, 55.8, [0.95, 0.95, 1.8]);
+  por('patio', 'caixote', -2.4, 56.3, [0.45, 0.45, 0.9], 0.3);
+  // Barreira de obra: duas peças fecham o pátio, menos uma ponta que muda de lado.
   const aberta = s.escolher([-1, 1]);
-  for (const x of [-3.6, 0, 3.6]) por('patio', 'barreira', x + aberta * -1.2, 112, [1.75, 0.3, 1.0]);
-  por('patio', 'caixa_grande', aberta * 5.9, 118, [0.95, 0.95, 1.8], 0.1);
-  por('patio', 'van', 5.2, 130, [0.98, 2.45, 1.95], COSTAS, { tinta: '#e4e0d6' });
-  por('patio', 'araras', -5.6, 126, [0.34, 0.8, 1.6]);
-  por('patio', 'araras', -5.6, 128.2, [0.34, 0.8, 1.6]);
-  por('patio', 'container', 5.0, 148, [1.25, 3.05, 2.25], COSTAS);
-  por('patio', 'carro_2', 4.6, 162, [0.92, 2.3, 1.2], 0.5, { tinta: '#c8202a' });
-  por('patio', 'holofote', -5.7, 156, [0.5, 0.5, 2.4], mirando(-5.7, 156, 0, 148));
-  por('patio', 'caixa_grande', 1.5, 180, [0.95, 0.95, 1.8], 0.2);
-  por('patio', 'caixa_grande', 3.8, 181, [0.95, 0.95, 1.8], -0.1);
-  m.vaivens.push({ peca: 'painel', sala: 'patio', de: [-4.4, 101], ate: [4.4, 101], hx: 1.7, hz: 0.12, topo: 2.6, base: 0, periodo: 9, fase: s.valor() * 9 });
-  m.vaivens.push({ peca: 'painel', sala: 'patio', de: [4.4, 138], ate: [-4.4, 138], hx: 1.7, hz: 0.12, topo: 2.6, base: 0, periodo: 8, fase: s.valor() * 8 });
-  const guardas: [number, number][] = [[s.entre(-1.6, 1.2), 47], [s.entre(-2.4, -1), 73], [s.entre(1, 2.4), 75], [s.entre(-1.5, 1.5), 124]];
+  for (const x of [-3.25, 0.25]) por('patio', 'barreira', x * aberta, 70, [1.75, 0.3, 1.0]);
+  por('patio', 'caixa_grande', aberta * -3.9, 73.5, [0.95, 0.95, 1.8], 0.1);
+  por('patio', 'araras', -4.2, 78.4, [0.34, 0.8, 1.6]);
+  por('patio', 'araras', -4.2, 80.5, [0.34, 0.8, 1.6]);
+  por('patio', 'carro_0', 3.8, 80, [0.94, 2.4, 1.36], 0, { tinta: '#d8d4c8' });
+  equipar('patio', 'escada', 4, 75.6, 0, 80);
+  equipar('patio', 'camera_tripe', -3.4, 87.6, 1, 95, { escala: 1.15 });
+  equipar('patio', 'bandeira', -4.2, 85.4, 0, 90);
+  por('patio', 'container', 3.9, 89.4, [1.25, 3.05, 2.25], COSTAS);
+  por('patio', 'carro_2', 3.3, 102.6, [0.92, 2.3, 1.2], 0.35, { tinta: '#c8202a' });
+  equipar('patio', 'refletor_grande', 4, 97.6, -3, 105);
+  equipar('patio', 'holofote', -4.2, 98.6, 0, 94);
+  por('patio', 'caixa_grande', 1.6, 113, [0.95, 0.95, 1.8], 0.2);
+  por('patio', 'caixa_grande', 3.8, 111, [0.95, 0.95, 1.8], -0.1);
+  m.vaivens.push({ peca: 'painel', sala: 'patio', de: [-3.2, 62.5], ate: [3.2, 62.5], hx: 1.7, hz: 0.12, topo: 2.6, base: 0, periodo: 8, fase: s.valor() * 8 });
+  m.vaivens.push({ peca: 'painel', sala: 'patio', de: [2.9, 94.4], ate: [-2.9, 94.4], hx: 1.7, hz: 0.12, topo: 2.6, base: 0, periodo: 7.5, fase: s.valor() * 7.5 });
+  const guardas: [number, number][] = [[s.entre(-1.4, 0.6), 48.5], [s.entre(-1.6, 1.2), 76.5], [s.entre(0, 1.2), 101]];
   for (const [x, z] of guardas) m.gente.push({ papel: 'pega', modelo: 'seguranca', sala: 'patio', x, z, rumo: COSTAS });
-  for (const x of [2.4, 3.2]) m.gente.push({ papel: 'perseguidor', modelo: 'seguranca', sala: 'patio', x, z: 36.5 + x * 0.4, rumo: COSTAS });
-  m.gente.push(
-    { papel: 'figurante', modelo: 'tecnico', sala: 'patio', x: -5.5, z: 42.3, rumo: COSTAS + 0.4, faz: 'parado' },
-    { papel: 'figurante', modelo: 'astronauta', sala: 'patio', x: -5.0, z: 86.5, rumo: 2, faz: 'olhar_em_volta' },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'patio', x: 5.6, z: 86, rumo: -2, faz: 'cantar' },
-    { papel: 'figurante', modelo: 'cavaleiro', sala: 'patio', x: 5.4, z: 119, rumo: -2.4, faz: 'olhar_em_volta' },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'patio', x: -5.4, z: 154, rumo: 2.6, faz: 'olhar_em_volta' },
-  );
-  m.estrelas.push({ x: 0, y: 2.75, z: CANCELA + 0.4 }, { x: 4.75, y: 3.6, z: 55.6 });
+  for (const x of [1.6, 2.4]) m.gente.push({ papel: 'perseguidor', modelo: 'seguranca', sala: 'patio', x, z: 35.6 + x * 0.4, rumo: COSTAS });
+  figurar('patio', 'seguranca', 4.2, 42, 0, 38, 'sentido');
+  figurar('patio', 'tecnico', -3.2, 37.4, -3.5, 39, 'filma');
+  figurar('patio', 'tecnico', -2.9, 51.8, 0, 46, 'cruzado');
+  figurar('patio', 'moca_jeans', 2.7, 56.4, -1, 52, 'prancheta');
+  figurar('patio', 'astronauta', -3.4, 59.4, 0, 56, 'olhar_em_volta');
+  figurar('patio', 'cavaleiro', -3.1, 76.8, 0, 70, 'cruzado');
+  figurar('patio', 'moca_vestido', -3.2, 82.2, -1, 78, 'parado');
+  figurar('patio', 'tecnico', 2.8, 84.6, 0, 80, 'aponta');
+  figurar('patio', 'tecnico', -3.0, 86.4, -3.4, 88, 'filma');
+  figurar('patio', 'executivo', -3.1, 91.2, 0, 88, 'cruzado');
+  figurar('patio', 'tecnico', 2.7, 98.6, -1, 95, 'cruzado');
+  m.estrelas.push({ x: 0, y: 2.6, z: CANCELA + 0.4 }, { x: 3.8, y: 3.4, z: 45.6 });
 
   // ------------------------------------------------ espaço
-  por('espaco', 'caixa_grande', -9.6, 163.5, [0.95, 0.95, 1.8]);
-  por('espaco', 'caixa_grande', -9.7, 161.4, [0.95, 0.95, 1.8], 0.15);
-  por('espaco', 'cadeira', -13, 162.4, [0.35, 0.35, 0.95], mirando(-13, 162.4, -24, 166));
-  por('espaco', 'cadeira', -14.4, 161.6, [0.35, 0.35, 0.95], mirando(-14.4, 161.6, -24, 166));
-  por('espaco', 'camera_tripe', -16.4, 164.4, [0.45, 0.45, 1.7], mirando(-16.4, 164.4, -26, 170));
-  por('espaco', 'holofote', -11, 178, [0.5, 0.5, 2.4], mirando(-11, 178, -26, 172));
-  por('espaco', 'holofote', -59, 163, [0.5, 0.5, 2.4], mirando(-59, 163, -46, 172));
-  por('espaco', 'refletor', -31, 153, [0.5, 0.5, 2.2], 0);
-  por('espaco', 'refletor', -50.5, 188.5, [0.5, 0.5, 2.2], 2.5);
-  por('espaco', 'rocha', -27, 171.5, [1.7, 1.4, 1.15], 0.4);
-  por('espaco', 'rocha', -47.5, 158.5, [2.0, 1.6, 1.15], 2.1, { escala: 1.15 });
-  por('espaco', 'rocha', -38, 181, [1.5, 1.3, 1.15], 4);
-  por('espaco', 'cratera', -20, 185, null, 0);
-  por('espaco', 'cratera', -53, 168, null, 1);
-  por('espaco', 'caixote', -60.4, 187, [0.45, 0.45, 0.9]);
-  por('espaco', 'caixa_grande', -60, 189.6, [0.95, 0.95, 1.8]);
-  for (const [i, x] of [-21, -34.5, -50.4].entries()) {
-    m.lasers.push({ x, z0: 150.6, z1: 191.4, periodo: 3.1, fase: i * 1.1 + s.valor() });
-    for (const z of [150.9, 191.1]) por('espaco', 'canhao', x, z, [0.35, 0.35, 1.2], z < 170 ? 0 : COSTAS);
+  por('espaco', 'caixa_grande', -6.9, 101.6, [0.95, 0.95, 1.8]);
+  por('espaco', 'caixote', -8.1, 100.6, [0.45, 0.45, 0.9], 0.3);
+  sentar('espaco', 'executivo', -9.8, 108.8, -16, 101);
+  sentar('espaco', 'tecnico', -11.3, 109.5, -17, 101);
+  figurar('espaco', 'tecnico', -7.4, 107.9, -14, 101, 'cruzado');
+  figurar('espaco', 'rapaz', -6.4, 109, -14, 101, 'cruzado');
+  equipar('espaco', 'camera_tripe', -13.2, 109.6, -18, 99, { escala: 1.25 });
+  figurar('espaco', 'tecnico', -12.6, 110.8, -13.6, 109, 'filma');
+  figurar('espaco', 'rapaz', -11.2, 101.1, -15.4, 104.6, 'claquete');
+  equipar('espaco', 'refletor_grande', -8.4, 98.4, -18, 99);
+  equipar('espaco', 'refletor', -14.4, 94.9, -20, 99);
+  equipar('espaco', 'refletor', -25.2, 105.4, -20, 98);
+  equipar('espaco', 'refletor', -31.8, 97.2, -25, 98);
+  equipar('espaco', 'refletor', -31.7, 113.8, -28, 106);
+  equipar('espaco', 'bandeira', -17.6, 105.6, -22, 97);
+  por('espaco', 'rocha', -19, 93.8, [1.7, 1.2, 1.15], 0.4);
+  por('espaco', 'rocha', -31.2, 103.6, [1.1, 1.3, 1.0], 2.1, { escala: 0.8 });
+  por('espaco', 'cratera', -23.8, 101.6, null, 1);
+  por('espaco', 'caixa_grande', -23.2, 116.4, [0.95, 0.95, 1.8], 0.1);
+  por('espaco', 'caixa_grande', -23.4, 114.3, [0.95, 0.95, 1.8], -0.1);
+  por('espaco', 'caixote', -25, 116.8, [0.45, 0.45, 0.9], 0.2);
+  for (const [i, x] of [-13.8, -20.2, -26].entries()) {
+    const z1 = 107.4;
+    m.lasers.push({ x, z0: 92.5, z1, periodo: 3.1, fase: i * 1.1 + s.valor() });
+    for (const z of [92.8, z1 - 0.3]) por('espaco', 'canhao', x, z, [0.35, 0.35, 1.2], z < 100 ? 0 : COSTAS);
   }
-  m.vaivens.push({ peca: 'nave', sala: 'espaco', de: [-42, 160], ate: [-42, 178], hx: 2.3, hz: 2.2, topo: 2.1, base: 0.7, periodo: 11, fase: s.valor() * 11 });
+  m.vaivens.push({ peca: 'nave', sala: 'espaco', de: [-30.3, 111.8], ate: [-27, 111.8], hx: 2.2, hz: 1.9, topo: 2.1, base: 0.7, periodo: 9, fase: s.valor() * 9 });
+  figurar('espaco', 'astronauta', -21.6, 94.4, -20, 100, 'aponta');
+  figurar('espaco', 'moca_jeans', -25.2, 103.8, -22, 98, 'prancheta');
+  figurar('espaco', 'tecnico', -32, 100, -26, 100, 'cruzado');
+  figurar('espaco', 'moca_mochila', -24.9, 113, -28, 110, 'cruzado');
   m.gente.push(
-    { papel: 'figurante', modelo: 'tecnico', sala: 'espaco', x: -15.6, z: 166, rumo: -1.4, faz: 'cantar' },
-    { papel: 'figurante', modelo: 'astronauta', sala: 'espaco', x: -24, z: 163, rumo: 1.2, faz: 'olhar_em_volta' },
-    { papel: 'figurante', modelo: 'astronauta', sala: 'espaco', x: -46, z: 184, rumo: 2.2, faz: 'olhar_em_volta' },
-    { papel: 'pega', modelo: 'tecnico', sala: 'espaco', x: -29, z: 177 + s.entre(-1, 1), rumo: 1.5 },
-    { papel: 'pega', modelo: 'astronauta', sala: 'espaco', x: -46.5, z: 170 + s.entre(-1.5, 1.5), rumo: 1.5 },
+    { papel: 'pega', modelo: 'tecnico', sala: 'espaco', x: -17.4, z: 100 + s.entre(-1, 1), rumo: 1.5 },
+    { papel: 'pega', modelo: 'astronauta', sala: 'espaco', x: -28.6 + s.entre(-0.8, 0.8), z: 104.6, rumo: COSTAS },
   );
-  m.estrelas.push({ x: -47.5, y: 3.05, z: 158.5 });
+  m.estrelas.push({ x: -19, y: 3.0, z: 93.8 });
 
   // ------------------------------------------------ cozinha
-  por('cozinha', 'bancada', -71.2, 203, [0.7, 6, 0.95]);
-  por('cozinha', 'bancada', -71.2, 217, [0.7, 6, 0.95]);
-  por('cozinha', 'fogao', -71.1, 226.5, [0.8, 2.2, 0.98]);
-  por('cozinha', 'geladeira', -70.9, 232, [0.9, 1.1, 2.3]);
-  por('cozinha', 'prateleira', -46.5, 206, [0.4, 2, 2.6], COSTAS);
-  por('cozinha', 'prateleira', -46.5, 213, [0.4, 2, 2.6], COSTAS);
-  por('cozinha', 'mesa', -57.5, 204.5, [4.2, 0.65, 0.88]);
-  por('cozinha', 'mesa', -62.5, 217, [4.2, 0.65, 0.88]);
-  por('cozinha', 'cadeira_cozinha', -52.4, 205, [0.3, 0.3, 0.9], 0.6);
-  por('cozinha', 'holofote', -48, 196, [0.5, 0.5, 2.4], mirando(-48, 196, -58, 204));
-  por('cozinha', 'camera_tripe', -49.5, 220.6, [0.45, 0.45, 1.7], mirando(-49.5, 220.6, -60, 217));
-  por('cozinha', 'caixa_grande', -48.2, 243.8, [0.95, 0.95, 1.8]);
-  por('cozinha', 'caixote', -50.1, 244.4, [0.45, 0.45, 0.9], 0.2);
-  por('cozinha', 'armario', -55, 245.2, [1.1, 0.5, 2.2], COSTAS);
-  por('cozinha', 'armario', -57.4, 245.2, [1.1, 0.5, 2.2], COSTAS);
-  por('cozinha', 'armario', -59.8, 245.2, [1.1, 0.5, 2.2], COSTAS);
-  // Canto da equipe de filmagem, do outro lado do caminho.
-  por('cozinha', 'caixa_grande', -68, 239, [0.95, 0.95, 1.8], 0.1);
-  por('cozinha', 'caixa_grande', -65.7, 240.4, [0.95, 0.95, 1.8], -0.2);
-  por('cozinha', 'camera_tripe', -64.6, 233.6, [0.45, 0.45, 1.7], mirando(-64.6, 233.6, -60, 222));
-  por('cozinha', 'cadeira', -66.4, 234.6, [0.35, 0.35, 0.95], mirando(-66.4, 234.6, -60, 222));
-  por('cozinha', 'holofote', -62.4, 236.8, [0.5, 0.5, 2.4], mirando(-62.4, 236.8, -60, 222));
-  por('cozinha', 'prateleira', -46.5, 200.5, [0.4, 2, 2.6], COSTAS);
-  por('cozinha', 'mesa_longa', -51.6, 214.8, [2.6, 0.55, 0.85]);
-  por('cozinha', 'cadeira_cozinha', -62, 205.9, [0.3, 0.3, 0.9], COSTAS);
-  m.vaivens.push({ peca: 'carrinho', sala: 'cozinha', de: [-67.5, 210.6], ate: [-50, 210.6], hx: 0.85, hz: 0.5, topo: 1.0, base: 0, periodo: 8.5, fase: s.valor() * 8.5 });
-  m.gente.push(
-    { papel: 'pega', modelo: 'cozinheiro', sala: 'cozinha', x: -60 + s.entre(-1, 1), z: 213.4, rumo: COSTAS },
-    { papel: 'pega', modelo: 'tecnico', sala: 'cozinha', x: -56 + s.entre(-1, 1), z: 227, rumo: COSTAS },
-    { papel: 'figurante', modelo: 'cozinheiro', sala: 'cozinha', x: -69.6, z: 203, rumo: -1.57, faz: 'parado' },
-    { papel: 'figurante', modelo: 'cozinheiro', sala: 'cozinha', x: -69.5, z: 226, rumo: -1.57, faz: 'olhar_em_volta' },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'cozinha', x: -48.7, z: 222, rumo: -2, faz: 'parado' },
-  );
-  m.estrelas.push({ x: -62.5, y: 3.0, z: 217 });
+  por('cozinha', 'mesa', -28.8, 126.6, [4.2, 0.65, 0.88]);
+  por('cozinha', 'mesa', -30.8, 132.6, [4.2, 0.65, 0.88]);
+  por('cozinha', 'fogao', -33.8, 122.8, [0.8, 2.2, 0.98]);
+  por('cozinha', 'geladeira', -33.7, 129.6, [0.9, 1.1, 2.3]);
+  por('cozinha', 'prateleira', -20.6, 126.2, [0.4, 2, 2.6], COSTAS);
+  por('cozinha', 'cadeira_cozinha', -31.4, 124.9, [0.3, 0.3, 0.9], 0.4);
+  por('cozinha', 'cadeira_cozinha', -26, 128.4, [0.3, 0.3, 0.9], COSTAS + 0.3);
+  equipar('cozinha', 'camera_tripe', -23.9, 122.4, -30, 126, { escala: 1.3 });
+  figurar('cozinha', 'tecnico', -23.3, 121.2, -24.4, 123, 'filma');
+  equipar('cozinha', 'refletor_grande', -21.6, 120.6, -29, 126);
+  equipar('cozinha', 'holofote', -22, 130.6, -30, 130);
+  sentar('cozinha', 'moca_vestido', -21.6, 124.6, -29, 127);
+  figurar('cozinha', 'tecnico', -24.6, 119.8, -28, 126, 'cruzado');
+  figurar('cozinha', 'moca_jeans', -31.3, 119.7, -29, 126, 'prancheta');
+  figurar('cozinha', 'cozinheiro', -31.8, 121.6, -34, 122, 'filma');
+  figurar('cozinha', 'cozinheiro', -30.6, 134.4, -28, 128, 'aponta');
+  figurar('cozinha', 'executivo', -21.3, 129.2, -28, 128, 'cruzado');
+  por('cozinha', 'caixa_grande', -21.2, 133.6, [0.95, 0.95, 1.8], 0.1);
+  por('cozinha', 'caixote', -22.4, 135, [0.45, 0.45, 0.9], 0.2);
+  // Atrás do cenário: quadros de força, coluna de gesso e caixas no caminho do castelo.
+  for (const x of [-23.6, -26, -28.4]) por('cozinha', 'armario', x, 149.7, [1.1, 0.5, 2.2], COSTAS);
+  por('cozinha', 'coluna', -27.9, 144.6, [0.55, 0.55, 5.9], 0, { escala: 0.62 });
+  por('cozinha', 'caixa_grande', -29.2, 140.4, [0.95, 0.95, 1.8], 0.2);
+  por('cozinha', 'caixa_grande', -31, 141.8, [0.95, 0.95, 1.8], -0.1);
+  equipar('cozinha', 'bandeira', -20.9, 141.4, -26, 143);
+  equipar('cozinha', 'escada', -28.6, 138, -25, 142);
+  figurar('cozinha', 'moca_mochila', -27.8, 142.6, -23, 139, 'cruzado');
+  m.vaivens.push({ peca: 'carrinho', sala: 'cozinha', de: [-31.6, 129.7], ate: [-24, 129.7], hx: 0.85, hz: 0.5, topo: 1.0, base: 0, periodo: 7, fase: s.valor() * 7 });
+  m.gente.push({ papel: 'pega', modelo: 'cozinheiro', sala: 'cozinha', x: -25.4 + s.entre(-0.6, 0.6), z: 134.2, rumo: COSTAS });
+  m.estrelas.push({ x: -30.8, y: 3.0, z: 132.6 });
 
   // ------------------------------------------------ castelo
-  for (const x of COLUNAS) for (const z of [227.5, 240.5]) por('castelo', 'coluna', x, z, [0.55, 0.55, 8]);
-  for (const [i, x] of [-26, 4].entries()) {
-    for (const z of [228.35, 239.65]) m.solidos.push({ x, z, hx: 0.6, hz: 2.35, topo: 8 });
-    por('castelo', 'arco_da_grade', x, 234, null);
-    m.grades.push({ x, z: 234, hz: 3.3, periodo: 5.4, fase: s.valor() * 5.4 + i * 2 });
+  for (const x of COLUNAS) for (const z of [142.1, 150.9]) por('castelo', 'coluna', x, z, [0.55, 0.55, 8]);
+  for (const [i, x] of GRADES.entries()) {
+    for (const z of [142.1, 150.9]) m.solidos.push({ x, z, hx: 0.6, hz: 1.1, topo: 8 });
+    por('castelo', 'arco_da_grade', x, 146.5, null);
+    m.grades.push({ x, z: 146.5, hz: 3.3, periodo: 5.4, fase: s.valor() * 5.4 + i * 2 });
   }
-  por('castelo', 'barris', -13.5, 229.6, [1.15, 0.75, 1.2]);
-  por('castelo', 'mesa_longa', -6, 238.2, [2.6, 0.55, 0.85]);
-  por('castelo', 'bau', 12, 229.4, [0.8, 0.5, 0.8]);
-  por('castelo', 'armadura', -33, 229.4, [0.4, 0.4, 2], 0.2);
-  por('castelo', 'armadura', 19, 238.8, [0.4, 0.4, 2], COSTAS);
-  por('castelo', 'holofote', 32, 228.4, [0.5, 0.5, 2.4], mirando(32, 228.4, 24, 238));
-  por('castelo', 'camera_tripe', -43.6, 239.6, [0.45, 0.45, 1.7], mirando(-43.6, 239.6, -30, 234));
-  m.barris.push({ z: 232.4, fase: s.valor() * 4 }, { z: 235.8, fase: 6 + s.valor() * 4 });
+  por('castelo', 'barris', -8.4, 142.7, [1.15, 0.75, 1.2]);
+  por('castelo', 'mesa_longa', 4.2, 150, [2.6, 0.55, 0.85]);
+  por('castelo', 'bau', 9.4, 142.4, [0.8, 0.5, 0.8]);
+  equipar('castelo', 'armadura', -14, 142.2, -14, 146);
+  equipar('castelo', 'armadura', 19, 150.6, 19, 146);
+  equipar('castelo', 'armadura', 25.6, 142.2, 25, 146);
+  equipar('castelo', 'camera_tripe', -13.6, 150, -4, 146.4, { escala: 1.25 });
+  figurar('castelo', 'tecnico', -14.6, 150.4, -12.8, 150, 'filma');
+  equipar('castelo', 'refletor_grande', -9.6, 150.4, -2, 146);
+  figurar('castelo', 'rapaz', -7.6, 149.4, -3, 146, 'claquete');
+  equipar('castelo', 'refletor_grande', 13, 142.4, 20, 147);
+  figurar('castelo', 'tecnico', 11.8, 143.6, 16, 147, 'cruzado');
+  figurar('castelo', 'moca_jeans', 10.6, 149.8, 16, 147, 'prancheta');
+  sentar('castelo', 'senhor', 24.2, 150.2, 16, 146);
+  figurar('castelo', 'tecnico', 26, 150.4, 18, 146, 'cruzado');
+  equipar('castelo', 'camera_tripe', 38.4, 143.2, 32, 148, { escala: 1.2 });
+  equipar('castelo', 'refletor_grande', 40.6, 147, 33, 149);
+  figurar('castelo', 'tecnico', 39.4, 142.6, 38, 144, 'filma');
+  figurar('castelo', 'cavaleiro', 36.6, 144.4, 30, 146, 'cruzado');
+  m.barris.push({ z: 145.1, fase: s.valor() * 3 }, { z: 147.9, fase: 5 + s.valor() * 3 });
   m.gente.push(
-    { papel: 'pega', modelo: 'cavaleiro', sala: 'castelo', x: -16, z: 234 + s.entre(-1.5, 1.5), rumo: -1.57 },
-    { papel: 'pega', modelo: 'cavaleiro', sala: 'castelo', x: 12, z: 234 + s.entre(-1.5, 1.5), rumo: -1.57 },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'castelo', x: -42.6, z: 238.6, rumo: 1.9, faz: 'olhar_em_volta' },
-    { papel: 'figurante', modelo: 'cavaleiro', sala: 'castelo', x: 30.6, z: 238.4, rumo: -2.2, faz: 'olhar_em_volta' },
+    { papel: 'pega', modelo: 'cavaleiro', sala: 'castelo', x: 4, z: 146.5 + s.entre(-1.4, 1.4), rumo: -1.57 },
+    { papel: 'pega', modelo: 'cavaleiro', sala: 'castelo', x: 25.5, z: 146 + s.entre(-1, 1), rumo: -1.57 },
   );
-  m.estrelas.push({ x: -13.5, y: 3.1, z: 229.6 });
+  m.estrelas.push({ x: -8.4, y: 3.0, z: 142.7 });
 
   // ------------------------------------------------ ateliê
-  por('atelie', 'cavalete_mona', CAVALETE.x, CAVALETE.z, [1.0, 0.7, 2.4]);
-  por('atelie', 'cavalete_esboco', CAVALETE.x - 2.4, CAVALETE.z - 0.1, [0.9, 0.7, 2.4], -0.2);
-  for (const x of ARCADA) m.solidos.push({ x, z: 262, hx: 0.55, hz: 0.55, topo: 9 });
-  por('atelie', 'helice', 28.9, 279.6, [1.85, 1.85, 0.43], 0, { escala: 0.85 });
-  por('atelie', 'mesa_de_tintas', 35.4, 279.6, [1.2, 0.55, 0.85]);
-  por('atelie', 'busto', 18.4, 280.6, [0.4, 0.4, 1.7], -0.5);
-  por('atelie', 'busto', 11, 262, [0.4, 0.4, 1.7], 1.5);
-  por('atelie', 'mesa_longa', 12.4, 270, [0.55, 2.6, 0.85], Math.PI / 2);
-  por('atelie', 'holofote', 16, 255, [0.5, 0.5, 2.4], mirando(16, 255, 24, 280));
-  por('atelie', 'refletor', 33, 252, [0.5, 0.5, 2.2], -0.6);
-  por('atelie', 'camera_tripe', 20.3, 276.9, [0.45, 0.45, 1.7], mirando(20.3, 276.9, 24, 280));
-  por('atelie', 'holofote', 18.6, 273, [0.5, 0.5, 2.4], mirando(18.6, 273, 24, 280));
-  por('atelie', 'cadeira', 17.2, 270.6, [0.35, 0.35, 0.95], mirando(17.2, 270.6, 24, 280));
-  por('atelie', 'caixa_grande', 42.6, 246, [0.95, 0.95, 1.8]);
-  m.vaivens.push({ peca: 'camera_trilho', sala: 'atelie', de: [15.5, 256.5], ate: [34, 256.5], hx: 1.0, hz: 0.6, topo: 1.9, base: 0, periodo: 10, fase: s.valor() * 10 });
-  m.gente.push(
-    { papel: 'pega', modelo: 'seguranca', sala: 'atelie', x: 22 + s.entre(-1, 1), z: 264.5, rumo: COSTAS },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'atelie', x: 19.5, z: 275.9, rumo: 0.9, faz: 'parado' },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'atelie', x: 16.4, z: 273.4, rumo: 1, faz: 'olhar_em_volta' },
-    { papel: 'figurante', modelo: 'tecnico', sala: 'atelie', x: 17.4, z: 254, rumo: 0.4, faz: 'cantar' },
-  );
-  m.estrelas.push({ x: CHEGADA.x, y: 1.9, z: CHEGADA.z + 0.6 });
+  por('atelie', 'cavalete_mona', CAVALETE.x, CAVALETE.z, [1.0, 0.7, 2.4], 0.1);
+  por('atelie', 'cavalete_esboco', CAVALETE.x - 2.2, CAVALETE.z + 0.25, [0.9, 0.7, 2.4], -0.16);
+  por('atelie', 'helice', 42.6, 169.4, [1.95, 1.95, 0.5]);
+  figurar('atelie', 'mestre', CAVALETE.x + 1.75, CAVALETE.z - 0.5, CAVALETE.x - 0.6, CAVALETE.z - 2.6, 'prancheta');
+  equipar('atelie', 'camera_tripe', 32.6, 166.4, 37, 173, { escala: 1.35 });
+  figurar('atelie', 'tecnico', 32, 165.1, 33, 167, 'filma');
+  equipar('atelie', 'refletor_grande', 31.6, 168.8, 37, 173);
+  figurar('atelie', 'tecnico', 30.6, 162.4, 36, 170, 'cruzado');
+  figurar('atelie', 'rapaz', 30.7, 163.9, 36, 170, 'cruzado');
+  figurar('atelie', 'executivo', 31, 157.4, 35, 165, 'cruzado');
+  sentar('atelie', 'senhor', 39.6, 163.8, 38, 172);
+  equipar('atelie', 'refletor_grande', 40.6, 160.6, 37, 170);
+  por('atelie', 'mesa_de_tintas', 41.4, 173.6, [1.2, 0.55, 0.85], 0.1);
+  por('atelie', 'busto', 33.2, 173.4, [0.4, 0.4, 1.7], -0.5);
+  por('atelie', 'busto', 45.8, 160, [0.4, 0.4, 1.7], 1.5);
+  equipar('atelie', 'escada', 45, 156.4, 40, 160);
+  por('atelie', 'caixa_grande', 30.6, 154.2, [0.95, 0.95, 1.8], 0.1);
+  por('atelie', 'caixa_grande', 38.8, 154, [0.95, 0.95, 1.8], -0.1);
+  por('atelie', 'caixote', 40.4, 154.6, [0.45, 0.45, 0.9], 0.3);
+  equipar('atelie', 'bandeira', 38.4, 158.2, 34, 160);
+  m.vaivens.push({ peca: 'camera_trilho', sala: 'atelie', de: [32.6, 160.2], ate: [37.4, 160.2], hx: 1.0, hz: 0.6, topo: 1.9, base: 0, periodo: 9, fase: s.valor() * 9 });
+  m.gente.push({ papel: 'pega', modelo: 'seguranca', sala: 'atelie', x: 35.4 + s.entre(-0.8, 0.8), z: 164, rumo: COSTAS });
+  m.estrelas.push({ x: CHEGADA.x, y: 1.9, z: CHEGADA.z + 0.4 });
 
   m.solidos.push(...paredes());
   return m;
@@ -381,10 +436,15 @@ export function trechos(sala: Sala): Trecho[] {
 }
 
 function paredes(): Solido[] {
-  return Object.values(SALAS).flatMap(trechos).filter(t => !t.verga).map(({ eixo, em, de, ate }) => {
+  const tapadeiras = TAPADEIRAS.map(({ eixo, em, de, ate, alto }) => {
+    const [meio, metade] = [(de + ate) / 2, (ate - de) / 2];
+    return eixo === 'x' ? { x: em, z: meio, hx: 0.18, hz: metade, topo: alto } : { x: meio, z: em, hx: metade, hz: 0.18, topo: alto };
+  });
+  const daSala = Object.values(SALAS).flatMap(trechos).filter(t => !t.verga).map(({ eixo, em, de, ate }) => {
     const [meio, metade] = [(de + ate) / 2, (ate - de) / 2];
     return eixo === 'x' ? { x: em, z: meio, hx: PAREDE / 2, hz: metade, topo: 12 } : { x: meio, z: em, hx: metade, hz: PAREDE / 2, topo: 12 };
   });
+  return [...tapadeiras, ...daSala];
 }
 
 export function salaEm(x: number, z: number, antes: IdSala): IdSala {

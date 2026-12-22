@@ -26,30 +26,36 @@ def pontos(u, v, quantos, semente, menor, maior, proporcao=1.0):
 
 
 def nebulosa():
-    """Pano pintado de 36 m por 9 m: poeira ferrugem cheia de estrelas, com nuvens vermelhas e roxas."""
+    """Pano pintado de 36 m por 9 m: quase preto, com poeira ferrugem e muita estrela miúda."""
     u, v = malha_uv(2048, 512)
     # O pano é quatro vezes mais largo que alto: o ruído acompanha, para a nuvem não sair esticada.
     p = lambda e, s: ruido(np.stack([np.cos(u * 2 * np.pi) * e, np.sin(u * 2 * np.pi) * e, v * e * 1.57], -1), 1, s)  # noqa: E731
-    fbm = p(4, 1) * .5 + p(9, 2) * .28 + p(20, 3) * .15 + p(44, 4) * .07
-    poeira = rampa(fbm, .36, .68)
-    img = np.ones((*u.shape, 3)) * cor("#07040a") + poeira[..., None] * cor("#4a2412") * .95
-    img += (rampa(p(6, 7), .5, .75) * poeira)[..., None] * cor("#3a3a10") * .6
-    fios = p(30, 11) * .5 + p(60, 12) * .5
-    # Centro (u, v), largura, altura e giro de cada nuvem, com espaço de céu escuro entre elas.
-    manchas = [
-        (.05, .66, .30, .42, .5, "#d8241c", "#ffd0c8"), (.115, .40, .20, .30, -.6, "#8a1a20", "#ff9a80"), (.20, .72, .13, .34, .1, "#5a2ac8", "#e8dcff"), (.245, .58, .10, .26, .2, "#6a30d0", "#ffffff"),
-        (.36, .50, .34, .34, -.4, "#a8241a", "#ffb898"), (.44, .74, .16, .30, .3, "#d83020", "#ffe4d0"), (.56, .62, .15, .40, -.15, "#4a22b0", "#d0c4ff"), (.63, .36, .26, .22, .7, "#5a1c60", "#e0a0ff"),
-        (.72, .68, .32, .36, -.5, "#c8202a", "#ffc8c0"), (.80, .46, .16, .30, .2, "#8a2418", "#ffb080"), (.90, .70, .13, .32, 0, "#5a2ac0", "#f0e4ff"), (.955, .44, .20, .26, .5, "#7a1c18", "#ff9070"),
-    ]
-    for cx, cy, lx, ly, g, fora, miolo in manchas:
-        du, dv = (u - cx + .5) % 1 - .5, v - cy
-        x, y = (du * 4 * np.cos(g) + dv * np.sin(g)) / lx, (dv * np.cos(g) - du * 4 * np.sin(g)) / ly
-        d = np.hypot(x, y) + (fbm - .5) * 4.2
-        corpo = rampa(d, 1.05, .1) ** 1.5 * (.5 + .8 * rampa(fios, .34, .66))
-        img += corpo[..., None] * cor(fora) * .85 + (rampa(d, .35, -.3) ** 2 * (.35 + .65 * rampa(fios, .42, .62)))[..., None] * cor(miolo) * .75
-    e = pontos(u, v, 5200, 1, .45, .9) * .75 * (.35 + .65 * poeira) + pontos(u, v, 420, 2, .9, 1.8)
-    quente = misturar(np.ones((*u.shape, 3)) * cor("#e8e4ff"), cor("#ffb870"), poeira * .8)
-    return np.clip(img + e[..., None] * quente, 0, 1)
+    fbm = p(3, 1) * .5 + p(8, 2) * .28 + p(19, 3) * .15 + p(44, 4) * .07
+    poeira = rampa(fbm, .43, .70) ** 1.3
+    img = np.ones((*u.shape, 3)) * cor("#040307") + poeira[..., None] * cor("#54280f")
+    img += (rampa(p(5, 7), .52, .78) * poeira)[..., None] * cor("#33380e") * .7
+    img += (rampa(p(4, 9), .56, .8) * rampa(v, .1, .5))[..., None] * cor("#1a1238") * .8
+    miudas = pontos(u, v, 9000, 1, .45, .85) * (.16 + .84 * poeira) + pontos(u, v, 520, 2, .8, 1.5)
+    quente = misturar(np.ones((*u.shape, 3)) * cor("#dfe0ff"), cor("#ffab5a"), rampa(p(60, 5), .35, .6))
+    return np.clip(img + miudas[..., None] * quente, 0, 1)
+
+
+def jato():
+    """Dois jatos de gás para somar por cima do pano: o vermelho à esquerda, o roxo à direita."""
+    u, v = malha_uv(512, 512)
+    lado = (u >= .5).astype(float)
+    x, y = (u * 2 % 1 - .5) * 2, (v - .5) * 2
+    p = np.stack([x * 1.6 + lado * 9, y * .8, lado * 5], -1)
+    torto = (ruido(p, 1.6, 21) - .5) * .9
+    fios = ruido(np.stack([(x + torto) * 7 + lado * 40, y * 1.3, lado], -1), 1, 22) * .6 + ruido(np.stack([(x + torto) * 17 + lado * 40, y * 2.2, lado], -1), 1, 23) * .4
+    d = np.hypot((x + torto * .8) / np.interp(y, [-1, -.3, .5, 1], [.30, .52, .72, .5]), y / .96) + (fios - .5) * .9
+    borda = rampa(np.maximum(np.abs(x), np.abs(y)), .99, .74)
+    corpo = rampa(d, 1.0, .15) ** 1.6 * (.35 + 1.0 * rampa(fios, .30, .68)) * borda
+    miolo = rampa(d, .55, -.15) ** 2 * rampa(fios, .38, .66) * borda
+    fora = misturar(np.ones((*u.shape, 3)) * cor("#c81420"), cor("#4a22b4"), lado)
+    dentro = misturar(np.ones((*u.shape, 3)) * cor("#ffc8c0"), cor("#d8ccff"), lado)
+    e = pontos(u, v, 90, 6, .8, 2.0) * borda * rampa(d, 1.1, .5)
+    return np.clip(corpo[..., None] * fora + miolo[..., None] * dentro * .8 + e[..., None] * .8, 0, 1)
 
 
 def casco():
@@ -97,18 +103,43 @@ def damasco():
 
 
 def piso_da_cozinha():
-    """Ladrilho creme e terracota, 1,6 m por repetição."""
-    n = 512
+    """Ladrilho terracota escuro e gasto, 4 m por repetição."""
+    n = 1024
     u, v = malha_uv(n, n)
-    i, j = np.floor(u * 4), np.floor(v * 4)
-    a, b = u * 4 % 1, v * 4 % 1
+    k = 12
+    i, j = np.floor(u * k), np.floor(v * k)
+    a, b = u * k % 1, v * k % 1
     h = np.sin(i * 12.7 + j * 78.2) * 43758.5
     h = h - np.floor(h)
-    img = np.where(((i + j) % 2 == 0)[..., None], cor("#b8a884"), cor("#74402a")) * (.86 + .18 * h)[..., None]
-    img *= (.86 + .22 * ruido2(u, v, 26, 4))[..., None]
+    img = np.where(((i + j) % 2 == 0)[..., None], cor("#7c6448"), cor("#5c3a28")) * (.80 + .30 * h)[..., None]
+    img *= (.80 + .34 * ruido2(u, v, 90, 4))[..., None] * (.78 + .40 * rampa(ruido2(u, v, 6, 7), .3, .7))[..., None]
     borda = np.minimum(np.minimum(a, 1 - a), np.minimum(b, 1 - b))
-    img *= (.80 + .20 * rampa(borda, .02, .08))[..., None]
-    return misturar(img, cor("#4a3a30"), rampa(borda, .022, .012))
+    return misturar(img, cor("#3c2c22"), rampa(borda, .040, .015) * .7)
+
+
+def laje():
+    """Chão de lajes grandes e gastas, 6 m por repetição: cada ponto pertence à pedra mais perto."""
+    n = 1024
+    u, v = malha_uv(n, n)
+    rnd = np.random.default_rng(31)
+    k = 7
+    torto = np.stack([ruido2(u, v, 26, 1) - .5, ruido2(u, v, 26, 2) - .5], -1) * .012
+    U, V = u + torto[..., 0], v + torto[..., 1]
+    d1, d2, dono = np.full(u.shape, 9.0), np.full(u.shape, 9.0), np.zeros(u.shape, int)
+    for q in range(k * k):
+        cx, cy = (q % k + .5 + rnd.uniform(-.26, .26) + .5 * (q // k % 2)) / k, (q // k + .5 + rnd.uniform(-.2, .2)) / k
+        dx, dy = np.abs((U - cx + .5) % 1 - .5), np.abs((V - cy + .5) % 1 - .5)
+        d = np.maximum(dx * rnd.uniform(.8, 1.05), dy) * .7 + np.hypot(dx, dy) * .3
+        perto = d < d1
+        d2 = np.where(perto, d1, np.minimum(d2, d))
+        dono, d1 = np.where(perto, q, dono), np.where(perto, d, d1)
+    tom = rnd.uniform(.66, 1.0, k * k)[dono]
+    quente = rnd.uniform(0, 1, k * k)[dono]
+    img = misturar(np.ones((n, n, 3)) * cor("#83828c"), cor("#8d8272"), quente) * tom[..., None]
+    img *= (.72 + .34 * rampa(ruido2(u, v, 9, 3), .25, .75) + .22 * (ruido2(u, v, 130, 8) - .5))[..., None]
+    fresta = d2 - d1
+    img *= (.80 + .20 * rampa(fresta, .003, .020))[..., None]
+    return misturar(img, cor("#3a3940"), rampa(fresta, .0058, .0024) * .75)
 
 
 def pedra():
@@ -139,35 +170,39 @@ def pedra():
 
 
 def paralelepipedo():
-    """Rua de pedra, 2,4 m por repetição: fiadas arredondadas com brilho no topo."""
-    n = 512
+    """Rua de pedra, 4,8 m por repetição: fiadas arredondadas, gastas em manchas grandes."""
+    n = 1024
     u, v = malha_uv(n, n)
-    torto = (ruido2(u, v, 14, 2) - .5) * .018
-    f = (v + torto) * 16
-    fiada = np.floor(f) % 16
-    x = (u + torto) * 9 + np.sin(fiada * 57.3) * 3.1 + (fiada % 2) * .5
+    torto = (ruido2(u, v, 20, 2) - .5) * .012
+    f = (v + torto) * 32
+    fiada = np.floor(f) % 32
+    x = (u + torto) * 15 + np.sin(fiada * 57.3) * 3.1 + (fiada % 2) * .5
+    x += .16 * np.sin(np.floor(x) % 15 * 2.4 + fiada)
     a, b = x % 1, f % 1
-    h = np.sin(np.floor(x) % 9 * 91.7 + fiada * 47.3) * 43758.5
+    h = np.sin(np.floor(x) % 15 * 91.7 + fiada * 47.3) * 43758.5
     h = h - np.floor(h)
-    alto = rampa(np.minimum(np.minimum(a, 1 - a) * 1.8, np.minimum(b, 1 - b)), .03, .30)
-    img = np.ones((n, n, 3)) * cor("#8e8a90") * (.62 + .42 * h)[..., None]
-    img *= (.25 + .85 * alto + .22 * (ruido2(u, v, 110, 6) - .5))[..., None]
+    alto = rampa(np.minimum(np.minimum(a, 1 - a) * 1.9, np.minimum(b, 1 - b)), .02, .30)
+    img = misturar(np.ones((n, n, 3)) * cor("#86828a"), cor("#8c7f74"), h) * (.66 + .42 * h)[..., None]
+    img *= (.52 + .52 * alto + .20 * (ruido2(u, v, 200, 6) - .5))[..., None]
+    img *= (.66 + .50 * rampa(ruido2(u, v, 5, 12), .28, .72))[..., None]
     # Luz rasante: a borda de cima de cada pedra é mais clara.
-    return np.clip(img * (1 + .30 * (b - .5) * alto)[..., None], 0, 1)
+    return np.clip(img * (1 + .26 * (b - .5) * alto)[..., None], 0, 1)
 
 
 def concreto():
-    """Piso claro do pátio, 6 m por repetição, com manchas, trincas e uma junta."""
+    """Piso claro do pátio, 12 m por repetição: remendos, manchas de óleo e poucas trincas largas e claras."""
     n = 1024
     u, v = malha_uv(n, n)
-    g = .70 + .10 * (ruido2(u, v, 7, 1) - .5) + .10 * (ruido2(u, v, 34, 2) - .5) + .10 * (ruido2(u, v, 330, 3) - .5)
-    mancha = rampa(ruido2(u, v, 12, 4), .64, .80) * .12
-    trinca = rampa(np.abs(ruido2(u, v, 8, 9) - .5), .0045, .0012) * rampa(ruido2(u, v, 5, 10), .45, .6)
-    g = (g - mancha) * (1 - .45 * trinca)
-    pneu = rampa(np.abs((u * 2 % 1) - .5 + .03 * (ruido2(u, v, 6, 11) - .5)), .10, .02) * rampa(ruido2(u, v * 3 % 1, 20, 12), .45, .7) * .07
+    g = .69 + .14 * (ruido2(u, v, 5, 1) - .5) + .10 * (ruido2(u, v, 40, 2) - .5) + .09 * (ruido2(u, v, 420, 3) - .5)
+    g -= rampa(ruido2(u, v, 14, 4), .66, .86) * .16
+    remendo = (np.abs(u - .30 + .01 * np.sin(v * 40)) < .075) & (np.abs(v - .62) < .13)
+    g = np.where(remendo, g * .90, g)
+    trinca = rampa(np.abs(ruido2(u, v, 5, 9) - .5), .0060, .0020) * rampa(ruido2(u, v, 4, 10), .52, .66)
+    g *= 1 - .20 * trinca
+    pneu = rampa(np.abs((u * 4 % 1) - .5 + .06 * (ruido2(u, v, 6, 11) - .5)), .12, .02) * rampa(ruido2(u, v * 3 % 1, 20, 12), .45, .7) * .08
     g -= pneu
-    junta = np.minimum(v, 1 - v) < .0022
-    return misturar(np.stack([g, g * .99, g * .975], -1), [.36, .35, .36], junta * .8)
+    junta = np.minimum(v * 2 % 1, 1 - v * 2 % 1) < .0030
+    return misturar(np.stack([g, g * .985, g * .955], -1), [.44, .43, .42], junta * .7)
 
 
 def madeira():

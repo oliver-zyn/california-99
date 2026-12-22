@@ -12,13 +12,11 @@ const pintarHalo = () => pintarTextura(64, 64, (u, v) => {
   return [k, k, k];
 });
 
-/** Noite azul-violeta atrás dos arcos do ateliê, com mato escuro embaixo. */
-const pintarNoite = () => pintarTextura(512, 256, (u, v) => {
-  const a = u * TAU;
-  const mato = 0.17 + 0.035 * Math.sin(a * 2 + 1) + 0.02 * Math.sin(a * 5) + 0.012 * Math.abs(Math.sin(a * 23)) + 0.007 * Math.sin(a * 61);
-  const k = degrau(0.15, 0.95, v);
-  const m = degrau(mato - 0.004, mato + 0.004, v);
-  return [misturar(0.05, misturar(0.33, 0.13, k), m), misturar(0.05, misturar(0.31, 0.12, k), m), misturar(0.13, misturar(0.72, 0.4, k), m)];
+/** Noite azul-violeta atrás dos arcos do ateliê: um telão, mais claro perto do horizonte. */
+const pintarNoite = () => pintarTextura(256, 128, (u, v) => {
+  const k = degrau(0.05, 0.75, v);
+  const nuvem = 0.86 + 0.14 * Math.sin(u * TAU * 2 + Math.sin(v * 9) * 1.4) * Math.sin(v * 14 + u * TAU);
+  return [misturar(0.24, 0.09, k) * nuvem, misturar(0.25, 0.1, k) * nuvem, misturar(0.47, 0.25, k) * nuvem];
 });
 
 /** Junta os materiais dos dois kits. As peças de forma simples do estúdio usam os da rua. */
@@ -37,14 +35,16 @@ export function vestirEstudio(daRua: ReadonlyMap<string, Material>, doEstudio: R
   };
   const vertexColors = true;
   // Pano pintado: a luz do palco só reforça o que já brilha.
-  novo('nebulosa', new MeshPhongMaterial({ map: mapa('nebulosa'), vertexColors, emissive: '#b8b0b4', emissiveMap: mapa('nebulosa'), specular: '#000000' }));
+  novo('nebulosa', new MeshPhongMaterial({ map: mapa('nebulosa'), vertexColors, emissive: '#c4bcc0', emissiveMap: mapa('nebulosa'), specular: '#000000' }));
+  novo('jato', new MeshBasicMaterial({ map: mapa('jato'), vertexColors, blending: AdditiveBlending, transparent: true, depthWrite: false }));
   novo('placa_luz', new MeshBasicMaterial({ map: mapa('placa_luz'), vertexColors }));
   novo('placa', new MeshPhongMaterial({ map: mapa('placa'), vertexColors, specular: '#242424', shininess: 24 }));
   novo('casco', new MeshPhongMaterial({ map: mapa('casco'), vertexColors, specular: '#7a8290', shininess: 40, envMap: reflexo, reflectivity: 0.12, combine: MixOperation }));
-  novo('paralelepipedo', new MeshPhongMaterial({ map: mapa('paralelepipedo'), vertexColors, specular: '#4a4644', shininess: 26 }));
-  novo('piso_da_cozinha', new MeshPhongMaterial({ map: mapa('piso_da_cozinha'), vertexColors, specular: '#4a443a', shininess: 50, envMap: reflexo, reflectivity: 0.05, combine: AddOperation }));
+  novo('paralelepipedo', new MeshPhongMaterial({ map: mapa('paralelepipedo'), vertexColors, specular: '#3a3634', shininess: 22 }));
+  novo('laje', new MeshPhongMaterial({ map: mapa('laje'), vertexColors, specular: '#33333a', shininess: 20 }));
+  novo('piso_da_cozinha', new MeshPhongMaterial({ map: mapa('piso_da_cozinha'), vertexColors, specular: '#4a443a', shininess: 40, envMap: reflexo, reflectivity: 0.03, combine: AddOperation }));
   // Piso preto de palco, encerado.
-  novo('piso_preto', new MeshPhongMaterial({ color: '#17181e', specular: '#55586a', shininess: 38, envMap: reflexo, reflectivity: 0.07, combine: AddOperation, vertexColors }));
+  novo('piso_preto', new MeshPhongMaterial({ color: '#1c1d24', specular: '#6a6e84', shininess: 34, envMap: reflexo, reflectivity: 0.03, combine: AddOperation, vertexColors }));
   novo('noite', new MeshBasicMaterial({ map: pintarNoite(), vertexColors }));
   novo('halo', new MeshBasicMaterial({ map: pintarHalo(), vertexColors, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
   novo('raio', new MeshBasicMaterial({ color: '#ff5a48', fog: false }));
