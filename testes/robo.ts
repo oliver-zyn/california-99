@@ -15,7 +15,7 @@ import { Sorteio } from '../src/motor/sorteio';
 import type { Contexto, Fase } from '../src/motor/tipos';
 
 /** Entrada movida pelo piloto da fase, com os mesmos "apertou" e "soltou" do jogo. */
-class EntradaDoRobo implements Entrada {
+export class EntradaDoRobo implements Entrada {
   mover = { x: 0, y: 0 };
   #agora: Partial<Comandos> = {};
   #antes: Partial<Comandos> = {};
