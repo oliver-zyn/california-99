@@ -1,6 +1,10 @@
 import { limitar } from './contas';
 
 export const TEMPO_INICIAL = 300;
+/** Com quanto tempo, no mínimo, se entra numa fase: o robô leva até um minuto e meio, e gente leva mais. */
+export const TEMPO_MINIMO = 180;
+/** Vida que volta ao passar de fase, de 0 a 1. */
+export const DESCANSO = 0.5;
 
 /** Pontos, tempo, vida e estrelas do jogo inteiro: continuam de uma fase para a outra. */
 export class Placar {
@@ -16,6 +20,20 @@ export class Placar {
     this.tempo = TEMPO_INICIAL;
     this.vida = 1;
     this.estrelas = 0;
+  }
+
+  /** Entre uma fase e a outra: a vida volta em parte e o tempo nunca chega curto demais para jogar. */
+  passarDeFase(): void {
+    this.curar(DESCANSO);
+    this.tempo = Math.max(this.tempo, TEMPO_MINIMO);
+  }
+
+  /** Volta ao que era na entrada de uma fase, com a vida cheia e tempo para tentar de novo. */
+  retomar({ pontos, tempo, estrelas }: { pontos: number; tempo: number; estrelas: number }): void {
+    this.pontos = pontos;
+    this.estrelas = estrelas;
+    this.tempo = Math.max(tempo, TEMPO_MINIMO);
+    this.vida = 1;
   }
 
   somar(pontos: number): void {

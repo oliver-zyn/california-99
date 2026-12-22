@@ -9,6 +9,8 @@ import type { Som } from './som';
 import type { Sorteio } from './sorteio';
 
 export type IdPersonagem = 'ray' | 'dutch' | 'milo' | 'buck';
+/** Quem o jogador escolheu. Com `elenco`, cada fase usa o personagem da ficha dela, como no clipe. */
+export type Escolha = IdPersonagem | 'elenco';
 
 export interface FichaPersonagem {
   nome: string;
@@ -33,7 +35,7 @@ export interface FichaFase {
   id: string;
   /** Posição no jogo, de 1 a 11. */
   ordem: number;
-  /** Personagem do roteiro, usado quando a fase abre direto pelo endereço. */
+  /** Personagem da fase no clipe: joga quando a escolha é o elenco e quando a fase abre pelo endereço. */
   personagem: IdPersonagem;
   /** Fase de exemplo ou em obras: abre só com `?fase=<id>`. */
   oculta?: boolean;

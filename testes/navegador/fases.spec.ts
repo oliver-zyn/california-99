@@ -1,16 +1,8 @@
-import { readdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
-import type { FichaFase } from '../../src/motor/tipos';
 import { comecouAFase, estado, test } from './base';
+import { FICHAS } from './fichas';
 
-const pastas = readdirSync('src/fases', { withFileTypes: true }).filter(e => e.isDirectory())
-  // Cada parte de `--shard` escolhe os testes pela posição: a ordem tem que ser a mesma em todas.
-  .sort((a, b) => a.name.localeCompare(b.name));
-const fichas = await Promise.all(
-  pastas.map(async ({ name }) => ((await import(`../../src/fases/${name}/ficha.ts`)) as { default: FichaFase }).default),
-);
-
-for (const { id } of fichas.filter(f => !f.oculta)) {
+for (const { id } of FICHAS) {
   test(`a fase ${id} vai do começo ao fim no navegador`, async ({ jogo: p }) => {
     await p.goto(`/?fase=${id}&semente=1&quieto=1`);
     await comecouAFase(p);
