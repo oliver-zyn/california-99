@@ -381,7 +381,7 @@ export function sortearMapa(semente: number): Mapa {
   por('atelie', 'cavalete_mona', CAVALETE.x, CAVALETE.z, [1.0, 0.7, 2.4], 0.1);
   por('atelie', 'cavalete_esboco', CAVALETE.x - 2.2, CAVALETE.z + 0.25, [0.9, 0.7, 2.4], -0.16);
   por('atelie', 'helice', 41.8, 170.9, [1.95, 1.95, 0.5]);
-  figurar('atelie', 'mestre', CAVALETE.x + 1.35, CAVALETE.z - 0.95, CAVALETE.x - 0.6, CAVALETE.z - 2.6, 'prancheta');
+  figurar('atelie', 'mestre', CAVALETE.x + 0.98, CAVALETE.z - 0.75, CAVALETE.x - 0.6, CAVALETE.z - 2.6, 'prancheta');
   equipar('atelie', 'camera_tripe', 32.6, 166.4, 37, 173, { escala: 1.35 });
   figurar('atelie', 'tecnico', 32, 165.1, 33, 167, 'filma');
   equipar('atelie', 'refletor_grande', 31.6, 168.8, 37, 173);
