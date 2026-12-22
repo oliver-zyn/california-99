@@ -434,8 +434,8 @@ export default function terremoto(ctx: Contexto): Fase {
     // No salto pela rosquinha a câmera também passa pelo furo.
     if (abalos.porDentro) return { volta: 0, altura: 1.5, mira: 1.1, desvio: 0, distancia: 3.2, campo: 66 };
     const plano = momento === 'corrida' ? planoEm(percurso, quem.s) : null;
-    const daCalcada = (v: Vista) => porCimaDosCarros(longeDaParede(v, quem.u, quem.beirada(quem.s, Math.sign(quem.u))), sobe);
-    if (plano) return daCalcada(vistaDoPlano(plano, quem.s));
+    const daCalcada = (v: Vista, sobe: number) => porCimaDosCarros(longeDaParede(v, quem.u, quem.beirada(quem.s, Math.sign(quem.u))), sobe);
+    if (plano) return daCalcada(vistaDoPlano(plano, quem.s), sobe);
     const corre = degrau(TROTE + 0.6, 9.4, quem.v);
     const alto = degrau(FENDA - 46, FENDA - SOZINHO, quem.s);
     const abre = abertura(abalos.todos, quem.s);
@@ -445,7 +445,7 @@ export default function terremoto(ctx: Contexto): Fase {
     const { t, p: { s: daTorre } } = abalos.achar('torre');
     const noVao = degrau(daTorre - 13, daTorre - 7, quem.s) * degrau(daTorre + 10, daTorre + 6, quem.s);
     const olhaParaCima = degrau(0, 0.6, t) * degrau(3.1, 2.4, t);
-    const v = daCalcada(entre(entre(vistaDeCostas(corteEm(percurso, quem.s), Math.max(abre, respiro), corre), PARA_CIMA, olhaParaCima), NO_VAO, noVao));
+    const v = daCalcada(entre(entre(vistaDeCostas(corteEm(percurso, quem.s), Math.max(abre, respiro), corre), PARA_CIMA, olhaParaCima), NO_VAO, noVao), sobe * (1 - Math.max(olhaParaCima, noVao)));
     // Espremida por um carro ou uma parede, ela traz o corpo de volta para o meio do quadro.
     const aperto = 1 - folga;
     Object.assign(v, { desvio: v.desvio * (1 - 0.8 * aperto), mira: misturar(v.mira, 1.2, aperto) });
