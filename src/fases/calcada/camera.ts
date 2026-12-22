@@ -29,6 +29,7 @@ export class AtrasDoOmbro {
   /** Até onde a câmera pode ir em X, quando a rua é estreita. */
   limites: readonly [number, number] | null = null;
   #livre = 1;
+  #quina = 0;
   #y = 0;
 
   cortar(rumo: number, alvo: Vector3, plano?: Plano): void {
@@ -36,6 +37,7 @@ export class AtrasDoOmbro {
     this.#pe.copy(alvo);
     this.#y = alvo.y;
     this.#livre = 1;
+    this.#quina = 0;
     if (plano) Object.assign(this.#plano, plano);
   }
 
@@ -59,6 +61,11 @@ export class AtrasDoOmbro {
     const livre = Math.max(0.3, mundo.alcance(this.#peito, this.#olho, 0.2));
     this.#livre = livre < this.#livre ? aproximar(this.#livre, livre, 11, dt) : aproximar(this.#livre, livre, 3, dt);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
+    // Desvia na hora em que a quina pede e volta devagar.
+    const quina = mundo.desvio(this.#olho);
+    const cresce = quina * this.#quina >= 0 && Math.abs(quina) > Math.abs(this.#quina);
+    this.#quina = cresce ? quina : aproximar(this.#quina, quina, 3, dt);
+    this.#olho.x += this.#quina;
     this.#olhar.set(x + cabe, this.#y + p.mira, this.#pe.z - dz);
     camera.mirar({ posicao: this.#olho, olhar: this.#olhar, campo: p.campo, taxa: Infinity }, dt);
   }

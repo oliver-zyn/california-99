@@ -1,7 +1,7 @@
 import { AnimationClip, MeshBasicMaterial, Object3D, QuaternionKeyframeTrack, Scene, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AtrasDoOmbro, CORRENDO } from '../src/fases/calcada/camera';
-import { CORRER, Corredor, type Ordem, PARADO } from '../src/fases/calcada/corredor';
+import { CORRER, Corredor, type Ordem, PARADO, RAIO } from '../src/fases/calcada/corredor';
 import { Filmagem, LIMITES } from '../src/fases/calcada/filmagem';
 import { Gentes } from '../src/fases/calcada/gente';
 import { Montagem } from '../src/fases/calcada/kit';
@@ -260,7 +260,7 @@ describe('câmera na partida', () => {
     return dentro;
   };
 
-  it.each([1, 7, 9, 11])('não entra em objeto nem em carro na semente %i', async semente => {
+  it.each([1, 6, 7, 9, 10, 11, 21])('não entra em objeto nem em carro na semente %i', async semente => {
     expect(await espiar(semente)).toEqual([]);
   });
 
@@ -282,6 +282,28 @@ describe('regras do movimento de perto', () => {
       tela.mirar(camera, alvo, 0, CORRENDO, new Mundo(), PASSO);
       expect(camera.posicao.x).toBeCloseTo(esperado, 5);
     }
+  });
+
+  it.each([1, -1])('a câmera das costas desvia aos poucos de um mural quando ele passa raspando e já abre, do lado %i', lado => {
+    const mural = { x: 1.95 * lado, z: 0, hx: 0.86, hz: 0.2, topo: 1.6 };
+    const mundo = new Mundo();
+    mundo.por(mural);
+    const tela = new AtrasDoOmbro();
+    const camera = new CameraJogo();
+    const plano = { ...CORRENDO, altura: 1.52 };
+    const alvo = new Vector3((1.95 - 0.86 - RAIO) * lado, 0, -6);
+    tela.cortar(0, alvo, plano);
+    let [antes, ritmo, tranco] = [NaN, NaN, 0];
+    for (; alvo.z < 8; alvo.z += 7 * PASSO) {
+      if (alvo.z > mural.hz + RAIO) alvo.x += 3 * PASSO * lado;
+      tela.mirar(camera, alvo, 0, plano, mundo, PASSO);
+      const { x, y, z } = camera.posicao;
+      expect(Math.abs(x - mural.x) < mural.hx && Math.abs(z) < mural.hz && y < mural.topo).toBe(false);
+      if (!Number.isNaN(ritmo)) tranco = Math.max(tranco, Math.abs(x - antes - ritmo));
+      ritmo = x - antes;
+      antes = x;
+    }
+    expect(tranco).toBeLessThan(0.06);
   });
 
   it('com cadência maior o passo encurta e o relógio acelera na mesma conta', () => {
