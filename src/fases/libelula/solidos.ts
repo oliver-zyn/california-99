@@ -82,11 +82,9 @@ const FATIA = 40;
 /** Sólidos separados em fatias do trajeto, para conferir só os que estão perto. */
 export class Solidos {
   readonly #fatias = new Map<number, Set<Solido>>();
-  readonly todos: { solido: Solido; s: number; alcance: number }[] = [];
 
   /** `alcance` é até quantos metros de `s` ele chega, para a frente e para trás. */
   por(solido: Solido, s: number, alcance: number): void {
-    this.todos.push({ solido, s, alcance });
     for (let i = Math.floor((s - alcance) / FATIA); i <= Math.floor((s + alcance) / FATIA); i++) {
       let fatia = this.#fatias.get(i);
       if (!fatia) this.#fatias.set(i, (fatia = new Set()));

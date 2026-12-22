@@ -18,7 +18,7 @@ const mescla = (a: Cor, b: Cor, t: number): [number, number, number] => [mistura
 const vezes = (c: Cor, k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
 
 /** Quantas janelas cabem numa volta da textura, em largura e altura. */
-export const CELULAS = 8;
+const CELULAS = 8;
 
 /** Caixilho em volta de um vidro. `x` e `y` vão de 0 a 1 dentro da célula. */
 const borda = (x: number, y: number, bx: number, by: number) =>
@@ -150,7 +150,7 @@ export function pintarPanorama(): DataTexture {
 }
 
 /** Conta do reflexo falso: a direção refletida lê o panorama. `lod` borra. */
-export const REFLEXO = /* glsl */ `
+const REFLEXO = /* glsl */ `
   uniform sampler2D panorama;
   uniform vec3 direcaoDoSol;
   vec3 refletir(vec3 r, float lod) {
@@ -160,7 +160,7 @@ export const REFLEXO = /* glsl */ `
     return cor + vec3(1.0, 0.95, 0.84) * (pow(sol, 260.0) * 2.2 + pow(sol, 22.0) * 0.4);
   }`;
 
-export type Programa = WebGLProgramParametersWithUniforms;
+type Programa = WebGLProgramParametersWithUniforms;
 type Refletor = MeshLambertMaterial | MeshPhongMaterial;
 
 export function comReflexo<T extends Refletor>(material: T, panorama: DataTexture, chave: string, mudar: (p: Programa) => void): T {

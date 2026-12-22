@@ -329,10 +329,6 @@ export class Voadores extends Group {
     return this.ponto(o.s, o.u, o.v + Math.sin(tempo * ritmo + o.sorte * TAU) * amplitude, alvo);
   }
 
-  get tempo(): number {
-    return this.#tempo.value;
-  }
-
   atualizar(tempo: number): void {
     this.#tempo.value = tempo;
     for (const { malha, lista } of this.#baloes) {
