@@ -21,6 +21,8 @@ npm run dev        # abre em http://localhost:5173
 | `npm run tipos` | checagem de tipos |
 | `node --test blender/personagens/conferir.mjs` | modelos e animações contra o combinado |
 
+Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do projeto ao mesmo tempo, dê a cada uma a sua com `PORTA`, que ocupa também a porta seguinte (uma porta ocupada é erro): `PORTA=3300 npm run test:e2e` (no PowerShell, `$env:PORTA = 3300` antes do comando). Na CI eles são divididos em partes paralelas, uma a mais a cada duas fases.
+
 ## Controles
 
 | Ação | Teclado | Controle |
@@ -40,7 +42,7 @@ Na pausa dá para usar uma música sua: o arquivo fica guardado só no seu naveg
 ```
 src/motor/          menus, painel, câmera, entrada, som, física: o que todas as fases usam
 src/fases/<id>/     uma pasta por fase, carregada só quando o jogador chega nela
-public/modelos/     modelos GLB
+public/modelos/     modelos GLB, até 15 MB na pasta de cada fase
 blender/            de onde saem os modelos
 testes/             robô, unidades e testes no navegador
 ```
@@ -102,7 +104,7 @@ Os instrumentos do painel estão em `src/motor/painel/instrumentos.ts`: `Mapa`, 
 
 ### Testar uma fase
 
-O robô de `testes/fases.test.ts` joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar ou ficar parada.
+O robô de `testes/fases.test.ts` joga todas as fases com o `piloto()` delas em seis sementes e falha se alguma não terminar ou ficar parada. O `testes/navegador/fases.spec.ts` faz o mesmo no Chrome, uma vez por fase que não seja oculta, e confere também o console e se o meio da tela não é de uma cor só. Uma fase nova entra nos dois sem editar nada.
 
 No navegador, `?fase=neve&semente=1&quieto=1` abre direto na fase, sem música nem abertura; `&personagem=milo` troca quem joga. Em desenvolvimento, `window.__jogo` tem `estado()`, `parar(true)`, `avancar(60)`, `piloto(true)` e `capturar()`.
 
