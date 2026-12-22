@@ -1,0 +1,253 @@
+import { type Material, Quaternion, ShaderLib, Sprite, Texture, Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Alto } from '../src/fases/floresta/alto';
+import { Perseguidora } from '../src/fases/floresta/camera';
+import { Cenario } from '../src/fases/floresta/cenario';
+import { BOCA, CERCO, LONGE, MORRO, Mapa } from '../src/fases/floresta/mapa';
+import { type Texturas, comum, material, materialDoChao, materialDeFolha } from '../src/fases/floresta/materiais';
+import { NO_CARRINHO, VISTA, planoDaMina } from '../src/fases/floresta/planos';
+import { CameraJogo } from '../src/motor/camera';
+import type { Comandos } from '../src/motor/entrada';
+import { PASSO } from '../src/motor/laco';
+import { Placar } from '../src/motor/placar';
+import { type Partida, correr, vigiarTremida } from './robo';
+
+afterEach(() => void vi.restoreAllMocks());
+
+/** O que a fase mostrou no último desenho, sem o tremor da câmera. */
+function espiar() {
+  const visto = { momento: '', camera: new Vector3(), corpo: new Vector3(), s: 0, trilho: new Mapa(1).trilho, cenario: null as Cenario | null };
+  const { mirar } = CameraJogo.prototype;
+  vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {
+    mirar.apply(this, a);
+    visto.camera.copy(this.posicao);
+  });
+  const { desenhar } = Cenario.prototype;
+  vi.spyOn(Cenario.prototype, 'desenhar').mockImplementation(function (this: Cenario, ...a) {
+    desenhar.apply(this, a);
+    visto.corpo.copy(a[3]);
+    Object.assign(visto, { momento: a[4], s: a[5].carrinho.s, trilho: this.mapa.trilho, cenario: this });
+  });
+  return visto;
+}
+
+/** Pilota desenhando a cada passo. */
+const aCadaPasso = (olhar: (partida: Partida, n: number) => Partial<Comandos> | void) => (n: number, partida: Partida) => {
+  partida.fase.desenhar(1, PASSO);
+  return { ...partida.fase.piloto(), ...olhar(partida, n) };
+};
+
+describe('floresta: câmera e corpo na mina', () => {
+  it.each([1, 2, 3])('pulando em qualquer plano a câmera fica abaixo do teto, na semente %i', async semente => {
+    const visto = espiar();
+    const planos = new Set<string>();
+    await correr('floresta', semente, aCadaPasso((_, n) => {
+      if (visto.momento !== 'mina') return;
+      const { trilho, s, camera } = visto;
+      const plano = planoDaMina(trilho, s);
+      const noSalao = Math.abs(s - trilho.vao - 8) < 26;
+      const atras = plano === 'dentro' || plano === 'rente' ? NO_CARRINHO[plano].de[2] : -3;
+      const alto = camera.y - trilho.em(s + atras, 1).posicao.y;
+      const noRamo = s > trilho.bifurca - 4 && s < trilho.junta + 4;
+      if (plano in NO_CARRINHO) {
+        planos.add(plano);
+        // As escoras começam a 2,64 m do trilho.
+        expect(alto, `${plano} em s=${s.toFixed(1)}`).toBeLessThan(2.6);
+        return { pular: n % 2 === 0 };
+      }
+      if (!noSalao && !noRamo) expect(alto, `${plano} em s=${s.toFixed(1)}`).toBeLessThan(3.25);
+    }));
+    expect([...planos].sort()).toEqual(['dentro', 'rente']);
+  });
+
+  it.each(['inteira', 'capotando'])('nada treme nem salta de um passo para o outro, na fase %s', async como => {
+    const vigia = vigiarTremida();
+    let solto = 0;
+    const { fim } = await correr('floresta', 1, (_, partida) => {
+      vigia.olhar(partida);
+      const { z, y } = partida.personagem.raiz.position;
+      if (como === 'capotando' && z > BOCA && y < -2 && solto < 150) return void solto++, {};
+      return partida.fase.piloto();
+    });
+    expect(fim).toBe('concluir');
+    expect(vigia.tremidas).toBe(0);
+  });
+
+  it('os joelhos dobram aos poucos ao entrar e ao sair do carrinho', async () => {
+    const visto = espiar();
+    const passagens = new Set<string>();
+    let [momento, desceu] = ['', 0];
+    await correr('floresta', 1, aCadaPasso(({ personagem }) => {
+      const agora = visto.corpo.distanceTo(personagem.raiz.position);
+      if (visto.momento !== momento && (visto.momento === 'mina' || momento === 'mina')) {
+        passagens.add(`${momento} ${visto.momento}`);
+        expect(Math.abs(agora - desceu), `${momento} ${visto.momento}`).toBeLessThan(0.05);
+      }
+      [momento, desceu] = [visto.momento, agora];
+    }));
+    expect([...passagens]).toEqual(['embarque mina', 'mina voo']);
+  });
+
+  it('desenhar duas vezes o mesmo instante não acumula giro nos ossos', async () => {
+    const visto = espiar();
+    const ossos = ['coluna', 'pescoco', 'coxa_E', 'braco_D'];
+    const giros = (p: Partida) => ossos.map(nome => p.personagem.osso(nome)!.quaternion.clone());
+    let comparados = 0;
+    await correr('floresta', 1, (n, partida) => {
+      if (n % 30 === 0 && visto.momento === 'mina') {
+        partida.fase.desenhar(1, 0);
+        const antes: Quaternion[] = giros(partida);
+        partida.fase.desenhar(1, 0);
+        giros(partida).forEach((q, i) => expect(q.angleTo(antes[i]!), ossos[i]).toBeLessThan(1e-3));
+        comparados++;
+      }
+      return partida.fase.piloto();
+    });
+    expect(comparados).toBeGreaterThan(20);
+  });
+});
+
+describe('floresta: cenas sem comando', () => {
+  it('o relógio espera na abertura, no embarque, na capotagem, no voo e no topo', async () => {
+    const visto = espiar();
+    const placar = new Placar();
+    const gasto = new Map<string, number>();
+    const cenas = new Set<string>();
+    let [antes, momento] = [placar.tempo, ''];
+    let solto = 0;
+    const { fim } = await correr('floresta', 1, aCadaPasso(({ placar: p }) => {
+      cenas.add(visto.momento);
+      // A devolução vale no passo em que a cena roda.
+      if (visto.momento === momento && p.tempo < antes) gasto.set(momento, (gasto.get(momento) ?? 0) + antes - p.tempo);
+      [antes, momento] = [p.tempo, visto.momento];
+      // Larga o corpo na primeira curva da mina, para capotar uma vez.
+      if (visto.momento === 'mina' && visto.s > 20 && solto < 150) return void solto++, { x: 0 };
+    }), { quieto: false, placar });
+    expect(fim).toBe('concluir');
+    for (const cena of ['abertura', 'embarque', 'capotou', 'voo', 'topo']) {
+      expect(cenas, cena).toContain(cena);
+      expect(gasto.get(cena) ?? 0, cena).toBeLessThan(0.05);
+    }
+    expect(gasto.get('mata')).toBeGreaterThan(10);
+  });
+
+  it('quem chega ao topo com meio segundo no relógio conclui a fase', async () => {
+    const visto = espiar();
+    let mexeu = false;
+    const { fim } = await correr('floresta', 1, aCadaPasso(({ placar }) => {
+      if (visto.momento === 'topo' && !mexeu) [placar.tempo, mexeu] = [0.5, true];
+    }));
+    expect(mexeu).toBe(true);
+    expect(fim).toBe('concluir');
+  });
+
+  it('no topo o morro de tocos só aparece depois que a câmera começa a virar', async () => {
+    const visto = espiar();
+    const morros: boolean[] = [];
+    const { desenhar } = Alto.prototype;
+    vi.spyOn(Alto.prototype, 'desenhar').mockImplementation(function (this: Alto, ...a) {
+      desenhar.apply(this, a);
+      morros.push(a[3]);
+    });
+    let rumo = 0;
+    const noTopo: boolean[] = [];
+    await correr('floresta', 1, aCadaPasso(({ personagem }) => {
+      if (visto.momento !== 'topo') return;
+      noTopo.push(morros.at(-1)!);
+      const { x, z } = personagem.raiz.position;
+      rumo = Math.atan2(x - visto.camera.x, z - visto.camera.z);
+    }));
+    expect(noTopo[0]).toBe(false);
+    expect(noTopo.at(-1)).toBe(true);
+    expect(Math.abs(rumo - MORRO)).toBeLessThan(0.4);
+  });
+});
+
+describe('floresta: planos a pé', () => {
+  it('a corrida passa por todos os planos, na ordem dos encontros', async () => {
+    const nomes = Object.keys(VISTA) as (keyof typeof VISTA)[];
+    const vistos: string[] = [];
+    const { mirar } = Perseguidora.prototype;
+    vi.spyOn(Perseguidora.prototype, 'mirar').mockImplementation(function (this: Perseguidora, ...a) {
+      mirar.apply(this, a);
+      const nome = nomes.find(n => VISTA[n].distancia === a[3].distancia && VISTA[n].volta === Math.abs(a[3].volta) * Math.sign(VISTA[n].volta || 1));
+      if (nome && vistos.at(-1) !== nome) vistos.push(nome);
+    });
+    await correr('floresta', 1, aCadaPasso(() => undefined));
+    const aPe = ['trilha', 'lado', 'urso', 'fuga', 'cacador', 'chute', 'roda'];
+    expect(new Set(vistos)).toEqual(new Set([...aPe, 'mina', 'entrada', 'curva', 'voo']));
+    expect(vistos.indexOf('lado')).toBeLessThan(vistos.indexOf('urso'));
+    expect(vistos.indexOf('urso')).toBeLessThan(vistos.indexOf('fuga'));
+    expect(vistos.indexOf('cacador')).toBeLessThan(vistos.indexOf('chute'));
+    expect(vistos.lastIndexOf('lado')).toBeGreaterThan(vistos.indexOf('voo'));
+  });
+});
+
+describe('floresta: luz e materiais', () => {
+  it('recomeçar devolve a sombra da mata, mesmo depois do topo', async () => {
+    comum.sombra.value.set(-2, -1);
+    let sombra: number[] = [];
+    await correr('floresta', 1, (n, { fase, placar }) => {
+      if (n === 0) sombra = comum.sombra.value.toArray();
+      placar.tempo = 0;
+      return fase.piloto();
+    });
+    expect(sombra).toEqual([5, 13]);
+  });
+
+  it('o farol da mina não aparece aos pés de quem começa', async () => {
+    const perto: number[] = [];
+    await correr('floresta', 1, (n, { fase, cena, placar }) => {
+      if (n === 0) {
+        fase.desenhar(1, PASSO);
+        cena.traverse(o => {
+          if (o instanceof Sprite && o.visible) perto.push(o.position.length());
+        });
+      }
+      placar.tempo = 0;
+      return fase.piloto();
+    });
+    expect(perto.length).toBeGreaterThan(0);
+    expect(Math.min(...perto)).toBeGreaterThan(60);
+  });
+
+  it('todo trecho do three.js que a mata troca foi trocado de verdade', () => {
+    const compilar = (m: Material) => {
+      const p = { uniforms: {}, vertexShader: ShaderLib.phong.vertexShader, fragmentShader: ShaderLib.phong.fragmentShader };
+      m.onBeforeCompile(p as never, null as never);
+      return p;
+    };
+    const cheio = compilar(material({ triplanar: 2, vento: 0.1, assada: true, preenche: 0.5, perto: true, map: new Texture() }));
+    expect(cheio.vertexShader).toContain('varying vec3 vMundo;');
+    expect(cheio.vertexShader).toContain('attribute vec3 luz;');
+    expect(cheio.vertexShader).toContain('float sopro =');
+    expect(cheio.vertexShader).toContain('vec4 worldPosition = noMundo;');
+    for (const trecho of [
+      'float solFiltrado(vec3 p)', 'directLight.color *= UNROLLED_LOOP_INDEX == 0 ? solFiltrado(vMundo)', 'texture2D(map, lugar.zy)',
+      'vec3 torta =', 'float forcaDaLampada', 'totalEmissiveRadiance += diffuseColor.rgb * 0.500', 'float daCamera',
+    ]) expect(cheio.fragmentShader).toContain(trecho);
+    const chao = compilar(materialDoChao({ musgo: new Texture(), musgo_relevo: new Texture(), terra: new Texture() } as Texturas));
+    expect(chao.vertexShader).toContain('vSeco = seco;');
+    expect(chao.fragmentShader).toContain('float troca =');
+    expect(compilar(materialDeFolha(new Texture(), '#ffffff', 0.1)).fragmentShader).toContain('normal = normalize(vNormal);');
+  });
+});
+
+describe('floresta: entrada da roda', () => {
+  it.each([[1, 1], [1, -1], [2, 1], [3, -1]])('pela beirada da clareira ele já chega dentro da roda, na semente %i, lado %i', async (semente, lado) => {
+    const visto = espiar();
+    const mapa = new Mapa(semente);
+    let fora = -1;
+    await correr('floresta', semente, aCadaPasso(({ personagem }) => {
+      const { x, z } = personagem.raiz.position;
+      if (visto.momento === 'cerco' && fora < 0) fora = Math.abs(x - mapa.gigante.x);
+      if (visto.momento !== 'mata' || z < mapa.saida.z + LONGE.clareira - 6 || z > mapa.gigante.z) return;
+      // Contra a beirada e para a frente, sem atacar nem desviar.
+      const r = Math.max(-1, Math.min(1, Math.atan2(mapa.gigante.x - x, Math.max(2, mapa.gigante.z - z))));
+      const [dx, dz] = z < mapa.gigante.z - CERCO - 14 ? [lado, 0.5] : [lado * 0.5, 1];
+      return { x: -dx * Math.cos(r) + dz * Math.sin(r), y: dx * Math.sin(r) + dz * Math.cos(r), especial: false, pular: false };
+    }));
+    expect(fora).toBeGreaterThan(0);
+    expect(fora).toBeLessThan(3.9);
+  });
+});

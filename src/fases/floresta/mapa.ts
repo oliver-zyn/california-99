@@ -57,6 +57,8 @@ export const EMBARQUE = BOCA - 11;
 /** Marcos da segunda mata, contados da saída da mina. */
 export const LONGE = { queda: 15, cabana: 38, clareira: 97, arvore: 111, fim: 146 };
 export const RAIO_DA_CLAREIRA = 12;
+/** A quantos metros da árvore gigante a roda de lenhadores se fecha. */
+export const CERCO = 7.2;
 export const TIPOS_DE_ARVORE = 6;
 /** Meia largura em que se anda. */
 const LARGURA = 5.4;
@@ -179,7 +181,10 @@ export class Mapa {
     const t = this.saida ? z - this.saida.z : -999;
     if (t < -60) return LARGURA + 2.4 * degrau(URSO.z - 16, URSO.z - 4, z) * (1 - degrau(URSO.z + 12, URSO.z + 28, z)) - 1.6 * degrau(BOCA - 30, BOCA - 8, z);
     const naClareira = Math.sqrt(Math.max(0, 1 - ((t - LONGE.clareira - 3) / (RAIO_DA_CLAREIRA + 6)) ** 2));
-    return Math.max(LARGURA - 1.6 * (1 - degrau(6, 22, t)), (RAIO_DA_CLAREIRA - 2) * naClareira);
+    // Antes da árvore a passagem afunila: quem vem pela beirada também cai no meio da roda.
+    const falta = t - LONGE.arvore + CERCO;
+    const funil = falta > 0 ? Infinity : 2.4 - falta * 0.8;
+    return Math.min(funil, Math.max(LARGURA - 1.6 * (1 - degrau(6, 22, t)), (RAIO_DA_CLAREIRA - 2) * naClareira));
   }
 
   /** Começo e fim do que se anda a pé na mata deste ponto, em Z. */

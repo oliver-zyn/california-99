@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Andarilho } from '../src/fases/floresta/andar';
 import { Cacador, MIRA } from '../src/fases/floresta/cacador';
-import { type Batida, Carrinho, type ComandosDoCarrinho } from '../src/fases/floresta/carrinho';
+import { type Batida, CAIXA, Carrinho, type ComandosDoCarrinho } from '../src/fases/floresta/carrinho';
 import { CORTE, Escalada, TOPO, VOLTA, raioDaGigante } from '../src/fases/floresta/escalada';
 import { AVISO, Turma } from '../src/fases/floresta/lenhadores';
 import { BOCA, CACADOR, LONGE, MATA, Mapa, URSO, maisPerto } from '../src/fases/floresta/mapa';
-import { planoDaMina } from '../src/fases/floresta/planos';
+import { NO_CARRINHO, type PlanoDaMina, planoDaMina, seguirNaMina } from '../src/fases/floresta/planos';
 import { AVISO_DO_BOTE, ERGUER, Urso } from '../src/fases/floresta/urso';
 import { giroCurto } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
@@ -258,6 +258,54 @@ describe('quem ataca avisa antes', () => {
     expect(tiros).toBeGreaterThan(1);
   });
 
+  it('quem recua para longe do caçador não leva tiro, e na volta ele aponta de novo', () => {
+    const mapa = new Mapa(1);
+    const cacador = new Cacador(mapa);
+    const alvo = parado(mapa, mapa.centro(CACADOR.gatilho + 1), CACADOR.gatilho + 1);
+    let [t, tiros, mirou, avisos] = [0, 0, Infinity, 0];
+    cacador.aoMudar = estado => {
+      if (estado === 'mirando') [mirou, avisos] = [t, avisos + 1];
+    };
+    cacador.aoAtirar = () => {
+      tiros++;
+      expect(t - mirou).toBeGreaterThanOrEqual(MIRA - 0.02);
+    };
+    const esperar = (segundos: number) => {
+      for (const fim = t + segundos; t < fim; t += PASSO) cacador.passo(PASSO, alvo);
+    };
+    esperar(0.5);
+    alvo.por(mapa.centro(20), 20, 0);
+    esperar(8);
+    expect(tiros).toBe(0);
+    expect(avisos).toBe(1);
+    expect(cacador.ameaca).toBe(false);
+    alvo.por(mapa.centro(CACADOR.z - 6), CACADOR.z - 6, 0);
+    esperar(MIRA - 0.1);
+    expect(cacador.ameaca).toBe(true);
+    expect(tiros).toBe(0);
+    esperar(0.3);
+    expect(tiros).toBe(1);
+    expect(avisos).toBe(2);
+  });
+
+  it('tronco entre os dois segura o tiro', () => {
+    const mapa = new Mapa(1);
+    const cacador = new Cacador(mapa);
+    const alvo = parado(mapa, mapa.centro(CACADOR.gatilho + 2), CACADOR.gatilho + 2);
+    const z = CACADOR.z - 6;
+    const tronco = { x: mapa.centro(z), z, raio: 2, topo: Infinity };
+    const { perto } = mapa;
+    vi.spyOn(mapa, 'perto').mockImplementation(function* (x, zz) {
+      yield* perto.call(mapa, x, zz);
+      yield tronco;
+    });
+    const tiros: boolean[] = [];
+    cacador.aoAtirar = acertou => tiros.push(acertou);
+    for (let t = 0; t < 5; t += PASSO) cacador.passo(PASSO, alvo);
+    expect(tiros).toContain(false);
+    expect(tiros).not.toContain(true);
+  });
+
   it('rolar escapa do tiro e o salto em cima do caçador o derruba', () => {
     const mapa = new Mapa(1);
     const encontro = (estado: 'solto' | 'rolando', noAr: boolean, longe: number) => {
@@ -333,6 +381,27 @@ describe('cortes de câmera', () => {
       expect(planoDaMina(trilho, s + 10)).toBe(plano);
     }
     expect(planos.size).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each(SEMENTES)('de onde quer que se volte ao trilho, nenhum plano dura menos de 12 m, na semente %i', semente => {
+    const { trilho } = new Mapa(semente);
+    for (let volta = 0; volta < trilho.fim - 20; volta += 0.5) {
+      let plano: PlanoDaMina = 'mina';
+      let desde = -Infinity;
+      for (let s = volta; s < trilho.fim; s += 0.25) {
+        const novo = seguirNaMina(trilho, s, plano);
+        if (novo === plano) continue;
+        if (plano !== 'mina') expect(s - desde, `${plano} depois de voltar em ${volta}`).toBeGreaterThanOrEqual(11.75);
+        [plano, desde] = [novo, s];
+      }
+    }
+  });
+
+  it('no plano rente a tábua de trás do carrinho não tapa quem joga', () => {
+    const { de } = NO_CARRINHO.rente;
+    const [cabeca, tras] = [{ y: CAIXA.piso + 1.6, z: 0.74 }, -CAIXA.comprimento / 2];
+    const y = de[1] + ((cabeca.y - de[1]) * (tras - de[2])) / (cabeca.z - de[2]);
+    expect(y).toBeGreaterThan(CAIXA.piso + CAIXA.altura + 0.1);
   });
 
   it('na subida só corta de volta para cima depois de escorregar bastante', () => {

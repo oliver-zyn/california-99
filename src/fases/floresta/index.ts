@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { criarEstrela } from '../../motor/estrela';
 import type { Contato } from '../../motor/painel/instrumentos';
 import type { Comandos } from '../../motor/entrada';
@@ -12,8 +12,8 @@ import { Cenario } from './cenario';
 import { Escalada, TOPO, VOLTA, raioDaGigante } from './escalada';
 import { giroDoPunho, segurar } from './gente';
 import { Turma } from './lenhadores';
-import { CACADOR, EMBARQUE, LONGE, MORRO, Mapa, RAIO_DA_CLAREIRA, URSO, ehMuro, ehTora } from './mapa';
-import { CORTA, NO_CARRINHO, type PlanoAPe, type PlanoDaMina, VISTA, planoDaMina } from './planos';
+import { CACADOR, CERCO, EMBARQUE, LONGE, MORRO, Mapa, RAIO_DA_CLAREIRA, URSO, ehMuro, ehTora } from './mapa';
+import { CORTA, NO_CARRINHO, type PlanoAPe, type PlanoDaMina, VISTA, seguirNaMina } from './planos';
 import { Agarra, Poses } from './poses';
 import { RadarDaMata } from './radar';
 import { ensinarSons, ouvir } from './sons';
@@ -27,6 +27,8 @@ const LATITUDE = 36.57;
 const ABERTURA = 3.8;
 const EMBARCAR = 0.62;
 const CAPOTAR = 1.35;
+/** Joelhos de quem vai em pé no carrinho, em metros. */
+const EM_PE = 0.13;
 const VOO = 1.35;
 /** Do meio da roda até o tronco, por cima dos lenhadores. */
 const SALTO = 0.85;
@@ -34,8 +36,6 @@ const NO_TOPO = 5.4;
 /** Trechos sem tora, em que a câmera corre de lado: Z na primeira mata, metros da saída na segunda. */
 const LADO_NA_PRIMEIRA = [38.6, URSO.gatilho + 0.5] as const;
 const LADO_NA_SEGUNDA = [77, 90] as const;
-/** A quantos metros da árvore a roda se fecha. */
-const CERCO = 7.2;
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
 const ESQUERDA = new Vector3(1, 0, 0);
@@ -77,8 +77,8 @@ export default function floresta(ctx: Contexto): Fase {
   let plano: PlanoAPe | null = null;
   let planoNoTrilho: PlanoDaMina | null = null;
   let ladoDoPlano = 1;
-  const antes = { posicao: new Vector3(), giro: new Quaternion(), carro: new Vector3(), giroDoCarro: new Quaternion() };
-  const agora = { posicao: new Vector3(), giro: new Quaternion(), carro: new Vector3(), giroDoCarro: new Quaternion() };
+  const antes = { posicao: new Vector3(), giro: new Quaternion(), carro: new Vector3(), giroDoCarro: new Quaternion(), agacha: 0, abaixado: 0, pende: 0 };
+  const agora = { posicao: new Vector3(), giro: new Quaternion(), carro: new Vector3(), giroDoCarro: new Quaternion(), agacha: 0, abaixado: 0, pende: 0 };
   const de = new Vector3();
   const visto = new Vector3();
   const v = new Vector3();
@@ -202,11 +202,20 @@ export default function floresta(ctx: Contexto): Fase {
     tempo = 0;
   }
 
+  /** Aqui quem joga só assiste, e o relógio espera. */
+  function semComando(): boolean {
+    if (momento === 'escalada') return tempo < SALTO;
+    return momento === 'abertura' || momento === 'embarque' || momento === 'capotou' || momento === 'voo' || momento === 'topo';
+  }
+
   function guardar(): void {
     antes.posicao.copy(agora.posicao);
     antes.giro.copy(agora.giro);
     antes.carro.copy(agora.carro);
     antes.giroDoCarro.copy(agora.giroDoCarro);
+    antes.agacha = agora.agacha;
+    antes.abaixado = agora.abaixado;
+    antes.pende = agora.pende;
   }
 
   // ---------------------------------------------------------------- a pé
@@ -371,14 +380,22 @@ export default function floresta(ctx: Contexto): Fase {
     personagem.misturar({ parado: 1 }, 0.1);
   }
 
+  /** Quanto os joelhos dobram, em metros. Muda aos poucos ao entrar e ao sair do carrinho: o corpo nunca salta. */
+  function agachar(dt: number): void {
+    agora.abaixado = carrinho.abaixado;
+    agora.pende = carrinho.pende;
+    if (momento === 'mina') agora.agacha = EM_PE + 0.5 * carrinho.abaixado + 0.05 * Math.abs(carrinho.pende);
+    else if (momento === 'embarque') agora.agacha = EM_PE * limitar(tempo / EMBARCAR, 0, 1);
+    else agora.agacha = aproximar(agora.agacha, 0, 10, dt);
+  }
+
   /** Em pé, joelhos dobrados e as duas mãos na borda da frente; agachado, some atrás da madeira. */
-  function posarNaBorda(carro: Vector3, giro: Quaternion): void {
+  function posarNaBorda(carro: Vector3, giro: Quaternion, alfa: number): void {
     const { raiz } = personagem;
-    const agacha = 0.13 + 0.5 * carrinho.abaixado + 0.05 * Math.abs(carrinho.pende);
-    raiz.position.addScaledVector(v.set(0, -1, 0).applyQuaternion(giro), agacha);
-    poses.girar('coluna', ESQUERDA, 0.2 + 0.5 * carrinho.abaixado);
-    poses.girar('coluna', FRENTE, carrinho.pende * 0.36);
-    poses.girar('pescoco', ESQUERDA, -0.18 - 0.3 * carrinho.abaixado);
+    const abaixado = misturar(antes.abaixado, agora.abaixado, alfa);
+    poses.girar('coluna', ESQUERDA, 0.2 + 0.5 * abaixado);
+    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.36);
+    poses.girar('pescoco', ESQUERDA, -0.18 - 0.3 * abaixado);
     raiz.updateWorldMatrix(true, true);
     for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
       const pe = new Vector3(sinal * 0.19, CAIXA.piso + 0.1, 0.72 + sinal * 0.1).applyQuaternion(giro).add(carro);
@@ -419,6 +436,7 @@ export default function floresta(ctx: Contexto): Fase {
     pisca = 1.4;
     porCarrinho();
     posarNoCarrinho();
+    agachar(0);
     guardar();
     guardar();
     tela.cortar(agora.posicao, carrinho.ponto.rumo);
@@ -687,13 +705,21 @@ export default function floresta(ctx: Contexto): Fase {
   const lugarDoCarro = new Vector3();
   const agoraDoCarro = new Quaternion();
 
+  /** Num salto a câmera não sobe pela pedra: o teto é o do trecho em que ela está. No salão do vão há folga. */
+  const tetoEm = (s: number): number =>
+    trilho.em(s, carrinho.ramo).posicao.y + 2.95 + 5 * Math.exp(-(((s - trilho.vao - 8.5) / 14) ** 4));
+
   function filmarMina(dt: number): void {
-    const novo = momento === 'mina' && !entrou() ? planoDaMina(trilho, carrinho.s) : 'mina';
+    const novo = momento === 'mina' && !entrou() ? seguirNaMina(trilho, carrinho.s, planoNoTrilho) : 'mina';
     if (novo === 'dentro' || novo === 'rente') {
       planoNoTrilho = novo;
       const { de: a, para: b, campo } = NO_CARRINHO[novo];
       v.set(a[0], a[1], a[2]).applyQuaternion(agoraDoCarro).add(lugarDoCarro);
       w.set(b[0], b[1], b[2]).applyQuaternion(agoraDoCarro).add(lugarDoCarro);
+      // Presa ao carrinho ela passa por baixo das escoras, mais baixas que a pedra.
+      const passa = Math.max(0, v.y - tetoEm(carrinho.s + a[2]) + 0.45);
+      v.y -= passa;
+      w.y -= passa * 0.5;
       return camera.mirar({ posicao: v, olhar: w, campo, rolagem: -carrinho.ponto.curva * 5, taxa: Infinity }, dt);
     }
     const base = VISTA[novo];
@@ -709,9 +735,7 @@ export default function floresta(ctx: Contexto): Fase {
     vista.altura -= limitar(carrinho.ponto.subida, -0.3, 0.2) * 1.6;
     const treme = limitar((carrinho.velocidade - 12) / 9, 0, 1) * 0.02;
     if (momento === 'mina' && carrinho.altura <= 0) camera.tremer(treme * dt * 60 * 0.4);
-    // Num salto a câmera não sobe pela pedra: o teto é o do trecho em que ela está. No salão do vão há folga.
-    const onde = carrinho.s - vista.distancia;
-    const teto = trilho.em(onde, carrinho.ramo).posicao.y + 2.95 + 5 * Math.exp(-(((onde - trilho.vao - 8.5) / 14) ** 4));
+    const teto = tetoEm(carrinho.s - vista.distancia);
     if (novo !== planoNoTrilho) {
       if (planoNoTrilho) tela.cortar(visto, adiante, vista);
       planoNoTrilho = novo;
@@ -846,6 +870,8 @@ export default function floresta(ctx: Contexto): Fase {
           passoDoTopo(dt);
           break;
       }
+      agachar(dt);
+      if (semComando()) placar.devolverTempo(dt);
       // Quem cai de vez aparece no chão antes do fim de jogo.
       if (acabou && momento !== 'capotou' && (momento !== 'mata' || (andar.estado !== 'caido' && andar.estado !== 'solto') || andar.firme)) ctx.falhar();
       linhas();
@@ -867,9 +893,10 @@ export default function floresta(ctx: Contexto): Fase {
       cenario.porCarrinho(v, q);
       lugarDoCarro.copy(v);
       agoraDoCarro.copy(q);
+      raiz.position.addScaledVector(v.set(0, -1, 0).applyQuaternion(q), misturar(antes.agacha, agora.agacha, alfa));
       poses.desfazer();
       personagem.atualizar(dt);
-      if (momento === 'mina') posarNaBorda(lugarDoCarro, agoraDoCarro);
+      if (momento === 'mina') posarNaBorda(lugarDoCarro, agoraDoCarro, alfa);
       else if (chute > 0 && momento === 'mata') poses.chutar(degrau(0.5, 0.38, chute) * degrau(0, 0.16, chute));
       else if (momento === 'cerco') poses.girar('pescoco', ESQUERDA, -0.5 * degrau(0.4, 1, tempo));
       else if (momento === 'escalada' && tempo > SALTO * 0.5) {

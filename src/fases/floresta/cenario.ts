@@ -109,6 +109,8 @@ export class Cenario {
     this.#rasteiro = this.#matas.segunda.children.filter(c => c !== this.#matas.altas && c !== this.#matas.baixas && c.name !== 'gigante' && c.name !== 'parede');
     this.#carrinho = criarCarrinho(t);
     this.#farol = new Sprite(new SpriteMaterial({ map: pintarHalo(), color: '#ff3418', blending: AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+    // Nos primeiros quadros tudo é desenhado para aquecer: longe dos olhos de quem joga.
+    this.#farol.position.copy(this.mapa.trilho.em(this.mapa.trilho.perigos[0]!.s, 1).posicao);
     this.#alto = new Alto(this.mapa, this.escalada, t);
     this.#ceu = criarCeu({ topo: '#27357c', horizonte: '#6a86c4', nuvem: '#cfd4ea', sombraDaNuvem: '#5f6ea8', cobertura: 0.42, sol: SOL, corDoSol: COR_DO_SOL });
     this.#vestir(this.personagem.raiz, 0.56);

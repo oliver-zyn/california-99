@@ -1,6 +1,6 @@
 import { giroCurto } from '../../motor/contas';
 import type { Andarilho } from './andar';
-import { CACADOR, type Mapa } from './mapa';
+import { CACADOR, type Mapa, ehMuro, ehTora } from './mapa';
 
 export type EstadoDoCacador = 'escondido' | 'saindo' | 'mirando' | 'recarregando' | 'voando' | 'caido' | 'passou';
 
@@ -10,6 +10,8 @@ const CORRE = 4.6;
 /** Até onde o chute no ar alcança, em metros. */
 const CHUTE = 2.3;
 const GRAVIDADE = 15;
+/** Metros em que ele enxerga: chegando a `de` aponta, passando de `ate` baixa a arma. */
+const VISAO = { de: 16, ate: 19 };
 
 /** Sai de trás do tronco, fecha a trilha e aponta. Um salto na hora certa vira chute e o joga longe. */
 export class Cacador {
@@ -24,6 +26,8 @@ export class Cacador {
   tomba = 0;
   aoMudar: (estado: EstadoDoCacador) => void = () => undefined;
   aoAtirar: (acertou: boolean, dx: number, dz: number) => void = () => undefined;
+  /** Quem joga está ao alcance da vista. */
+  #ve = true;
   readonly #vai = { x: 0, y: 0, z: 0 };
 
   constructor(private readonly mapa: Mapa) {
@@ -34,7 +38,7 @@ export class Cacador {
 
   /** Está na trilha, de frente para quem chega. */
   get ameaca(): boolean {
-    return this.estado === 'saindo' || this.estado === 'mirando' || this.estado === 'recarregando';
+    return this.#ve && (this.estado === 'saindo' || this.estado === 'mirando' || this.estado === 'recarregando');
   }
 
   mudar(estado: EstadoDoCacador): void {
@@ -67,8 +71,13 @@ export class Cacador {
       if (Math.abs(falta) < 0.25) this.mudar('mirando');
     } else {
       this.rapidez = 0;
-      if (this.estado === 'mirando' && this.tempo > MIRA) {
-        const acertou = alvo.estado !== 'rolando' && alvo.protegido <= 0;
+      const via = this.#ve;
+      this.#ve = d < (via ? VISAO.ate : VISAO.de);
+      if (!this.#ve) return;
+      // Voltou a aparecer: aponta de novo, com o aviso inteiro.
+      if (!via) this.mudar('mirando');
+      else if (this.estado === 'mirando' && this.tempo > MIRA) {
+        const acertou = alvo.estado !== 'rolando' && alvo.protegido <= 0 && !this.#tapado(x, z);
         this.mudar('recarregando');
         this.aoAtirar(acertou, dx / d, dz / d);
       } else if (this.estado === 'recarregando' && this.tempo > 1.9 && alvo.firme) this.mudar('mirando');
@@ -79,6 +88,18 @@ export class Cacador {
       alvo.posicao.x += (dx / d) * (0.85 - d);
       alvo.posicao.z += (dz / d) * (0.85 - d);
     }
+  }
+
+  /** Há um tronco entre o cano e o ponto dado? */
+  #tapado(x: number, z: number): boolean {
+    const passos = Math.ceil(Math.hypot(x - this.x, z - this.z) / 0.4);
+    for (let i = 1; i < passos; i++) {
+      const [px, pz] = [this.x + ((x - this.x) * i) / passos, this.z + ((z - this.z) * i) / passos];
+      for (const c of this.mapa.perto(px, pz)) {
+        if (!ehTora(c) && !ehMuro(c) && c.topo > 1.5 && Math.hypot(px - c.x, pz - c.z) < c.raio) return true;
+      }
+    }
+    return false;
   }
 
   #levar(dx: number, dz: number): void {
