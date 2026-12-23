@@ -440,16 +440,22 @@ export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
     const fio = fractal(x / 1300 + torce, z / 1300 - torce, 3, 301) * 1.9;
     const serra = Math.max(0, 1 - Math.sqrt(fio * fio + 0.035));
     const maior = 0.55 + 0.6 * degrau(-0.35, 0.6, ruido(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2, 302));
-    // Longe, a terceira oitava teria só dois passos da malha por onda: viraria dente de serra no horizonte.
-    const detalhe = misturar(fractal(x / 300, z / 300, 3, 303), fractal(x / 420, z / 420, 2, 303), degrau(2100, 2900, r));
-    const pico = -170 + serra ** 1.35 * 830 * maior + detalhe * 120;
+    const pico = -170 + serra ** 1.35 * 830 * maior + fractal(x / 300, z / 300, 3, 303) * 120;
     return misturar(morro, pico, degrau(1700, 2700, r));
   };
+  const raioDe = (j: number) => 430 + (j / faixas) ** 1.2 * 3500;
+  const rumoDe = (i: number) => (((i + voltas) % voltas) / voltas) * TAU;
+  const altos = Array.from({ length: voltas }, (_, i) => Array.from({ length: faixas + 1 }, (_, j) => altura(rumoDe(i), raioDe(j))));
+  // Longe, um passo da malha é maior que o detalhe da pedra: sem a média com os vizinhos, a crista vira dente de serra.
+  const alisado = (i: number, j: number) => {
+    const em = (k: number) => altos[(i + k + voltas) % voltas]![j]!;
+    return misturar(em(0), [1, 6, 15, 20, 15, 6, 1].reduce((soma, peso, k) => soma + (peso / 64) * em(k - 3), 0), degrau(1700, 2000, raioDe(j)));
+  };
   for (let i = 0; i <= voltas; i++) {
-    const a = ((i % voltas) / voltas) * TAU;
+    const a = rumoDe(i);
     for (let j = 0; j <= faixas; j++) {
-      const r = 430 + (j / faixas) ** 1.2 * 3500;
-      posicoes.push(Math.cos(a) * r, altura(a, r), Math.sin(a) * r);
+      const r = raioDe(j);
+      posicoes.push(Math.cos(a) * r, alisado(i % voltas, j), Math.sin(a) * r);
     }
     if (i === voltas) continue;
     // Do longe para o perto: é a ordem em que um cobre o outro.

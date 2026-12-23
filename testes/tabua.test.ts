@@ -233,7 +233,9 @@ it('a serra do horizonte não tem fileira de dentes', () => {
   const dentes: number[] = [];
   for (let i = 4; i < alto.length; i++) {
     const sobe = [0, 1, 2, 3].map(k => alto[i - k]! - alto[i - k - 1]!);
-    if (sobe.every((d, k) => Math.abs(d) > 0.002 && (!k || d * sobe[k - 1]! < 0))) dentes.push(i);
+    // No horizonte baixo cada ponta se recorta contra o céu: três seguidas já são serrote.
+    const quantos = alto[i]! < 0.05 ? 3 : 4;
+    if (sobe.slice(0, quantos).every((d, k) => Math.abs(d) > 0.002 && (!k || d * sobe[k - 1]! < 0))) dentes.push(i);
   }
   expect(alto.length).toBeGreaterThan(400);
   expect(dentes).toEqual([]);
