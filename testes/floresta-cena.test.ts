@@ -196,7 +196,7 @@ describe('floresta: câmera e corpo na mina', () => {
 
   it('o galho que avisa está preso no tronco, e só se solta quando cai', () => {
     const mapa = new Mapa(1);
-    const quedas = [{ h: 12, a: 0.4, aviso: 0.5, velocidade: 0 }, { h: 9, a: -0.3, aviso: 0, velocidade: 6 }];
+    const quedas = [{ h: 12, a: 0.4, aviso: 0.5, velocidade: 0, lado: 1 }, { h: 9, a: -0.3, aviso: 0, velocidade: 6, lado: -1 }];
     const alto = new Alto(mapa, { tocos: [], quedas } as unknown as Escalada, new Proxy({}, { get: () => new Texture() }) as Texturas);
     alto.desenhar({ quedas } as unknown as Escalada, true, true, true);
     const [preso, solto] = alto.raiz.children.filter(o => o.name === 'galho_que_cai');
