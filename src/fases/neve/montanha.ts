@@ -440,7 +440,9 @@ export function criarCordilheira(): Mesh<BufferGeometry, ShaderMaterial> {
     const fio = fractal(x / 1300 + torce, z / 1300 - torce, 3, 301) * 1.9;
     const serra = Math.max(0, 1 - Math.sqrt(fio * fio + 0.035));
     const maior = 0.55 + 0.6 * degrau(-0.35, 0.6, ruido(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2, 302));
-    const pico = -170 + serra ** 1.35 * 830 * maior + fractal(x / 300, z / 300, 3, 303) * 120;
+    // Longe, a terceira oitava teria só dois passos da malha por onda: viraria dente de serra no horizonte.
+    const detalhe = misturar(fractal(x / 300, z / 300, 3, 303), fractal(x / 420, z / 420, 2, 303), degrau(2100, 2900, r));
+    const pico = -170 + serra ** 1.35 * 830 * maior + detalhe * 120;
     return misturar(morro, pico, degrau(1700, 2700, r));
   };
   for (let i = 0; i <= voltas; i++) {
