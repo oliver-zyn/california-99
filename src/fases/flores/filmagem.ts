@@ -48,6 +48,8 @@ export interface Cena {
   livrar(camera: Vector3): void;
   /** Até onde a câmera recua antes de um tronco. */
   livre: Livre;
+  /** Tira a câmera de dentro do tronco em que ele encosta. */
+  sairDoTronco(camera: Vector3): void;
 }
 
 /** Curva suave por valores marcados no tempo. */
@@ -166,14 +168,14 @@ export class Filmagem {
     camera.mirar({ posicao: this.#de, olhar: this.#para, campo: ATRAS.campo, taxa: Infinity }, dt);
   }
 
-  #corrida(camera: CameraJogo, { corpo, vel, rumo, livre }: Cena, dt: number): void {
+  #corrida(camera: CameraJogo, { corpo, vel, rumo, livre, sairDoTronco }: Cena, dt: number): void {
     const [atras, vista] = [this.#atras, this.#vista];
     if (this.#plano !== 'corrida') atras.cortar(corpo, rumo, ATRAS);
     this.#entrar(camera, 'corrida');
     const corre = degrau(CORRER, DISPARAR, Math.hypot(vel.x, vel.z));
     vista.distancia = ATRAS.distancia + 0.25 * corre;
     vista.campo = ATRAS.campo + 8 * corre;
-    atras.mirar(camera, corpo, rumo, vista, { taxa: 3.5, taxaDoRumo: 5.5, taxaDaAltura: 6, livre, chao: () => 0 }, dt);
+    atras.mirar(camera, corpo, rumo, vista, { taxa: 3.5, taxaDoRumo: 5.5, taxaDaAltura: 6, livre, livrar: sairDoTronco, chao: () => 0 }, dt);
     this.#campo = atras.vista.campo;
     this.#deAntes.copy(atras.posicao).sub(corpo);
     this.#paraAntes.copy(atras.mira).sub(corpo);

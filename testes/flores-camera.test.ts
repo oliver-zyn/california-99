@@ -1,12 +1,14 @@
 import { Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DIRIGIVEL, sortearCeu } from '../src/fases/flores/ceu';
 import { ABERTURA, OLHAR_NA_QUEDA, POUSO } from '../src/fases/flores/filmagem';
-import { sortearMata } from '../src/fases/flores/mata';
+import { Floresta, sortearMata } from '../src/fases/flores/mata';
 import { giroCurto } from '../src/motor/contas';
 import { filmar, paraADireita, rumoDaCamera } from './costas';
 
 const GRAU = Math.PI / 180;
+
+afterEach(() => void vi.restoreAllMocks());
 
 describe('câmera de quem joga nas flores', () => {
   it.each([1, 2, 3, 4, 5, 6, 7, 8])('fica atrás e acima na queda e nas costas na mata, sem corte nem tranco (semente %i)', async semente => {
@@ -65,8 +67,8 @@ describe('câmera de quem joga nas flores', () => {
       const onde = p.y > 20 ? 'queda' : 'mata';
       olhou[onde] = Math.max(olhou[onde], Math.abs(q.olhar.volta) / GRAU);
       const andou = paraADireita(q, antes);
-      // Já embalado para o lado que o comando pede: sem o vento que o leva à clareira, nem tronco ou tombo que o segure.
-      if (!q.cortou && seguidos > 40 && ((p.y > 170 && Math.abs(p.x - antes.x) > 0.02) || (p.y < 20 && Math.hypot(p.x - antes.x, p.z - antes.z) > 0.08))) {
+      // Já embalado para o lado que o comando pede: sem tronco ou tombo que o segure.
+      if (!q.cortou && seguidos > 40 && ((p.y > 20 && Math.abs(p.x - antes.x) > 0.02) || (p.y < 20 && Math.hypot(p.x - antes.x, p.z - antes.z) > 0.08))) {
         expect(andou * x, `${onde} em ${p.y.toFixed(0)} ${p.z.toFixed(0)}`).toBeGreaterThan(0);
         medidos[onde]++;
       }
@@ -112,18 +114,48 @@ describe('câmera de quem joga nas flores', () => {
   });
 });
 
+describe('câmera das flores com ele encostado num tronco', () => {
+  it.each([[5, 1], [6, -1]])('correndo só de lado, rente às árvores, ela não entra nelas nem perde ele do quadro (semente %i, lado %i)', async (semente, x) => {
+    let mata!: Floresta;
+    const { andar } = Floresta.prototype;
+    vi.spyOn(Floresta.prototype, 'andar').mockImplementation(function (this: Floresta, dt) {
+      mata = this;
+      andar.call(this, dt);
+    });
+    const { arvores } = sortearMata(semente);
+    const peito = new Vector3();
+    let [dentro, fora, medidos] = [0, 0, 0];
+    await filmar('flores', semente, q => {
+      q.placar.vida = 1;
+      if (q.personagem.raiz.position.y > 20) return;
+      const p = q.camera.three.position;
+      medidos++;
+      if (arvores.some((a, i) => !a.broto && mata.idade(i) > 1 && Math.hypot(a.x - p.x, a.z - p.z) < a.raio)) dentro++;
+      const { three } = q.camera;
+      peito.copy(q.personagem.raiz.position).y += 1.2;
+      three.updateMatrixWorld();
+      peito.project(three);
+      if (Math.abs(peito.x) * three.aspect > 4 / 3 || Math.abs(peito.y) > 1 || peito.z > 1) fora++;
+    }, { segundos: 42, volta: 4, comandos: ({ cinema, personagem }) => (cinema.ativa ? {} : personagem.raiz.position.y > 20 ? undefined : { x, y: 0 }) });
+    expect(medidos).toBeGreaterThan(600);
+    expect(dentro).toBe(0);
+    expect(fora).toBe(0);
+  });
+});
+
 describe('cinemáticas das flores', () => {
   /** Joga e conta quanto dura cada cinemática e o que ela custou. */
   const assistir = async (semente: number, pularEm = Infinity) => {
-    const cenas: { dura: number; altura: number }[] = [];
+    const cenas: { dura: number; altura: number; depois: Vector3 }[] = [];
     let [desde, gasto, ferido, tempo, vida] = [-1, 0, 0, 300, 1];
     const { estado, placar } = await filmar('flores', semente, ({ cinema, placar, quadro, personagem }) => {
-      if (cinema.ativa && desde < 0) [desde, tempo, vida] = [quadro, placar.tempo, placar.vida], cenas.push({ dura: 0, altura: personagem.raiz.position.y });
+      if (cinema.ativa && desde < 0) [desde, tempo, vida] = [quadro, placar.tempo, placar.vida], cenas.push({ dura: 0, altura: personagem.raiz.position.y, depois: new Vector3() });
       if (cinema.ativa) {
         gasto = Math.max(gasto, tempo - placar.tempo);
         ferido = Math.max(ferido, vida - placar.vida);
       } else if (desde >= 0) {
         cenas.at(-1)!.dura = (quadro - desde) / 60;
+        cenas.at(-1)!.depois.copy(personagem.raiz.position);
         desde = -1;
       }
     }, { tudo: true, volta: 4, comandos: ({ cinema }) => (cinema.ativa ? { pular: cinema.tempo > pularEm } : undefined) });
@@ -151,5 +183,8 @@ describe('cinemáticas das flores', () => {
     for (const { dura } of pulada.cenas.slice(0, 2)) expect(dura).toBeLessThan(0.7);
     expect(pulada.estado.fim).toBe('concluir');
     expect(Math.abs(pulada.placar.pontos - inteira.placar.pontos)).toBeLessThan(900);
+    const { x, y, z } = pulada.cenas[1]!.depois;
+    expect(y).toBeLessThan(0.3);
+    expect(Math.hypot(x, z)).toBeLessThan(1);
   });
 });

@@ -9,7 +9,7 @@ import { luzAmbiente, Sol } from '../../motor/luz';
 import type { Contato } from '../../motor/painel/instrumentos';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Campo, TOQUES } from './campo';
-import type { Livre } from '../floresta/camera';
+import { type Livre, sairDoTronco } from '../floresta/camera';
 import { criarCavalo } from './cavalo';
 import { ALCANCE_DO_BANDO, ALCANCE_DO_CAVALO, criarAviao, criarDirigivel, DIRIGIVEL, livre, NEVOA, Nuvens, Passaros, type Perigo, RAIO_DO_POCO, Riscos, sortearCeu, TOPO } from './ceu';
 import { ABERTURA, CORRER, DEITADO, DISPARAR, Filmagem, FREADA, MERGULHO, type Momento, NA_ESTRELA, NO_AR, OLHAR_NA_QUEDA, POUSO, QUEDA } from './filmagem';
@@ -28,8 +28,8 @@ const BREU = '#030a05';
 const PARA_O_LADO = 17;
 /** Altura em que ele deixa de comandar e começa a cinemática do pouso. */
 const FLORADA = 46;
-/** Entre estas alturas o vento junta quem cai no meio da clareira. */
-const FUNIL = { de: 170, ate: FLORADA + 10 };
+/** A quantos metros do meio da clareira ele começa a cena do pouso, no máximo. */
+const NA_CLAREIRA = 3;
 /** Centro do corpo, medido da origem do personagem: de barriga para baixo no ar e de costas, caído. */
 const DE_BRUCOS = new Vector3(0, 0.97, 0);
 const DE_COSTAS = new Vector3(0, 0.16, -0.21);
@@ -218,9 +218,8 @@ export default function flores(ctx: Contexto): Fase {
     const alvo = entrada.segurando('especial') ? MERGULHO : entrada.segurando('pular') ? FREADA : QUEDA;
     desce = aproximar(desce, alvo, 1.6, dt);
     const r = Math.hypot(posicao.x, posicao.z);
-    const cabe = misturar(RAIO_DO_POCO, 3, degrau(FUNIL.de, FUNIL.ate, posicao.y));
-    if (r > cabe) {
-      const volta = (r - cabe) * 5 * dt;
+    if (r > RAIO_DO_POCO) {
+      const volta = (r - RAIO_DO_POCO) * 5 * dt;
       vel.x -= (posicao.x / r) * volta * 3;
       vel.z -= (posicao.z / r) * volta * 3;
     }
@@ -286,6 +285,10 @@ export default function flores(ctx: Contexto): Fase {
     momento = 'pouso';
     tempo = 0;
     rodopio = girado = 0;
+    // O corte da cena esconde a ida para o meio da clareira: daqui de cima o campo é igual por toda parte.
+    const cabe = Math.min(1, NA_CLAREIRA / (Math.hypot(posicao.x, posicao.z) || 1));
+    posicao.x *= cabe;
+    posicao.z *= cabe;
     pouso.de.copy(posicao);
     virarDeCostas();
     som.tocar('florada');
@@ -638,6 +641,11 @@ export default function flores(ctx: Contexto): Fase {
     }
   }
 
+  /** O corpo para a uns 30 cm da casca: há lugar entre os dois. */
+  function livrarDosTroncos(c: Vector3): void {
+    for (const [k, a] of mata.arvores.entries()) if (floresta.idade(k) >= 0) sairDoTronco(c, a.x, a.z, a.raio + 0.12);
+  }
+
   /** Tronco entre a câmera e ele: até onde dá para recuar. */
   const semTronco: Livre = (de, ate) => {
     const perto = mata.arvores.filter((a, k) => Math.hypot(a.x - de.x, a.z - de.z) < 5 && floresta.idade(k) >= 0);
@@ -888,7 +896,7 @@ export default function flores(ctx: Contexto): Fase {
       }
       alerta.material.opacity = clareia * 0.8;
       velVista.lerpVectors(velAntes, vel, alfa);
-      filmagem.filmar(camera, { momento, tempo: noDesenho(tempo, alfa), corpo: visto, vel: velVista, desce: misturar(desceAntes, desce, alfa), rumo: rumoVisto, ultima: mata.ultima, livrar, livre: semTronco }, dt);
+      filmagem.filmar(camera, { momento, tempo: noDesenho(tempo, alfa), corpo: visto, vel: velVista, desce: misturar(desceAntes, desce, alfa), rumo: rumoVisto, ultima: mata.ultima, livrar, livre: semTronco, sairDoTronco: livrarDosTroncos }, dt);
       iluminar(dt);
       petalas.atualizar(dt, sombra, camera.three.position);
       foco.value.copy(visto).y += chao ? 1.05 : 0.1;
