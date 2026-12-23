@@ -813,6 +813,13 @@ export default function ponte(ctx: Contexto): Fase {
       rebatedor.position.copy(c);
       rebatedor.position.y += 0.6;
       rebatedor.intensity = (7 + (pousado < CLOSE ? 4 * degrau(0, 0.5, pousado) : 0)) * contraOSol;
+      const passa = momento === 'teto' ? noDesenho(tempo, alfa) - CORTE_DO_TETO : -1;
+      if (passa > 0) {
+        // O conversível passa na sombra do baú: a luz entra na cabine por cima, até ele sair para o sol.
+        const { x, y, z } = conversivel.position;
+        rebatedor.position.set(x - (c.x - x) * 0.25, y + 2.6, z + 0.5);
+        rebatedor.intensity = 6 * (1 - degrau(0.4, 1, passa));
+      }
       mar.position.set(c.x, MAR, c.z);
       const agua = mar.material.uniforms;
       agua['tempo']!.value += dt;
