@@ -734,6 +734,7 @@ export default function floresta(ctx: Contexto): Fase {
 
   const lugarDoCarro = new Vector3();
   const agoraDoCarro = new Quaternion();
+  let noSalto = 0;
 
   /** Num salto a câmera não sobe pela pedra: o teto é o do trecho em que ela está. No salão do vão há folga. */
   const tetoEm = (s: number): number =>
@@ -754,7 +755,9 @@ export default function floresta(ctx: Contexto): Fase {
     // Presa à altura do trilho embaixo dela: vê por baixo das escoras, e a tábua de trás do carrinho tapa as pernas dele.
     // Na subida ela vai mais alto, senão a tábua taparia tudo.
     const embaixo = trilho.em(c.s - vista.distancia, carrinho.ramo).posicao.y;
-    const noTrilho = limitar(lugarDoCarro.y - 0.1, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
+    // No ar o carrinho embica, e a traseira taparia ele inteiro: a câmera sobe o que o teto deixa.
+    noSalto = aproximar(noSalto, momento === 'mina' ? Math.min(1.5, carrinho.altura) : 0, 6, dt);
+    const noTrilho = limitar(lugarDoCarro.y - 0.1 + noSalto, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
     tela.mirar(camera, visto, adiante, vista, { base: noTrilho, livre: livreNaMina, gira: momento === 'mina' ? 1 : 0, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
   }
 

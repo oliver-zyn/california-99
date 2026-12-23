@@ -62,6 +62,18 @@ describe('câmera de quem joga na floresta', () => {
     expect(salta).toBeLessThan(0.45);
   });
 
+  it.each([1, 2, 3])('no salto da mina ela sobe com o carrinho, para a traseira não tapar ele (semente %i)', async semente => {
+    const visto = espiar();
+    const { vao } = new Mapa(semente).trilho;
+    const altura: number[] = [];
+    await filmar('floresta', semente, ({ camera, personagem }) => {
+      // Embicado, o carrinho esconde quem está menos de dois metros abaixo dela.
+      if (visto.momento === 'mina' && visto.s > vao + 7 && visto.s < vao + 22) altura.push(camera.three.position.y - personagem.raiz.position.y);
+    });
+    expect(altura.length).toBeGreaterThan(20);
+    expect(Math.min(...altura)).toBeGreaterThan(2.2);
+  });
+
   it('num quadro sem tempo, como na pausa, a câmera encolhida não volta para dentro do tronco', () => {
     const [tela, camera, alvo] = [new Perseguidora(), new CameraJogo(), new Vector3()];
     const livre = () => 0.5;
