@@ -6,12 +6,12 @@ import { abrirKit, Montagem, type Pecas } from './kit';
 import { criarHalos, type Neon } from './luzes';
 import { ANDAIME, CRUZAMENTOS, FIM, inicioDoQuarteirao, type Mapa, MARCOS, MARQUISES, MEIO_FIO, PAREDE, QUARTEIRAO, QUARTEIROES, RUA, VAO } from './mapa';
 import { pintarReflexo, vestirKit } from './materiais';
+import { ALTURA_DO_ANDAR, ANDARES, type Andares, centroDaTransversal, fachada, fecharTransversal, LOJAS, LONGE_DA_TRANSVERSAL, SO_DE_PERTO, TERREO, TINTAS } from './transversal';
 
 /** Baixo e à esquerda da tela, de frente para quem corre. */
 export const SOL = new Vector3(0.21, 0.27, 0.93).normalize();
 
 const VAO_DA_LOJA = 8;
-const TERREO = 4.55;
 /** A avenida, do meio-fio de cá ao de lá. */
 const DE = MEIO_FIO + 0.28;
 const ATE = 17.8;
@@ -21,20 +21,8 @@ const [ANTES, DEPOIS] = [1, 2];
 /** Até onde se vê o miolo das vitrines, em metros. */
 const LONGE_DA_VITRINE = 75;
 
-const LOJAS = [
-  'loja_roupa', 'loja_rosquinha', 'loja_perucas', 'loja_discos', 'loja_penhor', 'loja_mapas', 'loja_cafe', 'loja_jeans', 'loja_hotel', 'loja_livros', 'loja_fotos', 'loja_bebidas',
-  'loja_vestidos', 'loja_moda',
-];
 /** Lojas que os momentos marcantes pedem, pelo Z do meio delas. */
 const LOJA_CERTA = new Map([[MARCOS.rosquinha - 2, 'loja_rosquinha'], [FIM - 8, 'loja_vestidos'], [FIM, 'loja_moda'], [MARCOS.agentes + 10, 'loja_moda']]);
-const ANDARES = ['andar_tijolo', 'andar_claro', 'andar_azul', 'andar_escuro'] as const;
-const ALTURA_DO_ANDAR = { andar_tijolo: 3.6, andar_claro: 3.6, andar_azul: 3.4, andar_escuro: 3.6 };
-const TINTAS = {
-  andar_tijolo: ['#ffffff', '#e8c8b0', '#c8a0a0'],
-  andar_claro: ['#ffffff', '#f4d8c0', '#d8e0d0', '#f0c8b8'],
-  andar_azul: ['#ffffff', '#e0c8f0', '#f0e0d0', '#c8e8e0'],
-  andar_escuro: ['#ffffff', '#f0c8b0', '#c8d0f0'],
-};
 const PINTURAS = ['#c8202a', '#1f3f9a', '#e9e6de', '#17181c', '#8a9098', '#2f6a4a', '#d87a1c', '#5a1a3a', '#4aa0c8', '#b8a888'];
 const CARROS = ['carro_0', 'carro_1', 'carro_2', 'taxi', 'van'] as const;
 const NEONS = ['neon_vertical', 'neon_flamingo', 'neon_rosquinha', 'neon_palmeira'];
@@ -88,6 +76,7 @@ export class Rua {
   readonly #avenida: CarroNaAvenida[] = [];
   readonly #troncos: { x: number; z: number; raio: number }[] = [];
   readonly #neons: Neon[] = [];
+  readonly #transversais: { grupo: Group; z: number }[] = [];
 
   async carregar(mapa: Mapa, semente: number): Promise<void> {
     this.preenchimento.position.set(1.2, 0.1, -0.7);
@@ -102,19 +91,32 @@ export class Rua {
       this.#quarteirao(m, q, s);
       this.#outroLado(m, q, s);
       this.#cruzamento(m, q);
+      // Depois do último quarteirão jogado já não há quem chegue perto.
+      if (q < QUARTEIROES) this.#fecharTransversal(q, semente);
     }
     this.#chao(m, s);
     this.#mobiliar(m, mapa, s);
     this.#longe(m, s);
     for (const malha of m.fundir(this.#materiais)) {
       const solida = !['vidro', 'luz', 'mato', 'vitrine', 'cartaz_luz', 'letreiro_luz'].includes(malha.name);
-      malha.castShadow = solida && !['chao', 'asfalto', 'estrela'].includes(malha.name);
+      malha.castShadow = solida && !['chao', 'asfalto', 'estrela', 'cartaz'].includes(malha.name);
       malha.receiveShadow = solida;
       if (malha.name === 'vidro' || malha.name === 'vitrine') this.#vitrines.push(malha);
       this.raiz.add(malha);
     }
-    this.raiz.add(criarHalos(this.#neons));
+    this.raiz.add(...this.#morrosDosLados(), criarHalos(this.#neons));
     this.#transito(s);
+  }
+
+  #fecharTransversal(q: number, semente: number): void {
+    const materiais = new Map([...this.#materiais].filter(([nome]) => !SO_DE_PERTO.includes(nome)));
+    for (const braco of fecharTransversal(() => new Montagem(this.#pecas, 10_000), q, new Sorteio(semente * 131 + q))) {
+      const grupo = new Group();
+      grupo.add(...braco.fundir(materiais));
+      for (const malha of grupo.children) malha.receiveShadow = true;
+      this.#transversais.push({ grupo, z: centroDaTransversal(q) });
+      this.raiz.add(grupo);
+    }
   }
 
   /** Só desta rua: o estúdio veste o mesmo kit com outra luz. */
@@ -177,7 +179,9 @@ export class Rua {
     let pisos = 1;
     let tinta = '#ffffff';
     let resta = 0;
-    for (let i = 0; i < QUARTEIRAO / VAO_DA_LOJA; i++) {
+    const pontas: Andares[] = [];
+    const vaos = QUARTEIRAO / VAO_DA_LOJA;
+    for (let i = 0; i < vaos; i++) {
       const z = z0 + VAO_DA_LOJA * (i + 0.5);
       let loja = s.escolher(LOJAS);
       while (loja === antes || loja === antesDela) loja = s.escolher(LOJAS);
@@ -195,7 +199,10 @@ export class Rua {
       for (let p = 0; p < pisos; p++) m.por(andar, PAREDE, TERREO + p * alto, z, 0, 1, tinta);
       const topo = TERREO + pisos * alto;
       m.por(pisos % 2 ? 'cimalha' : 'cimalha2', PAREDE, topo, z);
-      m.caixa('reboco', [PAREDE - 7.2, (TERREO + topo + 0.6) / 2, z], [13.6, topo + 0.6 - TERREO, VAO_DA_LOJA], '#8d8494');
+      // Nas pontas o corpo recua, para as janelas da esquina ficarem à frente dele.
+      const recuo = i === 0 ? 0.4 : i === vaos - 1 ? -0.4 : 0;
+      m.caixa('reboco', [PAREDE - 7.2, (TERREO + topo + 0.6) / 2, z + recuo / 2], [13.6, topo + 0.6 - TERREO, VAO_DA_LOJA - Math.abs(recuo)], '#8d8494');
+      if (recuo) pontas.push({ andar, pisos, tinta });
       // Uma sim, uma não: néon ou toldos em bolha na divisa das lojas. Perto da marquise manda o letreiro dela.
       const divisa = z + VAO_DA_LOJA / 2;
       if (MARQUISES.some(([onde]) => Math.abs(onde - divisa) < 9)) continue;
@@ -209,9 +216,8 @@ export class Rua {
         this.#acender({ x: PAREDE + 1, y, z: divisa, largura: 4.2, altura: k ? 4.2 : 6.5, cor: BRILHO_DO_NEON[k]!, forca: 0.42 });
       }
     }
-    // Fundos e empenas do térreo, que aparecem nas esquinas.
-    m.caixa('reboco', [PAREDE - 8, TERREO / 2, z0 + QUARTEIRAO / 2], [12, TERREO, QUARTEIRAO - 0.7], '#7d7484');
-    for (const z of [z0 + 0.15, z0 + QUARTEIRAO - 0.15]) m.caixa('tijolo', [PAREDE - 7, TERREO / 2 - 0.1, z], [13.9, TERREO + 0.2, 0.3], '#9a6a5a', 0.5);
+    m.caixa('reboco', [PAREDE - 8, TERREO / 2, z0 + QUARTEIRAO / 2], [12, TERREO, QUARTEIRAO - 1.6], '#7d7484');
+    this.#esquinas(m, PAREDE, -14, [z0, z0 + QUARTEIRAO], pontas, q);
     for (const [z, desenho] of MARQUISES) {
       if (z < z0 || z > z0 + QUARTEIRAO) continue;
       m.por(`marquise_${desenho}`, PAREDE, MARQUISE, z);
@@ -225,7 +231,9 @@ export class Rua {
   #outroLado(m: Montagem, q: number, s: Sorteio): void {
     const z0 = inicioDoQuarteirao(q);
     let antes = '';
-    for (let i = 0; i < QUARTEIRAO / VAO_DA_LOJA; i++) {
+    const pontas: Andares[] = [];
+    const vaos = QUARTEIRAO / VAO_DA_LOJA;
+    for (let i = 0; i < vaos; i++) {
       const z = z0 + VAO_DA_LOJA * (i + 0.5);
       const loja = s.escolher(LOJAS.filter(l => l !== antes));
       antes = loja;
@@ -233,12 +241,27 @@ export class Rua {
       const andar = s.escolher(ANDARES);
       const pisos = s.escolher([2, 3, 4, 4, 5]);
       const alto = ALTURA_DO_ANDAR[andar];
-      for (let p = 0; p < pisos; p++) m.por(andar, OUTRA_FACHADA, TERREO + p * alto, z, Math.PI, 1, s.escolher(TINTAS[andar]));
+      let tinta = '';
+      for (let p = 0; p < pisos; p++) m.por(andar, OUTRA_FACHADA, TERREO + p * alto, z, Math.PI, 1, (tinta = s.escolher(TINTAS[andar])));
       const topo = TERREO + pisos * alto;
       m.por('cimalha', OUTRA_FACHADA, topo, z, Math.PI);
-      m.caixa('reboco', [OUTRA_FACHADA + 7.2, (topo + 0.6) / 2, z], [11.4, topo + 0.6, VAO_DA_LOJA - 0.02], '#847c90');
+      const recuo = i === 0 ? 0.8 : i === vaos - 1 ? -0.8 : 0;
+      m.caixa('reboco', [OUTRA_FACHADA + 7.2, (topo + 0.6) / 2, z + recuo / 2], [11.4, topo + 0.6, VAO_DA_LOJA - 0.02 - Math.abs(recuo)], '#847c90');
+      if (recuo) pontas.push({ andar, pisos, tinta });
       if (i % 3 === 1) m.por(NEONS[i % 4]!, OUTRA_FACHADA - 0.1, 6.4, z + 3.9, Math.PI, 1.25);
       if (i % 2 === 0) m.por(`palmeira_${i % 3}`, ATE + 1.3, 0, z, s.valor() * 6);
+    }
+    this.#esquinas(m, OUTRA_FACHADA, 13, [z0, z0 + QUARTEIRAO], pontas, q);
+  }
+
+  /** As laterais do quarteirão, que dão para a transversal: duas lojas e os andares da ponta em cada uma. */
+  #esquinas(m: Montagem, x: number, fundo: number, [de, ate]: readonly [number, number], pontas: readonly Andares[], q: number): void {
+    const largura = Math.abs(fundo) / 2;
+    for (const [lado, z] of [de, ate].entries()) {
+      for (const k of [0, 1]) {
+        const loja = LOJAS[(q * 4 + lado * 2 + k + (fundo > 0 ? 7 : 3) + LOJAS.length) % LOJAS.length]!;
+        fachada(m, loja, pontas[lado]!, x + Math.sign(fundo) * largura * (k + 0.5), z, lado ? -Math.PI / 2 : Math.PI / 2, largura);
+      }
     }
   }
 
@@ -305,6 +328,13 @@ export class Rua {
     m.por('cupula', -34, 4, 146).por('colinas', 0, -4, FIM + 205).por('colinas', 0, -6, -VAO - 95, Math.PI);
   }
 
+  /** Morros no fundo das transversais, sem o letreiro: ele é só o do fim da rua. */
+  #morrosDosLados(): Mesh[] {
+    const m = new Montagem(this.#pecas, 10_000);
+    for (const lado of [-1, 1]) m.por('colinas', lado * 120, -6, FIM / 2, (lado * Math.PI) / 2);
+    return m.fundir(new Map([['mato', this.#materiais.get('mato')!]]));
+  }
+
   #molde(tipo: string, cor: string): Mesh[] {
     const chave = `${tipo}|${cor}`;
     let molde = this.#moldes.get(chave);
@@ -365,6 +395,7 @@ export class Rua {
   }
 
   desenhar(olho: Vector3, tempo: number): void {
+    for (const t of this.#transversais) t.grupo.visible = Math.abs(t.z - olho.z) < LONGE_DA_TRANSVERSAL;
     const volta = 250;
     for (const c of this.#avenida) {
       const z = ((((c.fase + c.rapidez * tempo - olho.z + 40) % volta) + volta) % volta) - 40;
