@@ -101,7 +101,7 @@ export class Planos {
       case 'corrida': {
         if (submerso) return por('fundo', noFundo(carro));
         if (noAr && s > RIO - 6 && s < RIO + 12) return por('agua', NA_AGUA);
-        // A lente fica pouco atrás do meio do carro: ali o chão já tem de ter acabado.
+        // Logo atrás do carro o chão já tem de ter acabado; mais para trás, onde fica a lente, `#caber` a levanta.
         const folga = carro.posicao.y - Math.max(this.pista.chao(s - 1, carro.lugar.u), this.pista.chao(s - 2.6, carro.lugar.u));
         const reto = Math.abs(giroCurto(this.pista.rumo(s), carro.rumo)) < 0.3;
         // O voo precisa durar o bastante para a câmera recuar e subir.

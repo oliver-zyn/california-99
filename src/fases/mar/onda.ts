@@ -198,10 +198,10 @@ const uniformes = {
   ceuBaixo: { value: new Color('#a9b8f8') },
   /** `d`, posição na curva, força e inclinação da esteira de quem surfa. */
   esteira: { value: [0, 0, 0, 0] },
-  /** O mesmo lugar das barbatanas que cortam a face: posição na curva, `d` e força da espuma em volta. */
   /** Meio do tubarão e para onde ele aponta: os tufos de espuma se desfazem antes de tocar nele. */
   tubarao: { value: new Vector3() },
   eixoDoTubarao: { value: new Vector3(0, 0, 1) },
+  /** O mesmo lugar das barbatanas que cortam a face: posição na curva, `d` e força da espuma em volta. */
   cortes: { value: Array.from({ length: CORTES_NA_AGUA }, () => new Vector3()) },
 };
 export const mundoDaOnda = uniformes;
