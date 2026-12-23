@@ -331,7 +331,9 @@ export function tufoDeCristais(semente: number, comprido: number): BufferGeometr
     partes.push(mergeGeometries([corpo, ponta]).rotateX(Math.PI / 2).rotateX(tombaX).rotateY(tombaY).translate(x, y, 0));
   };
   lasca(0.78, comprido - 1.6, 0, 0, 0, 0);
-  for (let i = 0; i < 9; i++) lasca(s.entre(0.24, 0.52), comprido * s.entre(0.3, 0.72), s.entre(-0.9, 0.9), s.entre(-0.8, 0.8), s.entre(-0.3, 0.3), s.entre(-0.3, 0.3));
+  // Num tufo comprido a lasca aberta sairia do volume que bate.
+  const abre = Math.min(0.3, 1.1 / comprido);
+  for (let i = 0; i < 9; i++) lasca(s.entre(0.24, 0.52), comprido * s.entre(0.3, 0.72), s.entre(-0.9, 0.9), s.entre(-0.8, 0.8), s.entre(-abre, abre), s.entre(-abre, abre));
   const g = mergeGeometries(partes).toNonIndexed();
   g.deleteAttribute('uv');
   g.computeVertexNormals();
