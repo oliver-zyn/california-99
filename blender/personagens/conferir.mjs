@@ -838,8 +838,8 @@ test('na seleção, os quatro juntos não encostam um no outro', () => {
 const panos = (nome) => pecas[nome].filter((p) => p.nome === 'calca' || p.nome === 'cueca')
 
 test('o cós cobre o começo das nádegas, atrás e dos lados', () => {
-  // Acima disto, a linha do meio das costas já é só a da coluna.
-  const LIMITE = 1.035
+  // O sulco vai sumindo na coluna entre 1,04 e 1,07 m. Em MILO a borda é a da cueca, mais baixa que a das calças.
+  const LIMITES = { ray: 1.05, dutch: 1.05, buck: 1.05, milo: 1.035 }
   for (const nome of NOMES) {
     // A borda de cima do pano em cada fatia de 15 graus, de um lado ao outro por trás.
     const borda = new Array(12).fill(0)
@@ -852,7 +852,7 @@ test('o cós cobre o começo das nádegas, atrás e dos lados', () => {
       }
     }
     const baixo = Math.min(...borda)
-    assert.ok(baixo >= LIMITE, `${nome}: o cós desce até ${baixo.toFixed(3)} m, abaixo de ${LIMITE}`)
+    assert.ok(baixo >= LIMITES[nome], `${nome}: o cós desce até ${baixo.toFixed(3)} m, abaixo de ${LIMITES[nome]}`)
   }
 })
 
