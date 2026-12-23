@@ -139,6 +139,22 @@ describe('olhar do jogador', () => {
     expect(olhar.volta).toBe(0);
   });
 
+  it('gesto muito rápido gira o mesmo a 60, 144 e 240 Hz', () => {
+    // 1800 pixels em 0,1 s, num aviso por quadro; o começo de todo gesto é mais lento.
+    const giros = [60, 144, 240].map(hz => {
+      const olhar = Object.assign(criar(), { sensibilidade: 0 });
+      const n = Math.round(0.1 * hz);
+      const onde = (i: number) => 1800 * (i / n) ** 2;
+      let i = 0;
+      passar(olhar, 0.4, hz, () => {
+        if (i < n) olhar.mexer(onde(i + 1) - onde(i++), 0);
+      });
+      return olhar.volta * GRAU;
+    });
+    expect(giros[0]!).toBeLessThan(-50);
+    for (const giro of giros) expect(giro).toBeCloseTo(giros[0]!, 1);
+  });
+
   it('mouse para a direita olha para a direita, na mesma distância do personagem', () => {
     const olhar = criar();
     olhar.mexer(200, 0);

@@ -23,8 +23,10 @@ const PRESSA = 45;
 /** Segundos parado antes de a câmera voltar. O mouse espera mais: ninguém o "solta" como a um analógico. */
 const ESPERA = { mouse: 0.85, alavanca: 0.35 };
 const VOLTA = 1.5;
-/** O navegador às vezes conta um salto de centenas de pixels ao capturar o ponteiro. */
+/** O navegador às vezes inventa um salto de centenas de pixels, sozinho no meio de avisos pequenos. */
 const ABSURDO = 400;
+/** Depois de um aviso assim, um grande é gesto rápido de verdade. */
+const EMBALADO = 100;
 
 /**
  * O giro que o jogador dá na câmera, por cima da câmera da fase. O motor junta o mouse e o analógico direito e chama
@@ -50,6 +52,8 @@ export class Olhar {
   /** Segundos que faltam para começar a voltar. */
   #espera = 0;
   #voltando = false;
+  /** Pixels do último aviso do mouse. */
+  #aviso = 0;
 
   get ativo(): boolean {
     return this.limites !== null;
@@ -57,7 +61,10 @@ export class Olhar {
 
   /** Pixels que o mouse andou: positivo para a direita e para baixo. */
   mexer(x: number, y: number): void {
-    if (!this.solto || Math.abs(x) > ABSURDO || Math.abs(y) > ABSURDO) return;
+    const tamanho = Math.hypot(x, y);
+    const salto = tamanho > ABSURDO && this.#aviso < EMBALADO;
+    this.#aviso = salto ? 0 : tamanho;
+    if (!this.solto || salto) return;
     this.#pixels.x += x;
     this.#pixels.y += y;
   }
