@@ -277,7 +277,7 @@ export default function estudio(ctx: Contexto): Fase {
   /** O salto da cancela vira cinemática, uma vez só: a placa e os guardas chegando. */
   function verOSalto(): void {
     const { x, y, z } = jogador.posicao;
-    if (saltou || !jogador.noAr || jogador.estado !== 'livre' || y < 0.5 || z < CANCELA - 1.2 || z > CANCELA + 0.6 || Math.abs(x) > 2.6) return;
+    if (saltou || !jogador.noAr || jogador.estado !== 'livre' || y < 0.5 || z < CANCELA + 0.3 || z > CANCELA + 1.6 || Math.abs(x) > 2.6) return;
     saltou = true;
     momento = 'salto';
     jogador.protegido = Infinity;
