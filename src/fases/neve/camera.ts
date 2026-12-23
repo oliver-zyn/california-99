@@ -45,6 +45,7 @@ export class Perseguidora {
       chao,
       velocidadeY = 0,
       folga = 0.55,
+      forro,
     }: {
       taxa?: number;
       rolagem?: number;
@@ -52,6 +53,8 @@ export class Perseguidora {
       velocidadeY?: number;
       /** Altura mínima da lente acima da neve. */
       folga?: number;
+      /** Até onde a lente pode subir, debaixo de um teto. */
+      forro?: (x: number, z: number) => number;
     },
     dt: number,
   ): void {
@@ -78,6 +81,7 @@ export class Perseguidora {
       p.y += this.#livre;
       p.y = Math.max(p.y, chao(p.x, p.z) + folga * 0.75);
     }
+    if (forro) p.y = Math.min(p.y, forro(p.x, p.z));
     this.#olhar.copy(alvo);
     this.#olhar.y += v.mira;
     // Mirar à esquerda do jogador põe o jogador à direita, longe do painel.

@@ -1,4 +1,4 @@
-import { Color, Fog, type Group, PointLight, Quaternion, Vector3 } from 'three';
+import { Color, Fog, type Group, type Mesh, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
@@ -11,15 +11,18 @@ import { Sorteio } from '../../motor/sorteio';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Borrifo } from './borrifo';
 import { Perseguidora, type Plano, planoEm, type Vista, vistaDaDescida } from './camera';
-import { desfazer, materialDaMontanha, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
+import { desfazer, materialDaMontanha, pararFlocos, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
 import { criarArcos, criarBalizas, criarCordilheira, criarMorros, criarPedras, criarPinheiros, criarTerreno } from './montanha';
 import { corredorEm, criarColisores, type Obstaculo, type Percurso, sortearPercurso } from './percurso';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from './prancha';
 import { CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from './relevo';
+import { criarPrancha, enterrada } from './tabua';
 import {
+  alturaDaAbobada,
   ALTURA_DA_ESCOTILHA,
+  BOCA,
+  chapaDoTanque,
   criarCarreta,
-  criarPrancha,
   criarVale,
   ESCOTILHAS,
   pontoDoTeto,
@@ -47,6 +50,12 @@ const PLANO_MINIMO = 0.27;
 /** Quase a prumo: de mais longe, a parede da fenda taparia o corpo. */
 const VISTA_DO_BURACO: Vista = { volta: 1.5, distancia: 1.1, altura: 4.5, mira: 0.3, desvio: 0.2, campo: 62 };
 const RAIO_DO_CORPO = 0.42;
+/** Vão entre a sola e a neve ou a chapa, para uma não riscar a outra. */
+const FOLGA_DA_SOLA = 0.012;
+/** No pouso de bico e rolando, a ponta chega bem antes do meio: é o corpo que sobe, não ela que entra na neve. */
+const SUBIDA_DA_SOLA = 0.8;
+/** Junto da fenda, mais que isto é a parede ao lado, não chão embaixo da prancha. */
+const SUBIDA_NA_FENDA = 0.4;
 const FORCA_DO_SOL = 0.92;
 /** De lado o sol pega a pista de raspão: mais forte, para a neve ficar branca e a encosta estourar. */
 const FORCA_DE_LADO = 1.24;
@@ -87,7 +96,7 @@ export default function neve(ctx: Contexto): Fase {
   const malha = new Malha((x, z) => alturaVista(x, z));
   // Um de cada vez aceso: a troca acontece num corte de câmera.
   const [solDeLado, solDaCrista, solDoVale] = ([SOL_DE_LADO, SOL, SOL_DO_VALE] as const).map(
-    direcao => new Sol({ direcao, sombra: 80, forca: FORCA_DO_SOL, cor: '#fff4e2' }),
+    direcao => new Sol({ direcao, sombra: 80, resolucao: 4096, forca: FORCA_DO_SOL, cor: '#fff4e2' }),
   ) as [Sol, Sol, Sol];
   let sol = solDeLado;
   const ambiente = luzAmbiente('#5a6494', 0.3);
@@ -102,6 +111,9 @@ export default function neve(ctx: Contexto): Fase {
   let cordilheira: ReturnType<typeof criarCordilheira>;
   let carreta: Group;
   let rastro: Rastro;
+  let tabua: Mesh;
+  /** O que o túnel esconde: do lado de dentro só existem ele, a estrada e a carreta. */
+  const deFora: Object3D[] = [];
   let sons: Record<'vento' | 'neve' | 'motor', ReturnType<typeof som.continuo>>;
 
   let momento: Momento = 'abertura';
@@ -386,7 +398,15 @@ export default function neve(ctx: Contexto): Fase {
       ao.set(Math.sin(rumoVisto), 0, Math.cos(rumoVisto));
       paraFora.set(Math.cos(prancha.rumo) * lado, 0, -Math.sin(prancha.rumo) * lado);
       if (rapidez > 4) borrifo.leque(p, prancha.velocidade, ao, paraFora, raspa * 0.85, emissao);
-      rastro.marcar(p, prancha.rumo, 0.15 + freando * 0.3, limitar(0.55 + raspa * 0.45, 0, 1), (x, z) => relevo.altura(x, z));
+      // O pó nasce na cauda, não debaixo dos pés. `agora` ainda é o passo anterior: é ali que ela está desenhada.
+      const cauda = agora.posicao;
+      const atras = 0.14 + 0.66 * Math.abs(Math.cos(rumoVisto - prancha.rumo));
+      v.set(cauda.x - Math.sin(prancha.rumo) * atras, 0, cauda.z - Math.cos(prancha.rumo) * atras);
+      v.y = relevo.altura(v.x, v.z);
+      borrifo.po(v, prancha.velocidade, rapidez * (1 - Math.min(1, raspa)), emissao);
+      // O sulco começa debaixo dela, senão sobra um vão entre os dois.
+      v.set(cauda.x, 0, cauda.z);
+      rastro.marcar(v, prancha.rumo, 0.15 + freando * 0.3, limitar(0.55 + raspa * 0.45, 0, 1), (x, z) => relevo.altura(x, z));
       if (protegido < 0) voltarEm(p.z - 16);
     }
     if (noAr) voltarParaPista(dt);
@@ -628,6 +648,8 @@ export default function neve(ctx: Contexto): Fase {
     const forca = Math.max(0.14, solAqui);
     sol.intensity = (sol === solDeLado ? FORCA_DE_LADO : FORCA_DO_SOL) * Math.PI * (sol === solDoVale ? misturar(1, 0.3, noTunel) : forca);
     solDoVale.color.set('#fff4e2').lerp(cor.set('#ff9a3c'), noTunel);
+    // No vale a única luz é a do tubo: a sombra fica quase preta.
+    ambiente.intensity = Math.PI * misturar(0.3, 0.13, degrau(PENHASCO + 70, PENHASCO + 125, z));
     // O sulco não recebe luz: escurece junto com o lugar.
     rastro.material.color.setScalar(misturar(0.3, 1, solAqui));
     desfazer.value = sol === solDoVale ? 1 : 1 / forca;
@@ -688,13 +710,13 @@ export default function neve(ctx: Contexto): Fase {
       const passeio = Math.sin(tempo * 0.85) * (1 - noTunel);
       const vista: Vista = {
         volta: passeio * 0.62,
-        distancia: 3.15 + passeio * 0.35,
-        altura: 1.1 - Math.abs(passeio) * 0.35 + noTunel * 0.2,
-        mira: 0.72,
-        desvio: 0.75,
+        distancia: 2.25 + passeio * 0.2,
+        altura: 0.95 - Math.abs(passeio) * 0.3 + noTunel * 0.1,
+        mira: 0.68,
+        desvio: 0.42,
         campo: 62,
       };
-      return tela.mirar(camera, visto, 0, vista, { taxa: 4 }, dt);
+      return tela.mirar(camera, visto, 0, vista, { taxa: 4, forro: forroDoTunel }, dt);
     }
     if (momento === 'queda') {
       // Na beira, de lado e de perto; depois de cima, com a estrada crescendo em diagonal; no fim, atrás dele.
@@ -726,6 +748,22 @@ export default function neve(ctx: Contexto): Fase {
     );
   }
 
+  /** A lente nunca sobe além do tijolo. A folga abre antes da boca, para a câmera descer sem degrau. */
+  const forroDoTunel = (x: number, z: number) =>
+    vale + alturaDaAbobada(Math.min(Math.abs(x), 7)) - 0.8 + 6 * (1 - degrau(BOCA - 14, BOCA - 1, z));
+
+  /** Põe corpo e prancha em cima do que há embaixo dela, medindo a sola de ponta a ponta. */
+  function assentarPrancha(raiz: Object3D): void {
+    const noTanque = momento === 'teto' || momento === 'queda';
+    const z0 = carreta.position.z;
+    const falta = enterrada(tabua, noTanque
+      ? s => (s.z > z0 && s.z < z0 + TANQUE.comprimento ? vale + chapaDoTanque(s.z - z0, s.x) - s.y : -Infinity)
+      : s => relevo.altura(s.x, s.z) - s.y);
+    const { z } = raiz.position;
+    const naFenda = !!relevo.fendaEm(z - 2) || !!relevo.fendaEm(z + 2);
+    raiz.position.y += limitar(falta + FOLGA_DA_SOLA, 0, naFenda ? SUBIDA_NA_FENDA : SUBIDA_DA_SOLA);
+  }
+
   /** A neve com as pedras em cima: a câmera passa por cima delas, nunca por dentro. */
   function chaoDaCamera(x: number, z: number): number {
     let y = relevo.alturaTapada(x, z);
@@ -752,11 +790,11 @@ export default function neve(ctx: Contexto): Fase {
       }
       await pausa(0.15);
       const material = materialDaMontanha();
-      cena.add(criarTerreno(relevo, material), criarMorros(relevo, material));
+      deFora.push(criarTerreno(relevo, material), criarMorros(relevo, material));
       await pausa(0.5);
-      cena.add(criarPedras(relevo, percurso, material));
+      deFora.push(criarPedras(relevo, percurso, material));
       await pausa(0.7);
-      cena.add(criarPinheiros(relevo, percurso), criarBalizas(relevo, semente), criarArcos(relevo, material));
+      deFora.push(criarPinheiros(relevo, percurso), criarBalizas(relevo, semente), criarArcos(relevo, material));
       await pausa(0.8);
       criarColisores(ctx.fisica.mundo, ctx.fisica.RAPIER, relevo, percurso);
       ceu = criarCeu({ topo: '#141d5c', horizonte: '#4a55a8', sombraDaNuvem: '#6f7fc4', sol: SOL_DE_LADO, repeticao: 2 });
@@ -764,8 +802,12 @@ export default function neve(ctx: Contexto): Fase {
       carreta = criarCarreta();
       carreta.visible = false;
       rastro = new Rastro();
-      cena.add(ceu, cordilheira, criarVale(relevo, material), carreta, rastro);
+      deFora.push(ceu, cordilheira, rastro);
+      const fundoDoVale = criarVale(relevo, material);
+      cena.add(...deFora, fundoDoVale, carreta);
+      deFora.push(fundoDoVale.getObjectByName('paredao')!);
       for (const s of [solDeLado, solDaCrista, solDoVale]) cena.add(s, s.target);
+      pararFlocos(flocos.material, BOCA);
       cena.add(ambiente, rebatida, flocos, borrifo, lente);
       solDaCrista.visible = solDoVale.visible = false;
       cena.fog = nevoa;
@@ -775,7 +817,7 @@ export default function neve(ctx: Contexto): Fase {
         estrelas.push(e);
         cena.add(e);
       }
-      const tabua = criarPrancha();
+      tabua = criarPrancha();
       (personagem.osso('encaixe_pes') ?? personagem.raiz).add(tabua);
       cena.add(personagem.raiz);
       sons = { vento: som.continuo('vento'), neve: som.continuo('neve'), motor: som.continuo('motor') };
@@ -843,6 +885,7 @@ export default function neve(ctx: Contexto): Fase {
       if (momento === 'descida' && prancha.mortal) visto.lerpVectors(antes.posicao, prancha.posicao, 1);
       carreta.position.set(0, vale, carretaZ - VELOCIDADE_DA_CARRETA * (1 - alfa) * (1 / 60));
       personagem.atualizar(dt);
+      assentarPrancha(raiz);
       flocos.atualizar(dt);
       borrifo.atualizar(dt);
       escolherPlano(dt);
@@ -850,6 +893,8 @@ export default function neve(ctx: Contexto): Fase {
       filmar(alfa, dt);
 
       const c = camera.three.position;
+      const dentro = c.z > TUNEL + 3;
+      for (const o of deFora) o.visible = !dentro;
       cordilheira.position.set(c.x, c.y - 20, c.z);
       const { rumo } = prancha;
       v.set(visto.x + Math.sin(rumo) * 22, visto.y, visto.z + Math.cos(rumo) * 22);

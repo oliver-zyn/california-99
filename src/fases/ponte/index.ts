@@ -1,4 +1,4 @@
-import { Fog, type Mesh, PointLight, Quaternion, Vector3 } from 'three';
+import { Fog, type Mesh, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
@@ -9,8 +9,8 @@ import { ruido } from '../../motor/sorteio';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from '../neve/prancha';
 import type { Relevo } from '../neve/relevo';
-import { criarPrancha } from '../neve/vale';
-import { ALTO, calcularSalto, chaoDoCabo, DESVIO, eixo, FIM, ladeira, MAR, RAIO, RAMPA, SALTO, type Salto, sortearPercurso, TORRES, xDoCabo, xNoSalto } from './cabo';
+import { criarPrancha, enterrada, TABUA } from '../neve/tabua';
+import { ALTO, alturaSobreOCabo, calcularSalto, cascaEm, chaoDoCabo, DESVIO, eixo, FIM, ladeira, MAR, RAIO, RAMPA, SALTO, type Salto, sortearPercurso, TORRES, xDoCabo, xNoSalto } from './cabo';
 import { CarroDaChegada } from './chegada';
 import { criarCabos, criarObstaculos, criarPista, criarTorres, FAIXAS, materialDaPonte, SELA } from './estrutura';
 import { Faiscas } from './faiscas';
@@ -57,7 +57,7 @@ export default function ponte(ctx: Contexto): Fase {
   const prancha = new Prancha(chaoDoCabo as unknown as Relevo);
   const tela = new Filmadora();
   const malha = new MalhaDaPonte();
-  const sol = new Sol({ direcao: SOL, sombra: 60, forca: 1.22, cor: '#fff0d8' });
+  const sol = new Sol({ direcao: SOL, sombra: 60, resolucao: 4096, forca: 1.22, cor: '#fff0d8' });
   /** Clareia o corpo quando a câmera olha contra o sol. */
   const rebatedor = new PointLight('#e3e6ff', 0, 8, 1);
   const lente = new Lente(SOL);
@@ -70,6 +70,7 @@ export default function ponte(ctx: Contexto): Fase {
   let obstaculos: ReturnType<typeof criarObstaculos>;
   let gaivotas: Gaivotas;
   let caminhao: Mesh;
+  let tabua: Mesh;
   const conversivel = new CarroDaChegada();
   let sons: Record<'vento' | 'metal' | 'motor', ReturnType<typeof som.continuo>>;
 
@@ -155,15 +156,18 @@ export default function ponte(ctx: Contexto): Fase {
   }
 
   function faiscar(quantas: number, forca: number, lado = 0): void {
-    const s = ladeira(agora.posicao.z);
-    for (let i = 0; i < quantas * 1.8; i++) {
-      const atras = sorteio.entre(-0.8, 0.1);
+    // Nascem atrás da última borda da prancha, esteja ela reta ou atravessada, rentes ao cabo.
+    // `agora` ainda é o passo anterior: o quadro seguinte começa a desenhar a prancha dali.
+    const cauda = TABUA.meio * Math.abs(Math.cos(rumoVisto)) + TABUA.meia * Math.abs(Math.sin(rumoVisto));
+    // No close, de frente, o corpo tapa a cauda: elas sobem mais e se espalham para aparecer em volta dele.
+    const close = pousado < CLOSE;
+    for (let i = 0; i < quantas * (close ? 3 : 2.6); i++) {
       v.copy(agora.posicao);
-      v.x += lado * 0.12 + sorteio.entre(-0.12, 0.12);
-      v.z += atras;
-      v.y += atras * s + 0.02;
+      v.x += lado * 0.1 + sorteio.entre(-0.13, 0.13);
+      v.z -= cauda + sorteio.entre(0.02, close ? 0.7 : 0.45);
+      v.y = cascaEm(v.x, v.z) + 0.015;
       w.copy(prancha.velocidade).multiplyScalar(0.4);
-      w.y += sorteio.entre(0.4, 2.2) * forca;
+      w.y += (close ? sorteio.entre(0.5, 2.6) : sorteio.entre(0.2, 1.7)) * forca;
       w.x += lado * sorteio.entre(0, 2.4) * forca;
       faiscas.emitir(v, w, 1.7 * forca, 0.4);
     }
@@ -218,6 +222,14 @@ export default function ponte(ctx: Contexto): Fase {
     entrada.vibrar(1, 0.3);
     ctx.congelar(0.05);
     if (!placar.ferir(0.13)) acabou = true;
+  }
+
+  /** Encosta a prancha no cabo, ou na braçadeira que passa por baixo, sem deixar o aço atravessar a tábua. */
+  function assentarPrancha(raiz: Object3D): void {
+    if (momento === 'tombo' || momento === 'teto') return;
+    const falta = enterrada(tabua, p => -alturaSobreOCabo(p));
+    v.set(0, 1, -ladeira(raiz.position.z)).normalize();
+    raiz.position.addScaledVector(v, limitar(falta + 0.006, 0, 0.45));
   }
 
   function recomecar(): void {
@@ -675,7 +687,7 @@ export default function ponte(ctx: Contexto): Fase {
         estrelas.push(e);
         cena.add(e);
       }
-      (personagem.osso('encaixe_pes') ?? personagem.raiz).add(criarPrancha());
+      (personagem.osso('encaixe_pes') ?? personagem.raiz).add((tabua = criarPrancha()));
       cena.add(personagem.raiz);
       sons = { vento: som.continuo('vento'), metal: som.continuo('neve'), motor: som.continuo('motor') };
       progresso(1);
@@ -778,6 +790,7 @@ export default function ponte(ctx: Contexto): Fase {
         personagem.girarOsso('braco_D', FRENTE, -aperto * (0.5 + 0.7 * Math.sin(t + 1.9)));
         personagem.girarOsso('braco_D', ESQUERDA, aperto * 0.8 * Math.cos(t + 1.9));
       }
+      assentarPrancha(raiz);
       // E levanta o rosto, que a aba do chapéu esconderia.
       const olha = momento === 'cabo' && torre < 0 && pousado <= CLOSE ? degrau(0.1, 0.5, pousado) : 0;
       if (olha > 0) personagem.girarOsso('pescoco', ESQUERDA, -0.4 * olha);
