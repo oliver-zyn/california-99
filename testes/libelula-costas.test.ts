@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Solidos } from '../src/fases/libelula/solidos';
 import { Trajeto } from '../src/fases/libelula/trajeto';
-import { assistir, conferirCenas, medirCostas } from './apoio-camera';
+import { assistir, conferirCenas, filmar, medirCostas } from './apoio-camera';
 import { espiarVoo } from './libelula-apoio';
 
 afterEach(() => vi.restoreAllMocks());
@@ -30,5 +31,32 @@ describe('câmera de quem voa', () => {
     expect(pulada.placar.estrelas).toBe(inteira.placar.estrelas);
     expect(pulada.passos).toBeLessThan(inteira.passos - 60 * 9);
     expect(Math.abs(pulada.placar.tempo - inteira.placar.tempo)).toBeLessThan(3);
+  });
+
+  it('na volta da cena da nave, por um segundo nada fere', async () => {
+    let bate = false;
+    const { menor } = Solidos.prototype;
+    vi.spyOn(Solidos.prototype, 'menor').mockImplementation(function (this: Solidos, p, s, fora) {
+      if (!bate) return menor.call(this, p, s, fora);
+      fora.set(1, 0, 0);
+      return 0.2;
+    });
+    let [cenas, era, depois] = [0, false, 0];
+    const vida = { protegido: 1, solto: 1 };
+    await filmar('libelula', 3, () => undefined, {
+      segundos: 80,
+      mexer: ({ cinema, placar }) => {
+        if (cinema.ativa && !era) cenas++;
+        era = cinema.ativa;
+        if (cenas !== 2 || cinema.ativa) return;
+        depois++;
+        bate = (depois > 2 && depois < 50) || (depois > 70 && depois < 80);
+        if (depois === 52) vida.protegido = placar.vida;
+        if (depois === 82) vida.solto = placar.vida;
+      },
+    });
+    expect(depois).toBeGreaterThan(82);
+    expect(vida.protegido).toBe(1);
+    expect(vida.solto).toBeLessThan(1);
   });
 });

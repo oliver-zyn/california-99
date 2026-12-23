@@ -1,8 +1,11 @@
 import { Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OLHAR_NA_QUEDA } from '../src/fases/centro/camera';
 import { BOCA, RESPIROS } from '../src/fases/centro/roteiro';
+import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { assistir, conferirCenas, filmar, GRAU, medirCostas, type Montada, type Quadro } from './apoio-camera';
+
+afterEach(() => vi.restoreAllMocks());
 
 /** Na queda as costas são o alto: quanto a lente sai do prumo, em graus. */
 const DO_PRUMO = 10;
@@ -42,12 +45,14 @@ describe('câmera de quem cai pelo poço', () => {
     expect(vira).toBeLessThan(1);
   }, 30_000);
 
-  it('pular as três cenas leva ao mesmo fim', async () => {
+  it('pular as três cenas leva ao mesmo fim, com os pontos do pouso uma vez só', async () => {
+    const bonus = vi.spyOn(PAINEL_NULO, 'bonus');
     const pulada = await assistir('centro', 2, ({ cinema }, fase) => (cinema.ativa ? { acao: cinema.tempo > 0.5 } : fase.piloto()));
     expect(pulada.fim).toBe('concluir');
     expect(pulada.cenas).toHaveLength(3);
     // Quem pula o pouso ainda vê o estouro.
     expect(pulada.cenas.slice(0, 2).map(c => c.dura < 0.7)).toEqual([true, true]);
+    expect(bonus.mock.calls.filter(([texto]) => texto === 'LANDING +500')).toHaveLength(1);
   }, 30_000);
 
   it.each([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]])('com o olhar no limite (%i, %i), direita e cima do comando seguem os da tela, e a lente não encosta na parede', async (lado, alto) => {

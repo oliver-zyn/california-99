@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OLHAR_AO_VOLANTE } from '../src/fases/carro/camera';
+import { cabeNoTransito, OLHAR_AO_VOLANTE } from '../src/fases/carro/camera';
 import { Carro } from '../src/fases/carro/carro';
-import { naAgua, NIVEL_DO_RIO, Percurso, RIO, SAIDA } from '../src/fases/carro/percurso';
+import { type Lugar, naAgua, NIVEL_DO_RIO, Percurso, PILARES, RIO, SAIDA } from '../src/fases/carro/percurso';
 import { TIPOS, Transito } from '../src/fases/carro/transito';
+import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { assistir, conferirCenas, filmar, GRAU, medirCostas } from './apoio-camera';
 
 afterEach(() => vi.restoreAllMocks());
@@ -43,7 +44,6 @@ describe('câmera de quem dirige', () => {
     const visto = espiar();
     const partida = await medirCostas('carro', semente, () => visto.carro.rumo, {
       corpo: () => visto.carro.posicao,
-      semComando: p => p.controles.atual === null,
     });
     conferirCenas(partida);
     expect(partida.cenas, 'abertura, mergulho no rio e voo do fim').toHaveLength(3);
@@ -105,5 +105,43 @@ describe('câmera de quem dirige', () => {
     expect(olhou).toBeCloseTo(OLHAR_AO_VOLANTE.lado * GRAU, 0);
     expect(quadros).toBeGreaterThan(3000);
     expect(dentro).toBe(0);
+  });
+});
+
+describe('regras em volta da câmera do carro', () => {
+  it('voltar para a pista devolve o olhar às costas, e o relógio da volta para na cena do rio', async () => {
+    const linhas = vi.spyOn(PAINEL_NULO, 'linhas');
+    const visto = espiar();
+    const relogioDaVolta = () => linhas.mock.lastCall?.[0].find(([, nome]) => nome === 'LAP TIME')?.[0];
+    let [apertou, naCena] = [-1, 0];
+    let parado: string | undefined;
+    await filmar('carro', 3, ({ olhar }) => {
+      if (apertou === 0) expect(olhar.volta).toBe(0);
+      if (apertou >= 0) apertou++;
+    }, {
+      mexer: ({ olhar, cinema }) => {
+        if (apertou < 0) olhar.mexer(60, 0);
+        const s = visto.carro?.lugar.s ?? 0;
+        if (!cinema.ativa || s < 1000 || s > SAIDA) return;
+        if (++naCena === 3) parado = relogioDaVolta();
+        else if (naCena > 3) expect(relogioDaVolta()).toBe(parado);
+      },
+      comandos: ({ olhar }, fase) => {
+        if (apertou >= 0 || !visto.carro || visto.carro.lugar.s < 400 || !olhar.volta) return fase.piloto();
+        apertou = 0;
+        return { acao: true };
+      },
+    });
+    expect(apertou).toBeGreaterThan(100);
+    expect(naCena).toBeGreaterThan(120);
+    expect(parado).toBeDefined();
+  });
+
+  it('a lente girada não cabe dentro de um pilar do pedágio', () => {
+    const cabe = cabeNoTransito(pista, { perto: [] });
+    const { s, u } = PILARES.find(p => p.u > 0)!;
+    const carro = { rapidez: 20 } as Carro;
+    expect(cabe({ s, u } as Lugar, 2, carro)).toBe(false);
+    expect(cabe({ s, u: u - 2.8 } as Lugar, 2, carro)).toBe(true);
   });
 });

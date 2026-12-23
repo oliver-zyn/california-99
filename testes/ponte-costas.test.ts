@@ -1,9 +1,12 @@
 import { Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cascaEm, TORRES, xDoCabo } from '../src/fases/ponte/cabo';
 import { SELA } from '../src/fases/ponte/estrutura';
 import { OLHAR_NO_CABO } from '../src/fases/ponte/planos';
+import { Placar } from '../src/motor/placar';
 import { assistir, conferirCenas, filmar, GRAU, medirCostas } from './apoio-camera';
+
+afterEach(() => vi.restoreAllMocks());
 
 /** O corpo fica um pouco à direita da tela, e isso já conta como giro. */
 const DAS_COSTAS = 30;
@@ -14,7 +17,6 @@ describe('câmera de quem desce o cabo', () => {
     const partida = await medirCostas('ponte', semente, () => 0, {
       // No mortal os pés dão a volta no corpo.
       corpo: ({ personagem: { raiz } }) => cintura.set(0, 0.85, 0).applyQuaternion(raiz.quaternion).add(raiz.position),
-      semComando: p => p.controles.atual === null,
     });
     conferirCenas(partida);
     expect(partida.cenas, 'abertura, pouso da segunda torre e caminhão').toHaveLength(3);
@@ -23,15 +25,12 @@ describe('câmera de quem desce o cabo', () => {
     expect(partida.vira).toBeLessThan(2);
   });
 
-  it('pular as três cenas leva ao mesmo fim, com os pontos do caminhão', async () => {
-    let antes = 0;
-    const pulada = await assistir('ponte', 2, ({ cinema, placar, personagem }, fase) => {
-      if (personagem.raiz.position.z < 1530) antes = placar.pontos;
-      return cinema.ativa ? { acao: cinema.tempo > 0.5 } : fase.piloto();
-    });
+  it('pular as três cenas leva ao mesmo fim, com os pontos do caminhão uma vez só', async () => {
+    const somar = vi.spyOn(Placar.prototype, 'somar');
+    const pulada = await assistir('ponte', 2, ({ cinema }, fase) => (cinema.ativa ? { acao: cinema.tempo > 0.5 } : fase.piloto()));
     expect(pulada.fim).toBe('concluir');
     expect(pulada.cenas.map(c => c.dura < 0.7)).toEqual([true, true, true]);
-    expect(pulada.placar.pontos - antes).toBeGreaterThanOrEqual(1000);
+    expect(somar.mock.calls.filter(([pontos]) => pontos === 1000)).toHaveLength(1);
   });
 
   it.each([1, -1])('com o olhar no limite, do lado %i, direita leva para a direita da tela, e a lente fica fora do aço', async lado => {
