@@ -52,7 +52,7 @@ describe('cenário do mar', () => {
       expect(alga.f).toMatch(/gl_FragColor\.a \*?= vInteira;/);
     }
     expect(chao).toContain('texture2D(lasca');
-    expect(chao).toContain('exp(-0.95 * redeDeLuz');
+    expect(chao).toContain('exp(-0.95 * redeNaPedra');
     for (const f of [vivo, chao]) {
       expect(f).toContain('vec3 noMundo = cameraPosition + daCamera;');
       expect(f).toContain('redeDeLuz(noMundo) * rede');
