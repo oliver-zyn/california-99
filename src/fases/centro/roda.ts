@@ -236,7 +236,7 @@ export class Roda {
       for (const [l, s] of [['E', 1], ['D', -1]] as const) levarMao(p, l, lado(s * 0.17, 0.87, 0.1), 1, polo.set(s * 0.8, 0, -1).applyQuaternion(p.raiz.quaternion));
     } else {
       // RAY: uma mão na cintura, a outra fala.
-      levarMao(p, 'E', lado(0.2, 1.06, 0.06), 1, polo.set(1, 0, -0.5).applyQuaternion(p.raiz.quaternion));
+      levarMao(p, 'E', lado(0.2, 1.12, 0.06), 1, polo.set(1, 0, -0.5).applyQuaternion(p.raiz.quaternion));
       const fala = gesto(depois, CICLO, 0.9, 2.6, 0.4);
       const solta = this.#aoLadoDaCoxa(p, 'D');
       levarMao(p, 'D', solta.lerp(lado(-0.24, 1.18 + Math.sin(tempo * 6) * 0.05, 0.36), fala * 0.9), 1, polo.set(0, 0, -1).applyQuaternion(p.raiz.quaternion).lerp(w.set(0, -1, 0), fala));

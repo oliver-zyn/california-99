@@ -833,3 +833,90 @@ test('na seleção, os quatro juntos não encostam um no outro', () => {
     }
   }
 })
+
+/** O pano da cintura: a calça e, em quem a tem, a cueca que aparece acima dela. */
+const panos = (nome) => pecas[nome].filter((p) => p.nome === 'calca' || p.nome === 'cueca')
+
+test('o cós cobre o começo das nádegas, atrás e dos lados', () => {
+  // O sulco vai sumindo na coluna entre 1,04 e 1,07 m. Em MILO a borda é a da cueca, mais baixa que a das calças.
+  const LIMITES = { ray: 1.05, dutch: 1.05, buck: 1.05, milo: 1.035 }
+  for (const nome of NOMES) {
+    // A borda de cima do pano em cada fatia de 15 graus, de um lado ao outro por trás.
+    const borda = new Array(12).fill(0)
+    for (const { v } of panos(nome)) {
+      for (let i = 0; i < v.length; i += 3) {
+        const graus = (Math.atan2(v[i], v[i + 2]) * 180) / Math.PI
+        if (Math.abs(graus) < 90) continue
+        const fatia = Math.min(Math.floor(((graus + 360) % 360 - 90) / 15), 11)
+        borda[fatia] = Math.max(borda[fatia], v[i + 1])
+      }
+    }
+    const baixo = Math.min(...borda)
+    assert.ok(baixo >= LIMITES[nome], `${nome}: o cós desce até ${baixo.toFixed(3)} m, abaixo de ${LIMITES[nome]}`)
+  }
+})
+
+/** A que distância a semirreta que sai de `o` na direção `d` encontra a primeira face; `Infinity` se não encontra. */
+function ateFace(o, d, v, faces) {
+  let perto = Infinity
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [faces[f] * 3, faces[f + 1] * 3, faces[f + 2] * 3]
+    const e1 = [v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]]
+    const e2 = [v[c] - v[a], v[c + 1] - v[a + 1], v[c + 2] - v[a + 2]]
+    const p = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]]
+    const det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2]
+    if (Math.abs(det) < 1e-12) continue
+    const s = [o[0] - v[a], o[1] - v[a + 1], o[2] - v[a + 2]]
+    const u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / det
+    if (u < -1e-6 || u > 1 + 1e-6) continue
+    const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]]
+    const w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det
+    if (w < -1e-6 || u + w > 1 + 1e-6) continue
+    const longe = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det
+    if (longe > 3e-4) perto = Math.min(perto, longe)
+  }
+  return perto
+}
+
+test('a pele das costas não fura o cós quando o tronco dobra', () => {
+  for (const nome of NOMES) {
+    const pele = pecas[nome].find((p) => p.nome === 'pele')
+    const topo = limites(panos(nome), 1)[1]
+    // As faces de pele atrás, junto da borda do pano e logo abaixo dela.
+    const faixa = []
+    for (let i = 0; i < pele.indices.length; i += 3) {
+      const f = [0, 1, 2].map((k) => pele.indices[i + k])
+      const meio = [0, 1, 2].map((e) => f.reduce((soma, k) => soma + pele.v[k * 3 + e], 0) / 3)
+      if (Math.abs(meio[0]) < 0.16 && meio[2] < 0 && meio[1] < topo && meio[1] > topo - 0.07) faixa.push(f)
+    }
+    assert.ok(faixa.length > 5, `${nome}: sem pele para conferir sob o cós`)
+    // Só o pano da cintura: as pernas não passam na frente desta pele.
+    const cintura = panos(nome).map((p) => ({
+      p, faces: [...p.indices].flatMap((k, i, t) => i % 3 === 0 && p.v[k * 3 + 1] > topo - 0.16 ? [k, t[i + 1], t[i + 2]] : []),
+    }))
+    for (const n of ['parado', 'correr', 'prancha_agachar', 'escalar']) {
+      const c = clipes[n]
+      for (let q = 0; q <= quadros(c); q += 2) {
+        const m = animacoes.mundo(c, q / FPS)
+        const v = posar(pele, m)
+        const pano = cintura.map(({ p, faces }) => [posar(p, m), faces])
+        // Quem olha está atrás e um pouco acima, no referencial do quadril, que é quem leva o cós.
+        const eixo = m('quadril')
+        const d = [0, 4, 8].map((l) => eixo[l + 1] * 0.14 - eixo[l + 2] * 0.99)
+        const volta = d.map((x) => -x)
+        for (const f of faixa) {
+          for (let s = 0; s <= 4; s++) {
+            for (let t = 0; s + t <= 4; t++) {
+              const o = [0, 1, 2].map((e) => (v[f[0] * 3 + e] * s + v[f[1] * 3 + e] * t + v[f[2] * 3 + e] * (4 - s - t)) / 4)
+              // Furou: nada de pano entre o ponto e quem olha, e pano logo atrás dele.
+              if (pano.some(([p, faces]) => ateFace(o, d, p, faces) < Infinity)) continue
+              // Menos de 1 mm não aparece na tela.
+              assert.ok(!pano.some(([p, faces]) => { const l = ateFace(o, volta, p, faces); return l > 0.001 && l < 0.012 }),
+                `${nome} em ${n}, quadro ${q}: a pele fura o cós`)
+            }
+          }
+        }
+      }
+    }
+  }
+})

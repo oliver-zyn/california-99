@@ -7,7 +7,7 @@ from mathutils import Vector
 
 import malha as m
 from esqueleto import FINOS, INDICE, OSSOS, eixo_angulo, grosso, unit
-from malha import Peca, cor, misturar, rampa, ruido
+from malha import Peca, alta_no_cos, cor, misturar, rampa, ruido
 
 BASE = np.load(Path(__file__).parent / "base" / "corpo.npz")
 ALVOS = list(BASE["alvos"])
@@ -320,8 +320,8 @@ def empacotar(peca, escala_por_canto=None):
     peca.uv = saida.reshape(-1, 2)
 
 
-def pele(c, cos, tornozelo=None, pintar=None, res=1024, aspereza=0.52):
-    """Torso, braços e cabeça até a altura do `cos`; com `tornozelo` (de, até), também a canela que a calça mostra."""
+def pele(c, cos, tornozelo=None, pintar=None, res=1024, aspereza=0.52, sobe=0.0):
+    """Torso, braços e cabeça até a altura do `cos` (mais o que o cós `sobe`); com `tornozelo` (de, até), também a canela que a calça mostra."""
     perna = c._soma("coxa", "canela", "pe_", "dedos")
     y = c.v[:, 1]
     braco = c._soma("braco", "antebraco", "mao")
@@ -356,7 +356,9 @@ def pele(c, cos, tornozelo=None, pintar=None, res=1024, aspereza=0.52):
     p = Peca("pele", v, f, uv, m.limitar(w), aspereza=aspereza)
     p.n = m.transferir(v, c.bvh, c.v, c.f, c.n)
     p.n /= np.linalg.norm(p.n, axis=1, keepdims=True)
-    encolhe = rampa(v[:, 1], cos - 0.006, cos - 0.026) * (v[:, 1] > cos - 0.10) * (np.abs(v[:, 0]) < 0.25)
+    topo = cos + alta_no_cos(np.arctan2(v[:, 0], v[:, 2] - c.jt["l-upper-leg"][2] - 0.005), sobe)
+    tronco = m.transferir(v, c.bvh, c.v, c.f, braco) < 0.5
+    encolhe = rampa(v[:, 1], topo - 0.006, topo - 0.026) * (v[:, 1] > cos - 0.10) * (np.abs(v[:, 0]) < 0.25) * tronco
     p.attr = {"ao": m.transferir(v, c.bvh, c.v, c.f, ao), "curva": m.transferir(v, c.bvh, c.v, c.f, curva),
               "forro": m.transferir(v, c.bvh, c.v, c.f, dentro)}
     rosto = np.concatenate([[v[i][1] > c.olho[1] - 0.14 and abs(v[i][0]) < 0.12 for i in q] for q in f])

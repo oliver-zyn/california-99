@@ -4,7 +4,7 @@ from mathutils import Vector
 
 import malha as m
 from esqueleto import INDICE
-from malha import Peca, cor, misturar, rampa, ruido
+from malha import Peca, alta_no_cos, cor, misturar, rampa, ruido
 
 LADO, PONTE = 18, 4  # vértices de meia volta do quadril e da costura entre as pernas
 
@@ -48,8 +48,11 @@ def _pesos_calca(c, p, faces, lado, cintura, gancho, barra):
     return m.limitar(w * (1 - alto) + _pesos_cos(c, p, faces) * alto)
 
 
-def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None, res=512, semente=1):
-    """`perna(y)` é o raio mínimo do pano na altura y; `queda`, quanto o gancho desce além do corpo."""
+def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None, res=512, semente=1, sobe=0.0):
+    """`perna(y)` é o raio mínimo do pano na altura y; `queda`, quanto o gancho desce além do corpo.
+
+    `sobe` levanta o cós acima de `cintura` para cobrir o começo das nádegas.
+    """
     j = c.jt
     quadril, joelho, torno = j["l-upper-leg"], j["l-knee"], j["l-ankle"]
     h = c.bvh.ray_cast(Vector((0, 0.3, quadril[2])), Vector((0, 1, 0)))
@@ -65,11 +68,13 @@ def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None,
     ys = cintura - (cintura - gancho) * np.linspace(0, 1, linhas_q) ** 1.05
     v, cai = [], np.zeros(2 * LADO)
     for k, y in enumerate(ys):
-        r = np.array([_raio(c.bvh, (0, y, zc), a) for a in ang])
+        alto = 1 - k / (linhas_q - 1)
+        yy = y + (alta_no_cos(ang, sobe) - 0.010 * np.cos(ang)) * alto
+        # Com o cós levantado, o raio se mede onde o vértice vai ficar; sem isso, na altura do anel.
+        r = np.array([_raio(c.bvh, (0, h_, zc), a) for h_, a in zip(yy if sobe else np.full(2 * LADO, y), ang)])
         r = m.suavizar(r, np.array([(i, (i + s) % (2 * LADO)) for i in range(2 * LADO) for s in (1, -1)]), 2)
         ease = 0.009 + (folga - 0.009) * rampa(k / (linhas_q - 1), 0, 0.8)
         cai = np.maximum(r + ease, cai - (0.0 if k == 0 else (ys[k - 1] - y) * 0.30))
-        yy = y - 0.010 * np.cos(ang) * (1 - k / (linhas_q - 1))
         anel = np.stack([cai * np.sin(ang), yy, cai * np.cos(ang) + zc], 1)
         if k > 1:
             anel[:, [0, 2]] += (np.stack([np.sin(ang), np.cos(ang)], 1) * pano(anel)[:, None])
