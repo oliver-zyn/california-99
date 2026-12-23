@@ -10,7 +10,7 @@ import { Malha } from '../../motor/painel/instrumentos';
 import { Sorteio } from '../../motor/sorteio';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Borrifo } from './borrifo';
-import { Perseguidora, type Plano, planoEm, type Vista, vistaDaDescida } from './camera';
+import { Perseguidora, type Plano, PLANO_DO_ARCO, planoEm, type Vista, vistaDaDescida } from './camera';
 import { desfazer, materialDaMontanha, pararFlocos, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
 import { criarArcos, criarBalizas, criarCordilheira, criarMorros, criarPedras, criarPinheiros, criarTerreno } from './montanha';
 import { corredorEm, criarColisores, type Obstaculo, type Percurso, sortearPercurso } from './percurso';
@@ -906,7 +906,9 @@ export default function neve(ctx: Contexto): Fase {
       rebatida.position.copy(visto).lerp(c, 0.62).setY(Math.max(visto.y + 1.5, misturar(visto.y + 1, c.y, 0.62)));
       const doArco = visto.z - ARCOS[0]!;
       // Mais forte só depois do corte para debaixo da pedra: na chegada ainda há sol e a pele estouraria.
-      contorno.intensity = doArco < -13 ? 4 * degrau(-40, -30, doArco) : 11 * (1 - degrau(9, 18, doArco));
+      // Quem caiu há pouco passa sem o corte, e aí a luz sobe aos poucos.
+      const sobAPedra = plano === PLANO_DO_ARCO ? 1 : degrau(-13, -3, doArco);
+      contorno.intensity = misturar(4 * degrau(-40, -30, doArco), 11, sobAPedra) * (1 - degrau(9, 18, doArco));
       v.set(visto.x - c.x, 0, visto.z - c.z).normalize();
       contorno.position.set(visto.x - v.x * 0.5 + v.z * 2.2, visto.y + 1.6, visto.z - v.z * 0.5 - v.x * 2.2);
       Object.assign(malha.olho, { x: visto.x, y: visto.y + 1, z: visto.z, rumo: momento === 'teto' ? 0 : rumo });

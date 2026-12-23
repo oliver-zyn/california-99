@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { PointLight, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type Plano, planoEm, PLANOS } from '../src/fases/neve/camera';
 import { sortearPercurso } from '../src/fases/neve/percurso';
@@ -155,4 +155,32 @@ describe('planos de câmera da neve', () => {
     // No teto a vista passeia de um lado para o outro: 7 s da mesma imagem cansam.
     if (voltasNoTeto.length) expect(Math.max(...voltasNoTeto) - Math.min(...voltasNoTeto)).toBeGreaterThan(0.8);
   });
+});
+
+// Nas sementes 4, 5 e 6, quem sai da pista por volta de z=70 volta e passa pelo arco sem o corte.
+it.each([4, 5, 6])('depois de um tombo, a luz debaixo do arco sobe aos poucos: só muda de repente num corte, na semente %i', async semente => {
+  let [quadro, corte, antes, zAntes, caiu] = [0, 0, 0, 0, false];
+  let [maior, luz] = [0, undefined as PointLight | undefined];
+  const pulos: string[] = [];
+  const { cortar } = CameraJogo.prototype;
+  const espia = vi.spyOn(CameraJogo.prototype, 'cortar').mockImplementation(function (this: CameraJogo) {
+    corte = quadro;
+    cortar.call(this);
+  });
+  await correr('neve', semente, (_, { cena, personagem, fase }) => {
+    quadro++;
+    luz ??= cena.children.find((o): o is PointLight => o instanceof PointLight && o.color.getHexString() === 'a8c6ff');
+    const { z } = personagem.raiz.position;
+    const agora = luz?.intensity ?? 0;
+    maior = Math.max(maior, agora);
+    if (z < zAntes - 3) caiu = true;
+    // O robô desenha de seis em seis passos: um décimo de segundo entre uma luz e a outra.
+    if (agora - antes > 4 && quadro - corte > 7) pulos.push(`z=${z.toFixed(1)}: ${antes.toFixed(1)} para ${agora.toFixed(1)}`);
+    [antes, zAntes] = [agora, z];
+    return { ...fase.piloto(), ...(!caiu && z > 70 && z < 95 ? { x: 1 } : {}) };
+  });
+  espia.mockRestore();
+  expect(caiu).toBe(true);
+  expect(maior, 'a luz não acende debaixo da pedra').toBeGreaterThan(9);
+  expect(pulos).toEqual([]);
 });
