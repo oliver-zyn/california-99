@@ -97,7 +97,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* Se não couber, começa do alto em vez de cortar o título. */
+  justify-content: safe center;
   gap: calc(10 * var(--u));
   overflow-y: auto;
   background: radial-gradient(circle at 50% 45%, rgb(70 66 190 / 82%), rgb(24 24 96 / 90%));
@@ -108,6 +109,25 @@ body {
   #jogo:has(.youtube) .pausa {
     padding-right: 268px;
   }
+}
+
+.pausa .vista {
+  display: contents;
+}
+
+.pausa table {
+  margin-bottom: calc(12 * var(--u));
+  border-spacing: calc(30 * var(--u)) 0;
+}
+
+.pausa :is(th, td) {
+  position: relative;
+  padding: 0;
+  text-align: left;
+}
+
+.pausa :is(th, td) canvas {
+  display: block;
 }
 
 .pausa[hidden],

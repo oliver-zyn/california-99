@@ -12,7 +12,7 @@ const FIM = 60;
 
 /** Fase mínima: corra até o fim da pista e pegue a estrela no caminho. Copie esta pasta para começar. */
 export default function exemplo(ctx: Contexto): Fase {
-  const { cena, personagem, camera, entrada, painel, placar, som, sorteio } = ctx;
+  const { cena, personagem, camera, entrada, controles, painel, placar, som, sorteio } = ctx;
   const antes = new Vector3();
   const agora = new Vector3();
   const olho = new Vector3();
@@ -40,6 +40,7 @@ export default function exemplo(ctx: Contexto): Fase {
     iniciar() {
       personagem.tocar('correr');
       painel.localizar(-118.33, 34.1, radar);
+      controles.modo('a pé');
     },
 
     passo(dt) {

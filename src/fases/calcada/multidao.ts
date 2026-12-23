@@ -3,7 +3,7 @@ import { TAU, aproximar, giroCurto, limitar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { type Corredor, RAIO } from './corredor';
 import { AGENTES, type Figura, type Gentes, type IdModelo, PEDESTRES } from './gente';
-import { colado, DEPOIS_DO_TRECHO, FAIXA, type Gente, LADO_DIREITO, LADO_ESQUERDO, type PapelNaRua, TRECHOS, VAO_DA_FILA } from './mapa';
+import { DEPOIS_DO_TRECHO, FAIXA, type Gente, LADO_DIREITO, LADO_ESQUERDO, type PapelNaRua, TRECHOS, VAO_DA_FILA } from './mapa';
 import type { Mundo } from './mundo';
 
 type Estado = 'normal' | 'empurrado' | 'caido' | 'levantando' | 'segurando' | 'desistiu';
@@ -32,6 +32,8 @@ export class Pessoa {
   estado: Estado = 'normal';
   tempo = 0;
   acordada = false;
+  /** Fora da rua de vez. */
+  saiu = false;
   saltada = false;
   readonly raio: number;
   /** Faixa em que anda. */
@@ -153,7 +155,7 @@ export class Multidao {
     this.ativas.length = 0;
     for (const p of this.pessoas) {
       const dz = p.posicao.z - j.z;
-      const dentro = dz > -ATRAS && dz < FRENTE;
+      const dentro = !p.saiu && dz > -ATRAS && dz < FRENTE;
       if (dentro) this.ativas.push(p);
       p.acordada = dentro;
       p.antes.copy(p.posicao);
@@ -275,7 +277,6 @@ export class Multidao {
         p.faixa = limitar(q.x + (q.x > jogador.posicao.x ? 0.9 : -0.9), -FAIXA, FAIXA);
       }
       if (filmado(q.z + dados.sentido * 3) && Math.abs(p.faixa) < BEIRADA) p.faixa = q.x > 0 ? BEIRADA : -BEIRADA;
-      if (colado(q.z + dados.sentido * 3, 3)) p.faixa = Math.max(p.faixa, BEIRADA);
     }
     this.#rumar(p, limitar((p.faixa - q.x) * 1.6, -1.1, 1.1), dados.sentido * dados.rapidez, dados.rapidez + 0.6, dt);
     const { x, z } = p.velocidade;
@@ -434,6 +435,11 @@ export class Multidao {
   desistir(): void {
     this.largar();
     for (const p of this.pessoas) if (p.deAgente && !p.fora) p.mudar('desistiu');
+  }
+
+  /** Tira do lado do meio-fio quem está adiante de `z`, onde a câmera da chegada vai passar. No corte, ninguém vê sair. */
+  abrirCaminho(z: number): void {
+    for (const p of this.pessoas) if (p.posicao.x > 0 && p.posicao.z > z) p.saiu = true;
   }
 
   /** Larga quem estiver segurando, quando o jogador volta para trás. */

@@ -85,9 +85,8 @@ export interface Gente {
   modelo?: IdModelo;
 }
 
-/** Trecho sem perigo em que a câmera sai das costas do jogador. */
+/** Trecho em que a câmera de uma cinemática anda à frente do jogador. */
 export interface Trecho {
-  tomada: 'frente' | 'chao' | 'lado' | 'final';
   de: number;
   ate: number;
 }
@@ -119,17 +118,11 @@ export const MARCOS = {
 } as const;
 
 export const TRECHOS: readonly Trecho[] = [
-  { tomada: 'frente', de: 53, ate: 67 },
-  { tomada: 'lado', de: VAO + 5, ate: VAO + 17 },
-  { tomada: 'chao', de: VAO * 2 + 23, ate: VAO * 2 + 38 },
-  { tomada: 'final', de: FIM - 8, ate: FIM + 4 },
+  { de: MARCOS.agentes + 2, ate: MARCOS.agentes + 16 },
+  { de: FIM - 8, ate: FIM + 4 },
 ];
 /** Metros sem perigo parado que sobram depois de um trecho, para o jogador ver o que vem quando a câmera volta. */
-export const DEPOIS_DO_TRECHO = 6;
-
-/** Trecho comprido em que a câmera cola nas costas, à esquerda dele. Do lado das lojas, que ele tapa, não há nada. */
-export const COLADO: readonly [de: number, ate: number] = [6, 30];
-export const colado = (z: number, folga = 0) => z > COLADO[0] - folga && z < COLADO[1] + folga;
+export const DEPOIS_DO_TRECHO = 5;
 
 /** Marquises de cinema, em Z, e o desenho de cada uma. */
 export const MARQUISES: readonly (readonly [z: number, desenho: 0 | 1 | 2])[] = [
@@ -199,12 +192,12 @@ export function sortearMapa(semente: number): Mapa {
       const meio = z + 3.5;
       if (reservado(meio) || meio > z0 + QUARTEIRAO - 6) continue;
       const peca = sortear(['banco', 'jornais', 'lixeira', 'correio', 'mural', 'banco', 'hidrante', 'cavalete', 'mural']);
-      if (filmado(meio) || colado(meio, 4)) por(peca === 'cavalete' || peca === 'mural' ? 'jornais' : peca, 2.25, meio);
+      if (filmado(meio)) por(peca === 'cavalete' || peca === 'mural' ? 'jornais' : peca, 2.25, meio);
       else por(peca, peca === 'cavalete' ? s.entre(0.9, 1.8) : peca === 'mural' ? 1.95 : peca === 'banco' ? 2.15 : 2.25, meio + s.entre(-0.8, 0.8));
     }
     // Do lado das lojas: expositores que apertam a passagem.
     for (let z = z0 + 11; z < z0 + QUARTEIRAO - 7; z += s.entre(8, 12.5)) {
-      if (reservado(z, 1) || filmado(z) || colado(z, 1)) continue;
+      if (reservado(z, 1) || filmado(z)) continue;
       const peca = sortear(['postais', 'araras', 'cavalete', 'postais', 'floreira', 'caixote', 'araras']);
       por(peca, peca === 'cavalete' ? s.entre(-1.7, -1.1) : peca === 'floreira' ? -2.0 : -2.15, z);
     }
@@ -216,13 +209,13 @@ export function sortearMapa(semente: number): Mapa {
       if (q === 0 && z < 24) continue;
       if (reservado(z, 1) || filmado(z)) continue;
       const sentido = s.chance(0.62) ? -1 : 1;
-      mapa.gente.push({ papel: 'passante', x: s.entre(colado(z, 4) ? 1 : -FAIXA, FAIXA), z, sentido, rapidez: s.entre(1.05, 1.75) });
+      mapa.gente.push({ papel: 'passante', x: s.entre(-FAIXA, FAIXA), z, sentido, rapidez: s.entre(1.05, 1.75) });
     }
     if (q === 1 || q === 3) mapa.gente.push({ papel: 'corredor', x: s.entre(-0.6, 1.2), z: z0 + QUARTEIRAO - 6, sentido: -1, rapidez: s.entre(3.2, 3.9) });
     // Quem para na vitrine.
     for (let i = 0; i < 6; i++) {
       const z = z0 + s.entre(6, QUARTEIRAO - 5);
-      const cabe = !reservado(z, 1) && !colado(z, 1) && !mapa.solidos.some(o => o.x < -1 && Math.abs(o.z - z) < o.hz + 0.6);
+      const cabe = !reservado(z, 1) && !mapa.solidos.some(o => o.x < -1 && Math.abs(o.z - z) < o.hz + 0.6);
       if (cabe) mapa.gente.push({ papel: 'parado', x: s.entre(-2.25, -2.1), z, sentido: s.chance(0.5) ? 1 : -1, rapidez: 0 });
     }
   }

@@ -1,4 +1,5 @@
 import type { Ajustes } from '../ajustes';
+import { GERAIS, type Indicacao, type LinhaDeControle, TECLAS } from '../controles';
 import type { Musica } from '../musica';
 import { escrever, larguraDoTexto, type Estilo } from '../painel/fonte';
 
@@ -14,6 +15,9 @@ function letreiro(texto: string, unidades: number, estilo: Partial<Estilo> = {})
   return tela;
 }
 
+type Barra = 'musica' | 'efeitos' | 'sensibilidade';
+type Chave = 'quatroPorTres' | 'tremor' | 'inverterY';
+
 export interface OpcoesDaPausa {
   ajustes: Ajustes;
   musica: Musica;
@@ -24,13 +28,17 @@ export interface OpcoesDaPausa {
   aoSoar: (som: 'mover' | 'confirmar') => void;
 }
 
-/** Menu de pausa em HTML: volumes, música do jogador, tela 4:3. Funciona com mouse, teclas e controle. */
+/** Menu de pausa em HTML: volumes, música do jogador, tela 4:3 e, em outra vista, os controles. Funciona com mouse, teclas e controle. */
 export class Pausa {
   readonly #caixa: HTMLDivElement;
   readonly #arquivo: HTMLInputElement;
   readonly #aviso: HTMLParagraphElement;
   readonly #nome: HTMLSpanElement;
   readonly #tirar: HTMLButtonElement;
+  readonly #principal: HTMLDivElement;
+  readonly #controles: HTMLDivElement;
+  readonly #tabela: HTMLTableElement;
+  readonly #irAosControles: HTMLButtonElement;
 
   constructor(
     raiz: HTMLElement,
@@ -44,8 +52,21 @@ export class Pausa {
     caixa.setAttribute('aria-label', 'Pausa');
     this.#caixa = caixa;
 
-    const titulo = letreiro('PAUSE', 62, { tipo: 'vazada', cor: '#f1f1ff', brilho: 'rgba(190,195,255,.8)', peso: 1.45 });
-    titulo.className = 'titulo';
+    const titulo = (texto: string) => {
+      const t = letreiro(texto, 62, { tipo: 'vazada', cor: '#f1f1ff', brilho: 'rgba(190,195,255,.8)', peso: 1.45 });
+      t.className = 'titulo';
+      return t;
+    };
+    const vista = () => {
+      const v = document.createElement('div');
+      v.className = 'vista';
+      return v;
+    };
+    this.#principal = vista();
+    this.#controles = vista();
+    this.#controles.hidden = true;
+    this.#tabela = document.createElement('table');
+    this.#irAosControles = this.#botao('CONTROLES', () => this.#trocarVista(true));
 
     this.#arquivo = document.createElement('input');
     this.#arquivo.type = 'file';
@@ -64,20 +85,29 @@ export class Pausa {
       this.#focar(0);
     });
 
-    caixa.append(
-      titulo,
+    this.#principal.append(
+      titulo('PAUSE'),
       this.#botao('CONTINUAR', o.aoContinuar),
-      this.#volume('MÚSICA', 'musica'),
-      this.#volume('EFEITOS', 'efeitos'),
+      this.#barra('MÚSICA', 'musica', 'Volume: música'),
+      this.#barra('EFEITOS', 'efeitos', 'Volume: efeitos'),
       this.#botao('USAR MINHA MÚSICA', () => this.#arquivo.click()),
       this.#nome,
       this.#tirar,
       this.#chave('TELA 4:3', 'quatroPorTres'),
       this.#chave('TREMOR DA CÂMERA', 'tremor'),
+      this.#irAosControles,
       this.#botao('SAIR PARA O MENU', o.aoSair),
       this.#aviso,
       this.#arquivo,
     );
+    this.#controles.append(
+      titulo('CONTROLES'),
+      this.#tabela,
+      this.#barra('SENSIBILIDADE', 'sensibilidade', 'Sensibilidade da câmera'),
+      this.#chave('INVERTER VERTICAL', 'inverterY'),
+      this.#botao('VOLTAR', () => this.#trocarVista(false)),
+    );
+    caixa.append(this.#principal, this.#controles);
     raiz.append(caixa);
     this.atualizar();
   }
@@ -86,8 +116,12 @@ export class Pausa {
     return !this.#caixa.hidden;
   }
 
-  abrir(): void {
+  /** `controles` são os da fase em andamento. */
+  abrir(controles: Indicacao | null): void {
     this.#aviso.textContent = '';
+    this.#listar(controles);
+    this.#principal.hidden = false;
+    this.#controles.hidden = true;
     this.atualizar();
     this.#caixa.hidden = false;
     this.#focar(0);
@@ -97,16 +131,55 @@ export class Pausa {
     this.#caixa.hidden = true;
   }
 
+  /** Dos controles volta para a vista principal. Devolve falso se já estava nela. */
+  voltar(): boolean {
+    if (this.#controles.hidden) return false;
+    this.#trocarVista(false);
+    return true;
+  }
+
+  #trocarVista(controles: boolean): void {
+    this.#principal.hidden = controles;
+    this.#controles.hidden = !controles;
+    this.#caixa.scrollTop = 0;
+    if (controles) this.#focar(0);
+    else this.#irAosControles.focus();
+  }
+
+  #listar(controles: Indicacao | null): void {
+    const linha = (tag: 'th' | 'td', textos: readonly string[], altura: number, cor: string) => {
+      const tr = document.createElement('tr');
+      for (const texto of textos) {
+        const casa = document.createElement(tag);
+        const falado = document.createElement('span');
+        falado.className = 'voz';
+        falado.textContent = texto;
+        casa.append(falado, letreiro(texto, altura, { cor }));
+        tr.append(casa);
+      }
+      return tr;
+    };
+    const cabeca = (texto: string) => linha('th', [texto, 'TECLADO', 'CONTROLE'], 20, '#d8f52e');
+    const comandos = (lista: readonly LinhaDeControle[]) =>
+      lista.map(([comando, faz]) => linha('td', [faz, TECLAS[comando].teclado, TECLAS[comando].controle], 22, '#f1f1ff'));
+    const modos = Object.keys(controles?.controles ?? {});
+    this.#tabela.replaceChildren(
+      ...modos.flatMap(modo => [cabeca(modo.toUpperCase()), ...comandos(controles!.linhas(modo))]),
+      cabeca('SEMPRE'),
+      ...comandos(GERAIS),
+    );
+  }
+
   atualizar(): void {
     const { nome } = this.o.musica;
     this.#nome.textContent = nome ?? '';
     this.#nome.hidden = this.#tirar.hidden = !nome;
     for (const e of this.#caixa.querySelectorAll<HTMLInputElement>('input[type=range]')) {
-      e.value = String(Math.round(this.o.ajustes[e.name as 'musica' | 'efeitos'] * 100));
+      e.value = String(Math.round(this.o.ajustes[e.name as Barra] * 100));
       e.style.setProperty('--cheio', `${e.value}%`);
     }
     for (const b of this.#caixa.querySelectorAll<HTMLButtonElement>('[role=switch]')) {
-      b.setAttribute('aria-checked', String(this.o.ajustes[b.name as 'quatroPorTres' | 'tremor']));
+      b.setAttribute('aria-checked', String(this.o.ajustes[b.name as Chave]));
     }
   }
 
@@ -128,7 +201,7 @@ export class Pausa {
   }
 
   #itens(): HTMLElement[] {
-    return [...this.#caixa.querySelectorAll<HTMLElement>('button, input[type=range]')].filter(e => !e.hidden);
+    return [...this.#caixa.querySelectorAll<HTMLElement>('button, input[type=range]')].filter(e => !e.hidden && !e.closest('.vista[hidden]'));
   }
 
   #focar(indice: number): void {
@@ -148,7 +221,7 @@ export class Pausa {
     return b;
   }
 
-  #chave(texto: string, nome: 'quatroPorTres' | 'tremor'): HTMLButtonElement {
+  #chave(texto: string, nome: Chave): HTMLButtonElement {
     const b = this.#botao(texto, () => {
       this.o.ajustes[nome] = !this.o.ajustes[nome];
       this.atualizar();
@@ -159,7 +232,7 @@ export class Pausa {
     return b;
   }
 
-  #volume(texto: string, nome: 'musica' | 'efeitos'): HTMLLabelElement {
+  #barra(texto: string, nome: Barra, falado: string): HTMLLabelElement {
     const rotulo = document.createElement('label');
     const barra = document.createElement('input');
     barra.type = 'range';
@@ -167,7 +240,7 @@ export class Pausa {
     barra.max = '100';
     barra.step = '5';
     barra.name = nome;
-    barra.setAttribute('aria-label', `Volume: ${texto.toLowerCase()}`);
+    barra.setAttribute('aria-label', falado);
     barra.addEventListener('input', () => {
       this.o.ajustes[nome] = Number(barra.value) / 100;
       barra.style.setProperty('--cheio', `${barra.value}%`);

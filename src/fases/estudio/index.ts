@@ -40,7 +40,7 @@ const ORDEM_VAZIA = { x: 0, y: 0, pular: false, segurandoPulo: false, empurrar: 
 
 /** MILO invade o estúdio e atravessa quatro cenários até o cavalete. */
 export default function estudio(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const mundo = new Mundo();
   const jogador = new Corredor(mundo);
   const trilho = new Trilho();
@@ -462,6 +462,7 @@ export default function estudio(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
+      controles.modo(momento !== 'corrida' ? null : jogador.estado === 'preso' ? 'preso' : 'a pé');
       relogio += dt;
       mecanismos.passo(relogio, jogador);
       if (momento === 'abertura') {

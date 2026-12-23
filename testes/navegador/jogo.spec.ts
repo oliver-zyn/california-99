@@ -486,10 +486,17 @@ test('música escolhida na pausa toca, e o player do YouTube não cobre os botõ
 
   await p.getByRole('button', { name: 'Tirar arquivo' }).click();
   const player = (await p.locator('.youtube').boundingBox())!;
-  for (const b of await p.locator('.pausa button:visible, .pausa label').all()) {
-    const { x, width } = (await b.boundingBox())!;
-    expect(x + width).toBeLessThanOrEqual(player.x);
-  }
+  const longeDoPlayer = async () => {
+    for (const b of await p.locator('.pausa :is(button, label, table):visible').all()) {
+      const { x, width } = (await b.boundingBox())!;
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(player.x);
+    }
+  };
+  await longeDoPlayer();
+  await p.getByRole('button', { name: 'Controles' }).click();
+  await expect(p.getByRole('table')).toBeVisible();
+  await longeDoPlayer();
 });
 
 test('em 640 × 480, o player fica no canto da seleção e nada é escrito embaixo dele', async ({ jogo: p }) => {

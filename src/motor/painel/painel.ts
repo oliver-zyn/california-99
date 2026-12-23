@@ -54,6 +54,14 @@ const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,
 const VALOR = { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, sombra: SOMBRA, peso: 1.35 } as const;
 const ROTULO = { altura: 26, cor: '#c3c9d5', fio: FIO, sombra: SOMBRA, peso: 1.2 } as const;
 const TITULO = { altura: 46, cor: '#ffffff', alinhar: 'centro', peso: 1.25, fio: FIO, sombra: SOMBRA_LEVE } as const;
+/** Altura das faixas pretas da cinemática: acabam antes do cubo e dos pontos. */
+export const FAIXA = 70;
+const PRESSA_DA_FAIXA = 10;
+const DICA = { altura: 20, cor: '#c3c9d5', alinhar: 'centro' } as const;
+const TECLA = { altura: 21, cor: '#ffffff', alinhar: 'centro', peso: 1.3 } as const;
+const FAZ = { altura: 24, cor: '#fbffe6', fio: FIO, sombra: SOMBRA, peso: 1.35 } as const;
+/** Da caixa da tecla: altura, folga até a letra, vão até o texto e distância entre as linhas. */
+const CAIXA = { altura: 38, folga: 13, vao: 18, passo: 46 };
 /** Meia largura do meio da tela, onde fica quem joga. */
 const CORREDOR = 150;
 
@@ -111,6 +119,35 @@ export function vagaDoAviso(largura: number): Vaga {
   return ate - de >= ESTREITA ? entre(de, ate) : noMeio(largura);
 }
 
+/** Uma linha da indicação: o que está escrito na tecla e o que ela faz. */
+export type LinhaDaIndicacao = readonly [tecla: string, faz: string];
+
+export interface Quadro {
+  x: number;
+  y: number;
+  largura: number;
+  altura: number;
+}
+
+const larguraDaTecla = (tecla: string) => Math.max(CAIXA.altura, larguraInclinada(tecla, TECLA.altura) + CAIXA.folga * 2);
+
+/**
+ * Onde a indicação dos controles cabe: no alto, acima da cabeça de quem joga, entre o cubo e a coluna dos pontos. É
+ * o lugar dos avisos grandes: um de cada vez. `coluna` é onde acabam as teclas e começam os textos.
+ */
+export function medirIndicacao(linhas: readonly LinhaDaIndicacao[], largura: number): Quadro & { escala: number; coluna: number } {
+  const [de, ate] = [CUBO.x + CUBO.lado + 24, largura - DIREITA - 277];
+  const teclas = Math.max(0, ...linhas.map(([tecla]) => larguraDaTecla(tecla)));
+  const textos = Math.max(0, ...linhas.map(([, faz]) => larguraInclinada(faz, FAZ.altura)));
+  const inteira = teclas + CAIXA.vao + textos;
+  const cabe = Math.max(ESTREITA, ate - de);
+  const escala = Math.min(1, cabe / inteira);
+  // No meio da tela enquanto dá, como os avisos.
+  const meio = limitar(largura / 2, de + (inteira * escala) / 2, Math.max(de + (inteira * escala) / 2, ate - (inteira * escala) / 2));
+  const x = meio - (inteira * escala) / 2;
+  return { x, y: 66, largura: inteira * escala, altura: linhas.length * CAIXA.passo * escala, escala, coluna: x + teclas * escala };
+}
+
 export class PainelJogo implements Painel {
   /** Retratos das quatro cabeças, prontos depois do carregamento. */
   retratos: Partial<Record<IdPersonagem, CanvasImageSource>> = {};
@@ -119,6 +156,12 @@ export class PainelJogo implements Painel {
   comCubo = true;
   /** Unidades livres na direita, para as cabeças não cobrirem o player de música. */
   recuoDasCabecas = 0;
+  /** Cinemática em andamento: põe as faixas pretas. `dica` é o que apertar para pular, se der. */
+  cinema: { dica: string | null } | null = null;
+  /** Controles do modo em que o jogador está, com `nivel` de 0 a 1. */
+  indicacao: { linhas: readonly LinhaDaIndicacao[]; nivel: number } = { linhas: [], nivel: 0 };
+  /** Toda indicação que a fase pode mostrar, para `preparar`. */
+  indicacoes: readonly (readonly LinhaDaIndicacao[])[] = [];
 
   readonly #g: CanvasRenderingContext2D;
   #linhas: readonly Linha[] = [];
@@ -137,6 +180,9 @@ export class PainelJogo implements Painel {
   #cabeca: IdPersonagem | null = null;
   #cabecasVisiveis = 0;
   #entrada = 0;
+  #faixas = 0;
+  /** De 0 a 1, quanto a indicação está à vista: ela dá lugar ao aviso. */
+  #semAviso = 1;
   /** Quadros que faltam do ensaio, ver `preparar`. */
   #ensaios = 0;
 
@@ -162,6 +208,10 @@ export class PainelJogo implements Painel {
     this.#cabeca = null;
     this.#cabecasVisiveis = 0;
     this.#entrada = 0;
+    this.#faixas = 0;
+    this.cinema = null;
+    this.indicacao = { linhas: [], nivel: 0 };
+    this.indicacoes = [];
   }
 
   /**
@@ -199,10 +249,17 @@ export class PainelJogo implements Painel {
         }
       }
     }
+    for (const linhas of this.indicacoes) this.#indicar(g, largura, linhas);
+    for (const { cinema } of [this, { cinema: { dica: 'ESPAÇO' } }, { cinema: { dica: 'A' } }]) this.#faixasPretas(g, largura, 1, cinema?.dica);
     escreverNumero(g, '9876543210', largura, 300, PONTOS);
     escreverNumero(g, '9876543210', largura, 400, RELOGIO);
     escrever(g, '-0123456789.°:', 400, 500, VALOR);
     [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] = guardado;
+  }
+
+  /** Um aviso grande está na tela, no lugar da indicação dos controles. */
+  get comAviso(): boolean {
+    return this.#aviso.tempo < this.#aviso.duracao;
   }
 
   linhas(linhas: readonly Linha[]): void {
@@ -274,12 +331,50 @@ export class PainelJogo implements Painel {
     this.#entrada = Math.min(1, this.#entrada + dt / 0.5);
     const entrou = saidaCubica(this.#entrada);
     g.scale(u, u);
+    this.#faixas = aproximar(this.#faixas, this.cinema ? 1 : 0, PRESSA_DA_FAIXA, dt);
+    if (this.#faixas > 0.004) this.#faixasPretas(g, largura, this.#faixas, this.cinema?.dica);
     g.globalAlpha = entrou;
 
     this.#esquerda(g, dt);
     this.#direita(g, largura, dt);
     this.#centro(g, largura, dt);
+    const { linhas, nivel } = this.indicacao;
+    this.#semAviso = aproximar(this.#semAviso, this.comAviso ? 0 : 1, 14, dt);
+    if (nivel > 0) {
+      g.globalAlpha = entrou * nivel * this.#semAviso;
+      this.#indicar(g, largura, linhas);
+    }
     g.globalAlpha = 1;
+  }
+
+  /** Por baixo do resto do painel, que continua legível. */
+  #faixasPretas(g: CanvasRenderingContext2D, largura: number, quanto: number, dica?: string | null): void {
+    const alta = FAIXA * quanto;
+    g.fillStyle = '#000000';
+    g.fillRect(0, 0, largura, alta);
+    g.fillRect(0, 1080 - alta, largura, alta);
+    if (dica) escrever(g, `${dica}: PULAR`, largura / 2, 1080 - alta + 25, DICA);
+  }
+
+  #indicar(g: CanvasRenderingContext2D, largura: number, linhas: readonly LinhaDaIndicacao[]): void {
+    const m = medirIndicacao(linhas, largura);
+    g.save();
+    g.translate(m.coluna, m.y);
+    g.scale(m.escala, m.escala);
+    linhas.forEach(([tecla, faz], i) => {
+      const y = i * CAIXA.passo;
+      const larga = larguraDaTecla(tecla);
+      g.beginPath();
+      g.roundRect(-larga, y, larga, CAIXA.altura, 9);
+      g.fillStyle = 'rgba(14,18,44,.78)';
+      g.fill();
+      g.lineWidth = 2.5;
+      g.strokeStyle = 'rgba(238,243,252,.92)';
+      g.stroke();
+      escrever(g, tecla, -larga / 2, y + (CAIXA.altura - TECLA.altura) / 2, TECLA);
+      escrever(g, faz, CAIXA.vao, y + (CAIXA.altura - FAZ.altura) / 2, FAZ);
+    });
+    g.restore();
   }
 
   #esquerda(g: CanvasRenderingContext2D, dt: number): void {

@@ -50,7 +50,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Voo de libélula: das pedras aos prédios, dos prédios ao céu dos balões e discos voadores. */
 export default function libelula(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente } = ctx;
   const trajeto = new Trajeto(semente);
   const voo = new Voo(trajeto);
   const tela = new CameraDeVoo();
@@ -859,6 +859,7 @@ export default function libelula(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
+      controles.modo(momento === 'voo' ? 'voo' : null);
       relogio += dt;
       if (momento === 'abertura') passoDaAbertura(dt);
       else if (momento === 'voo') passoDoVoo(dt);

@@ -2,10 +2,13 @@ import { Group, type Object3D, Scene, type Vector3 } from 'three';
 import { expect } from 'vitest';
 import { PENHASCO, Relevo } from '../src/fases/neve/relevo';
 import { CameraJogo } from '../src/motor/camera';
+import { Cinema } from '../src/motor/cinema';
+import { Indicacao } from '../src/motor/controles';
 import type { Acao, Comandos, Entrada } from '../src/motor/entrada';
-import { carregarCodigo } from '../src/motor/fases';
+import { acharFase, carregarCodigo } from '../src/motor/fases';
 import { Fisica, prepararFisica } from '../src/motor/fisica';
 import { PASSO } from '../src/motor/laco';
+import { Olhar } from '../src/motor/olhar';
 import type { Instrumento } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Personagem } from '../src/motor/personagem';
@@ -31,14 +34,48 @@ export class EntradaDoRobo implements Entrada {
   vibrar(): void {}
 }
 
+/** As peças que o motor põe entre o jogador e a fase, montadas como no jogo. */
+export function montarPecas(id: string, crua: Entrada, placar: Placar) {
+  const olhar = new Olhar();
+  const cinema = new Cinema(crua, placar, olhar);
+  const controles = new Indicacao(acharFase(id)!.controles, () => olhar.ativo);
+  return { entrada: cinema.entrada, olhar, cinema, controles };
+}
+
+export type Lido = Acao | 'x' | 'y';
+
+/** A mesma entrada, anotando em `lidos` cada comando que a fase consulta. */
+function anotar(entrada: Entrada, lidos: Set<Lido>): Entrada {
+  const ver = (qual: 'segurando' | 'apertou' | 'soltou') => (acao: Acao) => {
+    lidos.add(acao);
+    return entrada[qual](acao);
+  };
+  const mover = {
+    get x() {
+      lidos.add('x');
+      return entrada.mover.x;
+    },
+    get y() {
+      lidos.add('y');
+      return entrada.mover.y;
+    },
+  };
+  return { mover, segurando: ver('segurando'), apertou: ver('apertou'), soltou: ver('soltou'), vibrar: entrada.vibrar };
+}
+
 export interface Corrida {
   fim: 'concluir' | 'falhar' | 'tempo';
   segundos: number;
+  /** Quantos deles foram de cinemática: o relógio do jogo não anda. */
+  assistidos: number;
   placar: Placar;
   /** Posição do personagem a cada décimo de segundo. */
   trilha: { x: number; y: number; z: number }[];
   /** Avisos grandes do painel, na ordem: `+10 SEC`, `-2 SEC`. */
   avisos: string[];
+  /** Comandos que a fase consultou, e os modos por que o jogador passou. */
+  lidos: Set<Lido>;
+  modos: Set<string>;
 }
 
 export interface Partida {
@@ -48,6 +85,9 @@ export interface Partida {
   camera: CameraJogo;
   personagem: Personagem;
   placar: Placar;
+  olhar: Olhar;
+  cinema: Cinema;
+  controles: Indicacao;
   /** O radar ou medidor que a fase pôs no painel. */
   instrumento: Instrumento | null;
 }
@@ -63,13 +103,17 @@ export async function correr(
   const fisica = new Fisica();
   const entrada = new EntradaDoRobo();
   const placar = opcoes.placar ?? new Placar();
+  const pecas = montarPecas(id, entrada, placar);
+  const { olhar, cinema, controles } = pecas;
+  const lidos = new Set<Lido>();
+  const modos = new Set<string>();
   const camera = new CameraJogo();
   const personagem = new Personagem('buck');
   let fim: Corrida['fim'] = 'tempo';
   let instrumento: Instrumento | null = null;
   const avisos: string[] = [];
   const contexto: Contexto = {
-    cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
+    cena: new Scene(), camera, fisica, ...pecas, entrada: anotar(pecas.entrada, lidos), personagem, placar, semente,
     // Anota e repassa: há teste que espia o `PAINEL_NULO`.
     painel: {
       ...PAINEL_NULO,
@@ -93,19 +137,25 @@ export async function correr(
   fase.iniciar();
   const trilha: Corrida['trilha'] = [];
   let passos = 0;
+  let assistidos = 0;
   for (; passos < 60 * 240 && fim === 'tempo'; passos++) {
-    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, camera, personagem, placar, instrumento }) : fase.piloto());
+    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, camera, personagem, placar, olhar, cinema, controles, instrumento }) : fase.piloto());
     fisica.passo();
+    cinema.passo(PASSO);
     fase.passo(PASSO);
+    if (cinema.ativa) assistidos += PASSO;
+    else controles.passo(PASSO);
+    if (controles.atual) modos.add(controles.atual);
     if (placar.passo(PASSO)) fim = 'falhar';
     if (passos % 6) continue;
+    olhar.atualizar(PASSO * 6);
     fase.desenhar(1, PASSO * 6);
     const { x, y, z } = personagem.raiz.position;
     trilha.push({ x, y, z });
   }
   fase.encerrar();
   fisica.liberar();
-  return { fim, segundos: passos * PASSO, placar, trilha, avisos };
+  return { fim, segundos: passos * PASSO, assistidos, placar, trilha, avisos, lidos, modos };
 }
 
 /** Nunca mais de 6 s no mesmo lugar, e sempre numa posição que existe. */

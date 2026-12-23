@@ -1,7 +1,9 @@
 import { Scene } from 'three';
 import { gravarAjustes, lerAjustes } from './ajustes';
 import { CameraJogo } from './camera';
+import { Cinema } from './cinema';
 import { limitar } from './contas';
+import { type Aparelho, Indicacao, type LinhaDeControle, TECLAS } from './controles';
 import { descartar } from './descarte';
 import { EntradaJogo } from './entrada';
 import { acharFase, carregarCodigo, faseDepoisDe, primeiraFase } from './fases';
@@ -14,6 +16,7 @@ import { Subida } from './menus/subida';
 import { CONTINUAR, NOVO, Titulo } from './menus/titulo';
 import { Elenco } from './modelos';
 import { Musica } from './musica';
+import { Olhar } from './olhar';
 import { Cubo } from './painel/cubo';
 import { escrever } from './painel/fonte';
 import { Mapa } from './painel/instrumentos';
@@ -39,6 +42,8 @@ export interface Parametros {
   quieto: boolean;
 }
 
+const naTela = (linhas: readonly LinhaDeControle[], aparelho: Aparelho) => linhas.map(([comando, faz]) => [TECLAS[comando][aparelho], faz] as const);
+
 const espera = () => new Promise<void>(resolver => setTimeout(resolver, 0));
 
 export class Jogo {
@@ -52,6 +57,9 @@ export class Jogo {
   ficha: FichaFase | null = null;
   personagem: Personagem | null = null;
   camera: CameraJogo | null = null;
+  readonly olhar = new Olhar();
+  cinema: Cinema | null = null;
+  controles: Indicacao | null = null;
 
   readonly #tela: Tela;
   readonly #ajustes = lerAjustes();
@@ -86,6 +94,12 @@ export class Jogo {
   #apresentados = false;
   /** A fase andou no último passo: só então há movimento para suavizar entre dois passos. */
   #andou = false;
+  /** O ponteiro está preso à fase, movendo a câmera. */
+  #comMouse = false;
+  /** Estava preso quando a pausa abriu: ao continuar, tenta prender de novo. */
+  #tinhaMouse = false;
+  /** Segundos em que o Esc que soltou o ponteiro ainda pode chegar como tecla. */
+  #ignoraPausar = 0;
   /** Tampa preta ou branca da troca de tela: 0 a 1. */
   #tampa = { valor: 0, alvo: 0, cor: '#000000' };
 
@@ -124,6 +138,7 @@ export class Jogo {
       if (this.telaAtual === 'fase' && !this.#indo && !this.pausado && !this.entrada.piloto) this.pausar(true);
     };
     addEventListener('blur', largar);
+    this.#ouvirMouse(largar);
     // Na passagem da seleção, qualquer tecla vale, até as que o jogo não usa. Repetição não: é quem segurou o Enter do título.
     addEventListener('keydown', e => !e.repeat && this.telaAtual === 'selecao' && this.#selecao.pararDePassar());
     document.addEventListener('visibilitychange', () => document.hidden && largar());
@@ -168,6 +183,41 @@ export class Jogo {
     this.#irPara('subida');
   }
 
+  /** Um clique na fase prende o ponteiro, e o mouse passa a girar a câmera. Sem clique, joga-se do mesmo jeito. */
+  #ouvirMouse(largar: () => void): void {
+    const { raiz } = this.#tela;
+    raiz.addEventListener('click', e => {
+      if ((e.target as Element).closest('.pausa, .youtube')) return;
+      this.#prenderMouse();
+    });
+    document.addEventListener('pointerlockchange', () => {
+      const preso = document.pointerLockElement === raiz;
+      const perdeu = this.#comMouse && !preso;
+      this.#comMouse = preso;
+      if (perdeu) {
+        this.#ignoraPausar = 0.3;
+        largar();
+        this.#tinhaMouse = true;
+      } else if (preso && (this.pausado || this.telaAtual !== 'fase')) this.#soltarMouse();
+    });
+    document.addEventListener('mousemove', e => {
+      if (!this.#comMouse) return;
+      this.entrada.aparelho = 'teclado';
+      this.olhar.mexer(e.movementX, e.movementY);
+    });
+  }
+
+  #prenderMouse(): void {
+    if (this.telaAtual !== 'fase' || this.pausado || this.#comMouse || !this.olhar.ativo) return;
+    // Logo depois de um Esc o Chrome recusa: o próximo clique resolve.
+    void Promise.resolve(this.#tela.raiz.requestPointerLock?.() as Promise<void> | undefined).catch(() => undefined);
+  }
+
+  #soltarMouse(): void {
+    this.#comMouse = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
   quadro(dt: number): void {
     this.laco.quadro(dt);
   }
@@ -176,18 +226,23 @@ export class Jogo {
     if (this.telaAtual !== 'fase' || sim === this.pausado) return;
     this.pausado = sim;
     this.#som.silenciar(sim);
-    if (sim) this.#pausa.abrir();
-    else this.#pausa.fechar();
+    if (sim) {
+      this.#tinhaMouse = this.#comMouse;
+      this.#soltarMouse();
+      this.#pausa.abrir(this.controles);
+    } else this.#pausa.fechar();
     this.entrada.soltarTudo();
     this.entrada.engolir();
+    if (!sim && this.#tinhaMouse) this.#prenderMouse();
   }
 
   #aplicarAjustes(): void {
-    const { musica, efeitos, quatroPorTres, tremor } = this.#ajustes;
+    const { musica, efeitos, quatroPorTres, tremor, sensibilidade, inverterY } = this.#ajustes;
     this.#musica.volume = musica;
     this.#som.volume = efeitos;
     this.#tela.quatroPorTres = quatroPorTres;
     if (this.camera) this.camera.intensidade = tremor ? 1 : 0;
+    Object.assign(this.olhar, { sensibilidade, inverterY });
     gravarAjustes(this.#ajustes);
   }
 
@@ -199,6 +254,8 @@ export class Jogo {
     this.#tempoDaTela = 0;
     this.#repetir = 0;
     this.#painel.visivel = tela === 'fase' || tela === 'fim';
+    // De uma fase para a outra ele continua preso.
+    if (tela !== 'carregando' && (tela !== 'fase' || !this.olhar.ativo)) this.#soltarMouse();
     this.entrada.engolir();
     const { g } = this.#tela;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -374,11 +431,20 @@ export class Jogo {
     this.personagem = this.#elenco.criar(this.#escolhido === 'elenco' ? ficha.personagem : this.#escolhido);
     this.#painel.zerar();
     this.#pedido = null;
+    this.placar.parado = false;
+    this.olhar.limites = null;
+    this.olhar.solto = true;
+    this.olhar.zerar();
+    const cinema = (this.cinema = new Cinema(this.entrada, this.placar, this.olhar));
+    const controles = (this.controles = new Indicacao(ficha.controles, () => this.olhar.ativo));
     const contexto: Contexto = {
       cena,
       camera,
       fisica,
-      entrada: this.entrada,
+      entrada: cinema.entrada,
+      olhar: this.olhar,
+      cinema,
+      controles,
       painel: this.#painel,
       som: this.#som,
       personagem: this.personagem,
@@ -398,6 +464,7 @@ export class Jogo {
     camera.three.updateProjectionMatrix();
     fase.desenhar(1, 0);
     await prepararCena(this.#tela.renderer, cena, camera.three);
+    this.#painel.indicacoes = Object.keys(ficha.controles).flatMap(modo => (['teclado', 'controle'] as const).map(a => naTela(controles.linhas(modo), a)));
     await this.#painel.preparar();
     this.#parte = 1;
     while (!this.parametros.quieto && this.#parteMostrada < 0.99) await new Promise(r => setTimeout(r, 16));
@@ -422,9 +489,15 @@ export class Jogo {
     this.#fisica?.liberar();
     this.#fisica = null;
     this.camera = null;
+    this.cinema = null;
+    this.controles = null;
+    this.olhar.limites = null;
+    this.placar.parado = false;
   }
 
   #sairDaFase(): void {
+    // Vai para o menu: ao fechar a pausa, o ponteiro continua solto.
+    this.#tinhaMouse = false;
     this.pausar(false);
     void this.#trocar(async () => {
       this.#fecharFase();
@@ -469,7 +542,9 @@ export class Jogo {
       this.#andou = true;
       this.#painel.antesDoPasso();
       this.#fisica?.passo();
+      this.cinema?.passo(dt);
       this.fase.passo(dt);
+      if (!this.cinema?.ativa && !this.#painel.comAviso) this.controles?.passo(dt);
       if (this.placar.passo(dt)) this.#pedido ??= 'falhar';
       if (this.#pedido) this.#acabou();
       return;
@@ -494,7 +569,8 @@ export class Jogo {
 
   #passoDaPausa(dt: number): void {
     const { entrada } = this;
-    if (entrada.apertou('pausar')) return this.pausar(false);
+    this.#ignoraPausar -= dt;
+    if (entrada.apertou('pausar') && this.#ignoraPausar <= 0 && !this.#pausa.voltar()) return this.pausar(false);
     const { x, y } = entrada.mover;
     const forte = Math.abs(y) >= Math.abs(x) ? y : x;
     const toque = this.#toque(forte, dt);
@@ -549,6 +625,12 @@ export class Jogo {
         break;
     }
     this.#painel.recuoDasCabecas = this.#musica.noYouTube ? 200 / this.#tela.unidade : 0;
+    const { cinema, controles } = this;
+    const { aparelho } = this.entrada;
+    const daParaPular = cinema?.pulavel && this.telaAtual === 'fase' && !this.#indo;
+    this.#painel.cinema = cinema?.ativa ? { dica: daParaPular ? TECLAS.pular[aparelho] : null } : null;
+    const nivel = this.telaAtual === 'fase' && !cinema?.ativa ? (controles?.nivel ?? 0) : 0;
+    this.#painel.indicacao = { nivel, linhas: nivel && controles ? naTela(controles.linhas(), aparelho) : [] };
     this.#painel.desenhar(this.pausado ? 0 : dt, this.#entre(alfa));
     this.#desenharTampa(dt);
   }
@@ -564,6 +646,8 @@ export class Jogo {
     if (!fase || !camera || !this.#cena) return;
     camera.three.aspect = aspecto;
     camera.three.updateProjectionMatrix();
+    this.olhar.alavanca(this.entrada.olhar.x, this.entrada.olhar.y);
+    this.olhar.atualizar(this.pausado ? 0 : dt);
     fase.desenhar(this.#entre(alfa), this.pausado ? 0 : dt);
     renderer.render(this.#cena, camera.three);
     // A abertura é o próprio cubo, e a fase só anda quando ela acaba.

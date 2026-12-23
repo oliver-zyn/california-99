@@ -51,7 +51,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Descida de prancha pelo cabo da ponte, de torre em torre, até o teto de um caminhão. */
 export default function ponte(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const percurso = sortearPercurso(semente);
   // Da montanha a prancha só usa estas contas: o cabo entra no lugar dela.
   const prancha = new Prancha(chaoDoCabo as unknown as Relevo);
@@ -715,6 +715,7 @@ export default function ponte(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
+      controles.modo(momento !== 'cabo' || comecando ? null : torre >= 0 && prancha.noAr ? 'no ar' : 'no cabo');
       pousado += dt;
       if (momento === 'abertura') {
         const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));

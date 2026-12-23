@@ -46,7 +46,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Queda livre do céu até um campo que floresce, e a corrida pela mata escura até a estrela. */
 export default function flores(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const ceuSorteado = sortearCeu(semente);
   const mata = sortearMata(semente);
   const radar = new RadarDoCampo();
@@ -746,6 +746,7 @@ export default function flores(ctx: Contexto): Fase {
       velAntes.copy(vel);
       desceAntes = desce;
       tempo += dt;
+      controles.modo(momento === 'queda' ? 'queda' : momento === 'corrida' ? 'a pé' : null);
       desdeOComeco += dt;
       if (momento === 'abertura') {
         posicao.y -= QUEDA * dt;

@@ -129,6 +129,16 @@ export class Mundo {
     return sim;
   }
 
+  /** O ponto está dentro de algum sólido, ou a menos de `folga` dele? */
+  dentro(p: Vector3, folga: number): boolean {
+    let sim = false;
+    this.perto(p.x, p.z, folga, s => {
+      if (p.y > s.topo + folga || p.y < (s.base ?? 0) - folga) return;
+      if (Math.abs(p.x - s.x) < s.hx + folga && Math.abs(p.z - s.z) < s.hz + folga) sim = true;
+    });
+    return sim;
+  }
+
   /** Quanto de `de` até `ate` (0 a 1) uma linha anda antes de bater em algo da altura dela. Para a câmera. */
   alcance(de: Vector3, ate: Vector3, folga = 0.25): number {
     let livre = 1;

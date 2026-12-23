@@ -78,7 +78,7 @@ const CARONAS = [22, -22].flatMap(adiante => [1.42, -1.42, 1.1, -1.1, 1.75, -1.7
 
 /** Do jardim de algas à onda: nadar, escapar do tubarão, montar nele e surfar até o salto. */
 export default function mar(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const fundo = new Fundo(semente);
   const nadador = new Nadador(fundo);
   const cacador = new Cacador(fundo, sorteio);
@@ -970,6 +970,7 @@ export default function mar(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
+      controles.modo(momento === 'nado' || momento === 'carona' || momento === 'surfe' ? momento : null);
       total += dt;
       if (cabecas < 3 && (cabecas += dt) >= 3) painel.cabecas(null);
       switch (momento) {

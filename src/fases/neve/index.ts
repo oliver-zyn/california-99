@@ -78,7 +78,7 @@ const TRECHOS: [z: number, topo: string, horizonte: string, nevoa: string, cober
 
 /** Descida de prancha do topo ao túnel: pista, penhasco, teto da carreta. */
 export default function neve(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const relevo = new Relevo(semente);
   const prancha = new Prancha(relevo);
   const topo = relevo.altura(0, 0);
@@ -843,6 +843,7 @@ export default function neve(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
+      controles.modo(momento === 'teto' ? 'no teto' : momento === 'descida' || momento === 'queda' ? momento : null);
       if (momento === 'abertura') {
         const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
         if (tempo > ABERTURA || pular) {

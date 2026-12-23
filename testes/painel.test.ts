@@ -426,6 +426,30 @@ it('a fase esconde o cubo, e na seguinte ele volta', () => {
 });
 
 describe('letreiros do painel', () => {
+  it('a indicação dos controles dá lugar ao aviso grande e volta depois dele', () => {
+    const { g } = criarPincel();
+    const painel = new PainelJogo({ width: 1920, height: 1080, getContext: () => g } as unknown as HTMLCanvasElement, new Placar());
+    painel.visivel = true;
+    painel.indicacao = { linhas: [['E', 'ROLAR']], nivel: 1 };
+    /** Opacidade com que a linha saiu no último quadro. */
+    const opaca = (segundos: number) => {
+      let alfa = 0;
+      vi.mocked(escrever).mockImplementation((g, texto) => void (texto === 'ROLAR' && (alfa = g.globalAlpha)));
+      for (let i = 0; i < segundos * 60; i++) {
+        alfa = 0;
+        painel.desenhar(1 / 60);
+      }
+      return alfa;
+    };
+    expect(opaca(1)).toBeGreaterThan(0.95);
+    painel.aviso('DODGE!', 1.6);
+    expect(painel.comAviso).toBe(true);
+    expect(opaca(0.5)).toBeLessThan(0.02);
+    expect(opaca(2)).toBeGreaterThan(0.95);
+    expect(painel.comAviso).toBe(false);
+    vi.mocked(escrever).mockReset();
+  });
+
   const borda = ({ x, largura }: { x: number; largura: number }) => [x - largura / 2, x + largura / 2] as const;
   // 4:3, 16:10, 16:9 e 21:9, com 1080 de altura.
   it.each([1440, 1728, 1920, 2520])('com %i de largura, não tapam quem joga, o cubo nem as cabeças', largura => {
