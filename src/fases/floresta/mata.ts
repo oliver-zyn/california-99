@@ -14,13 +14,14 @@ import {
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { Sorteio, fractal, ruido } from '../../motor/sorteio';
 import {
-  Molde, costurar, criarCapim, criarCopa, criarCopaCheia, criarMoita, criarPedra, criarSamambaia, criarTronco, tomDaCasca,
+  Molde, costurar, criarCapim, criarCopa, criarMoita, criarPedra, criarSamambaia, criarTronco, porGalho, tomDaCasca,
 } from './arvores';
-import { type Arvore, BOCA, LONGE, MATA, type Mapa, type Mata, TIPOS_DE_ARVORE, noMorro } from './mapa';
-import { type Texturas, material, materialDeFolha, materialDoChao } from './materiais';
+import { raioDaGigante } from './escalada';
+import { type Arvore, BOCA, LONGE, MATA, type Mapa, type Mata, TIPOS_DE_ARVORE } from './mapa';
+import { type Texturas, material, materialDeFolha, materialDeGalho, materialDoChao } from './materiais';
 
 /** Do verde azulado do clipe. */
-export const COR_DA_COPA = new Color(1.65, 2.3, 2);
+export const COR_DA_COPA = new Color(1, 1.3, 1.12);
 /** Metros de Z por bloco: cada bloco some inteiro quando sai da tela. */
 const BLOCO = 26;
 const CIMA = new Vector3(0, 1, 0);
@@ -70,10 +71,8 @@ export function plantar(
 export interface Matas {
   primeira: Group;
   segunda: Group;
-  /** Na segunda mata: as árvores inteiras, as mesmas cortadas na altura das copas, e as que tapam o morro. */
+  /** Na segunda mata, as árvores inteiras: quem sobe vê as copas de `Alto` no lugar delas. */
   altas: Group;
-  baixas: Group;
-  tapa: Group;
 }
 
 export function criarMatas(mapa: Mapa, t: Texturas): Matas {
@@ -82,13 +81,13 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
   const pedra = material({ map: t.pedra, normalMap: t.pedra_relevo, vertexColors: true, triplanar: 1.9, shininess: 14, specular: '#1c1b18' });
   const chao = materialDoChao(t);
   const copa = materialDeFolha(t.ramos, '#8fd6bc', 0);
-  const folhagem = materialDeFolha(t.copa, COR_DA_COPA, 0);
+  const folhagem = materialDeGalho(t.galho, COR_DA_COPA);
   const muda = materialDeFolha(t.ramos, '#79c8c0', 0);
   const moita = materialDeFolha(t.tufo, '#a8d89a', 0.03, 0.4);
   const samambaia = materialDeFolha(t.samambaia, '#d6f0a8', 0.03, 0.4);
   const capim = materialDeFolha(t.capim, '#d8e08c', 0.05, 0.35);
   const parede = material({ map: t.parede, color: '#9fc4b6', shininess: 1, side: DoubleSide, alphaTest: 0.4 });
-  const [altas, baixas, tapa] = [new Group(), new Group(), new Group()];
+  const altas = new Group();
 
   const troncos = Array.from({ length: TIPOS_DE_ARVORE }, (_, i) => criarTronco(i));
   const troncosDeLonge = Array.from({ length: TIPOS_DE_ARVORE }, (_, i) => criarTronco(i, true));
@@ -141,12 +140,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     if (qual === 'primeira') plantarArvores(grupo, inteiras);
     else {
       plantarArvores(altas, inteiras);
-      // De cima se vê só o que sobra entre as copas.
-      const curtas = inteiras.map(a => ({ ...a, escala: a.escala * 0.52, raio: a.raio * 0.62 }));
-      plantarArvores(baixas, curtas.filter(a => !noMorro(mapa, a.x, a.z)));
-      plantarArvores(tapa, curtas.filter(a => noMorro(mapa, a.x, a.z)));
-      baixas.add(tapa);
-      grupo.add(altas, baixas);
+      grupo.add(altas);
     }
 
     // Coníferas novas entre os troncos: é o azulado que se vê ao fundo no clipe.
@@ -217,7 +211,7 @@ export function criarMatas(mapa: Mapa, t: Texturas): Matas {
     if (qual === 'segunda') grupo.add(criarGigante(mapa, casca, folhagem));
     return grupo;
   };
-  return { primeira: plantarMata('primeira'), segunda: plantarMata('segunda'), altas, baixas, tapa };
+  return { primeira: plantarMata('primeira'), segunda: plantarMata('segunda'), altas };
 }
 
 function criarChao(mapa: Mapa, mat: Material, z0: number, z1: number): Mesh {
@@ -334,10 +328,22 @@ function criarGigante(mapa: Mapa, casca: Material, copa: Material): Group {
   tronco.position.set(gigante.x, base, gigante.z);
   tronco.castShadow = tronco.receiveShadow = true;
   grupo.add(tronco);
-  // Ramos só do outro lado: a face por onde se sobe fica livre.
-  const ramos: Peca[] = [[2.9, 21.2, 1], [-2.7, 22.6, 0.85], [2.6, 23.8, 0.7], [-2.9, 24.7, 0.6]].map(([a, h, largo], i) => ({
-    x: gigante.x - Math.sin(a!) * largo! * 0.8, y: base + h!, z: gigante.z - Math.cos(a!) * largo! * 0.8, giro: i * 1.7, escala: [largo!, 1.1, largo!], cor: new Color(1, 1, 1),
-  }));
-  plantar(grupo, criarCopaCheia(31, 30, { ponta: 0.5, tufo: 0.6, folhas: 6, miolo: false }), copa, ramos, { sombra: false });
+  // Galhos só do outro lado: a face por onde se sobe fica livre.
+  const s = new Sorteio(mapa.semente + 31);
+  const galhos = new Molde();
+  const QUANTOS = 30;
+  for (let i = 0; i < QUANTOS; i++) {
+    const h = misturar(16.5, 26.2, i / QUANTOS);
+    const volta = Math.PI + ((i * 0.618) % 1 - 0.5) * 1.9;
+    const rumo = volta + Math.PI;
+    const r = raioDaGigante(h);
+    porGalho(galhos, s, {
+      pe: new Vector3(Math.sin(rumo) * r * 0.8, h, Math.cos(rumo) * r * 0.8), rumo, comprido: misturar(2.5, 0.5, degrau(17, 26.5, h)) * s.entre(0.8, 1.15),
+      sobe: misturar(0.05, 0.5, degrau(18, 26, h)) + s.entre(-0.1, 0.1), cai: s.entre(0.4, 0.8), luz: [0.25, s.entre(0.55, 0.85)], ramos: 1,
+    });
+  }
+  const copaDela = new Mesh(galhos.geometria(), copa);
+  copaDela.position.copy(tronco.position);
+  grupo.add(copaDela);
   return grupo;
 }

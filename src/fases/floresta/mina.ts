@@ -4,6 +4,7 @@ import {
   BufferGeometry,
   CylinderGeometry,
   Group,
+  type Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -12,6 +13,7 @@ import {
   Quaternion,
   SphereGeometry,
   Vector3,
+  type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
@@ -36,8 +38,8 @@ interface Lampada {
 export interface Mina {
   raiz: Group;
   lampadas: Lampada[];
-  /** A viga e a pedra de cada perigo, para o aviso piscar. */
-  sinais: Mesh[];
+  /** As vigas baixas, cada uma com o próprio material: somem quando a câmera chega nelas. */
+  vigas: { malha: Mesh<BufferGeometry, Material>; lugar: Vector3 }[];
 }
 
 /** Largura, altura e fundo do túnel a `s` metros: abre na bifurcação e vira salão no vão. */
@@ -106,7 +108,7 @@ function assar(g: BufferGeometry, lampadas: readonly Lampada[]): BufferGeometry 
 }
 
 /** Quanto uma lâmpada ilumina a `d` metros. */
-const forcaA = (d: number) => (6.4 / (1 + (d / 1.7) ** 2.3)) * (1 - degrau(7, 12, d));
+const forcaA = (d: number) => (5 / (1 + (d / 1.35) ** 2.5)) * (1 - degrau(7, 12, d));
 
 /** Caixa no lugar e no giro dados, com o veio da madeira ao longo do lado mais comprido. */
 function caixa(m: Molde, centro: Vector3, giro: Quaternion, [l, a, c]: [number, number, number], cor: [number, number, number] = [1, 1, 1], veio = 0.55): void {
@@ -163,7 +165,8 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
 
   const rocha = material({ map: t.mina, normalMap: t.mina_relevo, color: '#d8c4ae', vertexColors: true, triplanar: 2.6, assada: true, shininess: 20, specular: '#2a2622' });
   rocha.normalScale.set(1.7, 1.7);
-  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, vertexColors: true, assada: true, perto: true, shininess: 10 });
+  const deMadeira = (resto = {}) => material({ map: t.tabua, normalMap: t.tabua_relevo, vertexColors: true, assada: true, shininess: 10, ...resto });
+  const madeira = deMadeira();
   const ferro = material({ color: '#5a5550', vertexColors: true, assada: true, shininess: 46, specular: '#c8b8a0' });
 
   // ---------------------------------------------------------------- túnel
@@ -281,7 +284,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
   }
 
   // ---------------------------------------------------------------- perigos
-  const sinais: Mesh[] = [];
+  const vigas: Mina['vigas'] = [];
   for (const perigo of trilho.perigos) {
     const dentroDoRamo = perigo.s > bifurca && perigo.s < junta;
     const p = trilho.em(perigo.s, dentroDoRamo ? trilho.ramoDaEstrela : 1);
@@ -298,7 +301,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
         giroNoTrilho(p.rumo, 0, l * 0.06, giro);
         caixa(m, v.copy(p.posicao).addScaledVector(lado, l * 1.85).setY(p.posicao.y + 0.75), giro, [0.22, 2.3, 0.22]);
       }
-      sinais.push(new Mesh(assar(m.geometria(), lampadas), madeira));
+      vigas.push({ malha: new Mesh(assar(m.geometria(), lampadas), deMadeira({ transparent: true })), lugar: p.posicao.clone() });
     } else {
       const g = criarPedra(5 + Math.round(perigo.s) % 5, 12);
       g.applyMatrix4(new Matrix4().compose(v.copy(p.posicao).setY(p.posicao.y + 0.05), giroNoTrilho(p.rumo, 0, 0, giro), new Vector3(0.62, 0.36, 0.42)));
@@ -310,10 +313,11 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
       const monte = mergeGeometries([g, ...outras])!;
       const cores = monte.attributes['color']!;
       for (let i = 0; i < cores.count; i++) cores.setXYZ(i, cores.getX(i) * 1.7, cores.getY(i) * 1.65, cores.getZ(i) * 1.55);
-      sinais.push(new Mesh(assar(costurar(monte), lampadas), rocha));
+      raiz.add(new Mesh(assar(costurar(monte), lampadas), rocha));
     }
   }
-  raiz.add(...sinais);
+  for (const { malha } of vigas) malha.name = 'viga';
+  raiz.add(...vigas.map(v => v.malha));
 
   // ---------------------------------------------------------------- bocas
   for (const boca of [0, 1]) {
@@ -339,7 +343,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
   raiz.add(new Mesh(assar(trilhos.geometria(), lampadas), ferro), new Mesh(assar(tabuas.geometria(), lampadas), madeira));
   raiz.children.forEach(c => (c.receiveShadow = c instanceof Mesh));
   raiz.add(...criarLampadas(lampadas));
-  return { raiz, lampadas, sinais };
+  return { raiz, lampadas, vigas };
 }
 
 /** Tira do tubo de um ramo o que cai dentro do outro: as duas galerias viram uma só. */
@@ -454,17 +458,25 @@ export function iluminarQuemAnda(lampadas: readonly Lampada[], p: Vector3, y: nu
   }
 }
 
+/** Cinza mesmo sob a lâmpada laranja: a madeira do carrinho é suja de carvão. */
+const semCor = (p: WebGLProgramParametersWithUniforms) => {
+  p.fragmentShader = p.fragmentShader
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(0.96, 0.98, 1.08), diffuseColor.rgb, 0.2);')
+    .replace('mix(corDaLampada', 'mix(mix(corDaLampada, vec3(0.5, 0.42, 0.42), 0.8)');
+};
+
 /** Carrinho de madeira com cantoneiras de ferro, de boca mais larga que o fundo. Origem no topo do trilho. */
 export function criarCarrinho(t: Texturas): Group {
   const grupo = new Group();
   grupo.name = 'carrinho';
-  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, color: '#8c8a96', vertexColors: true, preenche: 0.2, shininess: 14, specular: '#2a2420' });
-  const ferro = material({ color: '#3c3b40', vertexColors: true, preenche: 0.2, shininess: 40, specular: '#a89c8c' });
+  const fosco = { vertexColors: true, preenche: 0.42, specular: '#050506', mais: semCor };
+  const madeira = material({ map: t.tabua, normalMap: t.tabua_relevo, color: '#5a5c66', shininess: 6, ...fosco });
+  const ferro = material({ color: '#2a2c32', shininess: 8, ...fosco });
   const [m, f] = [new Molde(), new Molde()];
   const { largura, comprimento, altura, piso } = CAIXA;
   const reto = new Quaternion();
   const giro = new Quaternion();
-  const abre = 0.13;
+  const { abre } = CAIXA;
   const eixoX = new Vector3(1, 0, 0);
   const eixoZ = new Vector3(0, 0, 1);
   const v = new Vector3();
@@ -484,6 +496,14 @@ export function criarCarrinho(t: Texturas): Group {
       giro.setFromAxisAngle(eixoX, l * inclina);
       caixa(m, v.set(0, y, l * (comprimento / 2 + sai)), giro, [largura + sai * 2, h * 0.965, 0.06], tom(l + 4));
     }
+  }
+  // Forro por dentro: sem ele a luz do túnel passaria nas juntas das tábuas.
+  const forro: [number, number, number] = [0.3, 0.3, 0.3];
+  for (const l of [-1, 1]) {
+    giro.setFromAxisAngle(eixoZ, -l * inclina);
+    caixa(m, v.set(l * (largura / 2 + abre / 2 - 0.036), piso + altura / 2, 0), giro, [0.02, altura, comprimento + abre], forro);
+    giro.setFromAxisAngle(eixoX, l * inclina);
+    caixa(m, v.set(0, piso + altura / 2, l * (comprimento / 2 + abre / 2 - 0.036)), giro, [largura + abre, altura, 0.02], forro);
   }
   caixa(m, v.set(0, piso - 0.03, 0), reto, [largura, 0.07, comprimento], [0.6, 0.58, 0.55]);
   for (const x of [-0.42, 0.42]) caixa(m, v.set(x, piso - 0.13, 0), reto, [0.14, 0.15, comprimento + 0.3], [0.7, 0.66, 0.6]);

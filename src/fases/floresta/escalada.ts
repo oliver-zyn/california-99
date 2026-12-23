@@ -10,6 +10,8 @@ export const AGARRA = 4.6;
 /** Altura em que a câmera corta de cima dele para as costas. */
 export const CORTE = 7.8;
 export const VOLTA = 1.25;
+/** Aceleração do galho que despenca. */
+export const QUEDA_LIVRE = 13;
 /** Do eixo do corpo à casca. */
 const FOLGA = 0.4;
 const SUBIDA = 1.9;
@@ -28,6 +30,8 @@ export interface Queda {
   /** Segundos de estalo antes de cair. */
   aviso: number;
   passou: boolean;
+  /** Para que lado ele tomba. */
+  lado: 1 | -1;
 }
 
 /** Raio do tronco da árvore que se escala, a `h` metros do chão. O desenho usa a mesma conta. */
@@ -51,8 +55,10 @@ export class Escalada {
   readonly quedas: Queda[] = [];
   aoSaltar: () => void = () => undefined;
   aoAvisar: (queda: Queda) => void = () => undefined;
+  aoSoltar: (queda: Queda) => void = () => undefined;
   aoAcertar: () => void = () => undefined;
   #espera = 0;
+  #cairam = 0;
   #proxima = 1.2;
 
   constructor(
@@ -129,16 +135,17 @@ export class Escalada {
       // Com um toco logo acima, cai do lado dele: o outro lado fica sempre livre.
       const toco = this.tocos.find(t => t.h > this.h - 1 && t.h < this.h + 5);
       const perto = toco ? toco.a : this.a + this.sorteio.entre(-0.2, 0.2);
-      const queda = { h: this.h + 9, a: limitar(perto, -meio, meio), velocidade: 0, aviso: 0.85, passou: false };
+      const queda: Queda = { h: this.h + 9, a: limitar(perto, -meio, meio), velocidade: 0, aviso: 0.85, passou: false, lado: this.#cairam++ % 2 ? 1 : -1 };
       this.quedas.push(queda);
       this.aoAvisar(queda);
     }
     for (const q of this.quedas) {
       if (q.aviso > 0) {
         q.aviso -= dt;
+        if (q.aviso <= 0) this.aoSoltar(q);
         continue;
       }
-      q.velocidade += 13 * dt;
+      q.velocidade += QUEDA_LIVRE * dt;
       q.h -= q.velocidade * dt;
       if (q.passou || q.h > this.h + 1.8) continue;
       q.passou = true;

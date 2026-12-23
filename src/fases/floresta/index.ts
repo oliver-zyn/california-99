@@ -11,7 +11,7 @@ import { type Livre, Perseguidora } from './camera';
 import { CAIXA, type Batida, Carrinho } from './carrinho';
 import { Cenario } from './cenario';
 import { Escalada, TOPO, VOLTA, raioDaGigante } from './escalada';
-import { giroDoPunho, segurar } from './gente';
+import { fecharDedos, giroDoPunho, segurar } from './gente';
 import { Turma } from './lenhadores';
 import { CACADOR, CERCO, EMBARQUE, LONGE, MORRO, Mapa, RAIO_DA_CLAREIRA, URSO, ehMuro, ehTora } from './mapa';
 import { CORTA, NO_CARRINHO, type PlanoAPe, type PlanoDaMina, VISTA, seguirNaMina } from './planos';
@@ -30,6 +30,11 @@ const EMBARCAR = 0.62;
 const CAPOTAR = 1.35;
 /** Joelhos de quem vai em pé no carrinho, em metros. */
 const EM_PE = 0.13;
+/** Pés de quem vai no carrinho, no comprimento dele. */
+const PES = 0.45;
+/** Dedos em volta da borda do carrinho e da ponta da árvore. */
+const NA_BORDA = [44, 54, 12, 0] as const;
+const NO_MASTRO = [34, 58, 14, 22] as const;
 const VOO = 1.35;
 /** Do meio da roda até o tronco, por cima dos lenhadores. */
 const SALTO = 0.85;
@@ -350,14 +355,16 @@ export default function floresta(ctx: Contexto): Fase {
 
   /** Onde os pés ficam dentro do carrinho. */
   function assento(saida: Vector3): Vector3 {
-    return saida.set(0, CAIXA.piso, 0.74).applyQuaternion(agora.giroDoCarro).add(agora.carro);
+    return saida.set(0, CAIXA.piso, PES).applyQuaternion(agora.giroDoCarro).add(agora.carro);
   }
+
+  /** O trilho se inclina para dentro da curva. */
+  const deitaNaCurva = () => -limitar(carrinho.ponto.curva * 15, -0.44, 0.44);
 
   function porCarrinho(): void {
     const { ponto, altura, tombo, balanco } = carrinho;
-    // O trilho se inclina para dentro da curva; o tombo soma por cima, na roda de fora.
-    const inclina = -limitar(ponto.curva * 15, -0.44, 0.44);
-    giroNoTrilho(ponto.rumo, ponto.subida, inclina + tombo, agora.giroDoCarro);
+    // O tombo soma por cima da curva, na roda de fora.
+    giroNoTrilho(ponto.rumo, ponto.subida, deitaNaCurva() + tombo, agora.giroDoCarro);
     direitaDe(ponto.rumo, v);
     const roda = Math.sign(tombo) * CAIXA.bitola * 0.5;
     agora.carro.copy(ponto.posicao).addScaledVector(v, roda * (1 - Math.cos(tombo)));
@@ -390,7 +397,8 @@ export default function floresta(ctx: Contexto): Fase {
 
   function posarNoCarrinho(): void {
     assento(agora.posicao);
-    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.16 + carrinho.tombo * 0.6, agora.giro);
+    // Vai com o carrinho: reto dentro da caixa torta, uma das mãos não alcançaria a borda.
+    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.02 * (1 - carrinho.abaixado) + deitaNaCurva() + carrinho.tombo, agora.giro);
     personagem.misturar({ parado: 1 }, 0.1);
   }
 
@@ -398,27 +406,29 @@ export default function floresta(ctx: Contexto): Fase {
   function agachar(dt: number): void {
     agora.abaixado = carrinho.abaixado;
     agora.pende = carrinho.pende;
-    if (momento === 'mina') agora.agacha = EM_PE + 0.5 * carrinho.abaixado + 0.05 * Math.abs(carrinho.pende);
+    if (momento === 'mina') agora.agacha = EM_PE + 0.38 * carrinho.abaixado + 0.05 * Math.abs(carrinho.pende);
     else if (momento === 'embarque') agora.agacha = EM_PE * limitar(tempo / EMBARCAR, 0, 1);
     else agora.agacha = aproximar(agora.agacha, 0, 10, dt);
   }
 
-  /** Em pé, joelhos dobrados e as duas mãos na borda da frente; agachado, some atrás da madeira. */
+  /** Em pé, joelhos dobrados e uma mão em cada borda do lado; agachado, some atrás da madeira. */
   function posarNaBorda(carro: Vector3, giro: Quaternion, alfa: number): void {
     const { raiz } = personagem;
     const abaixado = misturar(antes.abaixado, agora.abaixado, alfa);
-    poses.girar('coluna', ESQUERDA, 0.2 + 0.5 * abaixado);
-    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.36);
-    poses.girar('pescoco', ESQUERDA, -0.18 - 0.3 * abaixado);
+    poses.girar('coluna', ESQUERDA, 0.2 + 0.45 * abaixado);
+    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.1 * (1 - abaixado));
+    poses.girar('pescoco', ESQUERDA, -0.16 - 0.3 * abaixado);
     raiz.updateWorldMatrix(true, true);
     for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
-      const pe = new Vector3(sinal * 0.19, CAIXA.piso + 0.1, 0.72 + sinal * 0.1).applyQuaternion(giro).add(carro);
+      const pe = new Vector3(sinal * 0.19, CAIXA.piso + 0.1, PES - 0.02 + sinal * 0.1).applyQuaternion(giro).add(carro);
       poses.perna(lado, pe, new Vector3(sinal * 0.3, 0.1, 1).applyQuaternion(giro), 0);
       poses.braco(lado);
-      const lugar = new Vector3(sinal * 0.36, CAIXA.piso + CAIXA.altura + 0.06, CAIXA.comprimento / 2 + 0.12);
-      const punho = giroDoPunho({ lugar, polegar: new Vector3(-sinal, 0.1, 0), dedos: new Vector3(-sinal * 0.1, -0.35, 1) });
-      const polo = new Vector3(sinal * 0.7, -0.6, -0.7).applyQuaternion(giro);
+      // Agachado, os ombros vão à frente e abaixo da borda: as mãos escorregam junto e a seguram por dentro.
+      const lugar = new Vector3(sinal * (CAIXA.largura / 2 + CAIXA.abre - 0.05 * abaixado), CAIXA.piso + CAIXA.altura + 0.045 - 0.05 * abaixado, PES + 0.1 + 0.26 * abaixado);
+      const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 0.1, 1), dedos: new Vector3(sinal, -0.35, 0.15) });
+      const polo = new Vector3(sinal * 0.5, 0.1, -1).applyQuaternion(giro);
       segurar(personagem, lado, lugar.applyQuaternion(giro).add(carro), giro.clone().multiply(punho), polo);
+      fecharDedos(personagem, lado, NA_BORDA);
     }
   }
 
@@ -503,6 +513,10 @@ export default function floresta(ctx: Contexto): Fase {
 
   escalada.aoSaltar = () => som.tocar('pulo', { volume: 0.5, tom: 1.15 });
   escalada.aoAvisar = () => som.tocar('estalo');
+  escalada.aoSoltar = ({ h, a }) => {
+    som.tocar('folhas', { volume: 0.5 });
+    cenario.levantarFolhas(escalada.ponto(v, h, a), 22);
+  };
   escalada.aoAcertar = () => {
     som.tocar('batida', { volume: 0.7 });
     camera.tremer(0.5);
@@ -746,16 +760,17 @@ export default function floresta(ctx: Contexto): Fase {
     }
     // Olha um pouco para dentro da curva: dá para ver o que vem.
     const adiante = trilho.em(c.s + 7, carrinho.ramo).rumo;
-    if (carrinho.altura > 0.8) vista.altura += 0.5;
-    vista.altura -= limitar(c.subida, -0.3, 0.2) * 1.6;
     const treme = limitar((c.velocidade - 12) / 9, 0, 1) * 0.02;
     if (momento === 'mina' && carrinho.altura <= 0) camera.tremer(treme * dt * 60 * 0.4);
-    const teto = tetoEm(c.s - vista.distancia);
+    // Presa à altura do trilho embaixo dela: vê por baixo das escoras, e a tábua de trás do carrinho tapa as pernas dele.
+    // Na subida ela vai mais alto, senão a tábua taparia tudo.
+    const embaixo = trilho.em(c.s - vista.distancia, carrinho.ramo).posicao.y;
+    const noTrilho = limitar(lugarDoCarro.y - 0.1, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
     if (novo !== planoNoTrilho) {
       if (planoNoTrilho) tela.cortar(visto, adiante, vista);
       planoNoTrilho = novo;
     }
-    tela.mirar(camera, visto, adiante, vista, { teto, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
+    tela.mirar(camera, visto, adiante, vista, { base: noTrilho, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
   }
 
   let deCostas = false;
@@ -797,9 +812,14 @@ export default function floresta(ctx: Contexto): Fase {
     const { raiz } = personagem;
     raiz.updateWorldMatrix(true, true);
     poses.braco('E');
-    const lugar = new Vector3(gigante.x, raiz.position.y + 1.42, gigante.z - 0.1);
-    const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 1, 0), dedos: new Vector3(-0.7, 0, 0.7) });
+    // A palma vem por trás e por fora, e os dedos dão a volta pela frente: o punho fica do lado dele, sem vão até a casca.
+    const y = raiz.position.y + 1.42;
+    const raio = raioDaGigante(y - chao(gigante.x, gigante.z));
+    const fora = new Vector3(0.72, 0, -0.7).normalize().multiplyScalar(raio + 0.012).applyQuaternion(raiz.quaternion);
+    const lugar = fora.add(new Vector3(gigante.x, y, gigante.z));
+    const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 1, 0), dedos: new Vector3(0.7, 0, 0.72) });
     segurar(personagem, 'E', lugar, raiz.quaternion.clone().multiply(punho), new Vector3(0.6, -1, -0.2).applyQuaternion(raiz.quaternion));
+    fecharDedos(personagem, 'E', NO_MASTRO);
   }
 
   function ajustarSons(): void {

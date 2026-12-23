@@ -1,6 +1,6 @@
-"""Desenha os tufos de folha, os da copa e a parede de copas ao longe, com transparência, para public/modelos/floresta/.
+"""Desenha os tufos de folha, os galhos da copa e a parede de copas ao longe, com transparência, para public/modelos/floresta/.
 
-    blender --background --factory-startup --python blender/floresta/folhagem.py [-- tufo copa parede]
+    blender --background --factory-startup --python blender/floresta/folhagem.py [-- tufo copa galho parede]
 """
 import math
 import sys
@@ -154,6 +154,50 @@ def copa():
     gravar("copa")
 
 
+def galho():
+    """Quatro galhos de conífera vistos de cima, com o cabo embaixo, num atlas de 2 por 2: haste, ramos de lado e folha miúda.
+
+    Os dois de baixo são cheios; os de cima, mais ralos, deixam ver a madeira.
+    """
+    f = Folhas(47)
+    madeira = Folhas(48)
+    for quadro in range(4):
+        x0, z0 = quadro % 2 + 0.5, quadro // 2 + 0.03
+        ralo = quadro // 2
+        torto = f.r.uniform(-0.05, 0.05)
+        eixo = lambda t: np.array([x0 + torto * math.sin(t * 4), -0.12 * math.sin(t * 2.6), z0 + 0.85 * t])
+        for i in range(24):
+            madeira.lamina(eixo(i / 24), eixo((i + 1.2) / 24), 0.017 * (1.15 - i / 24), 0.9, 0.9, lado=np.array([1.0, 0, 0]))
+        lados = 19 if ralo else 25
+        for i in range(lados):
+            t = 0.06 + 0.92 * i / lados
+            for s in (1, -1):
+                if f.r.random() < (0.2 if ralo else 0.06):
+                    continue
+                largo = 0.43 * math.sin(math.pi * min(1, 0.2 + t * 0.78)) ** 0.8 * f.r.uniform(0.66, 1.06)
+                abre = f.r.uniform(0.75, 1.15) - 0.45 * t
+                d = np.array([s * math.sin(abre), 0, math.cos(abre)])
+                p, passos = eixo(t), 9
+                fundo = f.r.uniform(-0.05, 0.1)
+                for k in range(passos):
+                    u = k / passos
+                    q = p + d * largo / passos
+                    madeira.lamina(p, q, 0.005 * (1.3 - u), 0.7, 0.7, lado=np.array([d[2], 0, -d[0]]))
+                    # Raminhos curtos dos dois lados, mais claros na ponta e no alto da nervura.
+                    for v in (1, -1):
+                        a = math.atan2(d[0], d[2]) + v * f.r.uniform(0.5, 1.15)
+                        r = np.array([math.sin(a), f.r.uniform(-0.55, 0.15), math.cos(a)])
+                        tom = (0.1 + 0.8 * u ** 1.3 + 0.15 * t) * f.r.uniform(0.55, 1.25)
+                        f.ramo(p + np.array([0, fundo + f.r.uniform(-0.05, 0.05), 0]), r, 0.115 * (1.25 - 0.7 * u) * f.r.uniform(0.7, 1.2), 7, 0.021, f.r.uniform(-0.2, 0.4), min(1, tom), 0.0016)
+                    d = d + np.array([0, 0, 0.05]) + f.r.normal(size=3) * 0.05
+                    d /= np.linalg.norm(d)
+                    p = q
+    f.objeto(material("galho", "#06181a", "#b4dcaa"))
+    madeira.objeto(material("madeira", "#1a0f08", "#6b4526"))
+    cena(1024, 1024, 2.0, (1, 1), 0.7, 3.4, (52, 26, 0))
+    gravar("galho")
+
+
 def parede():
     """Copas ao longe, com frestas por onde se vê o céu. Repete na horizontal: cada ramo perto da borda aparece dos dois lados."""
     f = Folhas(9)
@@ -176,6 +220,6 @@ def parede():
 
 if __name__ == "__main__":
     pedidos = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for nome in pedidos or ["tufo", "copa", "parede"]:
+    for nome in pedidos or ["tufo", "copa", "galho", "parede"]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        {"tufo": tufo, "copa": copa, "parede": parede}[nome]()
+        {"tufo": tufo, "copa": copa, "galho": galho, "parede": parede}[nome]()

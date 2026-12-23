@@ -24,7 +24,7 @@ export const COR_DO_SOL = '#ffd2a0';
 
 const NOMES = [
   'casca', 'casca_relevo', 'musgo', 'musgo_relevo', 'terra', 'pedra', 'pedra_relevo', 'mina', 'mina_relevo', 'tabua',
-  'tabua_relevo', 'ramos', 'copa', 'samambaia', 'capim', 'tufo', 'parede',
+  'tabua_relevo', 'ramos', 'galho', 'samambaia', 'capim', 'tufo', 'parede',
 ] as const;
 export type Texturas = Record<(typeof NOMES)[number], Texture>;
 
@@ -63,6 +63,8 @@ export const comum = {
   acimaDaCopa: { value: 1e6 },
   /** Lâmpada mais perto de quem anda: direção × força, no mundo. */
   lampada: { value: new Vector3() },
+  /** Quanto do preenchimento e do sol chega a quem tem `preenche`: na mina e no alto da árvore ele já se vê demais. */
+  noCorpo: { value: new Vector2(1, 1) },
   corDaLampada: { value: new Color('#ff6f1e') },
 } satisfies Record<string, IUniform>;
 
@@ -132,7 +134,7 @@ type Ajustes = Partial<Record<'triplanar' | 'vento' | 'preenche', number | undef
 
 export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto, mais, extras = [] }: Ajustes): void {
   m.userData['texturas'] = [comum.mancha.value, ...extras];
-  m.customProgramCacheKey = () => `mata ${triplanar} ${vento} ${assada} ${preenche} ${perto} ${mais ? mais.toString().length : 0}`;
+  m.customProgramCacheKey = () => `mata ${triplanar} ${vento} ${assada} ${preenche} ${perto} ${mais ?? ''}`;
   m.onBeforeCompile = p => {
     Object.assign(p.uniforms, comum);
     p.vertexShader = p.vertexShader
@@ -174,9 +176,10 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto
       varying vec3 vNormalDoMundo;
       varying vec3 vLampada;
       uniform vec3 corDaLampada;
+      uniform vec2 noCorpo;
       ${FILTRO}`,
     );
-    f = f.replace('#include <lights_fragment_begin>', SOL_FILTRADO);
+    f = f.replace('#include <lights_fragment_begin>', preenche ? SOL_FILTRADO.replace('solFiltrado(vMundo)', 'solFiltrado(vMundo) * noCorpo.y') : SOL_FILTRADO);
     if (triplanar) {
       const k = (1 / triplanar).toFixed(4);
       f = f
@@ -217,7 +220,7 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto
       f = f.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * ${preenche.toFixed(3)} * vec3(0.92, 0.96, 1.12) * (0.45 + 0.55 * max(normal.z, 0.0));`,
+        totalEmissiveRadiance += diffuseColor.rgb * ${preenche.toFixed(3)} * noCorpo.x * vec3(0.92, 0.96, 1.12) * (0.45 + 0.55 * max(normal.z, 0.0));`,
       );
     }
     if (perto) {
@@ -271,3 +274,19 @@ export const materialDeFolha = (mapa: Texture, cor: ColorRepresentation, vento: 
     },
   });
 
+/** Galhos da copa: folha miúda, que de longe sumiria no corte da transparência, e a borda macia do antisserrilhado. */
+export function materialDeGalho(mapa: Texture, cor: ColorRepresentation): MeshPhongMaterial {
+  return material({
+    map: mapa, color: cor, alphaTest: 0.3, alphaToCoverage: true, side: DoubleSide, vertexColors: true, shininess: 2, specular: '#080a08',
+    mais: p => {
+      p.fragmentShader = p.fragmentShader
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec2 passoDaFolha = fwidth(vMapUv) * 1024.0;
+          diffuseColor.a *= 1.0 + 0.3 * log2(max(1.0, max(passoDaFolha.x, passoDaFolha.y)));`,
+        );
+    },
+  });
+}
