@@ -105,7 +105,8 @@ function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderM
         vec2 alto = vMundo.xz + volta.xz / volta.y * 260.0;
         float nuvem = smoothstep(-0.25, 0.55, onda(alto, 2600.0, vec2(0.0004)).x + 0.6 * onda(alto.yx, 1100.0, vec2(0.0006)).y);
         vec3 ceu = mix(vec3(0.4, 0.47, 0.88), vec3(0.68, 0.73, 1.0), nuvem);
-        float subida = volta.y / length(volta.xz);
+        float raso = max(length(volta.xz), 0.001);
+        float subida = volta.y / raso;
         float predio = 0.0;
         for (int i = -2; i <= 2; i++) predio += texture2D(cidade, vec2(atan(volta.z, volta.x) * 0.477465 + float(i) * 0.004, clamp(subida * 1.6 + 0.02, 0.0, 1.0))).a / 5.0;
         ceu = mix(ceu, vec3(0.3, 0.34, 0.68), 0.55 * predio * smoothstep(0.5, 0.05, subida));

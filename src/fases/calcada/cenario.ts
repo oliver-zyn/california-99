@@ -54,7 +54,7 @@ interface CarroNaAvenida {
 /** Na névoa dos prédios o morro sumiria: nele, ela para no meio. */
 export function nevoaDoMorro(material: Material): void {
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.34 * smoothstep(60.0, 420.0, vFogDepth));');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.34 * smoothstep(60.0, 420.0, vFogDepth));\n#endif');
   };
   material.customProgramCacheKey = () => 'morro-da-calcada';
 }
