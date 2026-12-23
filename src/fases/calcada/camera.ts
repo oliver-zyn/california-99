@@ -24,9 +24,15 @@ const RENTE = 0.3;
 /** Trilha de quem corre: um ponto a cada tantos metros, o bastante para cobrir a distância da câmera. */
 const PONTO = 0.2;
 const PONTOS = 32;
-/** Vão entre a câmera e a peça contornada, e quanto ela sai de lado no máximo. */
+/** Vão entre a câmera e a peça contornada. */
 const VAO = 0.2;
-const CONTORNO = 1.2;
+/** Quanto do meio quadro em 4:3 ele pode andar para o lado. A câmera contorna até `FOLGADO` e nunca o deixa passar de `BORDA`. */
+const FOLGADO = 0.68;
+const BORDA = 0.85;
+/** Metros de lado por metro de distância até a borda do quadro em 4:3. */
+const meioQuadro = (campo: number) => Math.tan((campo * Math.PI) / 360) * (4 / 3);
+/** Peça até esta altura a câmera olha por cima. */
+const BAIXA = 2.05;
 const ADIANTE = 0.6;
 
 /** Câmera de perto, atrás de quem corre. Encosta no jogador quando uma parede entraria na frente. */
@@ -50,6 +56,9 @@ export class AtrasDoOmbro {
   readonly #trilha = Array.from({ length: PONTOS }, () => ({ x: 0, z: -Infinity }));
   #ultimo = 0;
   readonly #contorno = new Deslize();
+  /** De 0 a 1, quanto ela já subiu para olhar por cima da peça, e até que altura. */
+  readonly #sobe = new Deslize();
+  #topo = 0;
   readonly #cede = new Deslize(1);
   #livre = 1;
   #quina = 0;
@@ -65,6 +74,7 @@ export class AtrasDoOmbro {
     this.#y = alvo.y;
     this.#livre = 1;
     this.#contorno.parar(0);
+    this.#sobe.parar(0);
     this.#cede.parar(1);
     for (const t of this.#trilha) t.z = -Infinity;
     this.#quina = 0;
@@ -89,27 +99,36 @@ export class AtrasDoOmbro {
     this.#peito.set(alvo.x, this.#y + 1.35, alvo.z);
     this.#olho.set(x + s * p.distancia + cabe, this.#y + p.altura, this.#pe.z + c * p.distancia - dz);
     this.#mira.set(x + cabe, this.#y + p.mira, this.#pe.z - dz);
-    if (this.contorna) this.#contornar(alvo, mundo, dt);
+    if (this.contorna) this.#contornar(alvo, p.campo, mundo, dt);
     const girada = this.olhar !== null && (this.olhar.volta !== 0 || this.olhar.altura !== 0);
     if (girada) this.#girar(this.olhar!, mundo, dt);
-    const livre = Math.max(0.3, mundo.alcance(this.#peito, this.#olho, this.contorna && !girada ? 0.05 : 0.2));
-    this.#livre = aproximar(this.#livre, livre, livre < this.#livre ? (this.contorna ? 6 : 11) : 3, dt);
+    const daCosta = this.contorna && !girada;
+    const livre = Math.max(daCosta ? 0.14 : 0.3, mundo.alcance(this.#peito, this.#olho, daCosta ? 0.05 : 0.2));
+    const dentro = daCosta && livre < this.#livre && mundo.dentro(this.#ponto.lerpVectors(this.#peito, this.#olho, this.#livre), 0.1);
+    this.#livre = aproximar(this.#livre, livre, livre >= this.#livre ? 3 : !this.contorna ? 11 : dentro ? 14 : 6, dt);
     // Num giro rápido não dá para chegar aos poucos: a câmera atravessaria a parede.
     if (girada && livre < this.#livre && mundo.dentro(this.#ponto.lerpVectors(this.#peito, this.#olho, this.#livre), 0.1)) this.#livre = livre;
     this.#ponto.copy(this.#olho);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
     if (this.contorna) this.#manterRumo(this.#ponto);
+    // Colada nele, por cima da cabeça: atrás das costas não se veria a rua.
+    if (daCosta) this.#olho.y += 0.6 * limitar((0.5 - this.#livre) / 0.3, 0, 1);
     // Desvia na hora em que a quina pede e volta devagar.
     const quina = mundo.desvio(this.#olho);
     const cresce = quina * this.#quina >= 0 && Math.abs(quina) > Math.abs(this.#quina);
     this.#quina = cresce ? quina : aproximar(this.#quina, quina, 3, dt);
-    this.#olho.x += this.#quina;
-    if (this.contorna) this.#mira.x += this.#quina;
+    // Quem já sobe por cima da peça não precisa desviar dela.
+    const desvia = this.#quina * (1 - this.#sobe.valor);
+    this.#olho.x += desvia;
+    if (this.contorna) {
+      this.#mira.x += desvia;
+      if (daCosta) this.#manterNoQuadro(alvo, p.campo);
+    }
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
   }
 
   /** Anda de lado até a peça que ficou entre a câmera e ele sair da linha, pelo lado por onde ele passou. */
-  #contornar(alvo: Vector3, mundo: Mundo, dt: number): void {
+  #contornar(alvo: Vector3, campo: number, mundo: Mundo, dt: number): void {
     const trilha = this.#trilha;
     if (Math.abs(alvo.z - trilha[this.#ultimo]!.z) > PONTO) {
       this.#ultimo = (this.#ultimo + 1) % PONTOS;
@@ -139,10 +158,43 @@ export class AtrasDoOmbro {
     // Apertada entre duas peças, vale a mais funda; o resto fica com `alcance`.
     let x = limitar(olho.x, Math.min(min, max), Math.max(min, max));
     if (this.limites) x = limitar(x, ...this.limites);
-    const quer = limitar(x - olho.x, -CONTORNO, CONTORNO);
+    const cabe = meioQuadro(campo) * FOLGADO * Math.max(0, fundo);
+    x = limitar(x, Math.min(olho.x, alvo.x - cabe), Math.max(olho.x, alvo.x + cabe));
+    const quer = x - olho.x;
     const anda = this.#contorno.passo(quer, Math.abs(quer) > Math.abs(this.#contorno.valor) ? 9 : 2, dt);
     olho.x += anda;
     this.#mira.x += anda;
+    this.#subir(alvo, x, mundo, dt);
+  }
+
+  /** Ele corre para o lado mais depressa do que ela volta: a borda do quadro a leva junto. */
+  #manterNoQuadro(alvo: Vector3, campo: number): void {
+    const [olho, mira] = [this.#olho, this.#mira];
+    const fundo = alvo.z - olho.z;
+    if (fundo <= 0.1 || mira.z - olho.z <= 0.1) return;
+    const eixo = olho.x + ((mira.x - olho.x) / (mira.z - olho.z)) * fundo;
+    const cabe = meioQuadro(campo) * BORDA * fundo;
+    const anda = limitar(eixo, alvo.x - cabe, alvo.x + cabe) - eixo;
+    olho.x += anda;
+    mira.x += anda;
+  }
+
+  /** O que não deu para contornar e é baixo, ela olha por cima. `x` é onde a câmera vai ficar. */
+  #subir(alvo: Vector3, x: number, mundo: Mundo, dt: number): void {
+    const olho = this.#olho;
+    let topo = 0;
+    mundo.perto((alvo.x + x) / 2, (alvo.z + olho.z) / 2, 2.5, s => {
+      if (Math.max(s.hx, s.hz) < 0.15 || s.topo > this.#y + BAIXA || s.topo < this.#y + 1.2) return;
+      const [perto, longe] = [s.z + s.hz, s.z - s.hz];
+      if (longe > alvo.z || perto < olho.z - VAO) return;
+      const t = limitar((alvo.z - perto) / Math.max(0.1, alvo.z - olho.z), 0, 1);
+      const passa = alvo.x + (x - alvo.x) * t;
+      if (Math.abs(passa - s.x) < s.hx + 0.1 || Math.abs(x - s.x) < s.hx + 0.1) topo = Math.max(topo, s.topo);
+    });
+    if (topo) this.#topo = topo;
+    const sobe = this.#sobe.passo(topo ? 1 : 0, topo ? 8 : 2, dt);
+    olho.y += Math.max(0, this.#topo + 0.3 - olho.y) * sobe;
+    this.#peito.y += 0.4 * sobe;
   }
 
   /** Chegar perto do peito leva a câmera também de lado: a mira vai junto, senão ela viraria. */

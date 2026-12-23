@@ -281,6 +281,40 @@ describe('câmera de quem joga', () => {
     expect(salto).toBeLessThan(0.33);
   });
 
+  it.each([1, 2, 3])('quem para atrás de uma peça alta continua no quadro em 4:3, com a câmera fora dela, na semente %i', async semente => {
+    const { solidos } = sortearMapa(semente);
+    // Murais, placas, bancas e araras: tapam quem está atrás.
+    const altas = solidos.filter(s => s.topo > 1.3 && s.topo < 3 && Math.max(s.hx, s.hz) > 0.3 && Math.abs(s.x) < 2.6 && (s.base ?? 0) < 1 && s.z > 10 && s.z < FIM - 15);
+    expect(altas.length).toBeGreaterThan(5);
+    const peito = new Vector3();
+    for (const peca of altas) {
+      let desde = 0;
+      const partida: Montada = await montarFase('calcada', semente, fase => {
+        if (!desde && partida.personagem.raiz.position.z > peca.z + peca.hz + 0.35) desde = partida.estado.passos;
+        return desde ? { x: peca.x > 0 ? -1 : 1 } : fase.piloto();
+      });
+      const { laco, camera, cinema, personagem, estado, encerrar } = partida;
+      // Quem esbarra nele sacode a câmera: aqui só importa onde ela fica.
+      camera.intensidade = 0;
+      let [fora, dentro] = [0, 0];
+      while (!estado.fim && (!desde || estado.passos < desde + 180)) {
+        laco.quadro(1 / 60);
+        if (!desde || cinema.ativa) continue;
+        const c = camera.three;
+        c.updateMatrixWorld();
+        peito.copy(personagem.raiz.position).y += 1.2;
+        if (Math.abs(peito.project(c).x) * c.aspect > 4 / 3) fora++;
+        const { x, y, z } = c.position;
+        if (Math.abs(x - peca.x) < peca.hx && Math.abs(z - peca.z) < peca.hz && y < peca.topo) dentro++;
+      }
+      encerrar();
+      const onde = `peça em ${peca.x.toFixed(1)}, ${peca.z.toFixed(0)}`;
+      expect(fora, onde).toBe(0);
+      // Entre se encolher e subir, ela ainda raspa na quina por alguns quadros.
+      expect(dentro, onde).toBeLessThan(12);
+    }
+  });
+
   it.each([1, -1])('com o olhar no limite, do lado %i, apertar direita leva o personagem para a direita da tela', async lado => {
     const direita = new Vector3();
     const antes = new Vector3();
