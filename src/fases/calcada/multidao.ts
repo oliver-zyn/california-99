@@ -3,7 +3,7 @@ import { TAU, aproximar, giroCurto, limitar } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
 import { type Corredor, RAIO } from './corredor';
 import { AGENTES, type Figura, type Gentes, type IdModelo, PEDESTRES } from './gente';
-import { colado, DEPOIS_DO_TRECHO, FAIXA, type Gente, LADO_DIREITO, LADO_ESQUERDO, type PapelNaRua, TRECHOS, VAO_DA_FILA } from './mapa';
+import { DEPOIS_DO_TRECHO, FAIXA, type Gente, LADO_DIREITO, LADO_ESQUERDO, type PapelNaRua, TRECHOS, VAO_DA_FILA } from './mapa';
 import type { Mundo } from './mundo';
 
 type Estado = 'normal' | 'empurrado' | 'caido' | 'levantando' | 'segurando' | 'desistiu';
@@ -275,7 +275,6 @@ export class Multidao {
         p.faixa = limitar(q.x + (q.x > jogador.posicao.x ? 0.9 : -0.9), -FAIXA, FAIXA);
       }
       if (filmado(q.z + dados.sentido * 3) && Math.abs(p.faixa) < BEIRADA) p.faixa = q.x > 0 ? BEIRADA : -BEIRADA;
-      if (colado(q.z + dados.sentido * 3, 3)) p.faixa = Math.max(p.faixa, BEIRADA);
     }
     this.#rumar(p, limitar((p.faixa - q.x) * 1.6, -1.1, 1.1), dados.sentido * dados.rapidez, dados.rapidez + 0.6, dt);
     const { x, z } = p.velocidade;

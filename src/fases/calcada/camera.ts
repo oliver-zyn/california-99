@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
 import { aproximar, Deslize, limitar } from '../../motor/contas';
+import type { Olhar } from '../../motor/olhar';
 import type { Mundo } from './mundo';
 
 export interface Plano {
@@ -18,6 +19,16 @@ export interface Plano {
 
 export const CORRENDO: Plano = { distancia: 2.25, altura: 1.62, mira: 1.32, desvio: 0.3, volta: 0, campo: 56 };
 
+/** A câmera nunca chega mais perto do chão que isto. */
+const RENTE = 0.3;
+/** Trilha de quem corre: um ponto a cada tantos metros, o bastante para cobrir a distância da câmera. */
+const PONTO = 0.2;
+const PONTOS = 32;
+/** Vão entre a câmera e a peça contornada, e quanto ela sai de lado no máximo. */
+const VAO = 0.2;
+const CONTORNO = 1.2;
+const ADIANTE = 0.6;
+
 /** Câmera de perto, atrás de quem corre. Encosta no jogador quando uma parede entraria na frente. */
 export class AtrasDoOmbro {
   readonly #plano: Plano = { ...CORRENDO };
@@ -25,10 +36,21 @@ export class AtrasDoOmbro {
   readonly #rumo = new Deslize();
   readonly #pe = new Vector3();
   readonly #olho = new Vector3();
-  readonly #olhar = new Vector3();
+  readonly #mira = new Vector3();
+  readonly #ponto = new Vector3();
   readonly #peito = new Vector3();
+  readonly #de = new Vector3();
+  readonly #ate = new Vector3();
   /** Até onde a câmera pode ir em X, quando a rua é estreita. */
   limites: readonly [number, number] | null = null;
+  /** O giro que o jogador dá na câmera. Não entra em `rumo`: o comando de andar segue o caminho. */
+  olhar: Olhar | null = null;
+  /** Passa cada peça pelo lado em que o jogador passou, andando de lado em vez de virar ou de colar nele. */
+  contorna = false;
+  readonly #trilha = Array.from({ length: PONTOS }, () => ({ x: 0, z: -Infinity }));
+  #ultimo = 0;
+  readonly #contorno = new Deslize();
+  readonly #cede = new Deslize(1);
   #livre = 1;
   #quina = 0;
   #y = 0;
@@ -42,6 +64,9 @@ export class AtrasDoOmbro {
     this.#pe.copy(alvo);
     this.#y = alvo.y;
     this.#livre = 1;
+    this.#contorno.parar(0);
+    this.#cede.parar(1);
+    for (const t of this.#trilha) t.z = -Infinity;
     this.#quina = 0;
     if (plano) for (const k of Object.keys(this.#indo) as (keyof Plano)[]) this.#indo[k].parar(plano[k]);
   }
@@ -63,15 +88,104 @@ export class AtrasDoOmbro {
     const cabe = this.limites ? limitar(x, ...this.limites) - x : 0;
     this.#peito.set(alvo.x, this.#y + 1.35, alvo.z);
     this.#olho.set(x + s * p.distancia + cabe, this.#y + p.altura, this.#pe.z + c * p.distancia - dz);
-    const livre = Math.max(0.3, mundo.alcance(this.#peito, this.#olho, 0.2));
-    this.#livre = livre < this.#livre ? aproximar(this.#livre, livre, 11, dt) : aproximar(this.#livre, livre, 3, dt);
+    this.#mira.set(x + cabe, this.#y + p.mira, this.#pe.z - dz);
+    if (this.contorna) this.#contornar(alvo, mundo, dt);
+    const girada = this.olhar !== null && (this.olhar.volta !== 0 || this.olhar.altura !== 0);
+    if (girada) this.#girar(this.olhar!, mundo, dt);
+    const livre = Math.max(0.3, mundo.alcance(this.#peito, this.#olho, this.contorna && !girada ? 0.05 : 0.2));
+    this.#livre = aproximar(this.#livre, livre, livre < this.#livre ? (this.contorna ? 6 : 11) : 3, dt);
+    // Num giro rápido não dá para chegar aos poucos: a câmera atravessaria a parede.
+    if (girada && livre < this.#livre && mundo.dentro(this.#ponto.lerpVectors(this.#peito, this.#olho, this.#livre), 0.1)) this.#livre = livre;
+    this.#ponto.copy(this.#olho);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
+    if (this.contorna) this.#manterRumo(this.#ponto);
     // Desvia na hora em que a quina pede e volta devagar.
     const quina = mundo.desvio(this.#olho);
     const cresce = quina * this.#quina >= 0 && Math.abs(quina) > Math.abs(this.#quina);
     this.#quina = cresce ? quina : aproximar(this.#quina, quina, 3, dt);
     this.#olho.x += this.#quina;
-    this.#olhar.set(x + cabe, this.#y + p.mira, this.#pe.z - dz);
-    camera.mirar({ posicao: this.#olho, olhar: this.#olhar, campo: p.campo, taxa: Infinity }, dt);
+    if (this.contorna) this.#mira.x += this.#quina;
+    camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
+  }
+
+  #contornar(alvo: Vector3, mundo: Mundo, dt: number): void {
+    const trilha = this.#trilha;
+    if (Math.abs(alvo.z - trilha[this.#ultimo]!.z) > PONTO) {
+      this.#ultimo = (this.#ultimo + 1) % PONTOS;
+      trilha[this.#ultimo]!.x = alvo.x;
+      trilha[this.#ultimo]!.z = alvo.z;
+    }
+    const olho = this.#olho;
+    const fundo = alvo.z - olho.z;
+    let [min, max] = [-Infinity, Infinity];
+    if (fundo > 0.5) mundo.perto((alvo.x + olho.x) / 2, (alvo.z + olho.z) / 2, fundo / 2 + 1.5, s => {
+      // Só o que tapa: alto o bastante e com largura.
+      if (Math.max(s.hx, s.hz) < 0.15 || s.topo < this.#y + 1.2 || (s.base ?? 0) > olho.y + VAO) return;
+      const [perto, longe] = [s.z + s.hz, s.z - s.hz];
+      if (longe > alvo.z || perto < olho.z - VAO) return;
+      let passou = trilha[this.#ultimo]!;
+      for (const t of trilha) if (Math.abs(t.z - s.z) < Math.abs(passou.z - s.z)) passou = t;
+      // Passou por cima ou por baixo: não há lado.
+      if (Math.abs(passou.x - s.x) < s.hx) return;
+      const lado = Math.sign(passou.x - s.x);
+      const beira = s.x + lado * (s.hx + VAO);
+      // A linha do peito até a câmera passa pela quina mais perto dele.
+      const t = limitar((alvo.z - perto) / fundo, 0.2, 1);
+      const x = Math.max(lado * beira, lado * (alvo.x + (beira - alvo.x) / t)) * lado;
+      if (lado > 0) min = Math.max(min, x);
+      else max = Math.min(max, x);
+    });
+    // Apertada entre duas peças, vale a mais funda; o resto fica com `alcance`.
+    let x = limitar(olho.x, Math.min(min, max), Math.max(min, max));
+    if (this.limites) x = limitar(x, ...this.limites);
+    const quer = limitar(x - olho.x, -CONTORNO, CONTORNO);
+    const anda = this.#contorno.passo(quer, Math.abs(quer) > Math.abs(this.#contorno.valor) ? 9 : 2, dt);
+    olho.x += anda;
+    this.#mira.x += anda;
+  }
+
+  /** Chegar perto do peito leva a câmera também de lado: a mira vai junto, senão ela viraria. */
+  #manterRumo(antes: Vector3): void {
+    const [x, z] = [this.#mira.x - antes.x, this.#mira.z - antes.z];
+    const comprimento = Math.hypot(x, z) || 1;
+    const [lx, lz] = [-z / comprimento, x / comprimento];
+    const lado = (this.#olho.x - antes.x) * lx + (this.#olho.z - antes.z) * lz;
+    this.#mira.x += lx * lado;
+    this.#mira.z += lz * lado;
+  }
+
+  /** De 0 a 1, quanto do giro deixa a câmera longe do peito dele, já contando com o próximo meio metro da corrida. */
+  #quantoGira(olhar: Olhar, mundo: Mundo, volta: number): number {
+    for (let parte = 1; parte > 0; parte -= 0.25) {
+      let livre = 1;
+      for (const adiante of [0, ADIANTE]) {
+        this.#de.copy(this.#peito).z += adiante;
+        this.#ponto.copy(this.#olho).z += adiante;
+        olhar.aplicar(this.#ponto, this.#ate.copy(this.#mira), this.#de, volta * parte);
+        livre = Math.min(livre, mundo.alcance(this.#de, this.#ponto, 0.2));
+      }
+      if (livre > 0.4) return parte;
+    }
+    return 0;
+  }
+
+  /** Gira até onde a rua deixa: encostada no limite, a câmera desliza por ele sem chegar mais perto. */
+  #girar(olhar: Olhar, mundo: Mundo, dt: number): void {
+    const olho = this.#olho;
+    const pivo = this.#peito;
+    let { volta } = olhar;
+    if (this.limites) {
+      const [x, z] = [olho.x - pivo.x, olho.z - pivo.z];
+      const raio = Math.max(0.01, Math.hypot(x, z));
+      // Positivo é para a direita da tela, -X, como em `volta`.
+      const daqui = Math.atan2(-x, -z);
+      const [menor, maior] = this.limites;
+      const angulo = (ate: number) => Math.asin(limitar((pivo.x - ate) / raio, -1, 1)) - daqui;
+      volta = limitar(volta, Math.min(0, angulo(maior)), Math.max(0, angulo(menor)));
+    }
+    const cabe = this.#quantoGira(olhar, mundo, volta);
+    volta *= this.#cede.passo(cabe, cabe < this.#cede.valor ? 6 : 2, dt);
+    olhar.aplicar(olho, this.#mira, pivo, volta);
+    olho.y = Math.max(olho.y, mundo.piso(olho.x, olho.z) + RENTE);
   }
 }
