@@ -31,8 +31,8 @@ export const FOCOS: readonly Foco[] = [
   { de: [-32, 7.4, 96], ate: [-28.6, 0, 103], cor: '#c8d4ff', forca: 0.8, abre: 0.4, ar: 0.4 },
   { de: [-28, 4.6, 121], ate: [-28, 0, 113.4], cor: '#ffe2a0', forca: 0.9, abre: 0.46 },
   // cozinha
-  { de: [-20.9, 6.6, 119.6], ate: [-29.4, 0.9, 128.4], cor: '#fff2d4', forca: 1.35, abre: 0.62, ar: 0.35 },
-  { de: [-24.6, 6.4, 127], ate: [-31, 2.2, 136], cor: '#ffe49a', forca: 0.95, abre: 0.6 },
+  { de: [-20.9, 6.6, 119.6], ate: [-29.4, 0.9, 128.4], cor: '#fff2d4', forca: 0.92, abre: 0.62, ar: 0.35 },
+  { de: [-24.6, 6.4, 127], ate: [-31, 2.2, 136], cor: '#ffe49a', forca: 0.72, abre: 0.6 },
   { de: [-21, 6, 138.4], ate: [-25.6, 0.6, 147], cor: '#e4eeff', forca: 1.15, abre: 0.55, ar: 0.4 },
   { de: [-15, 5.2, 149.6], ate: [-21.4, 0, 146.4], cor: '#ffb478', forca: 0.7, abre: 0.5 },
   // castelo
@@ -98,8 +98,9 @@ export const CLIMAS: Record<IdSala, Clima> = {
   // Na rua a segunda luz vem de trás, pela direita: clareia os galpões da esquerda e deixa os da direita no escuro.
   patio: { ambiente: '#8c94b4', forcaAmbiente: 0.5, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.3, 0.88, 0.3], contorno: '#c0ccf0', forcaContorno: 0.42, ladoContorno: -2.3, rosto: 0.22 },
   espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.2, ladoContorno: 0.7, rosto: 0.42 },
-  cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.16, ladoContorno: 0.7, rosto: 0.22 },
-  castelo: { ambiente: '#586088', forcaAmbiente: 0.17, chave: '#8c9ce0', forcaChave: 0.05, direcao: [-0.55, 0.75, -0.3], contorno: '#b0bcff', forcaContorno: 0.22, ladoContorno: 0.7, rosto: 0.4 },
+  cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.12, ladoContorno: 0.7, rosto: 0.16 },
+  // A luz fria corre rente à parede da direita, do fundo para cá: a da esquerda fica com as tochas.
+  castelo: { ambiente: '#586088', forcaAmbiente: 0.22, chave: '#b8c6f0', forcaChave: 0.72, direcao: [0.5, 0.36, -0.6], contorno: '#b0bcff', forcaContorno: 0.22, ladoContorno: 0.7, rosto: 0.4 },
   atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.18, ladoContorno: 0.7, rosto: 0.34 },
 };
 

@@ -1,7 +1,10 @@
 import { type IUniform, ShaderMaterial, type Texture } from 'three';
 
-/** Lava do lago: laranja quase liso, com redemoinhos de meio tom e o meio mais claro. */
-export function lavaLisa(grao: Texture, tempo: IUniform<number>): ShaderMaterial {
+/**
+ * Lava laranja quase lisa, com redemoinhos de meio tom. A do lago é mais clara no meio do mundo; `viva`
+ * é a da fenda, por igual e mais vermelha.
+ */
+export function lavaLisa(grao: Texture, tempo: IUniform<number>, viva = false): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { grao: { value: grao }, tempo },
     vertexShader: /* glsl */ `
@@ -25,7 +28,7 @@ export function lavaLisa(grao: Texture, tempo: IUniform<number>): ShaderMaterial
         float meio = smoothstep(34.0, 2.0, length(vLugar));
         vec3 cor = mix(vec3(0.84, 0.335, 0.0), vec3(0.93, 0.42, 0.01), smoothstep(0.25, 0.72, fio));
         cor = mix(cor, vec3(0.98, 0.49, 0.04), smoothstep(0.62, 0.84, fio) * 0.55);
-        cor *= 0.8 + 0.24 * meio;
+        cor *= ${viva ? 'vec3(1.1, 0.86, 0.4)' : '0.8 + 0.24 * meio'};
         gl_FragColor = vec4(cor, 1.0);
       }`,
   });

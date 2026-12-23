@@ -60,6 +60,54 @@ describe('calçada: camisa por fora da calça', () => {
   });
 });
 
+/** Separa a malha nas peças soltas que a formam, pelos pontos que elas dividem. */
+function soltas(v: ArrayLike<number>, indices: ArrayLike<number>): number[][] {
+  const pai = Array.from({ length: v.length / 3 }, (_, i) => i);
+  const raiz = (i: number): number => (pai[i] === i ? i : (pai[i] = raiz(pai[i]!)));
+  const noLugar = new Map<string, number>();
+  pai.forEach((_, i) => {
+    const onde = ponto(v, i).map(x => x.toFixed(4)).join();
+    if (noLugar.has(onde)) pai[raiz(i)] = raiz(noLugar.get(onde)!);
+    else noLugar.set(onde, i);
+  });
+  for (const [a, b, c] of trincas(indices)) {
+    pai[raiz(a!)] = raiz(b!);
+    pai[raiz(c!)] = raiz(b!);
+  }
+  const grupos = new Map<number, number[]>();
+  pai.forEach((_, i) => grupos.set(raiz(i), [...(grupos.get(raiz(i)) ?? []), i]));
+  return [...grupos.values()];
+}
+
+it('estúdio: correndo, as pernas do cozinheiro não furam o avental', () => {
+  const clipes = new Glb('public/modelos/personagens/animacoes.glb');
+  const glb = new Glb('public/modelos/calcada/gente/cozinheiro.glb');
+  const peca = glb.pecas().find((p: { material: { name: string } }) => p.material.name === 'gente');
+  const normal = glb.ler(glb.json.meshes.find((m: { name: string }) => m.name === peca.nome).primitives[0].attributes.NORMAL);
+  const alturas = (g: number[]) => g.map(i => peca.v[i * 3 + 1] as number);
+  const grupos = soltas(peca.v, peca.indices).filter(g => g.length > 200);
+  const daCintura = grupos.filter(g => Math.abs(Math.max(...alturas(g)) - 1.05) < 0.05);
+  const calca = daCintura.find(g => Math.min(...alturas(g)) < 0.1)!;
+  const avental = new Set(daCintura.find(g => Math.abs(Math.min(...alturas(g)) - 0.62) < 0.05));
+  const pano = trincas(peca.indices).filter(t => t.every(i => avental.has(i)));
+  const cobertos = calca.filter(i => {
+    const [x, y, z] = ponto(peca.v, i);
+    // Por fora de cada perna, e não entre as duas.
+    return y > 0.66 && y < 0.98 && normal[i * 3] * x + normal[i * 3 + 2] * z > 0.6 * Math.hypot(x, z);
+  });
+  expect(cobertos.length).toBeGreaterThan(60);
+  const adiante = { ...peca, v: peca.v.map((x: number, i: number) => x + normal[i] * 0.01) };
+  for (const [clipe, t] of [['parado', 0], ['andar', 0.35], ['correr', 0.1], ['correr', 0.25], ['correr', 0.4]] as const) {
+    const mundo = clipes.mundo(clipes.animacao(clipe), t);
+    const [v, fora] = [posar(peca, mundo), posar(adiante, mundo)];
+    const aMostra = cobertos.filter(i => {
+      const p = ponto(v, i);
+      return !encontra(v, pano, p, menos(ponto(fora, i), p).map(x => x * 100) as V3, 0.25);
+    });
+    expect.soft(aMostra.length / cobertos.length, `${clipe} ${t}`).toBeLessThan(0.1);
+  }
+});
+
 describe('calçada: carros', () => {
   const glb = new Glb('public/modelos/calcada/kit.glb');
   const malha = (nome: string) => {
