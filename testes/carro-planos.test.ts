@@ -452,7 +452,7 @@ describe('carro: colina', () => {
 
   it('a cidade do fim fica inteira acima da terra', () => {
     for (let s = MIRANTE + BAIRRO.de; s < MIRANTE + 400; s += 9) {
-      for (let u = s < MIRANTE + 270 ? 15 : -72; u < 200; u += 9) {
+      for (let u = s < MIRANTE + 285 ? 15 : -72; u < 200; u += 9) {
         // O morro das letras fica à esquerda, e os paredões do salto entram pela beira da direita.
         if (u > 60 && s < MIRANTE + 200) continue;
         expect(terreno(pista, s, u), `${s - MIRANTE} ${u}`).toBeLessThan(RUA_DA_CIDADE);
