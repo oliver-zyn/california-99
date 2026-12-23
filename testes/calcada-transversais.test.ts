@@ -63,7 +63,7 @@ describe('calçada: transversais', () => {
   it.each(TRAVESSIAS)('do meio da travessia em z=%i, todo olhar de lado acaba em alguma coisa', z => {
     const raio = new Raycaster();
     const abertos: string[] = [];
-    for (const dz of [-5, 0, 5]) {
+    for (const dz of [-14, -9, 0, 9]) {
       const olho = new Vector3(0, 1.9, z + dz);
       const malhas = paredes(olho);
       for (const lado of [-1, 1]) {
