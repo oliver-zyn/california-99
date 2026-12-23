@@ -185,7 +185,7 @@ export class Cenario {
     this.#moradora?.acenar();
   }
 
-  /** O carrinho bate no fim da linha e sai rodando para o lado: reto, atravessaria quem voa. */
+  /** O carrinho bate no fim da linha e sai rodando para o lado: reto, taparia quem voa. */
   empinar(p: Vector3, rumo: number): void {
     this.#solto = {
       velocidade: new Vector3(Math.sin(rumo) * 12 - 5.2, 7.4, Math.cos(rumo) * 12),

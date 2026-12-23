@@ -1,8 +1,10 @@
-import { type Material, Quaternion, ShaderLib, Sprite, Texture, Vector3 } from 'three';
+import { Group, type Material, Mesh, Quaternion, ShaderLib, Sprite, Texture, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Alto } from '../src/fases/floresta/alto';
 import { Perseguidora } from '../src/fases/floresta/camera';
+import { CAIXA, VIGA } from '../src/fases/floresta/carrinho';
 import { Cenario } from '../src/fases/floresta/cenario';
+import { type Escalada, raioDaGigante } from '../src/fases/floresta/escalada';
 import { BOCA, CERCO, LONGE, MORRO, Mapa } from '../src/fases/floresta/mapa';
 import { type Texturas, comum, material, materialDoChao, materialDeFolha } from '../src/fases/floresta/materiais';
 import { NO_CARRINHO, VISTA, planoDaMina } from '../src/fases/floresta/planos';
@@ -16,7 +18,7 @@ afterEach(() => void vi.restoreAllMocks());
 
 /** O que a fase mostrou no último desenho, sem o tremor da câmera. */
 function espiar() {
-  const visto = { momento: '', camera: new Vector3(), corpo: new Vector3(), s: 0, trilho: new Mapa(1).trilho, cenario: null as Cenario | null };
+  const visto = { momento: '', camera: new Vector3(), corpo: new Vector3(), s: 0, viga: 9, trilho: new Mapa(1).trilho, cenario: null as Cenario | null };
   const { mirar } = CameraJogo.prototype;
   vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {
     mirar.apply(this, a);
@@ -26,15 +28,24 @@ function espiar() {
   vi.spyOn(Cenario.prototype, 'desenhar').mockImplementation(function (this: Cenario, ...a) {
     desenhar.apply(this, a);
     visto.corpo.copy(a[3]);
-    Object.assign(visto, { momento: a[4], s: a[5].carrinho.s, trilho: this.mapa.trilho, cenario: this });
+    const { proximo } = a[5].carrinho;
+    Object.assign(visto, { momento: a[4], viga: proximo?.tipo === 'viga' ? proximo.falta : 9, s: a[5].carrinho.s, trilho: this.mapa.trilho, cenario: this });
   });
   return visto;
 }
 
-/** Pilota desenhando a cada passo. */
-const aCadaPasso = (olhar: (partida: Partida, n: number) => Partial<Comandos> | void) => (n: number, partida: Partida) => {
-  partida.fase.desenhar(1, PASSO);
-  return { ...partida.fase.piloto(), ...olhar(partida, n) };
+/** Pilota desenhando a cada passo, sem o quadro extra do robô, que apressaria o que só anda no desenho. */
+const aCadaPasso = (olhar: (partida: Partida, n: number) => Partial<Comandos> | void) => {
+  let desenhar: Partida['fase']['desenhar'] | undefined;
+  return (n: number, partida: Partida) => {
+    const { fase } = partida;
+    if (!desenhar) {
+      desenhar = fase.desenhar.bind(fase);
+      fase.desenhar = () => undefined;
+    }
+    desenhar(1, PASSO);
+    return { ...fase.piloto(), ...olhar(partida, n) };
+  };
 };
 
 describe('floresta: câmera e corpo na mina', () => {
@@ -71,6 +82,101 @@ describe('floresta: câmera e corpo na mina', () => {
     });
     expect(fim).toBe('concluir');
     expect(vigia.tremidas).toBe(0);
+  });
+
+  it.each([1, 2, 3])('as mãos ficam na borda do carrinho e a tábua de trás não o esconde, na semente %i', async semente => {
+    const visto = espiar();
+    let olhados = 0;
+    await correr('floresta', semente, aCadaPasso(({ personagem }) => {
+      if (visto.momento !== 'mina') return;
+      olhados++;
+      // Agachado, a cabeça passa por baixo da viga.
+      if (visto.viga < 0.3) expect(personagem.posicaoDoOsso('cabeca').y - visto.trilho.em(visto.s, 1).posicao.y, `s=${visto.s.toFixed(1)}`).toBeLessThan(VIGA - 0.12);
+      const carrinho = visto.cenario!.raiz.getObjectByName('carrinho')!;
+      carrinho.updateMatrixWorld();
+      for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
+        const mao = carrinho.worldToLocal(personagem.posicaoDoOsso(`encaixe_mao_${lado}`));
+        const fora = Math.hypot(mao.x - sinal * (CAIXA.largura / 2 + CAIXA.abre), mao.y - CAIXA.piso - CAIXA.altura);
+        expect(fora, `mão ${lado} em s=${visto.s.toFixed(1)}`).toBeLessThan(0.2);
+      }
+      if (planoDaMina(visto.trilho, visto.s) in NO_CARRINHO) return;
+      // A linha da câmera até a nuca passa por cima da borda de trás: o osso fica 10 cm abaixo dela.
+      const [olho, nuca] = [carrinho.worldToLocal(visto.camera.clone()), carrinho.worldToLocal(personagem.posicaoDoOsso('cabeca'))];
+      const atras = -CAIXA.comprimento / 2 - CAIXA.abre;
+      if (olho.z > atras || nuca.y < CAIXA.piso + 1.3) return;
+      nuca.y += 0.1;
+      const y = olho.y + ((nuca.y - olho.y) * (atras - olho.z)) / (nuca.z - olho.z);
+      expect(y, `s=${visto.s.toFixed(1)}`).toBeGreaterThan(CAIXA.piso + CAIXA.altura - 0.08);
+    }));
+    expect(olhados).toBeGreaterThan(600);
+  });
+
+  it('a viga some antes de encostar na lente, e a madeira da mina não vira pontinhos', async () => {
+    const visto = espiar();
+    let sumiu = 0;
+    await correr('floresta', 1, aCadaPasso(({ camera }) => {
+      if (visto.momento !== 'mina') return;
+      const mina = visto.cenario!.raiz.getObjectByName('mina') as Group;
+      const vigas = mina.children.filter(o => o instanceof Mesh && (o.material as Material).transparent && o.name === 'viga') as Mesh[];
+      expect(vigas.length).toBeGreaterThan(1);
+      for (const viga of vigas) {
+        viga.geometry.computeBoundingBox();
+        const meio = viga.geometry.boundingBox!.getCenter(new Vector3());
+        const adiante = meio.sub(camera.three.position).setY(0).dot(camera.three.getWorldDirection(new Vector3()).setY(0).normalize());
+        if (adiante > 1.8 || adiante < -5) continue;
+        expect(viga.visible).toBe(false);
+        sumiu++;
+      }
+      for (const o of mina.children) if (o instanceof Mesh && 'normalScale' in o.material) expect(o.material.customProgramCacheKey().split(' ')[5]).toBe('undefined');
+    }));
+    expect(sumiu).toBeGreaterThan(5);
+  });
+
+  it.each([1, 2, 3])('no fim da linha o carrinho sai para o lado e não tapa quem voa, na semente %i', async semente => {
+    const visto = espiar();
+    let voo = 0;
+    await correr('floresta', semente, aCadaPasso(({ personagem }) => {
+      // Nos primeiros instantes ele ainda está saindo de dentro da caixa.
+      if (visto.momento !== 'voo' || ++voo < 16) return;
+      const carrinho = visto.cenario!.raiz.getObjectByName('carrinho')!;
+      carrinho.updateMatrixWorld();
+      const [olho, peito] = [carrinho.worldToLocal(visto.camera.clone()), carrinho.worldToLocal(personagem.posicaoDoOsso('peito'))];
+      const p = new Vector3();
+      for (let k = 0; k <= 40; k++) {
+        p.lerpVectors(olho, peito, k / 40);
+        const dentro = Math.abs(p.x) < CAIXA.largura / 2 && Math.abs(p.z) < CAIXA.comprimento / 2 && p.y > CAIXA.piso && p.y < CAIXA.piso + CAIXA.altura;
+        expect(dentro, `aos ${voo} passos`).toBe(false);
+      }
+    }));
+    expect(voo).toBeGreaterThan(60);
+  });
+
+  it('no topo a palma encosta na casca, sem entrar no tronco', async () => {
+    const visto = espiar();
+    let olhados = 0;
+    await correr('floresta', 1, aCadaPasso(({ personagem }) => {
+      if (visto.momento !== 'topo') return;
+      olhados++;
+      const { mapa } = visto.cenario!;
+      const { gigante } = mapa;
+      const mao = personagem.posicaoDoOsso('encaixe_mao_E');
+      const casca = raioDaGigante(mao.y - mapa.altura(gigante.x, gigante.z));
+      const longe = Math.hypot(mao.x - gigante.x, mao.z - gigante.z) - casca;
+      expect(longe).toBeGreaterThan(-0.01);
+      expect(longe).toBeLessThan(0.05);
+    }));
+    expect(olhados).toBeGreaterThan(200);
+  });
+
+  it('o galho que avisa está preso no tronco, e só se solta quando cai', () => {
+    const mapa = new Mapa(1);
+    const quedas = [{ h: 12, a: 0.4, aviso: 0.5, velocidade: 0 }, { h: 9, a: -0.3, aviso: 0, velocidade: 6 }];
+    const alto = new Alto(mapa, { tocos: [], quedas } as unknown as Escalada, new Proxy({}, { get: () => new Texture() }) as Texturas);
+    alto.desenhar({ quedas } as unknown as Escalada, true, true, true);
+    const [preso, solto] = alto.raiz.children.filter(o => o.name === 'galho_que_cai');
+    const longe = (o: { position: Vector3 }, h: number) => Math.hypot(o.position.x - mapa.gigante.x, o.position.z - mapa.gigante.z) - raioDaGigante(h);
+    expect(longe(preso!, 12)).toBeLessThan(0);
+    expect(longe(solto!, 9)).toBeGreaterThan(0.1);
   });
 
   it('os joelhos dobram aos poucos ao entrar e ao sair do carrinho', async () => {

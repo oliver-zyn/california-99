@@ -1,8 +1,10 @@
-import { Quaternion, Vector2 } from 'three';
+import { InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, ShaderLib, Vector2, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { Campo } from '../src/fases/flores/campo';
 import { DIRIGIVEL, livre, PLANOS, sortearCeu, TOPO } from '../src/fases/flores/ceu';
 import { caminho, FIM, LIMITES, SOSSEGO, sortearMata } from '../src/fases/flores/mata';
+import { Petalas } from '../src/fases/flores/petalas';
+import { criarCanteiro, pontoDaPetala, pontoDaSolta } from '../src/fases/flores/planta';
 import type { Radar } from '../src/motor/painel/instrumentos';
 import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
@@ -312,4 +314,96 @@ it('desmaiar no céu não pinta o campo de laranja de uma vez', async () => {
   expect(fim).toBe('falhar');
   expect(valores.length).toBeGreaterThan(20);
   expect(Math.max(...valores.slice(1).map((v, i) => v - valores[i]!))).toBeLessThan(0.1);
+}, 60_000);
+
+it('a pétala da papoula é lisa: uma barriga só de um lado ao outro, e a ponta redonda', () => {
+  const us = Array.from({ length: 41 }, (_, i) => i / 20 - 1);
+  for (const abre of [0, 0.35, 0.7, 1]) {
+    for (const acaso of [0, 1.5, 3, 4.5]) {
+      const petala = { raio: 1, alto: 1.7, abre, meio: 0, dentro: false, acaso };
+      for (const v of [0.5, 0.8, 1]) {
+        const raios = us.map(u => { const { p } = pontoDaPetala(petala, u, v); return Math.hypot(p[0], p[2]); });
+        const cristas = raios.filter((r, i) => i > 0 && i < 40 && r > raios[i - 1]! && r > raios[i + 1]!).length;
+        expect(cristas, `abre ${abre} v ${v}`).toBeLessThanOrEqual(1);
+      }
+      const altura = (u: number) => pontoDaPetala(petala, u, 1).p[1];
+      expect(altura(0)).toBeGreaterThan(Math.max(altura(-1), altura(1)) * 1.2);
+    }
+  }
+});
+
+it('a pétala caída é curva e afina na ponta', () => {
+  const largura = (v: number) => pontoDaSolta(1, 1.2, 1, v).p[0] * 2;
+  expect(pontoDaSolta(1, 1.2, 1, 0.6).p[1] - pontoDaSolta(1, 1.2, 0, 0.6).p[1]).toBeGreaterThan(0.2);
+  expect(largura(0)).toBeLessThan(largura(0.8) * 0.75);
+  expect(pontoDaSolta(1, 1.2, 1, 1).p[2]).toBeLessThan(pontoDaSolta(1, 1.2, 0, 1).p[2] - 0.5);
+});
+
+it('o canteiro não passa dos triângulos que a placa aguenta', () => {
+  [124_000, 16_500, 4_400].forEach((limite, detalhe) => {
+    for (const semente of [1, 2]) expect(criarCanteiro(semente, 4, detalhe as 0 | 1 | 2).index!.count / 3).toBeLessThan(limite);
+  });
+});
+
+it('todo trecho do three.js que o campo troca foi trocado de verdade', () => {
+  const malhas = new Campo().children as Mesh[];
+  const pronto = (m: Material) => {
+    const p = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+    m.onBeforeCompile(p as never, null as never);
+    return p;
+  };
+  const planta = pronto(malhas.find(m => m instanceof InstancedMesh)!.material as Material);
+  // A menos de meio metro da lente não há flor; longe da clareira, sobram poucas.
+  expect(planta.vertexShader).toContain('float naLente = smoothstep(0.5,');
+  expect(planta.vertexShader).toContain('float falta = rala(pe);');
+  for (const trecho of ['diffuseColor.rgb *= vSombra;', 'vPetala * (', 'nonPerturbedNormal = normal;']) expect(planta.fragmentShader).toContain(trecho);
+  const chao = pronto(malhas.find(m => !(m instanceof InstancedMesh))!.material as Material);
+  expect(chao.vertexShader).toContain('vChao = ');
+  expect(chao.fragmentShader).toContain('(1.0 - rala(vChao))');
+});
+
+it('pétala no ar some antes de tapar a lente', () => {
+  const petalas = new Petalas(2);
+  petalas.emitir(new Vector3(0, 0, 0.3), new Vector3(), 5);
+  petalas.emitir(new Vector3(0, 0, 3), new Vector3(), 5);
+  petalas.atualizar(1e-4, 0, new Vector3());
+  const tamanho = (i: number) => {
+    const m = new Matrix4();
+    petalas.getMatrixAt(i, m);
+    return m.getMaxScaleOnAxis();
+  };
+  expect(tamanho(0)).toBeLessThan(0.01);
+  expect(tamanho(1)).toBeCloseTo(1, 1);
+});
+
+it.each([1, 2, 3])('a última estrela tem o tamanho da cabeça, ilumina só em volta e não fica atrás dele, na semente %i', async semente => {
+  const { ultima } = sortearMata(semente);
+  const lugar = new Vector3(ultima.x, ultima.altura, ultima.z);
+  let noFim = 0;
+  let perto = 9;
+  let vistos = 0;
+  await correr('flores', semente, (_, partida) => {
+    const { cena, camera, personagem, fase, placar } = partida;
+    // Os 1250 pontos dela só vêm no fim.
+    const { x, z } = personagem.raiz.position;
+    if (Math.hypot(x - ultima.x, z - ultima.z) < 1.75) noFim++;
+    if (noFim < 75) return fase.piloto();
+    if (!vistos++) {
+      const [estrela] = cena.children.filter(o => o instanceof Mesh && o.position.distanceTo(lugar) < 0.01) as Mesh[];
+      estrela!.geometry.computeBoundingBox();
+      const { min, max } = estrela!.geometry.boundingBox!;
+      expect((max.y - min.y) * estrela!.scale.y).toBeLessThan(0.4);
+      const luz = cena.children.find(o => o instanceof PointLight && o.position.distanceTo(lugar) < 0.01) as PointLight;
+      expect(luz.distance).toBeLessThanOrEqual(3);
+      expect(placar.pontos).toBeGreaterThan(0);
+    }
+    camera.three.updateMatrixWorld();
+    const naTela = (p: Vector3) => p.clone().project(camera.three);
+    const [e, c] = [naTela(lugar), naTela(personagem.posicaoDoOsso('cabeca'))];
+    perto = Math.min(perto, Math.hypot((e.x - c.x) * (4 / 3), e.y - c.y));
+    return fase.piloto();
+  });
+  expect(vistos).toBeGreaterThan(20);
+  // Meia cabeça mais meia estrela.
+  expect(perto).toBeGreaterThan(0.22);
 }, 60_000);

@@ -316,6 +316,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
       raiz.add(new Mesh(assar(costurar(monte), lampadas), rocha));
     }
   }
+  for (const { malha } of vigas) malha.name = 'viga';
   raiz.add(...vigas.map(v => v.malha));
 
   // ---------------------------------------------------------------- bocas

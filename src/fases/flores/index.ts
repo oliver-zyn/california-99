@@ -646,8 +646,10 @@ export default function flores(ctx: Contexto): Fase {
     ambiente.intensity = Math.PI * misturar(0.36, 0.2, sombra);
     campo.uniformes.breu.value = sombra;
     campo.uniformes.florada.value = brotou < 0 ? degrau(250, 12, y) : 1;
+    // No plano de frente o rosto dele precisa se ler; de costas, basta o contorno.
+    const deFrente = momento === 'corrida' ? degrau(3.6, 2.1, tempo) : 0;
     // Ao lado da câmera, não em cima: um lado do corpo fica no escuro.
-    lanterna.intensity = momento === 'abertura' ? 4.5 : misturar(noAr ? (y < PLANOS.rosto.de && y > PLANOS.rosto.ate ? 5 : 1.6) : 1.2, 1.7, sombra);
+    lanterna.intensity = momento === 'abertura' ? 4.5 : misturar(noAr ? (y < PLANOS.rosto.de && y > PLANOS.rosto.ate ? 5 : 1.6) : 1.2, 1.7 + 1.5 * deFrente, sombra);
     lanterna.position.copy(camera.three.position).lerp(v.copy(visto).setY(visto.y + 1.3), 0.3);
     lanterna.position.add(v.set(1.1, 0.7, 0).applyQuaternion(camera.three.quaternion));
   }
@@ -855,7 +857,7 @@ export default function flores(ctx: Contexto): Fase {
         alerta.position.set(a.x, largo * 0.42, a.z);
       }
       alerta.material.opacity = clareia * 0.8;
-      petalas.atualizar(dt, sombra);
+      petalas.atualizar(dt, sombra, camera.three.position);
       velVista.lerpVectors(velAntes, vel, alfa);
       filmagem.filmar(camera, { momento, tempo: noDesenho(tempo, alfa), corpo: visto, vel: velVista, desce: misturar(desceAntes, desce, alfa), dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
       iluminar(dt);

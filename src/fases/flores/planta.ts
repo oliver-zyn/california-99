@@ -211,7 +211,7 @@ export function pontoDaSolta(meia: number, longa: number, u: number, v: number):
   const p: Ponto = [u * largo, 0.42 * meia * u * u + 0.5 * longa * (t - 0.42) ** 2, (t - 0.5) * 2 * longa];
   const n = 1 / Math.hypot(0.75 * u, 1, 0.5 * (t - 0.42));
   // Um lado na sombra do outro e o pé escuro: sem isso ela seria um recorte chapado.
-  return { p, n: [-0.75 * u * n, n, -0.5 * (t - 0.42) * n], luz: misturar(0.5, 1, degrau(0, 0.7, v)) * (1 - 0.2 * Math.max(0, u)) };
+  return { p, n: [-0.75 * u * n, n, -0.5 * (t - 0.42) * n], luz: misturar(0.35, 1, degrau(0, 0.8, v)) * (1 - 0.35 * degrau(-0.2, 1, u)) };
 }
 
 /** Pétala caída sobre as folhas. */

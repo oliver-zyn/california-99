@@ -358,11 +358,13 @@ export default function floresta(ctx: Contexto): Fase {
     return saida.set(0, CAIXA.piso, PES).applyQuaternion(agora.giroDoCarro).add(agora.carro);
   }
 
+  /** O trilho se inclina para dentro da curva. */
+  const deitaNaCurva = () => -limitar(carrinho.ponto.curva * 15, -0.44, 0.44);
+
   function porCarrinho(): void {
     const { ponto, altura, tombo, balanco } = carrinho;
-    // O trilho se inclina para dentro da curva; o tombo soma por cima, na roda de fora.
-    const inclina = -limitar(ponto.curva * 15, -0.44, 0.44);
-    giroNoTrilho(ponto.rumo, ponto.subida, inclina + tombo, agora.giroDoCarro);
+    // O tombo soma por cima da curva, na roda de fora.
+    giroNoTrilho(ponto.rumo, ponto.subida, deitaNaCurva() + tombo, agora.giroDoCarro);
     direitaDe(ponto.rumo, v);
     const roda = Math.sign(tombo) * CAIXA.bitola * 0.5;
     agora.carro.copy(ponto.posicao).addScaledVector(v, roda * (1 - Math.cos(tombo)));
@@ -395,7 +397,8 @@ export default function floresta(ctx: Contexto): Fase {
 
   function posarNoCarrinho(): void {
     assento(agora.posicao);
-    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.16 + carrinho.tombo * 0.6, agora.giro);
+    // Vai com o carrinho: reto dentro da caixa torta, uma das mãos não alcançaria a borda.
+    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.06 + deitaNaCurva() + carrinho.tombo, agora.giro);
     personagem.misturar({ parado: 1 }, 0.1);
   }
 
@@ -403,7 +406,7 @@ export default function floresta(ctx: Contexto): Fase {
   function agachar(dt: number): void {
     agora.abaixado = carrinho.abaixado;
     agora.pende = carrinho.pende;
-    if (momento === 'mina') agora.agacha = EM_PE + 0.5 * carrinho.abaixado + 0.05 * Math.abs(carrinho.pende);
+    if (momento === 'mina') agora.agacha = EM_PE + 0.38 * carrinho.abaixado + 0.05 * Math.abs(carrinho.pende);
     else if (momento === 'embarque') agora.agacha = EM_PE * limitar(tempo / EMBARCAR, 0, 1);
     else agora.agacha = aproximar(agora.agacha, 0, 10, dt);
   }
@@ -413,14 +416,15 @@ export default function floresta(ctx: Contexto): Fase {
     const { raiz } = personagem;
     const abaixado = misturar(antes.abaixado, agora.abaixado, alfa);
     poses.girar('coluna', ESQUERDA, 0.2 + 0.45 * abaixado);
-    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.36);
+    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.17);
     poses.girar('pescoco', ESQUERDA, -0.16 - 0.3 * abaixado);
     raiz.updateWorldMatrix(true, true);
     for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
       const pe = new Vector3(sinal * 0.19, CAIXA.piso + 0.1, PES - 0.02 + sinal * 0.1).applyQuaternion(giro).add(carro);
       poses.perna(lado, pe, new Vector3(sinal * 0.3, 0.1, 1).applyQuaternion(giro), 0);
       poses.braco(lado);
-      const lugar = new Vector3(sinal * (CAIXA.largura / 2 + CAIXA.abre), CAIXA.piso + CAIXA.altura + 0.045, PES + 0.26);
+      // Agachado, os ombros vão à frente e abaixo da borda: as mãos escorregam junto e a seguram por dentro.
+      const lugar = new Vector3(sinal * (CAIXA.largura / 2 + CAIXA.abre - 0.05 * abaixado), CAIXA.piso + CAIXA.altura + 0.045 - 0.05 * abaixado, PES + 0.2 + 0.16 * abaixado);
       const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 0.1, 1), dedos: new Vector3(sinal, -0.35, 0.15) });
       const polo = new Vector3(sinal * 0.5, 0.1, -1).applyQuaternion(giro);
       segurar(personagem, lado, lugar.applyQuaternion(giro).add(carro), giro.clone().multiply(punho), polo);
@@ -761,7 +765,7 @@ export default function floresta(ctx: Contexto): Fase {
     // Presa à altura do trilho embaixo dela: vê por baixo das escoras, e a tábua de trás do carrinho tapa as pernas dele.
     // Na subida ela vai mais alto, senão a tábua taparia tudo.
     const embaixo = trilho.em(c.s - vista.distancia, carrinho.ramo).posicao.y;
-    const noTrilho = limitar(lugarDoCarro.y - 0.1, embaixo, embaixo + 0.55);
+    const noTrilho = limitar(lugarDoCarro.y - 0.1, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
     if (novo !== planoNoTrilho) {
       if (planoNoTrilho) tela.cortar(visto, adiante, vista);
       planoNoTrilho = novo;
