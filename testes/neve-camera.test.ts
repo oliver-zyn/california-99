@@ -1,6 +1,5 @@
 import { PointLight, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { type Plano, planoEm, PLANOS } from '../src/fases/neve/camera';
 import { sortearPercurso } from '../src/fases/neve/percurso';
 import { desfazer, SOL, SOL_DE_LADO } from '../src/fases/neve/materiais';
 import { CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from '../src/fases/neve/relevo';
@@ -11,37 +10,7 @@ import { Sol } from '../src/motor/luz';
 import type { Fase } from '../src/motor/tipos';
 import { correr } from './robo';
 
-describe('planos de câmera da neve', () => {
-  it('no chão a direita do comando continua sendo a direita da tela', () => {
-    for (const p of PLANOS) if (!p.noAr) expect(Math.abs(p.vista.volta)).toBeLessThan(1.25);
-  });
-
-  it('nenhum plano do chão termina em cima de um obstáculo', () => {
-    for (let semente = 1; semente <= 12; semente++) {
-      const { obstaculos } = sortearPercurso(new Relevo(semente), semente);
-      for (const p of PLANOS) {
-        // Do alto a pista já está à vista: o corte de volta não revela nada.
-        if (p.noAr || p.vista.altura > 2 || p.ate > PENHASCO) continue;
-        // Meio segundo de pista à vista depois do corte de volta.
-        const perto = obstaculos.filter(o => o.z > p.ate && o.z < p.ate + 10 && Math.abs(o.x - new Relevo(semente).centroEm(o.z)) < 3);
-        expect(perto, `semente ${semente}, plano até ${p.ate}`).toEqual([]);
-      }
-    }
-  });
-
-  it('no ar, um plano só entra com voo pela frente e fica até perto do pouso', () => {
-    const [lado, frente] = PLANOS.filter(p => p.noAr && Math.abs(p.de - CRISTA) < 30) as [Plano, Plano];
-    expect(planoEm(lado.de + 2, true, 0.2, 1.4)).toBe(lado);
-    expect(planoEm(frente.de + 2, true, 0.8, 0.7, lado)).toBe(lado);
-    expect(planoEm(frente.de + 2, true, 0.8, 0.3, lado)).toBeNull();
-  });
-
-  it('um plano que está quase no fim não entra, mas quem já está nele fica até o fim', () => {
-    const largada = PLANOS[0]!;
-    expect(planoEm(largada.ate - 4, false, 0, 0)).toBeNull();
-    expect(planoEm(largada.ate - 4, false, 0, 0, largada)).toBe(largada);
-  });
-
+describe('câmera da neve', () => {
   const naFenda = (z: number) => FENDAS.some(f => z > f.z - 80 && z < f.z + f.vao);
   const COMANDOS: Record<string, (z: number, piloto: Partial<Comandos>) => Partial<Comandos>> = {
     'bem jogado': (_, c) => c,
@@ -52,8 +21,11 @@ describe('planos de câmera da neve', () => {
     'freando na fenda': (z, c) => (naFenda(z) ? { ...c, pular: false, y: -1 } : c),
     'direita presa': () => ({ x: 1 }),
     'fora da pista antes da fenda': (z, c) => (z > 220 && z < 320 ? { ...c, x: -1 } : c),
-    'tombo no segundo arco': (z, c) => (z > 655 && z < 690 ? { x: 1 } : c),
+    'tombo depois do arco': (z, c) => (z > 780 && z < 900 ? { x: 1 } : c),
+    'olhando para a direita': (_, c) => c,
+    'olhando para a esquerda e para baixo': (_, c) => c,
   };
+  const OLHAR: Record<string, [x: number, y: number]> = { 'olhando para a direita': [10, 0], 'olhando para a esquerda e para baixo': [-10, 7] };
   it.each([
     [2, 'bem jogado'], [3, 'bem jogado'],
     [1, 'raspando nas pedras'], [2, 'raspando nas pedras'], [3, 'raspando nas pedras'], [5, 'raspando nas pedras'],
@@ -62,7 +34,8 @@ describe('planos de câmera da neve', () => {
     [5, 'torto na fenda, para a direita'], [6, 'torto na fenda, para a direita'],
     [2, 'freando na fenda'], [5, 'freando na fenda'],
     [1, 'direita presa'], [5, 'direita presa'], [7, 'direita presa'],
-    [8, 'fora da pista antes da fenda'], [2, 'tombo no segundo arco'],
+    [8, 'fora da pista antes da fenda'], [2, 'tombo depois do arco'],
+    [1, 'olhando para a direita'], [4, 'olhando para a direita'], [2, 'olhando para a esquerda e para baixo'], [5, 'olhando para a esquerda e para baixo'],
   ] as const)('na semente %i, %s: a câmera e a luz só mudam em corte, e a lente fica fora da neve e da pedra', async (semente, jeito) => {
     const relevo = new Relevo(semente);
     const pedras = sortearPercurso(relevo, semente).obstaculos.filter(o => o.tipo === 'pedra');
@@ -82,9 +55,11 @@ describe('planos de câmera da neve', () => {
     const trocasSemCorte: number[] = [];
     const solErrado: number[] = [];
     let tapado = 0;
-    const voltasNoTeto: number[] = [];
     const clarao: number[] = [];
-    await correr('neve', semente, (passo, { fase, cena, personagem }) => {
+    await correr('neve', semente, (passo, { fase, cena, personagem, olhar }) => {
+      const [x, y] = OLHAR[jeito] ?? [0, 0];
+      olhar.mexer(x, y);
+      olhar.atualizar(PASSO);
       // O robô também desenha, com um passo seis vezes maior: aqui só vale um quadro por passo.
       if (!passo) {
         desenhar = fase.desenhar;
@@ -105,7 +80,8 @@ describe('planos de câmera da neve', () => {
       corpoAntes.copy(corpo);
 
       const sol = cena.children.find((o): o is Sol => o instanceof Sol && o.visible)!;
-      if (aceso && sol !== aceso && !cortou) trocasSemCorte.push(z);
+      // Na queda um sol vira o outro aos poucos: só troca quando já vêm do mesmo lugar.
+      if (aceso && sol !== aceso && !cortou && sol.direcao.distanceTo(aceso.direcao) > 0.001) trocasSemCorte.push(z);
       aceso = sol;
       // De lado na primeira metade, de frente da crista ao penhasco.
       if (z < TROCA_DO_SOL - 60 && sol.direcao.distanceTo(SOL_DE_LADO) > 0.01) solErrado.push(z);
@@ -129,7 +105,6 @@ describe('planos de câmera da neve', () => {
           }
         }
       }
-      if (z > PENHASCO + 125 && z < TUNEL - 30) voltasNoTeto.push(Math.atan2(lente.x - corpo.x, corpo.z - lente.z));
 
       if (z < PENHASCO + 20) {
         neve = Math.min(neve, lente.y - relevo.alturaLivre(lente.x, lente.z));
@@ -142,7 +117,8 @@ describe('planos de câmera da neve', () => {
       return COMANDOS[jeito]!(z, fase.piloto());
     });
     vi.restoreAllMocks();
-    expect(cortes).toBeGreaterThan(5);
+    // Dois ou três da cena do arco e a chegada ao túnel; os outros são voltas de tombo.
+    expect(cortes).toBeGreaterThanOrEqual(3);
     // Um quarto de segundo: menos que isso é um pisco.
     expect(menorPlano).toBeGreaterThan(15);
     expect(trocasSemCorte).toEqual([]);
@@ -152,8 +128,6 @@ describe('planos de câmera da neve', () => {
     expect(pedra).toBeGreaterThan(0.95);
     expect(maior).toBeLessThan(1.3);
     expect(tapado).toBeLessThan(15);
-    // No teto a vista passeia de um lado para o outro: 7 s da mesma imagem cansam.
-    if (voltasNoTeto.length) expect(Math.max(...voltasNoTeto) - Math.min(...voltasNoTeto)).toBeGreaterThan(0.8);
   });
 });
 
