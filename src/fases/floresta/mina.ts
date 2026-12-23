@@ -28,7 +28,11 @@ import { type PontoDoTrilho, type Ramo, type Trilho, VAO, direitaDe, giroNoTrilh
 /** Do trilho ao chão de terra. */
 const CHAO = -0.3;
 const PASSO = 0.6;
+/** Metro do trilho em que o tubo começa. */
+const ENTRA = 4;
 const LADOS = 34;
+/** Túnel mais largo que isto não tem escora. */
+const ESCORADO = 3.1;
 
 interface Lampada {
   posicao: Vector3;
@@ -228,7 +232,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
     raiz.add(galeria);
   }
   raiz.add(
-    new Mesh(tubo(4, bifurca, 1, false), rocha),
+    new Mesh(tubo(ENTRA, bifurca, 1, false), rocha),
     new Mesh(tubo(junta, fim - 2, 1, false), rocha),
   );
 
@@ -270,7 +274,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
   // ---------------------------------------------------------------- escoras
   const escorar = (ss: number, ramo: Ramo) => {
     const p = trilho.em(ss, ramo);
-    if (molduraEm(trilho, ss).largura > 3.1) return;
+    if (molduraEm(trilho, ss).largura > ESCORADO) return;
     direitaDe(p.rumo, lado);
     const claro = s.entre(0.7, 1.15);
     const cor: [number, number, number] = [claro, claro * 0.96, claro * 0.9];
@@ -337,7 +341,7 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
     }
     giroNoTrilho(p.rumo, 0, 0.03, giro);
     caixa(tabuas, v.copy(p.posicao).setY(p.posicao.y + 3.15), giro, [4.9, 0.38, 0.44], [1.1, 1, 0.9]);
-    raiz.add(criarParedao(p, boca === 1, t));
+    raiz.add(criarParedao(p, boca ? null : { p: trilho.em(ENTRA, 1), moldura: molduraEm(trilho, ENTRA) }, t));
   }
   // Batente do fim da linha: dois dormentes em X e uma tora.
   const p = trilho.em(fim + 0.9, 1);
@@ -352,8 +356,8 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
   return { raiz, lampadas, vigas };
 }
 
-/** Metros de `q` até a parede do túnel do outro ramo: negativo dentro dele. */
-export function foraDoTunel(trilho: Trilho, ramo: Ramo, q: Vector3, perto: number): number {
+/** Metros de `q` até a parede do túnel do outro ramo: negativo dentro dele. Com `escoras`, conta também a madeira dos lados. */
+export function foraDoTunel(trilho: Trilho, ramo: Ramo, q: Vector3, perto: number, escoras = false): number {
   let s = perto;
   let p = trilho.em(s, ramo);
   for (let i = 0; i < 5; i++) {
@@ -369,7 +373,8 @@ export function foraDoTunel(trilho: Trilho, ramo: Ramo, q: Vector3, perto: numbe
   const [px, py] = [c * m.largura * arco(c, k), k * m.altura * arco(c, k)];
   const fora = saiDaParede(noMundo(px, 1.3 + py), m.largura);
   const daParede = Math.hypot(x, y - 1.3) - Math.hypot(px + c * fora, py + k * fora);
-  return Math.max(daParede, m.fundo + sobeDoChao(noMundo(x, m.fundo), x) - y);
+  const daMadeira = escoras && m.largura < ESCORADO ? Math.abs(x) - 1.55 : -Infinity;
+  return Math.max(daParede, daMadeira, m.fundo + sobeDoChao(noMundo(x, m.fundo), x) - y);
 }
 
 /** Sobra de parede dentro do outro túnel: cobre a diferença entre duas malhas que se cruzam. */
@@ -422,8 +427,9 @@ function recortar(m: Molde, trilho: Trilho, ramo: Ramo, chao: boolean[]): void {
   for (const i of ficam) m.indices.push(i);
 }
 
-/** Encosta de pedra em volta da boca: sai da moldura do túnel e se abre até virar morro. */
-function criarParedao(p: PontoDoTrilho, saida: boolean, t: Texturas): Mesh {
+/** Encosta de pedra em volta da boca: sai da moldura do túnel e se abre até virar morro. `tubo`: a beirada dele, na entrada. */
+function criarParedao(p: PontoDoTrilho, tubo: { p: PontoDoTrilho; moldura: ReturnType<typeof molduraEm> } | null, t: Texturas): Mesh {
+  const saida = !tubo;
   const m = new Molde();
   const lado = direitaDe(p.rumo);
   const v = new Vector3();
@@ -445,6 +451,15 @@ function criarParedao(p: PontoDoTrilho, saida: boolean, t: Texturas): Mesh {
       const bate = fractal(v.x * 0.12 + 5, v.y * 0.16, 4, 41) * misturar(0.5, 7, degrau(0, 0.5, k)) + ruido(v.x * 0.6, v.y * 0.6, 17) * 0.5 * degrau(0, 0.1, k);
       const recua = longe * 0.42 + Math.max(0, y - 6) * 0.5 - (j === 0 ? 0.6 : 0);
       v.z += -fora * (recua + bate - (j < 3 ? 0 : 0.6));
+      // O tubo sai da pedra: uma gola acompanha a beirada dele, que solta apareceria como uma lasca no ar.
+      if (tubo && j < 3) {
+        const baixo = v.y;
+        const recuo = v.z;
+        naParede(tubo.p, lado, tubo.moldura, a, v);
+        v.addScaledVector(lado, c * (j ? 0.12 + j * 0.16 : -0.03));
+        v.y = Math.min(v.y + s * (j ? 0.12 + j * 0.16 : -0.03), s < -0.5 ? baixo : Infinity);
+        if (j === 2) v.z = recuo;
+      }
       const claro = 0.72 + 0.6 * fractal(v.x * 0.2, v.y * 0.2 + v.z * 0.1, 3, 6);
       const verde = degrau(0.1, 0.5, fractal(v.x * 0.11, v.y * 0.13, 3, 9) + k * 0.7);
       m.ponto(v.x, v.y, v.z, 0, 0, [claro * misturar(1, 0.62, verde), claro * misturar(0.94, 0.8, verde), claro * misturar(0.86, 0.42, verde)]);

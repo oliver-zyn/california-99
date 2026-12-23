@@ -248,7 +248,7 @@ export class Mapa {
 
   #sortearToras(s: Sorteio): Tora[] {
     const Z = this.saida.z;
-    return [22, 36, 80, Z + 58, Z + 73].map(z => {
+    return [22, 36, 45, 80, Z + 58, Z + 73, Z + 82].map(z => {
       const zz = z + s.entre(-1.5, 1.5);
       const c = this.centro(zz);
       const torta = s.entre(-0.28, 0.28);
