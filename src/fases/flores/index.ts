@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, Fog, type Object3D, PointLight, Quaternion, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, Color, Fog, MeshPhongMaterial, type Object3D, PointLight, Quaternion, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
 import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
@@ -30,6 +30,8 @@ const FLORADA = 100;
 const DE_BRUCOS = new Vector3(0, 0.97, 0);
 const DE_COSTAS = new Vector3(0, 0.16, -0.21);
 const ANDAR = 1.05;
+/** Tamanho da última estrela: uns 30 cm, como a cabeça dele. */
+const ESTRELA = 0.29;
 /** Quantos segundos o chão avisa antes de o broto furar. */
 const AVISO_DO_BROTO = 0.9;
 
@@ -54,7 +56,7 @@ export default function flores(ctx: Contexto): Fase {
   const ambiente = luzAmbiente('#8f98d8', 0.4);
   const lanterna = new PointLight('#ffe9d6', 0, 14, 1.2);
   /** Luz da última estrela. */
-  const rubro = new PointLight('#ff1408', 0, 15, 1.5);
+  const rubro = new PointLight('#ff1408', 0, 2.6, 1.2);
   const petalas = new Petalas(220);
   const riscos = new Riscos();
   const nevoa = new Fog(CEU, 700, 4200);
@@ -645,7 +647,7 @@ export default function flores(ctx: Contexto): Fase {
     campo.uniformes.breu.value = sombra;
     campo.uniformes.florada.value = brotou < 0 ? degrau(250, 12, y) : 1;
     // Ao lado da câmera, não em cima: um lado do corpo fica no escuro.
-    lanterna.intensity = momento === 'abertura' ? 4.5 : misturar(noAr ? (y < PLANOS.rosto.de && y > PLANOS.rosto.ate ? 5 : 1.6) : 1.2, 3.6, sombra);
+    lanterna.intensity = momento === 'abertura' ? 4.5 : misturar(noAr ? (y < PLANOS.rosto.de && y > PLANOS.rosto.ate ? 5 : 1.6) : 1.2, 1.7, sombra);
     lanterna.position.copy(camera.three.position).lerp(v.copy(visto).setY(visto.y + 1.3), 0.3);
     lanterna.position.add(v.set(1.1, 0.7, 0).applyQuaternion(camera.three.quaternion));
   }
@@ -696,7 +698,9 @@ export default function flores(ctx: Contexto): Fase {
       }
       ultima = criarEstrela();
       ultima.position.set(mata.ultima.x, mata.ultima.altura, mata.ultima.z);
-      ultima.scale.setScalar(0.85);
+      ultima.scale.setScalar(ESTRELA);
+      // Vermelho chapado, sem o brilho do plástico das outras.
+      ultima.material = new MeshPhongMaterial({ color: '#d81008', emissive: '#7a0600', specular: '#000000' });
       rubro.position.copy(ultima.position);
       const halo = (vermelho: number, verde: number) => {
         const map = pintarTextura(128, 128, (u, y) => {
@@ -851,7 +855,7 @@ export default function flores(ctx: Contexto): Fase {
         alerta.position.set(a.x, largo * 0.42, a.z);
       }
       alerta.material.opacity = clareia * 0.8;
-      petalas.atualizar(dt);
+      petalas.atualizar(dt, sombra);
       velVista.lerpVectors(velAntes, vel, alfa);
       filmagem.filmar(camera, { momento, tempo: noDesenho(tempo, alfa), corpo: visto, vel: velVista, desce: misturar(desceAntes, desce, alfa), dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
       iluminar(dt);
@@ -864,10 +868,11 @@ export default function flores(ctx: Contexto): Fase {
       // O clarão nasce da estrela e cresce; em volta continua preto.
       const clarao = momento === 'fim' ? degrau(0.2, 2.4, tempo) ** 2 : 0;
       const surge = brotou < 0 ? 0 : degrau(34, 16, falta);
-      brilho.scale.setScalar((2.6 + 2.8 * clarao) * pulsa);
+      // De longe o halo é o farol que chama; de perto encolhe até ser só a borda dela.
+      brilho.scale.setScalar(misturar(0.95, 3.4, degrau(3, 26, falta)) * (1 + 0.35 * clarao) * pulsa);
       brilho.material.opacity = surge * 0.85;
       ultima.visible = surge > 0;
-      rubro.intensity = surge * (2.2 + 26 * clarao) * pulsa;
+      rubro.intensity = surge * (1.4 + 3.6 * clarao) * pulsa;
       v.set(visto.x, Math.max(0, visto.y), visto.z);
       if (chao) v.addScaledVector(w.set(Math.sin(rumoVisto), 0, Math.cos(rumoVisto)), 12);
       sol.seguir(v);

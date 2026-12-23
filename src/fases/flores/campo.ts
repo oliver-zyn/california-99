@@ -11,6 +11,7 @@ import {
   type PerspectiveCamera,
   PlaneGeometry,
   Sphere,
+  Vector2,
   Vector3,
   Vector4,
   type WebGLProgramParametersWithUniforms,
@@ -28,6 +29,9 @@ const NASCEM = 27;
 /** Pontos que mexem nas plantas: o corpo que as deita e os brotos que as empurram. */
 export const TOQUES = 8;
 
+/** Quanto das flores some depois da primeira clareira. */
+const SEM_FLOR = 0.64;
+
 const criarUniformes = () => ({
   tempo: { value: 0 } as IUniform<number>,
   /** Quanto do campo floriu, de 0 a 1. O laranja entra em manchas, pelo campo inteiro. */
@@ -36,6 +40,8 @@ const criarUniformes = () => ({
   toques: { value: Array.from({ length: TOQUES }, () => new Vector4(0, 0, 0.001, 0)) },
   /** Quanto a mata fechou a luz, de 0 a 1. */
   breu: { value: 0 } as IUniform<number>,
+  /** Z em que as flores começam a rarear, passada a clareira do tombo, e onde a mata já é quase só folha. */
+  rareia: { value: new Vector2(8, 34) },
   verde: { value: null } as IUniform<unknown>,
   florido: { value: null } as IUniform<unknown>,
 });
@@ -43,6 +49,7 @@ type Uniformes = ReturnType<typeof criarUniformes>;
 
 const COMUM = /* glsl */ `
   uniform float florada, breu;
+  uniform vec2 rareia;
   float acaso(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float manchas(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -53,6 +60,10 @@ const COMUM = /* glsl */ `
   float floriu(vec2 p, float sorte) {
     float demora = manchas(p / 23.0) * 0.45 + manchas(p / 7.0) * 0.3 + sorte * 0.25;
     return smoothstep(0.0, 0.3, florada * 1.3 - demora);
+  }
+  /** Parte das flores que falta neste ponto: a mata cresce e, longe da clareira, sobram poucas. */
+  float rala(vec2 p) {
+    return ${SEM_FLOR.toFixed(2)} * breu * smoothstep(rareia.x, rareia.y, p.y + 9.0 * (manchas(p / 5.0) - 0.5));
   }
   /** Luz que sobra embaixo das copas: poças claras no escuro. */
   float clareira(vec2 p) {
@@ -81,11 +92,13 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
       // No fim do alcance ela murcha: canteiro nenhum aparece de repente.
       float ate = distance(cameraPosition, vec3(pe.x, 0.0, pe.y));
       aberta *= (1.0 - smoothstep(86.0, 106.0, ate)) * step(0.62 * smoothstep(22.0, 75.0, ate) * (1.0 - smoothstep(4.0, 16.0, cameraPosition.y)), fract(sorte * 31.7));
-      // Do vermelho ao amarelo, e folhas mais novas ou mais velhas.
-      vColor.rgb *= mix(vec3(mix(0.7, 1.35, fract(sorte * 5.3))), vec3(1.0, mix(0.75, 1.3, fract(sorte * 9.7)), 1.0), centro.w);
+      float falta = rala(pe);
+      aberta *= smoothstep(falta - 0.08, falta, fract(sorte * 17.3));
+      // Do vermelho ao amarelo, e folhas mais novas ou mais velhas. Na mata o verde é mais vivo: é ele que cobre o chão.
+      vColor.rgb *= mix(vec3(mix(0.7, 1.35, fract(sorte * 5.3))) * mix(vec3(1.0), vec3(2.0, 3.1, 2.0), breu), vec3(1.0, mix(0.75, 1.3, fract(sorte * 9.7)), 1.0), centro.w);
       // De longe a flor cresce: do tamanho certo, sumiria entre as folhas.
-      // Flor colada na lente taparia a tela: ali ela encolhe.
-      float naLente = smoothstep(0.2, 0.75, distance(cameraPosition, (instanceMatrix * vec4(centro.xyz, 1.0)).xyz));
+      // Flor colada na lente taparia a tela: a menos de meio metro não há nenhuma.
+      float naLente = smoothstep(0.5, 0.75, distance(cameraPosition, (instanceMatrix * vec4(centro.xyz, 1.0)).xyz));
       // Do alto o campo é só a textura do chão: as plantas saem dela, uma a uma, nos últimos metros.
       float saiu = 1.0 - smoothstep(16.0, 26.0, cameraPosition.y + sorte * 9.0);
       transformed = centro.xyz + (transformed - centro.xyz) * saiu * (1.0 + mix(0.35, 2.2, centro.w) * smoothstep(3.0, 18.0, cameraPosition.y)) * mix(1.0, aberta * naLente, centro.w);
@@ -113,7 +126,7 @@ function vestirPlantas(p: WebGLProgramParametersWithUniforms, uniformes: Uniform
     .replace('#include <common>', '#include <common>\nvarying float vSombra, vPetala;\nuniform float breu;')
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vSombra;')
     // A pétala é fina: a luz passa por ela e nem o miolo fica escuro.
-    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 1.0 + 0.3 * breu, 1.0) * vPetala * (0.34 + 0.22 * breu);')
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 1.0 + 0.12 * breu, 1.0) * vPetala * (0.34 + 0.22 * breu);')
     // Os dois lados da pétala e da folha recebem a mesma luz: elas deixam o sol passar.
     .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
 }
@@ -141,7 +154,7 @@ function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes)
       '#include <color_fragment>',
       /* glsl */ `
       float d = distance(cameraPosition, vec3(vChao.x, 0.0, vChao.y));
-      float flor = floriu(vChao, 0.5) * (1.0 - 0.6 * smoothstep(25.0, 90.0, d) * (1.0 - smoothstep(4.0, 30.0, cameraPosition.y)));
+      float flor = floriu(vChao, 0.5) * (1.0 - rala(vChao)) * (1.0 - 0.6 * smoothstep(25.0, 90.0, d) * (1.0 - smoothstep(4.0, 30.0, cameraPosition.y)));
       // O grão cresce na tela conforme ele cai, mas nunca some de tão miúdo nem vira borrão.
       float nivel = max(0.0, mix(0.72 * log2(max(d, 1.0) / 26.0), 1.0 + 0.5 * log2(max(d, 1.0) / 11.0), smoothstep(6.0, 20.0, cameraPosition.y)));
       float n0 = floor(nivel);
@@ -151,7 +164,7 @@ function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes)
       float grande = manchas(vChao / 90.0) * 0.4 + manchas(vChao / 31.0 + 3.0) * 0.32 + manchas(vChao / 9.0 + 9.0) * 0.28;
       cor *= 0.35 + 1.35 * grande;
       cor = mix(cor, cor * vec3(1.35, 1.1, 0.6), smoothstep(0.45, 0.8, manchas(vChao / 55.0 + 7.0)) * 0.7);
-      cor *= clareira(vChao) * mix(0.3, 1.0, smoothstep(4.0, 15.0, d));
+      cor *= clareira(vChao) * mix(0.3, 1.0, smoothstep(4.0, 15.0, d)) * mix(vec3(1.0), vec3(1.5, 2.0, 1.4), breu * (1.0 - flor));
       diffuseColor.rgb = cor * mix(vec3(1.25), vec3(3.1, 1.75, 1.4), smoothstep(6.0, 24.0, cameraPosition.y));`,
     );
 }

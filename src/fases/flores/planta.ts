@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, type DataTexture } from 'three';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
-import { ruido, Sorteio } from '../../motor/sorteio';
+import { Sorteio } from '../../motor/sorteio';
 
 /** 0 é a planta de perto, inteira; 2 é a de longe, com poucos triângulos. As três nascem iguais. */
 export type Detalhe = 0 | 1 | 2;
@@ -118,88 +118,125 @@ function ramo(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): 
   }
 }
 
-/** Jeitos da papoula: saquinho fechado, meio aberta, ou tombada no talo. */
-type Jeito = 'fechada' | 'aberta' | 'tombada';
+/** Uma das quatro pétalas da papoula. */
+export interface Petala {
+  raio: number;
+  /** Do miolo à borda. */
+  alto: number;
+  /** 0 é uma taça de lados em pé; 1, um pires. */
+  abre: number;
+  /** Ângulo em volta do miolo. */
+  meio: number;
+  /** As duas de dentro são um pouco menores. */
+  dentro: boolean;
+  /** Muda a ondulação da borda. */
+  acaso: number;
+}
+
+/** Ponto da pétala no espaço da flor, com o eixo dela em Y: `u` de -1 a 1 na largura, `v` de 0 a 1 do miolo à borda. */
+export function pontoDaPetala({ raio, alto, abre, meio, dentro, acaso }: Petala, u: number, v: number): { p: Ponto; n: Ponto } {
+  // A borda cai dos lados: a ponta fica redonda e entre duas pétalas abre um recorte.
+  const t = v * (1 - 0.3 * Math.abs(u) ** 2.6);
+  const onda = Math.sin(u * 2.6 + acaso) * t ** 3;
+  const bojo = (1 - (1 - t) ** 2.2) * (1 + 0.07 * (1 - u * u)) + 0.1 * t ** 5;
+  const r = raio * (dentro ? 0.88 : 1) * (0.1 + misturar(0.95 * bojo, 1.35 * t, abre) + 0.05 * onda);
+  const y = alto * (misturar(t ** 1.5, 0.5 * t ** 1.4, abre) + 0.05 * onda);
+  const a = meio + u * misturar(1, 0.86, abre);
+  // A luz corre lisa de um lado ao outro: nem gomo nem vinco.
+  const [deLado, deCima] = [misturar(0.95, 0.35, abre), misturar(0.35, 1, abre)];
+  const luz = a + u * 0.3;
+  const n = 1 / Math.hypot(deLado, deCima);
+  return { p: [Math.cos(a) * r, y, Math.sin(a) * r], n: [Math.cos(luz) * deLado * n, deCima * n, Math.sin(luz) * deLado * n] };
+}
+
+/** Laranja quase chapado, mais fundo só no miolo. `tom` vai do vermelho ao amarelo. */
+export function corDaPetala(tom: number, v: number, dentro: boolean): Ponto {
+  const f = degrau(0, 0.55, v);
+  const luz = misturar(0.55, 1, f) * (dentro ? 0.88 : 1);
+  return [luz, misturar(0.1, misturar(0.21, 0.37, tom), f) * luz, 0.012 * luz];
+}
+
+/** Colunas e linhas de cada pétala. */
+const GRADE_DA_PETALA = [[6, 6], [3, 3], [3, 2]] as const;
 
 function flor(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): void {
   const sorte = s.valor();
-  const jeito: Jeito = sorte < 0.5 ? 'fechada' : sorte < 0.8 ? 'aberta' : 'tombada';
-  const altura = s.entre(0.2, 0.52) * (jeito === 'tombada' ? 0.85 : 1);
+  const tombada = sorte > 0.82;
+  const abre = tombada ? s.entre(0.1, 0.5) : sorte < 0.5 ? s.entre(0, 0.35) : s.entre(0.6, 1);
+  const altura = s.entre(0.2, 0.52) * (tombada ? 0.85 : 1);
   const rumo = s.entre(0, TAU);
-  const deita = jeito === 'tombada' ? s.entre(1.2, 2.1) : s.entre(0.05, 0.6);
+  const deita = tombada ? s.entre(1.2, 2) : s.entre(0.05, 0.75);
   // Eixo da flor e dois lados.
   const eixo: Ponto = [Math.sin(rumo) * Math.sin(deita), Math.cos(deita), Math.cos(rumo) * Math.sin(deita)];
   const b: Ponto = [Math.cos(rumo), 0, -Math.sin(rumo)];
   const c: Ponto = [eixo[1] * b[2] - eixo[2] * b[1], eixo[2] * b[0] - eixo[0] * b[2], eixo[0] * b[1] - eixo[1] * b[0]];
   const foge = s.entre(0.05, 0.16);
   const base: Ponto = [x + Math.sin(rumo) * foge, altura, z + Math.cos(rumo) * foge];
-  const curva = altura * (jeito === 'tombada' ? 0.42 : 0.5);
+  const curva = altura * (tombada ? 0.42 : 0.5);
 
   m.centro = [x, 0, z];
   m.petala = 0;
-  talo(m, [x, 0, z], [base[0] - eixo[0] * curva, base[1] - eixo[1] * curva + (jeito === 'tombada' ? 0.05 : 0), base[2] - eixo[2] * curva], base, 0.0036, detalhe);
+  talo(m, [x, 0, z], [base[0] - eixo[0] * curva, base[1] - eixo[1] * curva + (tombada ? 0.05 : 0), base[2] - eixo[2] * curva], base, 0.0036, detalhe);
 
   m.centro = base;
   m.petala = 1;
-  const raio = s.entre(0.042, 0.063) * (jeito === 'aberta' ? 1.15 : 1);
-  const alto = raio * (jeito === 'aberta' ? s.entre(1.5, 1.9) : s.entre(2.1, 2.7));
-  const tom = s.valor();
-  const gira = s.entre(0, TAU);
-  const semente = s.inteiro(0, 999);
+  // Três tamanhos, e não um só esticado: a pequena é a que acabou de abrir.
+  const raio = [0.041, 0.053, 0.068][s.inteiro(0, 2)]! * s.entre(0.93, 1.07);
+  const alto = raio * s.entre(1.55, 1.95);
+  const [tom, gira, acaso] = [s.valor(), s.entre(0, TAU), s.entre(0, TAU)];
   const petalas = detalhe === 2 ? 2 : 4;
-  const colunas = detalhe === 0 ? 7 : 3;
-  const linhas = detalhe === 0 ? 6 : detalhe === 1 ? 3 : 2;
+  const [colunas, linhas] = GRADE_DA_PETALA[detalhe];
+  const noEixo = ([ex, ey, ez]: Ponto): Ponto => [b[0] * ex + eixo[0] * ey + c[0] * ez, b[1] * ex + eixo[1] * ey + c[1] * ez, b[2] * ex + eixo[2] * ey + c[2] * ez];
   for (let k = 0; k < petalas; k++) {
-    const meio = gira + (k / petalas) * TAU;
-    const dentro = k % 2 ? 0.88 : 1.02;
+    const dentro = k % 2 === 1;
+    const petala: Petala = { raio, alto, abre, dentro, meio: gira + (k / petalas) * TAU, acaso: acaso + k * 2.1 };
     const inicio = m.posicoes.length / 3;
     for (let j = 0; j < linhas; j++) {
       const v = j / (linhas - 1);
       for (let i = 0; i < colunas; i++) {
-        const u = (i / (colunas - 1)) * 2 - 1;
-        const a = meio + u * (detalhe === 2 ? 1.55 : 1.02) + 0.5 * v * (jeito === 'fechada' ? 1 : 0.3);
-        // O amassado: vincos ao comprido que se abrem para a borda, e uma ondulação solta.
-        const vinco = Math.sin(u * 7.5 + k * 2.1 + tom * 9 + 1.3 * Math.sin(v * 5 + k));
-        const amassa = detalhe ? 0 : (0.085 * vinco + 0.13 * ruido(u * 1.7 + k * 5, v * 2.6, semente)) * (0.25 + v);
-        const perfil = jeito === 'aberta' ? 0.16 + 1.02 * v ** 0.75 : 0.14 + 1.05 * Math.sin(Math.PI * Math.min(1, v * 0.86 + 0.02)) ** 0.75 * (1 - 0.18 * v);
-        const r = raio * dentro * (perfil + amassa);
-        const h = alto * v * (1 - 0.22 * u * u * v + (detalhe ? 0 : 0.14 * ruido(u * 2.3 + k * 3, 4.4, semente) * v));
-        const [ca, sa] = [Math.cos(a) * r, Math.sin(a) * r];
-        const p = [0, 1, 2].map(e => base[e]! + eixo[e]! * h + b[e]! * ca + c[e]! * sa) as unknown as Ponto;
-        const abre = jeito === 'aberta' ? -0.5 : misturar(-0.3, 0.8, v);
-        const torta = Math.cos(u * 7.5 + k * 2.1 + tom * 9 + 1.3 * Math.sin(v * 5 + k)) * 0.75 * (detalhe ? 0 : 0.3 + v);
-        const [nc, ns] = [Math.cos(a) - torta * Math.sin(a), Math.sin(a) + torta * Math.cos(a)];
-        const n = [0, 1, 2].map(e => b[e]! * nc + c[e]! * ns + eixo[e]! * abre);
-        const tamanho = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
-        // Escura no pé e no fundo dos vincos, laranja viva na borda.
-        const f = degrau(0, 0.6, v);
-        const luz = misturar(0.5, 1, f) * (detalhe ? 0.92 : 0.86 + 0.16 * vinco) * (k % 2 ? 0.86 : 1);
-        m.ponto(p, [n[0]! / tamanho, n[1]! / tamanho, n[2]! / tamanho], [misturar(0.72, 1, f) * luz, misturar(0.12, misturar(0.25, 0.43, tom), f) * luz, 0.012 * luz]);
+        // De longe só duas pétalas, cada uma dando meia-volta.
+        const { p, n } = pontoDaPetala(petala, ((i / (colunas - 1)) * 2 - 1) * (detalhe === 2 ? 1.25 : 1), v);
+        const [dx, dy, dz] = noEixo(p);
+        m.ponto([base[0] + dx, base[1] + dy, base[2] + dz], noEixo(n), corDaPetala(tom, v, dentro));
       }
     }
     m.grade(inicio, colunas, linhas);
   }
 }
 
-/** Pétala caída, deitada sobre as folhas. */
+/** Pétala solta, curva como uma colher e de ponta redonda, deitada no plano XZ com o pé para -Z. `u` de -1 a 1, `v` de 0 a 1. */
+export function pontoDaSolta(meia: number, longa: number, u: number, v: number): { p: Ponto; n: Ponto; luz: number } {
+  const t = v * (1 - 0.32 * Math.abs(u) ** 2.4);
+  const largo = meia * (0.3 + 0.75 * Math.sin(Math.PI * Math.min(0.62, 0.08 + t * 0.6)));
+  const p: Ponto = [u * largo, 0.42 * meia * u * u + 0.5 * longa * (t - 0.42) ** 2, (t - 0.5) * 2 * longa];
+  const n = 1 / Math.hypot(0.75 * u, 1, 0.5 * (t - 0.42));
+  // Um lado na sombra do outro e o pé escuro: sem isso ela seria um recorte chapado.
+  return { p, n: [-0.75 * u * n, n, -0.5 * (t - 0.42) * n], luz: misturar(0.5, 1, degrau(0, 0.7, v)) * (1 - 0.2 * Math.max(0, u)) };
+}
+
+/** Pétala caída sobre as folhas. */
 function petalaCaida(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): void {
   if (detalhe === 2) return;
   const y = s.entre(0.07, 0.26);
   const rumo = s.entre(0, TAU);
-  const [meia, longa] = [s.entre(0.016, 0.026), s.entre(0.032, 0.052)];
-  const [ix, iz] = [s.entre(-0.4, 0.4), s.entre(-0.4, 0.4)];
-  const tom = s.entre(0.6, 1);
+  const [meia, longa] = [s.entre(0.026, 0.036), s.entre(0.03, 0.044)];
+  const [ix, iz] = [s.entre(-0.45, 0.45), s.entre(-0.45, 0.45)];
+  const [tom, claro] = [s.valor(), s.entre(0.65, 0.95)];
+  const [sr, cr] = [Math.sin(rumo), Math.cos(rumo)];
   m.centro = [x, y, z];
   m.petala = 1;
   const inicio = m.posicoes.length / 3;
-  for (const v of [0, 0.5, 1]) {
-    for (const u of [-1, 0, 1]) {
-      const [lado, frente] = [u * meia * (v === 0.5 ? 1 : 0.45), (v - 0.5) * 2 * longa];
-      const [px, pz] = [Math.cos(rumo) * lado + Math.sin(rumo) * frente, Math.cos(rumo) * frente - Math.sin(rumo) * lado];
-      m.ponto([x + px, y + px * ix + pz * iz + Math.abs(u) * meia * 0.5, z + pz], [-ix, 1, -iz], [tom, 0.32 * tom, 0.012]);
+  const [colunas, linhas] = detalhe === 0 ? [5, 5] : [3, 3];
+  for (let j = 0; j < linhas; j++) {
+    for (let i = 0; i < colunas; i++) {
+      const { p, n, luz } = pontoDaSolta(meia, longa, (i / (colunas - 1)) * 2 - 1, j / (linhas - 1));
+      const [px, pz] = [cr * p[0] + sr * p[2], cr * p[2] - sr * p[0]];
+      const [r, g, b] = corDaPetala(tom, 1, false);
+      const k = luz * claro;
+      m.ponto([x + px, y + p[1] + px * ix + pz * iz, z + pz], [cr * n[0] + sr * n[2] - ix, n[1], cr * n[2] - sr * n[0] - iz], [r * k, g * k, b * k]);
     }
   }
-  m.grade(inicio, 3, 3);
+  m.grade(inicio, colunas, linhas);
 }
 
 function plantar(semente: number, lado: number, detalhe: Detalhe, comFlores = true): Montagem {

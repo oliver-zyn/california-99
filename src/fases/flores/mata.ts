@@ -17,6 +17,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
+import { corDaPetala, pontoDaPetala } from './planta';
 
 export interface Arvore {
   x: number;
@@ -108,7 +109,7 @@ export function sortearMata(semente: number): Mata {
     if (Math.hypot(x - caminho(FIM, semente), z - FIM) < 4.5 || Math.hypot(x - estrelas[0]!.x, z - estrelas[0]!.z) < 3) continue;
     plantar(x, z, s.entre(0.65, 1.35));
   }
-  return { arvores, espinheiros, estrelas, ultima: { x: caminho(FIM, semente), z: FIM, altura: 1.5 } };
+  return { arvores, espinheiros, estrelas, ultima: { x: caminho(FIM, semente), z: FIM, altura: 1.28 } };
 }
 
 type Peca = { p: number[]; n: number[]; c: number[]; i: number[] };
@@ -188,21 +189,23 @@ function folhona(s: Sorteio, de: Vector3, rumo: number, comprido: number): Buffe
 /** Papoula gigante na ponta do talo: a mata é o próprio canteiro, visto por uma formiga. */
 function florDoAlto(s: Sorteio, em: Vector3): BufferGeometry {
   const peca: Peca = { p: [], n: [], c: [], i: [] };
-  const [raio, alto, tomba] = [s.entre(0.5, 0.75), s.entre(1.1, 1.6), s.entre(-0.5, 0.5)];
-  const [voltas, linhas] = [14, 5];
-  for (let j = 0; j <= linhas; j++) {
-    const v = j / linhas;
-    for (let i = 0; i <= voltas; i++) {
-      const a = (i / voltas) * TAU;
-      const r = raio * (0.15 + Math.sin(Math.PI * Math.min(1, v * 0.8 + 0.02)) ** 0.8) * (1 + 0.16 * Math.cos(a * 4) * v);
-      const y = alto * v * (1 + 0.12 * Math.sin(a * 7));
-      peca.p.push(em.x + Math.sin(a) * r + tomba * y, em.y + y - 0.1, em.z + Math.cos(a) * r);
-      peca.n.push(Math.sin(a), 0.2, Math.cos(a));
-      const k = 0.45 + 0.55 * v;
-      peca.c.push(k, 0.24 * k, 0.01);
-      if (j === linhas || i === voltas) continue;
-      const b = j * (voltas + 1) + i;
-      peca.i.push(b, b + 1, b + voltas + 1, b + 1, b + voltas + 2, b + voltas + 1);
+  const [raio, abre, tomba] = [s.entre(0.6, 0.85), s.entre(0.1, 0.7), s.entre(-0.5, 0.5)];
+  const [tom, gira] = [s.valor(), s.entre(0, TAU)];
+  const N = 5;
+  for (let k = 0; k < 4; k++) {
+    const dentro = k % 2 === 1;
+    const petala = { raio, alto: raio * 1.8, abre, dentro, meio: gira + (k / 4) * TAU, acaso: gira * 3 + k * 2.1 };
+    const inicio = peca.p.length / 3;
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const v = j / (N - 1);
+        const { p, n } = pontoDaPetala(petala, (i / (N - 1)) * 2 - 1, v);
+        peca.p.push(em.x + p[0] + tomba * p[1], em.y + p[1] - 0.1, em.z + p[2]);
+        peca.n.push(...n);
+        peca.c.push(...corDaPetala(tom, v, dentro));
+        const b = inicio + j * N + i;
+        if (i < N - 1 && j < N - 1) peca.i.push(b, b + 1, b + N, b + 1, b + N + 1, b + N);
+      }
     }
   }
   return fechar(peca);
