@@ -79,7 +79,7 @@ describe('câmera de quem desce', () => {
 describe('regras em volta das cenas da neve', () => {
   const DE_CABECA = { impacto: 8, tempoNoAr: 1, giro: 0, mortais: 0, pegada: 0, torto: true, tombo: true };
 
-  it('na cena do arco ninguém cai; logo depois dela, quem cai volta para depois do arco', async () => {
+  it.each([['vista', false], ['pulada', true]])('na cena do arco, %s, ninguém cai; logo depois dela, quem cai volta para depois do arco', async (_, pula) => {
     const prancha = espiarPrancha();
     let [cenas, naCena, era, depois, volta] = [0, 0, false, 0, Infinity];
     let antes = 0;
@@ -91,15 +91,16 @@ describe('regras em volta das cenas da neve', () => {
         era = cinema.ativa;
         if (cenas !== 2) return;
         if (cinema.ativa) {
-          if (++naCena === 40) prancha().aoPousar(DE_CABECA);
+          if (++naCena === 20) prancha().aoPousar(DE_CABECA);
           // Um tombo pararia a descida e o poria mais atrás.
           expect(z).toBeGreaterThanOrEqual(antes);
         } else if (++depois === 5) prancha().aoPousar(DE_CABECA);
         else if (depois < 300) volta = Math.min(volta, z);
         antes = z;
       },
+      comandos: ({ cinema }, fase) => (cinema.ativa && cenas === 2 ? { acao: pula && cinema.tempo > 0.45 } : fase.piloto()),
     });
-    expect(naCena).toBeGreaterThan(120);
+    expect(naCena > 120).toBe(!pula);
     expect(volta).toBeLessThan(antes);
     expect(volta).toBeGreaterThanOrEqual(TROCA_DO_SOL + 13);
   });
