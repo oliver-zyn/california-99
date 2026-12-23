@@ -2,7 +2,7 @@ import type { IdPersonagem } from '../tipos';
 import { PERSONAGENS } from '../tipos';
 import { TAU, aproximar, entradaSaida, limitar, saidaCubica } from '../contas';
 import { relogio, type Placar } from '../placar';
-import { escrever, escreverNumero, larguraDoTexto, larguraInclinada } from './fonte';
+import { escrever, escreverNumero, larguraDoTexto, larguraInclinada, SOMBRA, SOMBRA_LEVE } from './fonte';
 import { ALTURA, LARGURA, type Instrumento, Mapa } from './instrumentos';
 
 export type Linha = readonly [valor: string, rotulo: string];
@@ -43,9 +43,6 @@ const LUZ_AMARELA = 'rgba(214,240,60,.85)';
 const VERDE = '#cfe34a';
 const TROCA = 0.55;
 const FIO = 'rgba(16,20,38,.72)';
-/** Atrás das letras, para elas se lerem sobre fachada branca, nuvem e cristal. Letra grande pede menos. */
-const SOMBRA = 'rgba(8,12,30,.8)';
-const SOMBRA_LEVE = 'rgba(8,12,30,.6)';
 /** Segundos de `BONUS` na tela. No clipe ele pisca e some. */
 const DURACAO_DO_BONUS = 1.05;
 /** O placar corre atrás dos pontos: esta parte do que falta, e nunca menos que tantos pontos, por segundo. */

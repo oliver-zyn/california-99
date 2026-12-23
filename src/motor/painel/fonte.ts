@@ -139,6 +139,10 @@ function riscar(g: CanvasRenderingContext2D, traco: Traco, x0: number, e: number
   g.lineTo(px(n - 1), py(n - 1));
 }
 
+/** Atrás das letras do painel, para elas se lerem sobre fachada branca, nuvem e cristal. Letra grande pede menos. */
+export const SOMBRA = 'rgba(8,12,30,.8)';
+export const SOMBRA_LEVE = 'rgba(8,12,30,.6)';
+
 const MARGEM = 0.5;
 /** Até onde a mancha da sombra se espalha, em alturas de letra. Com menos, ela acabaria cortada em caixa. */
 const MARGEM_DA_SOMBRA = 1;
