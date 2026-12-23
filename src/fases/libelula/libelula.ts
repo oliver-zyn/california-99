@@ -18,7 +18,6 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar, Mola } from '../../motor/contas';
 import { pintarRelevo, pintarTextura } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { sombrear } from './elenco';
 import { comReflexo, SOL } from './fachadas';
 
 /** Origem no lombo, onde o piloto senta; a cabeça fica em +Z. Metros. */
@@ -279,8 +278,6 @@ export class Libelula extends Group {
   readonly #rabo = [new Mola(38, 5.5), new Mola(38, 5.5)] as const;
   readonly #solta = [new Mola(52, 5), new Mola(52, 5)] as const;
   #tempo = 0;
-  /** 1 normal, 0 silhueta. */
-  readonly claro = { value: 1 };
   readonly #cabeca = new Group();
 
   constructor(panorama: DataTexture) {
@@ -302,7 +299,6 @@ export class Libelula extends Group {
           outgoingLight += espelho * ${espelho} * (${forca.toFixed(2)} + ${Math.min(0.55, forca * 3).toFixed(2)} * rasante);
           #include <opaque_fragment>`,
         );
-        sombrear(q, this.claro);
         if (!curva) return;
         q.uniforms['curva'] = this.#curva;
         q.vertexShader = q.vertexShader

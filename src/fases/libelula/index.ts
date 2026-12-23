@@ -7,20 +7,20 @@ import { pintarTextura } from '../../motor/efeitos/texturas';
 import { criarEstrela } from '../../motor/estrela';
 import { Sol } from '../../motor/luz';
 import { ALTURA, Esfera, LARGURA } from '../../motor/painel/instrumentos';
-import { PASSO } from '../../motor/laco';
+import { noDesenho } from '../../motor/laco';
 import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { desfazer, levarMao } from '../centro/poses';
 import { criarCavalo } from '../flores/cavalo';
 import { criarDesfiladeiro, criarNuvens, Ruas } from './ambiente';
-import { CameraDeVoo, DE_COSTAS, type Vista } from './camera';
-import { CENA_DA_MAQUINA, CENA_DA_NAVE, CENAS, MAQUINA, misturarVistas, NAVE_MAE, planoEm, SALTO, SILHUETAS } from './cenas';
-import { chamar, escurecer, Gestos } from './elenco';
+import { CameraDeVoo, DE_COSTAS, OLHAR_NO_VOO, type Vista } from './camera';
+import { CENA_DA_MAQUINA, CENA_DA_NAVE, MAQUINA, misturarVistas, NAVE_MAE, SALTO } from './cenas';
+import { chamar, Gestos } from './elenco';
 import { construir } from './estruturas';
 import { comReflexo, materialDaFachada, materialDoAco, pintarPanorama, SOL } from './fachadas';
 import { Libelula } from './libelula';
 import { Pedreiro } from './pedreiro';
-import { type Estilo, type Percurso, naveMae, rota, sortearPercurso, vaoEm, type Voador } from './percurso';
+import { type Estilo, type Passagem, type Percurso, naveMae, rota, sortearPercurso, vaoEm, type Voador } from './percurso';
 import { levantar } from './predios';
 import { distancia, type Solido } from './solidos';
 import { SombraDaCidade } from './sombra';
@@ -28,13 +28,18 @@ import { CEU, Trajeto } from './trajeto';
 import { altoDoVoador, ASSENTO_DA_MAQUINA, criarPranchaAmarela, Esquadrilha, Helicoptero, ParafusoAereo, Passaros, PUNHO_NA_CADEIRA, Voadores } from './voadores';
 import { CORPO, type Vao, Voo } from './voo';
 
-type Momento = 'abertura' | 'voo' | 'rodopio' | 'despedida';
+type Momento = 'abertura' | 'voo' | 'rodopio' | 'nave' | 'maquina' | 'despedida';
 
 const LONGITUDE = -118.25;
 const LATITUDE = 34.05;
-const ABERTURA = 5.4;
+const ABERTURA = 5.2;
 /** Quando RAY cai sentado na garupa. */
 const ENCAIXE = 2.7;
+/** Dali em diante a abertura mostra os dois de frente. */
+const DE_FRENTE_NA_ABERTURA = 3.3;
+const NAVE = 2.8;
+/** Segundos da cena da nave até BUCK se jogar. */
+const ESPERA_DE_BUCK = 0.55;
 const DESPEDIDA = 5.6;
 /** Segundos do salto de BUCK até a lente. */
 const QUEDA_DE_BUCK = 1.7;
@@ -50,7 +55,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Voo de libélula: das pedras aos prédios, dos prédios ao céu dos balões e discos voadores. */
 export default function libelula(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente } = ctx;
+  const { cena, camera, cinema, olhar, entrada, controles, painel, placar, som, personagem, semente } = ctx;
   const trajeto = new Trajeto(semente);
   const voo = new Voo(trajeto);
   const tela = new CameraDeVoo();
@@ -84,20 +89,21 @@ export default function libelula(ctx: Contexto): Fase {
   let tempo = 0;
   let relogio = 0;
   let protegido = 0;
+  /** Segundos em que pisca, de volta de uma batida. */
+  let pisca = 0;
   let raspou = 0;
   let acabou = false;
-  let concluiu = false;
   let luz = 1;
   let giroSolto = 0;
-  /** Hora em que BUCK se joga da nave-mãe; negativa antes. */
-  let quedaDeBuck = -1;
+  let viuANave = false;
+  let devolveu = false;
   let avisouTombo = 0;
   /** Plano de câmera do último desenho: quando muda, corta. */
   let planoVisto = '';
+  /** De 0 a 1, quanto a câmera já veio para a frente a pedido do jogador. */
+  let deFrente = 0;
   /** -1 com a câmera de frente: ali a direita da tela é a esquerda de quem voa. */
   let ladoDaTela = 1;
-  let cenaJogada = -1;
-  const desfazerSombra: (() => void)[] = [];
   let cavalo: Mesh;
   const batidaDoCavalo = { value: 0 };
   let forcaDasAsas = 1;
@@ -190,11 +196,9 @@ export default function libelula(ctx: Contexto): Fase {
     const nu = pior.x * Math.cos(rumo) - pior.z * Math.sin(rumo);
     const forca = voo.bater(ns, nu, pior.y, -fundo);
     // Devagar contra a parede também rodopia: senão ficaria grudada nela.
-    const deFrente = ns < -0.5 && (forca > BATIDA_FORTE || voo.vs < 9);
-    // Nas cenas não há castigo, mas ela ainda precisa voltar ao caminho livre.
-    if (deFrente && naCena() >= 0) return rodopiar(false);
+    const deCara = ns < -0.5 && (forca > BATIDA_FORTE || voo.vs < 9);
     if (protegido > 0) return;
-    if (deFrente) return rodopiar();
+    if (deCara) return rodopiar();
     if (forca < 1.5 && raspou > 0) return;
     if (raspou <= 0) {
       som.tocar(deAsa ? 'raspao' : 'batida', { volume: 0.5, tom: 1.2 });
@@ -209,7 +213,7 @@ export default function libelula(ctx: Contexto): Fase {
   }
 
   /** Batida de frente: rodopia para trás e volta sozinha ao caminho livre. */
-  function rodopiar(fere = true): void {
+  function rodopiar(): void {
     momento = 'rodopio';
     tempo = 0;
     voo.vs = -36;
@@ -221,7 +225,7 @@ export default function libelula(ctx: Contexto): Fase {
     entrada.vibrar(1, 0.3);
     ctx.congelar(0.08);
     soltarFiapos(46, 9);
-    if (fere && !acabou && !placar.ferir(0.18)) acabou = true;
+    if (!acabou && !placar.ferir(0.18)) acabou = true;
   }
 
   function passoDoRodopio(dt: number): void {
@@ -250,6 +254,7 @@ export default function libelula(ctx: Contexto): Fase {
     momento = 'voo';
     tempo = 0;
     protegido = 1.6;
+    pisca = 1.3;
     // De volta diante do mesmo vão: avisa de novo.
     avisouTombo = Math.min(avisouTombo, voo.s);
   }
@@ -271,12 +276,11 @@ export default function libelula(ctx: Contexto): Fase {
     }
   }
 
-  const naCena = () => CENAS.findIndex(c => voo.s > c.s0 && voo.s < c.s1);
-
   function passoDoVoo(dt: number): void {
     protegido -= dt;
     raspou -= dt;
-    seguirCamera();
+    pisca -= dt;
+    seguirCamera(dt);
     voo.passo(dt, {
       x: entrada.mover.x * ladoDaTela,
       y: entrada.mover.y,
@@ -288,8 +292,6 @@ export default function libelula(ctx: Contexto): Fase {
       som.tocar('zunido', { volume: 0.5, tom: 1.3 });
       camera.empurrar(4);
     }
-    // Com a câmera de frente ninguém vê o que vem: não há castigo.
-    if (naCena() >= 0) protegido = Math.max(protegido, 0.25);
     posar();
     conferirBatidas();
     if (momento !== 'voo') return;
@@ -297,32 +299,19 @@ export default function libelula(ctx: Contexto): Fase {
     pegarEstrelas();
     avisar();
     passarPerto();
-    if (voo.s > SALTO) despedir();
+    if (!viuANave && voo.s > CENA_DA_NAVE.s0) verANave();
+    else if (voo.s > CENA_DA_MAQUINA.s0) chegar();
   }
 
-  /** O comando lateral segue a câmera, mas só troca com a alavanca solta: ninguém vira para o outro lado no meio do corte. */
-  function seguirCamera(): void {
-    const { cena, plano } = planoEm(voo.s);
-    const vista = CENAS[cena]?.planos[plano]?.de;
-    const deFrente = vista ? Math.cos(vista.volta) < -0.3 : cena < 0 && Math.cos(tela.vista.volta) < -0.3;
-    if (Math.abs(entrada.mover.x) < 0.25) ladoDaTela = deFrente ? -1 : 1;
-    if (cena === cenaJogada) return;
-    // A câmera voltou para trás: diz logo para onde ir.
-    if (cena < 0) avisarCaminho();
-    cenaJogada = cena;
-  }
-
-  function avisarCaminho(): void {
-    const proxima = percurso.passagens.find(p => p.s > voo.s + 24);
-    if (!proxima || voo.s > MAQUINA) return;
-    const [du, dv] = [proxima.u - voo.u, proxima.v - voo.v];
-    if (Math.max(Math.abs(du), Math.abs(dv)) < 3) return;
-    painel.aviso(Math.abs(du) > Math.abs(dv) ? (du > 0 ? 'LEFT!' : 'RIGHT!') : dv > 0 ? 'CLIMB!' : 'DIVE!', 1.1);
+  /** Só com a câmera chamada para a frente o comando troca de lado, e com a alavanca solta: ninguém vira no meio da volta. */
+  function seguirCamera(dt: number): void {
+    deFrente = aproximar(deFrente, entrada.segurando('acao') ? 1 : 0, 2.7, dt);
+    if (Math.abs(entrada.mover.x) < 0.25) ladoDaTela = Math.cos(deFrente * DE_FRENTE.volta) < -0.3 ? -1 : 1;
   }
 
   /** Raspar num balão ou disco sem encostar vale pontos: dá motivo para voar rente. */
   function passarPerto(): void {
-    if (voo.s < CEU || naCena() >= 0) return;
+    if (voo.s < CEU) return;
     for (const o of percurso.voadores) {
       if (o.tipo === 'dirigivel' || o.s > voo.s || o.s < voo.s - 6 || passouPor.has(o)) continue;
       passouPor.add(o);
@@ -352,33 +341,71 @@ export default function libelula(ctx: Contexto): Fase {
         som.tocar('bonus');
       }
     }
-    if (voo.s > NAVE_MAE - 90 && !passouPor.has(estrelas)) {
-      passouPor.add(estrelas);
-      som.tocar('disco');
-    }
-    if (voo.s > NAVE_MAE - 14 && quedaDeBuck < 0) {
-      quedaDeBuck = relogio;
-      som.tocar('zunido', { volume: 0.6, tom: 0.8 });
-    }
   }
 
-  function despedir(): void {
-    momento = 'despedida';
+  /** BUCK se joga da nave-mãe em direção à lente. O voo segue sozinho por cima dela. */
+  function verANave(): void {
+    viuANave = true;
+    comecar('nave');
+    som.tocar('disco');
+    cinema.comecar({
+      duracao: NAVE,
+      aoAcabar() {
+        comecar('voo');
+        protegido = 1;
+      },
+    });
+  }
+
+  /** Daqui até o fim ninguém manda mais: passa por MILO na máquina de madeira e RAY se despede. */
+  function chegar(): void {
+    comecar('maquina');
+    cinema.comecar({
+      aoAcabar() {
+        devolverTempo();
+        ctx.concluir();
+      },
+    });
+  }
+
+  function comecar(qual: Momento): void {
+    momento = qual;
     tempo = 0;
+  }
+
+  function devolverTempo(): void {
+    if (devolveu) return;
+    devolveu = true;
     placar.devolverTempo(60);
+  }
+
+  /** O comando que leva ao caminho livre. */
+  function rumoLivre(): { x: number; y: number } {
+    const adiante = rota(percurso.passagens, voo.s + voo.vs * 0.55);
+    return {
+      x: limitar((voo.u - adiante.u) * 0.22 + voo.vu * 0.03, -1, 1),
+      y: limitar((adiante.v - voo.v) * 0.26 - voo.vv * 0.03, -1, 1),
+    };
+  }
+
+  function voarSozinho(dt: number): void {
+    voo.passo(dt, { ...rumoLivre(), tombar: false, acelerar: false }, vaoEm(trajeto, percurso.passagens, voo.s, vao));
+    posar();
+  }
+
+  function passoDaMaquina(dt: number): void {
+    voarSozinho(dt);
+    if (voo.s < SALTO) return;
+    comecar('despedida');
+    devolverTempo();
     painel.aviso('JUMP!', 1.6);
   }
 
   function passoDaDespedida(dt: number): void {
-    const { u, v: alto } = rota(percurso.passagens, voo.s);
-    voo.passo(dt, { x: limitar((voo.u - u) * 0.12, -1, 1), y: limitar((alto - voo.v) * 0.12, -1, 1), tombar: false, acelerar: false });
+    voarSozinho(dt);
     // Plana devagar enquanto RAY se despede.
     voo.vs = aproximar(voo.vs, 13, 2.6, dt);
-    posar();
-    if (tempo > DESPEDIDA && !concluiu) {
-      concluiu = true;
-      ctx.concluir();
-    }
+    if (tempo > DESPEDIDA) cinema.terminar();
   }
 
   function passoDaAbertura(dt: number): void {
@@ -395,9 +422,6 @@ export default function libelula(ctx: Contexto): Fase {
       pegarRay();
       ray.tocar('montar_garupa', { transicao: 0.18 });
     }
-    const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
-    if (tempo < ABERTURA && !pular) return;
-    decolar();
   }
 
   let pegou = false;
@@ -409,19 +433,12 @@ export default function libelula(ctx: Contexto): Fase {
   }
 
   function decolar(): void {
-    momento = 'voo';
-    tempo = 0;
+    comecar('voo');
     pegarRay();
-    const pulou = voo.s < 0;
     ray.tocar('montar_garupa', { transicao: 0.1 });
     voo.por(Math.max(voo.s, 0), 0, 0, 18);
-    if (pulou) {
-      // Quem pula a abertura já aparece voando: nada de arrastar a libélula e a câmera até lá.
-      posar();
-      guardar();
-      tela.cortar(trajeto.rumo(voo.s));
-      camera.cortar();
-    }
+    // Quem pula a abertura já aparece voando: nada de arrastar a libélula até lá.
+    posar();
     protegido = 1;
     painel.aviso('GO!');
     som.tocar('zunido', { volume: 0.5 });
@@ -458,70 +475,59 @@ export default function libelula(ctx: Contexto): Fase {
   function vistaDeCostas(): Vista {
     Object.assign(vista, DE_COSTAS);
     const curva = limitar(-voo.vu / 21 - trajeto.curva(visto.s) * 90, -1, 1) * (1 - Math.abs(voo.tombo));
-    vista.volta = curva * 0.3 + Math.sin(visto.relogio * 0.5) * 0.1;
+    vista.volta = curva * 0.14;
     vista.desvio = curva * 0.75;
     vista.distancia += voo.acelerando * 0.8;
     vista.campo += voo.acelerando * 9;
-    // No céu ela desce e olha para cima: menos telhado, mais balão.
-    const sobe = degrau(CEU - 20, CEU + 160, visto.s);
-    vista.altura -= sobe * 0.75;
-    vista.mira += sobe * 0.45;
     return vista;
   }
 
+  /** Plano novo é corte. Com o jogador no comando o plano é um só. */
+  function trocarPlano(nome: string, rumo: number): void {
+    if (nome === planoVisto) return;
+    planoVisto = nome;
+    tela.cortar(rumo, vista);
+    camera.cortar();
+  }
+
   function filmar(dt: number): void {
-    const { posicao } = visto;
     const rumo = trajeto.rumo(visto.s) + visto.guinada * 0.5;
-    const livre = (p: Vector3) => livreEm(p, visto.s - 5, fora);
     if (momento === 'abertura') return filmarAbertura(dt, rumo);
+    if (momento === 'nave') return filmarNave(dt);
+    if (momento === 'maquina') return filmarMaquina(dt);
     if (momento === 'despedida') return filmarDespedida(dt, rumo);
-    const { cena, plano, k } = momento === 'voo' ? planoEm(visto.s) : { cena: -1, plano: -1, k: 0 };
-    if (cena === CENA_DA_NAVE) {
-      planoVisto = 'nave';
-      return filmarNave(dt);
-    }
-    if (cena === CENA_DA_MAQUINA) {
-      planoVisto = 'maquina';
-      return filmarMaquina(k, dt);
-    }
-    // A abertura já acaba na vista de costas: segue dela, sem corte.
-    if (planoVisto === 'abertura') planoVisto = '';
-    const p = CENAS[cena]?.planos[plano];
-    const chave = p ? `${cena}-${plano}` : '';
-    if (p) misturarVistas(p.de, p.para, k, vista);
-    else if (momento === 'voo' && entrada.segurando('acao')) Object.assign(vista, DE_FRENTE);
+    if (momento === 'voo' && entrada.segurando('acao')) Object.assign(vista, DE_FRENTE);
     else vistaDeCostas();
-    if (chave !== planoVisto) {
-      planoVisto = chave;
-      tela.cortar(rumo, vista);
-      camera.cortar();
-    }
+    trocarPlano('voo', rumo);
     if (voo.acelerando > 0.4) camera.tremer(dt * 0.35);
-    tela.mirar(camera, posicao, rumo, visto.rolagem, vista, { taxa: p ? 30 : 3.4, livre }, dt);
+    const livre = (p: Vector3, adiante: number) => livreEm(p, visto.s - 5 + adiante, fora);
+    tela.mirar(camera, visto.posicao, rumo, visto.rolagem, vista, { taxa: 3.4, livre, olhar }, dt);
   }
 
   /** A câmera da nave-mãe começa na altura da cúpula e desce até a barriga. BUCK cai na direção dela: vem antes dele. */
   function porTripe(): void {
-    const { s0, s1 } = CENAS[CENA_DA_NAVE]!;
     const { u, v: meio } = naveMae(percurso.passagens);
-    trajeto.ponto(NAVE_MAE - 50, u + 7, meio + misturar(9, -8, degrau(0.04, 0.42, (visto.s - s0) / (s1 - s0))), tripe);
+    trajeto.ponto(NAVE_MAE - 50, u + 7, meio + misturar(9, -8, degrau(0, 1.5, visto.tempo)), tripe);
   }
 
   /** Já embaixo da nave, parada, vê BUCK despencar até encher a lente. */
   function filmarNave(dt: number): void {
+    planoVisto = 'nave';
     porTripe();
     const { u, v: meio } = naveMae(percurso.passagens);
     trajeto.ponto(NAVE_MAE, u, meio + 4, w);
-    const caiu = quedaDeBuck < 0 ? 0 : visto.relogio - quedaDeBuck;
+    const caiu = Math.max(0, visto.tempo - ESPERA_DE_BUCK);
     camera.mirar({ posicao: tripe, olhar: w, campo: 52, rolagem: -0.09 + caiu * 0.05, taxa: Infinity }, dt);
   }
 
   /** MILO de perto na máquina de madeira, com a libélula passando ao lado dele. */
-  function filmarMaquina(k: number, dt: number): void {
+  function filmarMaquina(dt: number): void {
+    planoVisto = 'maquina';
     maquina.updateMatrixWorld();
+    const k = limitar((visto.s - CENA_DA_MAQUINA.s0) / (CENA_DA_MAQUINA.s1 - CENA_DA_MAQUINA.s0), 0, 1);
     // Chega de longe, com as três velas inteiras, encosta em MILO e abre de novo quando a libélula passa.
-    const chega = degrau(0, 0.42, k);
-    const abre = degrau(0.74, 1, k);
+    const chega = degrau(0, 0.45, k);
+    const abre = degrau(0.62, 1, k);
     const a = misturar(0.7, -0.42, degrau(0, 1, k));
     const longe = misturar(12.5, 2.9, chega) + abre * 3.4;
     v.set(Math.sin(a) * longe, misturar(4.6, 1.45, chega) - abre * 0.8, 0.8 + Math.cos(a) * longe).applyMatrix4(maquina.matrixWorld);
@@ -529,13 +535,15 @@ export default function libelula(ctx: Contexto): Fase {
     camera.mirar({ posicao: v, olhar: w, campo: 46, rolagem: 0.05 - k * 0.12, taxa: Infinity }, dt);
   }
 
+  /**
+   * Por trás e de baixo, olhando a torre branca e o guindaste: RAY despenca na frente deles e a câmera desce com ele até a
+   * garupa. Depois, os dois de frente.
+   */
   function filmarAbertura(dt: number, rumo: number): void {
-    // Por trás e de baixo, olhando a torre branca e o guindaste: RAY despenca na frente deles e a câmera desce com ele até a garupa.
-    misturarVistas(ABERTURA_DE_BAIXO, DE_COSTAS, degrau(0.5, ENCAIXE + 0.5, visto.tempo), vista);
-    if (planoVisto !== 'abertura') {
-      planoVisto = 'abertura';
-      tela.cortar(rumo, vista);
-    }
+    const caindo = visto.tempo < DE_FRENTE_NA_ABERTURA;
+    if (caindo) misturarVistas(ABERTURA_DE_BAIXO, DE_COSTAS, degrau(0.5, ENCAIXE + 0.5, visto.tempo), vista);
+    else misturarVistas(ABERTURA_DE_FRENTE[0], ABERTURA_DE_FRENTE[1], degrau(DE_FRENTE_NA_ABERTURA - 0.6, ABERTURA + 0.6, visto.tempo), vista);
+    trocarPlano(caindo ? 'garupa' : 'os-dois', rumo);
     tela.mirar(camera, visto.posicao, rumo, visto.rolagem, vista, { taxa: 30 }, dt);
   }
 
@@ -545,12 +553,7 @@ export default function libelula(ctx: Contexto): Fase {
     if (perto) misturarVistas(DESPEDIDA_DE_PERTO[0], DESPEDIDA_DE_PERTO[1], t / 1.7, vista);
     // Recua com a libélula no alto do quadro: RAY cai por baixo dela, com o céu cheio atrás.
     else misturarVistas(DESPEDIDA_DE_LONGE[0], DESPEDIDA_DE_LONGE[1], degrau(1.7, DESPEDIDA, t), vista);
-    const chave = perto ? 'adeus-perto' : 'adeus-longe';
-    if (chave !== planoVisto) {
-      planoVisto = chave;
-      tela.cortar(rumo, vista);
-      camera.cortar();
-    }
+    trocarPlano(perto ? 'adeus-perto' : 'adeus-longe', rumo);
     tela.mirar(camera, visto.posicao, rumo, visto.rolagem, vista, { taxa: 30 }, dt);
   }
 
@@ -668,8 +671,8 @@ export default function libelula(ctx: Contexto): Fase {
       levarMao(milo, lado, v, 1, w.set(fora * 0.35, -0.6, -0.7).applyQuaternion(maquina.quaternion));
     }
 
-    const caiu = quedaDeBuck < 0 ? -1 : visto.relogio - quedaDeBuck;
-    buck.raiz.visible = caiu >= 0 && caiu < QUEDA_DE_BUCK + 1.4;
+    const caiu = momento === 'nave' ? visto.tempo - ESPERA_DE_BUCK : -1;
+    buck.raiz.visible = caiu >= 0;
     if (buck.raiz.visible) {
       // Salta do alto da nave e cresce num passo só até encher a lente; fica um instante e mergulha por baixo dela.
       const k = Math.min(caiu / QUEDA_DE_BUCK, 1);
@@ -693,21 +696,21 @@ export default function libelula(ctx: Contexto): Fase {
       buck.raiz.position.copy(v).sub(w);
     }
 
-    // O helicóptero cruza entre as torres azuis enquanto a câmera olha para trás.
-    const kh = visto.s - CENAS[1]!.s0;
-    helicoptero.visible = kh > -150 && kh < 220;
+    // O helicóptero vem de encontro, entre as torres azuis, e passa por cima deles.
+    const kh = visto.s - 650;
+    helicoptero.visible = kh > 0 && kh < 320;
     if (helicoptero.visible) {
       helicoptero.girar(dt);
-      const s = CENAS[1]!.s0 - 30 + kh * 0.62;
-      trajeto.ponto(s, misturar(-17, 15, limitar((kh + 40) / 200, 0, 1)), 7 + Math.sin(visto.relogio) * 1.2, helicoptero.position);
-      helicoptero.rotation.set(0.1, trajeto.rumo(s) + 0.5, -0.12);
+      const s = 1010 - kh * 0.45;
+      trajeto.ponto(s, misturar(-16, 9, limitar(kh / 260, 0, 1)), 23 + Math.sin(visto.relogio) * 1.2, helicoptero.position);
+      helicoptero.rotation.set(0.1, trajeto.rumo(s) + Math.PI + 0.25, -0.08);
     }
     const kj = visto.relogio - inicioDosJatos;
     jatos.visible = inicioDosJatos > 0 && kj < 16;
     if (jatos.visible) {
       trajeto.ponto(SALTO + 190, 430 - kj * 62, 34, jatos.position);
       jatos.rotation.set(0, trajeto.rumo(SALTO + 190) - Math.PI / 2 + 0.25, 0);
-    } else if (visto.s > NAVE_MAE + 150 && inicioDosJatos < 0) inicioDosJatos = visto.relogio;
+    } else if (visto.s > MAQUINA - 200 && inicioDosJatos < 0) inicioDosJatos = visto.relogio;
     const ka = visto.s - 1560;
     avioes.visible = ka > -260 && ka < 420;
     if (avioes.visible) {
@@ -823,7 +826,6 @@ export default function libelula(ctx: Contexto): Fase {
       }
       (buck.osso('encaixe_pes') ?? buck.raiz).add(criarPranchaAmarela());
       cena.add(dutch.raiz, ray.raiz, milo.raiz, buck.raiz);
-      for (const quem of [dutch, ray]) desfazerSombra.push(escurecer(quem, bicho.claro));
       if (!cena.children.includes(personagem.raiz)) {
         cena.add(personagem.raiz);
         personagem.raiz.visible = false;
@@ -852,8 +854,10 @@ export default function libelula(ctx: Contexto): Fase {
       visto.giro.copy(agora.giro);
       tela.cortar(trajeto.rumo(voo.s));
       camera.cortar();
+      olhar.limites = OLHAR_NO_VOO;
       painel.localizar(LONGITUDE, LATITUDE, esfera);
       linhas();
+      if (!ctx.quieto) cinema.comecar({ duracao: ABERTURA, aoAcabar: decolar });
     },
 
     passo(dt) {
@@ -863,6 +867,8 @@ export default function libelula(ctx: Contexto): Fase {
       relogio += dt;
       if (momento === 'abertura') passoDaAbertura(dt);
       else if (momento === 'voo') passoDoVoo(dt);
+      else if (momento === 'nave') voarSozinho(dt);
+      else if (momento === 'maquina') passoDaMaquina(dt);
       else if (momento === 'rodopio') {
         passoDoRodopio(dt);
         posar();
@@ -878,8 +884,8 @@ export default function libelula(ctx: Contexto): Fase {
       visto.posicao.lerpVectors(antes.posicao, agora.posicao, alfa);
       visto.giro.slerpQuaternions(antes.giro, agora.giro, alfa);
       for (const k of ['s', 'guinada', 'rolagem'] as const) visto[k] = misturar(antes[k], voo[k], alfa);
-      visto.tempo = Math.max(0, tempo - (1 - alfa) * PASSO);
-      visto.relogio = Math.max(0, relogio - (1 - alfa) * PASSO);
+      visto.tempo = noDesenho(tempo, alfa);
+      visto.relogio = noDesenho(relogio, alfa);
       montaria.position.copy(visto.posicao);
       montaria.quaternion.copy(visto.giro);
       luz = aproximar(luz, solEm(v3.copy(visto.posicao).addScaledVector(CIMA, 0.6)), 9, dt);
@@ -889,13 +895,11 @@ export default function libelula(ctx: Contexto): Fase {
       ruas.atualizar(visto.relogio);
       fiapos.atualizar(dt);
       // Acabou de voltar de uma batida: pisca enquanto está protegido.
-      montaria.visible = !(momento === 'voo' && protegido > 0.3 && naCena() < 0 && Math.floor(protegido * 12) % 3 === 2);
+      montaria.visible = !(momento === 'voo' && pisca > 0 && Math.floor(pisca * 12) % 3 === 2);
       dutch.raiz.visible = ray.raiz.visible = montaria.visible;
       filmar(dt);
       // Depois da câmera: quanto o rabo pende muda com ela, inclusive no corte.
-      const naSombra = momento === 'voo' && SILHUETAS.some(([s0, s1]) => visto.s > s0 && visto.s < s1);
-      bicho.claro.value = aproximar(bicho.claro.value, naSombra ? 0.07 : 1, 7, dt);
-      bicho.atualizar(dt, { vu: voo.vu, vv: voo.vv, acelerando: voo.acelerando, forca: forcaDasAsas, luz: luz * bicho.claro.value, pende: Math.max(0, Math.cos(tela.vista.volta)) ** 2 });
+      bicho.atualizar(dt, { vu: voo.vu, vv: voo.vv, acelerando: voo.acelerando, forca: forcaDasAsas, luz, pende: Math.max(0, Math.cos(tela.vista.volta)) ** 2 });
 
       const c = camera.three.position;
       bicho.ordenarAsas(camera.three);
@@ -907,30 +911,27 @@ export default function libelula(ctx: Contexto): Fase {
       v.set(visto.posicao.x + Math.sin(rumo) * 48 * olhaParaTras, visto.posicao.y, visto.posicao.z + Math.cos(rumo) * 48 * olhaParaTras);
       sol.seguir(v);
       // Luz curta junto da câmera: contra o sol, pele e listras ainda se leem.
-      const cenaDoCeu = planoVisto === 'nave' || planoVisto === 'maquina';
+      const cenaDoCeu = momento === 'nave' || momento === 'maquina';
       if (cenaDoCeu) lanterna.position.copy(c).addScaledVector(CIMA, 0.8);
       else lanterna.position.lerpVectors(c, visto.posicao, 0.35).addScaledVector(CIMA, 1.6);
       // De frente, o rosto deles é o assunto: a luz da câmera sobe, mesmo na sombra dos prédios.
-      const rosto = Math.max(0, -Math.cos(tela.vista.volta)) * bicho.claro.value;
+      const rosto = Math.max(0, -Math.cos(tela.vista.volta));
       lanterna.intensity = cenaDoCeu ? 3.4 : misturar(3 + rosto * 5, 1 + rosto, luz);
       // Parada debaixo da nave-mãe, o sol está atrás dela.
-      lente.atualizar(camera.three, planoVisto === 'nave' ? 0 : solEm(v3.copy(c)), dt);
+      lente.atualizar(camera.three, momento === 'nave' ? 0 : solEm(v3.copy(c)), dt);
       aquecerPlaca();
     },
 
     encerrar() {
       desfazer();
       for (const s of Object.values(sons ?? {})) s.parar();
-      for (const desfazer of desfazerSombra) desfazer();
     },
 
     piloto() {
       if (momento !== 'voo') return {};
-      const adiante = rota(percurso.passagens, voo.s + voo.vs * 0.55);
-      const aqui = rota(percurso.passagens, voo.s + voo.vs * 0.2);
+      const [adiante, aqui] = [0.55, 0.2].map(t => rota(percurso.passagens, voo.s + voo.vs * t)) as [Passagem, Passagem];
       return {
-        x: limitar((voo.u - adiante.u) * 0.22 + voo.vu * 0.03, -1, 1) * ladoDaTela,
-        y: limitar((adiante.v - voo.v) * 0.26 - voo.vv * 0.03, -1, 1),
+        ...rumoLivre(),
         pular: adiante.tombo !== 0 || aqui.tombo !== 0,
         especial: voo.s > CEU + 40 && voo.s < CEU + 200,
       };
@@ -941,6 +942,10 @@ export default function libelula(ctx: Contexto): Fase {
 const v3 = new Vector3();
 
 const ABERTURA_DE_BAIXO: Vista = { volta: -0.34, distancia: 8.5, altura: 2.6, mira: 5.7, desvio: 0, campo: 58, gira: 0.4, torta: 0.05 };
+const ABERTURA_DE_FRENTE: readonly [Vista, Vista] = [
+  { volta: 2.75, distancia: 3.9, altura: 0.7, mira: 0.62, desvio: 0.15, campo: 52, gira: 0.4, torta: 0.36 },
+  { volta: 3.05, distancia: 3.2, altura: 1.35, mira: 0.6, desvio: 0, campo: 52, gira: 0.4, torta: 0.24 },
+];
 /** Câmera de frente que o jogador chama segurando a ação. */
 const DE_FRENTE: Vista = { volta: 2.95, distancia: 3.7, altura: 1.5, mira: 0.55, desvio: 0, campo: 54, gira: 0.75, torta: 0 };
 const DESPEDIDA_DE_PERTO: readonly [Vista, Vista] = [
