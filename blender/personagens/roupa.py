@@ -70,6 +70,7 @@ def calca(c, cintura, barra, perna, folga, queda=0.02, dobra=0.010, pintar=None,
     for k, y in enumerate(ys):
         alto = 1 - k / (linhas_q - 1)
         yy = y + (alta_no_cos(ang, sobe) - 0.010 * np.cos(ang)) * alto
+        # Com o cós levantado, o raio se mede onde o vértice vai ficar; sem isso, na altura do anel.
         r = np.array([_raio(c.bvh, (0, h_, zc), a) for h_, a in zip(yy if sobe else np.full(2 * LADO, y), ang)])
         r = m.suavizar(r, np.array([(i, (i + s) % (2 * LADO)) for i in range(2 * LADO) for s in (1, -1)]), 2)
         ease = 0.009 + (folga - 0.009) * rampa(k / (linhas_q - 1), 0, 0.8)
