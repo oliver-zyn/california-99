@@ -167,7 +167,7 @@ def perua():
     f = Forma([(-2.5, .86), (-1.5, .92), (0, .94), (1.6, .91), (2.5, .83)], [(-2.5, .95), (1.0, .95), (2.0, .88), (2.5, .80)],
               [(-2.5, .89), (1, .87), (2.5, .74)], [(-2.5, .32), (-1.6, .22), (1.6, .22), (2.5, .28)], quadrada=.7)
     pecas = cabine((-2.44, .95, .80, .80), (-2.22, .25, .68, .64), .95, 1.43, ((-2.32, -2.12, .12), (-1.45, -1.38, .08), (-.32, -.32, .07), (.80, .18, .05)))
-    pecas += frente_e_traseira(f, lanterna=(.16, .26)) + m.dos_dois_lados(m.caixa(.012, .30, 3.0, .938, .62, -.45, "madeira"), m.tubo([(.55, 1.50, -2.0), (.55, 1.50, 0)], m.circulo(.014, 5), "cromo"))
+    pecas += frente_e_traseira(f, lanterna=(.16, .26)) + m.dos_dois_lados(m.caixa(.012, .30, 2.0, .938, .62, .01, "madeira"), m.tubo([(.55, 1.50, -2.0), (.55, 1.50, 0)], m.circulo(.014, 5), "cromo"))
     return carro("perua", f, (-1.46, 1.45), pecas=pecas)
 
 
@@ -251,7 +251,8 @@ def roda_comum():
     return pecas
 
 
-def montar(mats):
+def preparar(mats):
+    """Os materiais que `separar` espera."""
     global MATS
     MATS = dict(mats)
     MATS["madeira"] = m.material("madeira", CORES["madeira"])
@@ -263,6 +264,10 @@ def montar(mats):
     atributo = nos.nodes.new("ShaderNodeVertexColor")
     atributo.layer_name = "cor"
     nos.links.new(atributo.outputs["Color"], b.inputs["Base Color"])
+
+
+def montar(mats):
+    preparar(mats)
     obs = []
     for f in (sedan, cupe, esportivo, perua, picape, jipe, compacto, onibus, caminhao):
         obs += f()

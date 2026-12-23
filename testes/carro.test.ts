@@ -256,6 +256,22 @@ describe('carro: modelos', () => {
     expect(Math.abs(Math.max(pintura.x, detalhe.x) - largura)).toBeLessThan(0.5);
     expect(Math.abs(Math.max(pintura.y, detalhe.y) - altura)).toBeLessThan(0.75);
   });
+
+  it.each(Object.keys(TIPOS) as Tipo[])('%s: o modelo diz onde vão as rodas', tipo => {
+    const dados = readFileSync('public/modelos/carro/transito.glb');
+    const { nodes } = JSON.parse(dados.subarray(20, 20 + dados.readUInt32LE(12)).toString()) as { nodes: { name: string; extras?: { eixos: number[]; raio: number; bitola: number } }[] };
+    const notas = nodes.find(n => n.name === `${tipo}_pintura`)?.extras;
+    // Sem elas a frota chuta pelas medidas da batida, e a roda sai do vão da lataria.
+    expect(notas).toEqual({ eixos: [expect.any(Number), expect.any(Number)], raio: expect.any(Number), bitola: expect.any(Number) });
+    const { eixos: [tras, frente], raio, bitola } = notas as { eixos: [number, number]; raio: number; bitola: number };
+    const { comprimento, largura } = TIPOS[tipo];
+    expect(tras).toBeLessThan(-comprimento / 5);
+    expect(frente).toBeGreaterThan(comprimento / 5);
+    expect(Math.max(-tras, frente) + raio).toBeLessThan(comprimento / 2);
+    expect(raio).toBeGreaterThan(0.28);
+    expect(raio).toBeLessThan(0.55);
+    expect(Math.abs(bitola - largura * 0.86)).toBeLessThan(0.16);
+  });
 });
 
 describe('carro: desenho entre dois passos', () => {

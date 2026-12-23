@@ -288,4 +288,4 @@ def imagem(nome, px):
 def exportar(caminho, qualidade=88):
     bpy.ops.export_scene.gltf(
         filepath=str(caminho), export_format="GLB", export_yup=True, export_animations=False, export_apply=True,
-        export_image_format="JPEG", export_jpeg_quality=qualidade, export_tangents=False, export_vertex_color="ACTIVE")
+        export_image_format="JPEG", export_jpeg_quality=qualidade, export_tangents=False, export_vertex_color="ACTIVE", export_extras=True)
