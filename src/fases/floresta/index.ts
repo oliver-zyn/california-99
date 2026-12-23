@@ -1,20 +1,23 @@
 import { Quaternion, Vector3 } from 'three';
-import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { TAU, aproximar, degrau, limitar, misturar } from '../../motor/contas';
+import { manterMirado } from '../../motor/enquadrar';
 import { noDesenho } from '../../motor/laco';
+import { OLHAR_A_PE } from '../../motor/olhar';
 import { criarEstrela } from '../../motor/estrela';
 import type { Contato } from '../../motor/painel/instrumentos';
 import type { Comandos } from '../../motor/entrada';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Andarilho, type ComandosAPe } from './andar';
 import { Cacador } from './cacador';
-import { type Livre, Perseguidora } from './camera';
+import { type Livre, Perseguidora, sairDoTronco } from './camera';
 import { CAIXA, type Batida, Carrinho } from './carrinho';
 import { Cenario } from './cenario';
 import { Escalada, TOPO, VOLTA, raioDaGigante } from './escalada';
 import { fecharDedos, giroDoPunho, segurar } from './gente';
 import { Turma } from './lenhadores';
-import { CACADOR, CERCO, EMBARQUE, LONGE, MORRO, Mapa, RAIO_DA_CLAREIRA, URSO, ehMuro, ehTora } from './mapa';
-import { CORTA, NO_CARRINHO, type PlanoAPe, type PlanoDaMina, VISTA, seguirNaMina } from './planos';
+import { BOCA, CACADOR, CERCO, EMBARQUE, LONGE, MORRO, Mapa, RAIO_DA_CLAREIRA, URSO, ehMuro, ehTora } from './mapa';
+import { foraDoTunel } from './mina';
+import { OLHAR_NA_ARVORE, OLHAR_NA_MINA, VISTA } from './planos';
 import { Agarra, Poses } from './poses';
 import { RadarDaMata } from './radar';
 import { ensinarSons, ouvir } from './sons';
@@ -40,17 +43,16 @@ const NO_MASTRO = [34, 58, 14, 22] as const;
 const VOO = 1.35;
 /** Do meio da roda até o tronco, por cima dos lenhadores. */
 const SALTO = 0.85;
+/** A cinemática do meio: o salto e os primeiros metros no tronco. */
+const FUGA = 2.7;
 const NO_TOPO = 5.4;
-/** Trechos sem tora, em que a câmera corre de lado: Z na primeira mata, metros da saída na segunda. */
-const LADO_NA_PRIMEIRA = [38.6, URSO.gatilho + 0.5] as const;
-const LADO_NA_SEGUNDA = [77, 90] as const;
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
 const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Sequoias, urso, caçador, carrinho na mina, cabana, lenhadores e a subida até a copa. */
 export default function floresta(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, cinema, entrada, controles, olhar, painel, placar, som, personagem, semente, sorteio } = ctx;
   const mapa = new Mapa(semente);
   const { trilho } = mapa;
   const andar = new Andarilho(mapa, personagem);
@@ -60,6 +62,7 @@ export default function floresta(ctx: Contexto): Fase {
   const turma = new Turma(mapa, sorteio);
   const escalada = new Escalada(mapa, sorteio);
   const tela = new Perseguidora();
+  tela.olhar = olhar;
   const radar = new RadarDaMata();
   const cenario = new Cenario(mapa, personagem, escalada);
   const poses = new Poses(personagem);
@@ -76,15 +79,13 @@ export default function floresta(ctx: Contexto): Fase {
   let tempo = 0;
   let parado = 0;
   let acabou = false;
+  let premiado = false;
   let segunda = false;
   let avisos = 0;
   let cumprimentou = false;
   let pisca = 0;
   /** Segundos de voadora que faltam. */
   let chute = 0;
-  let plano: PlanoAPe | null = null;
-  let planoNoTrilho: PlanoDaMina | null = null;
-  let ladoDoPlano = 1;
   const antes = { posicao: new Vector3(), giro: new Quaternion(), carro: new Vector3(), giroDoCarro: new Quaternion(), agacha: 0, abaixado: 0, pende: 0 };
   const agora = { posicao: new Vector3(), giro: new Quaternion(), carro: new Vector3(), giroDoCarro: new Quaternion(), agacha: 0, abaixado: 0, pende: 0 };
   const de = new Vector3();
@@ -107,6 +108,26 @@ export default function floresta(ctx: Contexto): Fase {
     }
     return perto;
   };
+
+  /** O corpo para rente à casca: a câmera colada nele ainda pode cair dentro dela. */
+  const livrar = (p: Vector3): void => {
+    for (const c of mapa.perto(p.x, p.z)) if (!ehTora(c) && !ehMuro(c) && c.topo >= 1.5) sairDoTronco(p, c.x, c.z, c.raio * 1.12 + 0.1);
+  };
+
+  /** Parede e escoras da mina. Na boca, a encosta dos dois lados. */
+  const livreNaMina: Livre = (a, b) => {
+    const { s } = carrinho;
+    for (let i = 1; i <= 8; i++) {
+      const p = passagem.lerpVectors(a, b, i / 8);
+      // O túnel começa quatro metros antes do paredão.
+      const fora = p.z < BOCA - 4
+        ? Math.abs(mapa.desvio(p.x, p.z)) - 3.2
+        : Math.min(...(s > trilho.bifurca - 6 && s < trilho.junta + 6 ? [1, -1] as const : [carrinho.ramo]).map(ramo => foraDoTunel(trilho, ramo, p, s, true)));
+      if (fora > -0.35) return (i - 1) / 8;
+    }
+    return 1;
+  };
+  const passagem = new Vector3();
 
   andar.aoPular = () => som.tocar('pulo', { volume: 0.45 });
   andar.aoRolar = () => som.tocar('folhas', { volume: 0.7 });
@@ -210,11 +231,8 @@ export default function floresta(ctx: Contexto): Fase {
     tempo = 0;
   }
 
-  /** Aqui quem joga só assiste, e o relógio espera. */
-  function semComando(): boolean {
-    if (momento === 'escalada') return tempo < SALTO;
-    return momento === 'abertura' || momento === 'embarque' || momento === 'capotou' || momento === 'voo' || momento === 'topo';
-  }
+  /** Passagens rápidas em que ninguém comanda e o relógio espera. Nas cinemáticas quem o segura é o motor. */
+  const semComando = () => momento === 'embarque' || momento === 'capotou' || momento === 'voo';
 
   /** O que a câmera da mina lê do carrinho. */
   const doCarrinho = () => {
@@ -346,6 +364,7 @@ export default function floresta(ctx: Contexto): Fase {
     agora.giro.slerp(q.setFromAxisAngle(CIMA, carrinho.ponto.rumo), 1 - Math.exp(-10 * dt));
     if (t < 1) return;
     ir('mina');
+    olhar.limites = OLHAR_NA_MINA;
     carrinho.velocidade = 4;
     carrinho.balanco.velocidade = -2.6;
     som.tocar('lataria', { volume: 0.6, tom: 0.85 });
@@ -465,7 +484,9 @@ export default function floresta(ctx: Contexto): Fase {
     agachar(0);
     guardar();
     guardar();
-    tela.cortar(agora.posicao, carrinho.ponto.rumo);
+    olhar.zerar();
+    tela.cortar(agora.posicao, trilho.em(carrinho.s + 7, carrinho.ramo).rumo, VISTA.mina);
+    camera.cortar();
   }
 
   /** O trilho acaba num batente: o carrinho empina e joga o jogador na mata. */
@@ -494,6 +515,7 @@ export default function floresta(ctx: Contexto): Fase {
     andar.por(x, z, mapa.rumo(z), 5.5);
     andar.protegido = 1;
     ir('mata');
+    olhar.limites = OLHAR_A_PE;
     personagem.tocar('cair_no_chao', { transicao: 0.08, velocidade: 1.4 });
     som.tocar('pouso');
     camera.tremer(0.35);
@@ -511,6 +533,23 @@ export default function floresta(ctx: Contexto): Fase {
     som.tocar('pulo');
     placar.somar(300);
     painel.bonus('ESCAPE +300');
+    camera.cortar();
+    cinema.comecar({ duracao: FUGA, aoAcabar: subir });
+  }
+
+  /** O jogador assume no alto do tronco, também quando pulou a cena no meio do salto. */
+  function subir(pulou: boolean): void {
+    escalada.assumir();
+    if (pulou) {
+      tempo = Math.max(tempo, SALTO);
+      personagem.tocar('escalar', { transicao: 0 });
+    }
+    agora.giro.setFromAxisAngle(CIMA, escalada.a);
+    andar.posicao.copy(escalada.ponto(agora.posicao));
+    olhar.limites = OLHAR_NA_ARVORE;
+    subida.h = escalada.h;
+    subida.a = escalada.a;
+    camera.cortar();
   }
 
   escalada.aoSaltar = () => som.tocar('pulo', { volume: 0.5, tom: 1.15 });
@@ -540,7 +579,8 @@ export default function floresta(ctx: Contexto): Fase {
       andar.posicao.copy(agora.posicao);
       return;
     }
-    escalada.passo(dt, { x, y, pular: entrada.apertou('pular') });
+    // Na cena ele sobe sozinho.
+    escalada.passo(dt, cinema.ativa ? { x: 0, y: 1, pular: false } : { x, y, pular: entrada.apertou('pular') });
     escalada.ponto(agora.posicao);
     andar.posicao.copy(agora.posicao);
     agora.giro.setFromAxisAngle(CIMA, escalada.a);
@@ -551,6 +591,22 @@ export default function floresta(ctx: Contexto): Fase {
     ir('topo');
     de.copy(agora.posicao);
     personagem.tocar('olhar_em_volta', { transicao: 0.5 });
+    cinema.comecar({
+      duracao: NO_TOPO,
+      aoAcabar() {
+        premiar();
+        ctx.concluir();
+      },
+    });
+  }
+
+  function premiar(): void {
+    if (premiado) return;
+    premiado = true;
+    placar.devolverTempo(15);
+    placar.somar(1000);
+    painel.bonus('TREE TOP +1000');
+    som.tocar('bonus');
   }
 
   /** Fica no último ramo, com uma mão na ponta da árvore, e se vira para o morro cortado. */
@@ -558,14 +614,8 @@ export default function floresta(ctx: Contexto): Fase {
     escalada.ponto(v, TOPO, 0);
     agora.posicao.lerpVectors(de, v, degrau(0, 0.6, tempo));
     agora.giro.setFromAxisAngle(CIMA, misturar(misturar(escalada.a, 0, degrau(0, 0.6, tempo)), MORRO * 0.62, degrau(1.9, 3.7, tempo)));
-    if (tempo > 0.75 && tempo - dt <= 0.75) {
-      placar.devolverTempo(15);
-      placar.somar(1000);
-      painel.bonus('TREE TOP +1000');
-      som.tocar('bonus');
-    }
+    if (tempo > 0.75) premiar();
     if (tempo > 3 && tempo - dt <= 3) painel.cabecas(personagem.id);
-    if (tempo > NO_TOPO) ctx.concluir();
   }
 
   // ---------------------------------------------------------------- comum
@@ -646,7 +696,8 @@ export default function floresta(ctx: Contexto): Fase {
       return;
     }
     // Dá a volta por ele até as costas.
-    const k = degrau(2.6, ABERTURA, t);
+    // Um passo antes do fim, que é quando a cena passa a vez: cortada no último quadro, ela daria um tranco.
+    const k = degrau(2.6, ABERTURA - 1 / 60, t);
     // Acaba onde a câmera da trilha começa: entre as duas não há corte.
     const { volta, distancia, altura, mira, desvio, campo } = VISTA.trilha;
     const costas = mapa.rumo(3) + Math.PI + volta;
@@ -666,96 +717,42 @@ export default function floresta(ctx: Contexto): Fase {
       case 'capotou':
         return filmarMina(alfa, dt);
       case 'voo':
-        return tela.mirar(camera, visto, mapa.rumo(mapa.saida.z + 10), VISTA.voo, { chao, taxa: 5, taxaDaAltura: 5 }, dt);
+        return tela.mirar(camera, visto, mapa.rumo(mapa.saida.z + 10), VISTA.voo, { chao, taxa: 5, taxaDaAltura: 5, gira: 0 }, dt);
       case 'escalada':
-        return filmarEscalada(alfa, dt);
+        return escalada.acima ? filmarEscalada(dt) : filmarFuga(alfa, dt);
       case 'topo':
         return filmarTopo(alfa, dt);
       case 'cerco':
-        return filmarCerco(alfa, dt);
       case 'mata':
         return filmarMata(dt);
     }
   }
 
-  function planoAPe(): PlanoAPe {
-    const { z } = visto;
-    if (segunda) {
-      const t = z - mapa.saida.z;
-      if (turma.ativa) return 'roda';
-      return t > LADO_NA_SEGUNDA[0] && t < LADO_NA_SEGUNDA[1] ? 'lado' : 'trilha';
-    }
-    if (cacador.estado === 'voando' || (cacador.estado === 'caido' && cacador.tempo < 0.35)) return 'chute';
-    if (cacador.ameaca) return 'cacador';
-    if (urso.estado === 'erguendo' && avisos === 1) return 'urso';
-    if (urso.estado !== 'pastando' && urso.estado !== 'desistiu') return 'fuga';
-    return z > LADO_NA_PRIMEIRA[0] && z < LADO_NA_PRIMEIRA[1] ? 'lado' : 'trilha';
-  }
-
+  /** Sempre pelas costas, no rumo da trilha: perigo por perto só faz a câmera recuar. */
   function filmarMata(dt: number): void {
-    const novo = planoAPe();
-    const r = rumoDaTela();
-    const alvo = novo === 'urso' ? urso : novo === 'cacador' ? cacador : null;
-    const rumo = alvo ? r + limitar(giroCurto(r, Math.atan2(alvo.x - visto.x, alvo.z - visto.z)), -0.5, 0.5) : r;
-    if (novo === 'fuga') {
-      // A câmera fica do lado em que o urso não está: ele nunca tapa o jogador.
-      const lado = (urso.x - visto.x) * Math.cos(r) - (urso.z - visto.z) * Math.sin(r);
-      if (Math.abs(lado) > 0.5) ladoDoPlano = Math.sign(lado);
-    }
-    if (novo !== plano) {
-      if (novo === 'lado') ladoDoPlano = folgaDoLado(rumo, 1) >= folgaDoLado(rumo, -1) ? 1 : -1;
-      else if (novo === 'cacador' || novo === 'urso' || novo === 'trilha') ladoDoPlano = 1;
-      if (CORTA(plano, novo)) tela.cortar(visto, rumo, { ...VISTA[novo], volta: VISTA[novo].volta * ladoDoPlano });
-      plano = novo;
-    }
-    const vista = VISTA[novo];
-    const abre = novo === 'trilha' ? degrau(5, 8, andar.rapidez) * 3 : 0;
-    tela.mirar(camera, visto, rumo, { ...vista, volta: vista.volta * ladoDoPlano, campo: vista.campo + abre }, { chao, livre, rolagem: andar.inclina * 0.12, taxa: 2.8, taxaDoRumo: 3 }, dt);
+    const persegue = !segunda && urso.estado !== 'pastando' && urso.estado !== 'desistiu' && !(urso.estado === 'erguendo' && avisos === 1);
+    // Só recua com o urso perto: longe, ele ficaria pequeno na tela à toa.
+    const vista = segunda && turma.ativa ? VISTA.roda : persegue && Math.hypot(urso.x - visto.x, urso.z - visto.z) < 6.5 ? VISTA.fuga : VISTA.trilha;
+    const abre = vista === VISTA.trilha ? degrau(5, 8, andar.rapidez) * 3 : 0;
+    tela.mirar(camera, visto, rumoDaTela(), { ...vista, campo: vista.campo + abre }, { chao, livre, livrar, rolagem: andar.inclina * 0.12, taxa: 2.8, taxaDoRumo: 3 }, dt);
   }
 
-  /** Quanto da câmera de lado cabe antes de um tronco. */
-  function folgaDoLado(rumo: number, lado: number): number {
-    const a = rumo + Math.PI + VISTA.lado.volta * lado;
-    return livre(visto, v.set(visto.x + Math.sin(a) * 3.2, visto.y, visto.z + Math.cos(a) * 3.2));
-  }
-
-  /** Sobe até ficar a pino, com as lâminas entrando por todos os lados. */
-  function filmarCerco(alfa: number, dt: number): void {
-    const { roda } = turma;
-    if (!roda) return;
-    const k = degrau(0, 1.1, noDesenho(tempo, alfa));
-    const y = chao(roda.x, roda.z);
-    const alto = misturar(3.2, 4.7 + (roda.raio - 2) * 0.75, k);
-    v.set(misturar(visto.x, roda.x, 0.6), y + alto, misturar(visto.z, roda.z, 0.6) - misturar(3, 0.7, k));
-    w.set(misturar(visto.x, roda.x, 0.6), y + misturar(1.2, 0.8, k), misturar(visto.z, roda.z, 0.6) + 0.1);
-    camera.mirar({ posicao: v, olhar: w, campo: 58, taxa: 4.5 }, dt);
-  }
-
-  /** Logo depois de voltar ao trilho, o plano de sempre: ninguém perde a direção. */
-  const entrou = () => pisca > 0;
   const lugarDoCarro = new Vector3();
   const agoraDoCarro = new Quaternion();
+  let noSalto = 0;
 
   /** Num salto a câmera não sobe pela pedra: o teto é o do trecho em que ela está. No salão do vão há folga. */
   const tetoEm = (s: number): number =>
     trilho.em(s, carrinho.ramo).posicao.y + 2.95 + 5 * Math.exp(-(((s - trilho.vao - 8.5) / 14) ** 4));
 
+  /** Trechos do trilho em que a pedra fecha de repente: girada, a câmera teria de chegar mais de um metro num quadro. */
+  const APERTOS = [[1, 10], [193, 214], [269, 278], [328, 337]] as const;
+  const giroNaMina = (s: number): number =>
+    1 - 0.75 * Math.max(...APERTOS.map(([de, ate]) => degrau(de - 10, de, s) * degrau(ate + 7, ate, s)));
+
   function filmarMina(alfa: number, dt: number): void {
     const c = carrinhoNoDesenho(alfa);
-    const novo = momento === 'mina' && !entrou() ? seguirNaMina(trilho, c.s, planoNoTrilho) : 'mina';
-    if (novo === 'dentro' || novo === 'rente') {
-      planoNoTrilho = novo;
-      const { de: a, para: b, campo } = NO_CARRINHO[novo];
-      v.set(a[0], a[1], a[2]).applyQuaternion(agoraDoCarro).add(lugarDoCarro);
-      w.set(b[0], b[1], b[2]).applyQuaternion(agoraDoCarro).add(lugarDoCarro);
-      // Presa ao carrinho ela passa por baixo das escoras, mais baixas que a pedra.
-      const passa = Math.max(0, v.y - tetoEm(c.s + a[2]) + 0.45);
-      v.y -= passa;
-      w.y -= passa * 0.5;
-      return camera.mirar({ posicao: v, olhar: w, campo, rolagem: -c.curva * 5, taxa: Infinity }, dt);
-    }
-    const base = VISTA[novo];
-    const vista = { ...base, campo: base.campo + limitar(c.velocidade - 14, 0, 7) * 1.3 };
+    const vista = { ...VISTA.mina, campo: VISTA.mina.campo + limitar(c.velocidade - 14, 0, 7) * 1.3 };
     if (momento === 'capotou') {
       // Fica no eixo do túnel, atrás do carrinho: perseguindo o corpo, a câmera sairia pela parede na curva.
       const { posicao } = trilho.em(c.s - 4.6 + 2.6 * degrau(0, CAPOTAR, noDesenho(tempo, alfa)), carrinho.ramo, corpo);
@@ -768,34 +765,43 @@ export default function floresta(ctx: Contexto): Fase {
     // Presa à altura do trilho embaixo dela: vê por baixo das escoras, e a tábua de trás do carrinho tapa as pernas dele.
     // Na subida ela vai mais alto, senão a tábua taparia tudo.
     const embaixo = trilho.em(c.s - vista.distancia, carrinho.ramo).posicao.y;
-    const noTrilho = limitar(lugarDoCarro.y - 0.1, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
-    if (novo !== planoNoTrilho) {
-      if (planoNoTrilho) tela.cortar(visto, adiante, vista);
-      planoNoTrilho = novo;
-    }
-    tela.mirar(camera, visto, adiante, vista, { base: noTrilho, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
+    // No ar o carrinho embica, e a traseira taparia ele inteiro: a câmera sobe o que o teto deixa.
+    noSalto = aproximar(noSalto, momento === 'mina' ? Math.min(1.5, carrinho.altura) : 0, 6, dt);
+    const noTrilho = limitar(lugarDoCarro.y - 0.1 + noSalto, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
+    tela.mirar(camera, visto, adiante, vista, { base: noTrilho, livre: livreNaMina, gira: momento === 'mina' ? giroNaMina(c.s) : 0, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
   }
 
-  let deCostas = false;
+  /** O salto para a árvore, visto de cima: o rosto dele e a roda de lenhadores lá embaixo. */
+  function filmarFuga(alfa: number, dt: number): void {
+    const { gigante } = mapa;
+    const { a } = escalada;
+    // No salto ele ainda está longe do tronco: a câmera vai com ele, não na frente.
+    const r = Math.max(raioDaGigante(visto.y - chao(gigante.x, gigante.z)), Math.hypot(visto.x - gigante.x, visto.z - gigante.z) - 0.4);
+    const [fora, alvo] = [r + 1.75, r + 0.75];
+    v.set(gigante.x - Math.sin(a) * fora - Math.cos(a) * 0.75, visto.y + 4.3 + 1.8 * degrau(SALTO * 1.4, 0, noDesenho(tempo, alfa)), gigante.z - Math.cos(a) * fora + Math.sin(a) * 0.75);
+    w.set(gigante.x - Math.sin(a) * alvo, visto.y + 1.9, gigante.z - Math.cos(a) * alvo);
+    camera.mirar({ posicao: v, olhar: w, campo: 60, taxa: 5, taxaOlhar: 7 }, dt);
+  }
 
-  function filmarEscalada(alfa: number, dt: number): void {
+  /** Onde a câmera da subida está: vai atrás dele sem copiar cada puxada de braço. */
+  const subida = { h: 0, a: 0 };
+  const peito = new Vector3();
+
+  /** Pelas costas de quem sobe, olhando para o tronco acima. */
+  function filmarEscalada(dt: number): void {
     const { gigante } = mapa;
     const base = chao(gigante.x, gigante.z);
-    const { a } = escalada;
-    const h = visto.y - base;
+    subida.h = aproximar(subida.h, visto.y - base, 5, dt);
+    subida.a = aproximar(subida.a, escalada.a, 5, dt);
+    const { h, a } = subida;
     const r = raioDaGigante(h);
-    // Começa de cima, com o rosto dele e a roda de lenhadores lá embaixo; depois corta para as costas.
-    const k = escalada.acima ? 1 : 0;
-    const corta = escalada.acima !== deCostas;
-    deCostas = escalada.acima;
-    // No salto ele ainda está longe do tronco: a câmera vai com ele, não na frente.
-    const longe = Math.max(r, Math.hypot(visto.x - gigante.x, visto.z - gigante.z) - 0.4);
-    const fora = misturar(longe + 1.75, r + 3.3, k);
-    const lado = misturar(0.75, 0.85, k);
-    v.set(gigante.x - Math.sin(a) * fora - Math.cos(a) * lado, base + h + misturar(4.3 + 1.8 * degrau(SALTO * 1.4, 0, noDesenho(tempo, alfa)), 0.75, k), gigante.z - Math.cos(a) * fora + Math.sin(a) * lado);
-    const alvo = r + misturar(0.75, 0.2, k);
-    w.set(gigante.x - Math.sin(a) * alvo, base + h + misturar(1, 2.2, k), gigante.z - Math.cos(a) * alvo);
-    camera.mirar({ posicao: v, olhar: w, campo: misturar(60, 64, k), taxa: corta ? Infinity : 5, taxaOlhar: corta ? Infinity : 7 }, dt);
+    v.set(gigante.x - Math.sin(a) * (r + 3.3) - Math.cos(a) * 0.85, base + h + 0.75, gigante.z - Math.cos(a) * (r + 3.3) + Math.sin(a) * 0.85);
+    w.set(gigante.x - Math.sin(a) * (r + 0.2), base + h + 2.2, gigante.z - Math.cos(a) * (r + 0.2));
+    if (olhar.volta || olhar.altura) {
+      olhar.aplicar(v, w, peito.copy(visto).setY(visto.y + 1.2));
+      manterMirado(v, w, visto, 64);
+    }
+    camera.mirar({ posicao: v, olhar: w, campo: 64, taxa: Infinity }, dt);
   }
 
   /** Das costas, da cintura para cima; depois a câmera gira com ele e a mata dá lugar ao morro de tocos. */
@@ -864,27 +870,34 @@ export default function floresta(ctx: Contexto): Fase {
       }
       visto.copy(agora.posicao);
       tela.cortar(agora.posicao, 0, VISTA.trilha);
-      momento = ctx.quieto ? 'mata' : 'abertura';
+      olhar.limites = OLHAR_A_PE;
+      momento = 'mata';
+      if (!ctx.quieto) {
+        momento = 'abertura';
+        cinema.comecar({
+          duracao: ABERTURA,
+          aoAcabar(pulou) {
+            ir('mata');
+            painel.aviso('GO!');
+            tela.cortar(agora.posicao, mapa.rumo(3), VISTA.trilha);
+            // Vista até o fim, a cena já acaba nas costas dele.
+            if (pulou) camera.cortar();
+          },
+        });
+      }
       painel.localizar(LONGITUDE, LATITUDE, radar);
     },
 
     passo(dt) {
       guardar();
       tempo += dt;
-      controles.modo(MODOS[momento] ?? null);
+      controles.modo(cinema.ativa ? null : MODOS[momento] ?? null);
       pisca = Math.max(0, pisca - dt);
       chute = Math.max(0, chute - dt);
       switch (momento) {
-        case 'abertura': {
+        case 'abertura':
           personagem.misturar({ parado: 1 }, 0.2);
-          const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
-          if (tempo > ABERTURA || pular) {
-            ir('mata');
-            painel.aviso('GO!');
-            tela.cortar(agora.posicao, mapa.rumo(3), VISTA.trilha);
-          }
           break;
-        }
         case 'mata':
           passoNaMata(dt);
           break;
@@ -989,6 +1002,8 @@ export default function floresta(ctx: Contexto): Fase {
   }
 
   function piloto(): Partial<Comandos> {
+    // Assiste às cenas: apertar pulo ali as pularia.
+    if (cinema.ativa) return {};
     const p = andar.posicao;
     if (momento === 'mata') {
       if (parado > 2.5) return { x: Math.floor(tempo) % 2 ? 1 : -1, y: -0.5 };

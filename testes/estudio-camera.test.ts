@@ -2,136 +2,175 @@ import { PerspectiveCamera, SpotLight, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Corredor } from '../src/fases/calcada/corredor';
 import { Mundo } from '../src/fases/calcada/mundo';
-import { type Cena, Filmagem, maisPertoAdiante } from '../src/fases/estudio/filmagem';
 import { FOCOS, rodizio } from '../src/fases/estudio/luzes';
 import { CANCELA, type IdSala, salaEm, sortearMapa, Trilho } from '../src/fases/estudio/mapa';
 import { CameraJogo } from '../src/motor/camera';
+import { giroCurto } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
 import { Placar } from '../src/motor/placar';
+import { filmar, paraADireita, rumoDaCamera } from './costas';
 import { correr, type Partida } from './robo';
 
-/** Passa correndo pela cancela, com o perigo a tantos metros, e conta os quadros de cada resposta. */
-function passarNaCancela(filmagem: Filmagem, perigo: (z: number) => number) {
-  const jogador = new Corredor(new Mundo());
-  const camera = new CameraJogo();
-  const conta = { corte: 0, volta: 0, atras: 0 };
-  filmagem.parar(new Vector3(0, 0, CANCELA - 2));
-  for (let z = CANCELA - 2; z < CANCELA + 12; z += 6.6 * PASSO) {
-    const cena: Cena = { jogador, visto: new Vector3(0, 0, z), sala: 'patio', perigo: perigo(z) };
-    const r = filmagem.filmar(camera, cena, PASSO);
-    conta[r === 'volta' ? 'volta' : r ? 'corte' : 'atras']++;
-  }
-  return conta;
+const GRAU = 180 / Math.PI;
+/** Quanto a câmera sai das costas dele, contando a partir de para onde vai o caminho. Só nas curvas ela atrasa. */
+const DAS_COSTAS = { reta: 5, curva: 40 };
+
+/** Metros do trilho em que ele está, seguindo a corrida. */
+function seguirTrilho() {
+  const trilho = new Trilho();
+  let s = 16;
+  return ({ x, z }: Vector3) => ({ s: (s = trilho.onde(x, z, s)), rumo: trilho.rumo(s), reta: [-6, 0, 4].every(d => Math.abs(giroCurto(trilho.rumo(s), trilho.rumo(s + d))) < 0.02) });
 }
 
-describe('cortes de câmera do estúdio', () => {
-  it('com o caminho livre corta uma vez, por menos de um segundo, e volta', () => {
-    const filmagem = new Filmagem();
-    const { corte, volta } = passarNaCancela(filmagem, () => Infinity);
-    expect(corte).toBeGreaterThan(30);
-    expect(corte).toBeLessThan(60);
-    expect(volta).toBe(1);
-    expect(passarNaCancela(filmagem, () => Infinity).corte).toBe(0);
+describe('câmera de quem joga no estúdio', () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('fica nas costas dele, sem corte nem giro brusco, na semente %i', async semente => {
+    const onde = seguirTrilho();
+    const olho = new Vector3();
+    let rumo = 0;
+    const maior = { reta: 0, curva: 0, salto: 0, giro: 0 };
+    const { estado } = await filmar('estudio', semente, q => {
+      const aqui = onde(q.personagem.raiz.position);
+      const c = q.camera.three.position;
+      const agora = rumoDaCamera(q);
+      if (!q.cortou) {
+        maior.salto = Math.max(maior.salto, c.distanceTo(olho));
+        maior.giro = Math.max(maior.giro, Math.abs(giroCurto(rumo, agora)) * GRAU);
+      }
+      const lado = aqui.reta ? 'reta' : 'curva';
+      maior[lado] = Math.max(maior[lado], Math.abs(giroCurto(aqui.rumo, agora)) * GRAU);
+      olho.copy(c);
+      rumo = agora;
+    });
+    expect(estado.fim).toBe('concluir');
+    expect(maior.reta).toBeLessThan(DAS_COSTAS.reta);
+    expect(maior.curva).toBeLessThan(DAS_COSTAS.curva);
+    // Metros e graus por quadro. Um corte anda mais de um metro.
+    expect(maior.salto).toBeLessThan(0.45);
+    expect(maior.giro).toBeLessThan(2);
   });
 
-  it('não corta com perigo perto, e larga o corte quando ele chega', () => {
-    expect(passarNaCancela(new Filmagem(), () => 5).corte).toBe(0);
-    const { corte, volta } = passarNaCancela(new Filmagem(), z => CANCELA + 9 - z);
-    expect(volta).toBe(1);
-    // Sem o perigo a tomada dura 51 quadros.
-    expect(corte).toBeLessThan(48);
-  });
-});
-
-it('o perigo que conta para o corte é o mais perto, e só o que não ficou para trás', () => {
-  const lugares = [[0, 9], [3, 4], [0, -2]] as const;
-  expect(maisPertoAdiante(0, 0, 0, lugares)).toBe(5);
-  expect(maisPertoAdiante(0, 0, Math.PI, lugares)).toBe(2);
-  expect(maisPertoAdiante(0, 0, 0, [[0, -2]])).toBe(Infinity);
-});
-
-/** Caminhos retos que disparam cada tomada: rumo do comando, de onde sai, para onde corre e a que altura. */
-const CAMINHOS = [
-  { nome: 'porta', sala: 'espaco', rumo: -Math.PI / 2, de: [-4.9, 105.4], ate: [-11, 105], y: 0 },
-  { nome: 'mesa', sala: 'cozinha', rumo: 0, de: [-25.3, 124.5], ate: [-21.8, 128.2], y: 0.9 },
-  { nome: 'mesa', sala: 'cozinha', rumo: 0, de: [-31, 124.3], ate: [-31, 128.5], y: 0.9 },
-  { nome: 'castelo', sala: 'castelo', rumo: Math.PI / 2, de: [28.5, 147.4], ate: [40, 147.4], y: 0 },
-  { nome: 'castelo', sala: 'castelo', rumo: Math.PI / 2, de: [28.5, 148.6], ate: [34, 152], y: 0 },
-  { nome: 'castelo', sala: 'castelo', rumo: Math.PI / 2, de: [28.5, 145], ate: [36, 143], y: 0 },
-  { nome: 'porta do ateliê', sala: 'atelie', rumo: 0, de: [34, 152.4], ate: [34.4, 159], y: 0 },
-] as const;
-
-describe('tomadas do estúdio', () => {
-  it.each(CAMINHOS)('$nome de $de até $ate: não entra em peça, não gira de repente e não troca a direita pela esquerda', ({ nome, sala, rumo, de, ate, y }) => {
-    const { solidos } = sortearMapa(1);
-    const jogador = new Corredor(new Mundo());
-    jogador.noAr = y > 0;
-    const camera = new CameraJogo();
-    const filmagem = new Filmagem();
-    const [dx, dz] = [ate[0] - de[0], ate[1] - de[1]];
-    const longe = Math.hypot(dx, dz);
-    // Direita do comando, que a tela tem de respeitar.
-    const direita = new Vector3(-Math.cos(rumo), 0, Math.sin(rumo));
-    const olhar = new Vector3();
+  it.each([1, -1])('com o olhar no limite, do lado %i, apertar direita leva o personagem para a direita da tela', async lado => {
     const antes = new Vector3();
-    let quadros = 0;
-    filmagem.parar(new Vector3(de[0], y, de[1]));
-    for (let andou = 0; andou < longe; andou += 6.6 * PASSO) {
-      const visto = new Vector3(de[0] + (dx * andou) / longe, y, de[1] + (dz * andou) / longe);
-      if (filmagem.filmar(camera, { jogador, visto, sala, perigo: Infinity }, PASSO) !== true) continue;
-      expect(filmagem.cortando).toBe(nome);
-      const c = camera.posicao;
-      expect(solidos.filter(o => Math.abs(c.x - o.x) < o.hx + 0.1 && Math.abs(c.z - o.z) < o.hz + 0.1 && c.y < o.topo + 0.1 && c.y > (o.base ?? 0) - 0.1)).toEqual([]);
-      camera.three.updateMatrixWorld();
-      camera.three.getWorldDirection(olhar);
-      expect(direita.dot(new Vector3(1, 0, 0).applyQuaternion(camera.three.quaternion))).toBeGreaterThan(-0.05);
-      if (quadros++) expect(olhar.angleTo(antes)).toBeLessThan(0.08);
-      antes.copy(olhar);
+    const { solidos } = sortearMapa(3);
+    let [olhou, medidos] = [0, 0];
+    const vai = (quadro: number) => quadro % 90 < 45;
+    let agora = 0;
+    await filmar('estudio', 3, q => {
+      const p = q.personagem.raiz.position;
+      agora = q.quadro;
+      olhou = Math.max(olhou, Math.abs(q.olhar.volta) * GRAU);
+      // Longe do que o seguraria e já com o embalo virado.
+      const livre = solidos.every(o => Math.abs(p.x - o.x) > o.hx + 0.6 || Math.abs(p.z - o.z) > o.hz + 0.6);
+      if (!q.cortou && livre && vai(agora) && agora % 90 > 22 && p.distanceTo(antes) > 0.02) {
+        medidos++;
+        expect(paraADireita(q, antes)).toBeGreaterThan(0);
+      }
+      antes.copy(p);
+    }, { mexer: olhar => olhar.mexer(40 * lado, 0), comandos: () => ({ x: vai(agora) ? 1 : -1 }), segundos: 15 });
+    expect(olhou).toBeCloseTo(70, 0);
+    expect(medidos).toBeGreaterThan(50);
+  });
+
+  it.each([[1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1]])('girada até o fim (%i, %i) não entra em parede, peça nem chão, e ele continua no quadro', async (x, y) => {
+    for (const semente of [1, 4, 6]) {
+      const { solidos } = sortearMapa(semente);
+      const erros: string[] = [];
+      const peito = new Vector3();
+      const { estado } = await filmar('estudio', semente, ({ camera: { three }, personagem }) => {
+        const p = three.position;
+        const s = solidos.find(o => Math.abs(p.x - o.x) < o.hx && Math.abs(p.z - o.z) < o.hz && p.y < o.topo && p.y > (o.base ?? 0));
+        if (s) erros.push(`semente ${semente}: câmera dentro da peça em ${s.x}, ${s.z.toFixed(1)}`);
+        if (p.y < 0.1) erros.push(`câmera a ${p.y.toFixed(2)} m do chão`);
+        peito.copy(personagem.raiz.position).y += 1.2;
+        three.updateMatrixWorld();
+        peito.project(three);
+        // Também em 4:3.
+        if (Math.abs(peito.x) * three.aspect > 4 / 3 || Math.abs(peito.y) > 1.02 || peito.z > 1) erros.push(`semente ${semente}: fora do quadro em ${personagem.raiz.position.toArray().map(n => n.toFixed(1))}`);
+      }, { mexer: olhar => olhar.mexer(60 * x, 60 * y) });
+      expect(estado.fim).toBe('concluir');
+      expect(erros).toEqual([]);
     }
-    expect(quadros).toBeGreaterThan(12);
-  });
-
-  it('rente à parede do castelo não há espaço para a lente, e a tomada nem começa', () => {
-    const filmagem = new Filmagem();
-    filmagem.parar(new Vector3(29, 0, 142.5));
-    const cena: Cena = { jogador: new Corredor(new Mundo()), visto: new Vector3(29.5, 0, 142.5), sala: 'castelo', perigo: Infinity };
-    expect(filmagem.filmar(new CameraJogo(), cena, PASSO)).toBe(false);
-  });
-
-  it('quem chega perto da lente encerra a tomada, e a próxima não começa logo em seguida', () => {
-    const jogador = new Corredor(new Mundo());
-    const camera = new CameraJogo();
-    const filmagem = new Filmagem();
-    const cena = (x: number, z: number, sala: IdSala): Cena => ({ jogador, visto: new Vector3(x, 0, z), sala, perigo: Infinity });
-    filmagem.parar(new Vector3(29, 0, 146));
-    expect(filmagem.filmar(camera, cena(29.5, 146, 'castelo'), PASSO)).toBe(true);
-    expect(filmagem.filmar(camera, cena(28.9, 144, 'castelo'), PASSO)).toBe('volta');
-    expect(filmagem.filmar(camera, cena(34, 152.6, 'atelie'), PASSO)).toBe(false);
-    expect(filmagem.filmar(camera, cena(34, 152.8, 'atelie'), PASSO)).toBe(false);
   });
 });
 
-/** Corre com o piloto, com a câmera à mão, e diz em que salas ela ficou longe das costas dele. */
-async function verCortes(semente: number, mandar = (_: number, { fase }: Partida) => fase.piloto()) {
-  const camera = new CameraJogo();
-  const cortes = new Set<IdSala>();
-  let sala: IdSala = 'patio';
-  await correr('estudio', semente, (passo, partida) => {
-    const p = partida.personagem.raiz.position;
-    sala = salaEm(p.x, p.z, sala);
-    // Atrás dele, o plano mais longo tem 2,5 m.
-    if (passo > 60 && Math.hypot(p.x - camera.posicao.x, p.z - camera.posicao.z) > 3.4) cortes.add(sala);
-    return mandar(passo, partida);
-  }, { camera } as never);
-  return cortes;
-}
+describe('câmera do estúdio com quem sai do caminho', () => {
+  it.each([[1, 1], [3, -1]])('de lado contra as peças, ela não entra nelas (semente %i, lado %i)', async (semente, x) => {
+    const { solidos } = sortearMapa(semente);
+    let [quadros, dentro, passo] = [0, 0, 0];
+    await filmar('estudio', semente, ({ camera: { three: { position: p } }, placar }) => {
+      placar.vida = 1;
+      placar.tempo = 200;
+      quadros++;
+      if (solidos.some(o => Math.abs(p.x - o.x) < o.hx && Math.abs(p.z - o.z) < o.hz && p.y < o.topo && p.y > (o.base ?? 0))) dentro++;
+    }, { segundos: 70, volta: 4, comandos: ({ cinema }) => (passo++, cinema.ativa ? {} : passo % 240 > 150 ? { x, y: 0.4 } : undefined) });
+    expect(quadros).toBeGreaterThan(1500);
+    expect(dentro).toBe(0);
+  });
+
+  it('quem é posto para fora volta olhando para a frente', async () => {
+    const voltas: number[] = [];
+    let saiu = false;
+    await filmar('estudio', 1, q => {
+      saiu ||= q.personagem.raiz.position.z > CANCELA;
+      if (q.cortou && saiu) voltas.push(Math.abs(q.olhar.volta) * GRAU);
+      q.placar.vida = 1;
+    }, { segundos: 40, comandos: () => (saiu ? {} : undefined), mexer: olhar => olhar.mexer(60, 0) });
+    expect(voltas.length).toBeGreaterThan(1);
+    expect(Math.max(...voltas)).toBeLessThan(10);
+  });
+});
+
+describe('cinemáticas do estúdio', () => {
+  /** Joga e conta quanto dura cada cinemática, e o que a do meio custou. */
+  const assistir = async (semente: number, pularEm = Infinity) => {
+    const cenas: number[] = [];
+    let [desde, gasto] = [0, 0];
+    let antes: { vida: number; tempo: number } | null = null;
+    const partida = await filmar('estudio', semente, ({ cinema, placar }) => {
+      if (cinema.ativa) {
+        if (!desde) antes = { vida: placar.vida, tempo: placar.tempo };
+        desde += PASSO;
+        if (cenas.length === 1) gasto = Math.max(gasto, antes!.vida - placar.vida, antes!.tempo - placar.tempo);
+      } else if (desde) {
+        cenas.push(desde);
+        desde = 0;
+      }
+    }, { tudo: true, comandos: ({ cinema }) => (cenas.length === 1 && cinema.ativa && cinema.tempo > pularEm ? { pular: true } : undefined) });
+    return { cenas, gasto, fim: partida.estado.fim };
+  };
+
+  it.each([1, 2, 3, 4, 5, 6])('na semente %i há a abertura, o salto da cancela e o fim, sem dano nem relógio no meio', async semente => {
+    const { cenas, gasto, fim } = await assistir(semente);
+    expect(fim).toBe('concluir');
+    expect(cenas).toHaveLength(3);
+    expect(cenas[1]).toBeGreaterThan(2);
+    expect(cenas[1]).toBeLessThan(3);
+    expect(gasto).toBe(0);
+  });
+
+  it('o salto da cancela pode ser pulado, e a fase segue', async () => {
+    const { cenas, gasto, fim } = await assistir(2, 0.5);
+    expect(fim).toBe('concluir');
+    expect(cenas[1]).toBeLessThan(0.7);
+    expect(gasto).toBe(0);
+  });
+
+  it.each([1, 2, 3])('quem fica parado depois do salto tem mais de um segundo até alguém o pegar, na semente %i', async semente => {
+    let [desde, pego] = [0, Infinity];
+    let antes = 0;
+    await filmar('estudio', semente, ({ quadro, personagem, placar, cinema }) => {
+      if (personagem.raiz.position.z > CANCELA && !cinema.ativa) desde ||= quadro;
+      // O relógio só pula para trás quando alguém o segura ou o derruba.
+      if (desde && antes - placar.tempo > 1) pego = Math.min(pego, quadro);
+      antes = placar.tempo;
+    }, { comandos: () => (desde ? {} : undefined), segundos: 16 });
+    expect(desde).toBeGreaterThan(0);
+    expect((pego - desde) / 60).toBeGreaterThan(1);
+  });
+});
 
 describe('a fase inteira vista pela câmera', () => {
-  it('corta nos cinco cenários', async () => {
-    expect([...(await verCortes(7))].sort()).toEqual(['atelie', 'castelo', 'cozinha', 'espaco', 'patio']);
-  });
-
-  it('o tremor morre durante um corte', async () => {
+  it('o tremor morre em pouco mais de meio segundo', async () => {
     const camera = new CameraJogo();
     let [desde, sobrou] = [0, Infinity];
     await correr('estudio', 7, (passo, { fase, personagem }) => {
@@ -162,10 +201,10 @@ describe('abertura e fim do estúdio', () => {
   });
 
   it('cada porta devolve 6 s, e o quadro, 20', async () => {
-    const { placar, segundos, avisos } = await correr('estudio', 7);
+    const { placar, segundos, assistidos, avisos } = await correr('estudio', 7);
     const perdidos = avisos.reduce((soma, a) => soma + Number(/^-(\d+) SEC/.exec(a)?.[1] ?? 0), 0);
     expect(avisos.filter(a => a === '+6 SEC')).toHaveLength(4);
-    expect(placar.tempo).toBeCloseTo(new Placar().tempo - segundos - perdidos + 4 * 6 + 20, 0);
+    expect(placar.tempo).toBeCloseTo(new Placar().tempo - segundos + assistidos - perdidos + 4 * 6 + 20, 0);
   });
 
   it('no fim ele se inclina sem ir somando, e a fase devolve a coluna como estava', async () => {

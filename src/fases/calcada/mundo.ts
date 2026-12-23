@@ -139,6 +139,21 @@ export class Mundo {
     return sim;
   }
 
+  /** Tira `p` de dentro das peças, pela face mais perto entre as que se veem de `de`. */
+  sair(p: Vector3, de: Vector3, folga: number): void {
+    this.perto(p.x, p.z, folga, s => {
+      if (p.y > s.topo + folga || p.y < (s.base ?? 0) - folga) return;
+      const [hx, hz] = [s.hx + folga, s.hz + folga];
+      const [px, pz] = [p.x - s.x, p.z - s.z];
+      if (Math.abs(px) >= hx || Math.abs(pz) >= hz) return;
+      const [dx, dz] = [de.x - s.x, de.z - s.z];
+      const fx = Math.abs(dx) > hx ? hx - px * Math.sign(dx) : Infinity;
+      const fz = Math.abs(dz) > hz ? hz - pz * Math.sign(dz) : Infinity;
+      if (fx <= fz && fx < Infinity) p.x += fx * Math.sign(dx);
+      else if (fz < Infinity) p.z += fz * Math.sign(dz);
+    });
+  }
+
   /** Quanto de `de` até `ate` (0 a 1) uma linha anda antes de bater em algo da altura dela. Para a câmera. */
   alcance(de: Vector3, ate: Vector3, folga = 0.25): number {
     let livre = 1;

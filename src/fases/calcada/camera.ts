@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
 import { aproximar, Deslize, limitar } from '../../motor/contas';
+import { BORDA, manterMirado, manterRumo, meioQuadro } from '../../motor/enquadrar';
 import type { Olhar } from '../../motor/olhar';
 import type { Mundo } from './mundo';
 
@@ -26,11 +27,8 @@ const PONTO = 0.2;
 const PONTOS = 32;
 /** Vão entre a câmera e a peça contornada. */
 const VAO = 0.2;
-/** Quanto do meio quadro em 4:3 ele pode andar para o lado. A câmera contorna até `FOLGADO` e nunca o deixa passar de `BORDA`. */
+/** Contornando uma peça ela o deixa andar até aqui no quadro, e nunca passar de `BORDA`. */
 const FOLGADO = 0.68;
-const BORDA = 0.85;
-/** Metros de lado por metro de distância até a borda do quadro em 4:3. */
-const meioQuadro = (campo: number) => Math.tan((campo * Math.PI) / 360) * (4 / 3);
 /** Peça até esta altura a câmera olha por cima. */
 const BAIXA = 2.05;
 const ADIANTE = 0.6;
@@ -47,6 +45,7 @@ export class AtrasDoOmbro {
   readonly #peito = new Vector3();
   readonly #de = new Vector3();
   readonly #ate = new Vector3();
+  readonly #frente = new Vector3();
   /** Até onde a câmera pode ir em X, quando a rua é estreita. */
   limites: readonly [number, number] | null = null;
   /** O giro que o jogador dá na câmera. Não entra em `rumo`: o comando de andar segue o caminho. */
@@ -110,7 +109,8 @@ export class AtrasDoOmbro {
     if (girada && livre < this.#livre && mundo.dentro(this.#ponto.lerpVectors(this.#peito, this.#olho, this.#livre), 0.1)) this.#livre = livre;
     this.#ponto.copy(this.#olho);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
-    if (this.contorna) this.#manterRumo(this.#ponto);
+    // Chegar perto do peito leva a câmera também de lado.
+    manterRumo(this.#olho, this.#mira, this.#ponto);
     // Colada nele, por cima da cabeça: atrás das costas não se veria a rua.
     if (daCosta) this.#olho.y += 0.6 * limitar((0.5 - this.#livre) / 0.3, 0, 1);
     // Desvia na hora em que a quina pede e volta devagar.
@@ -120,11 +120,19 @@ export class AtrasDoOmbro {
     // Quem já sobe por cima da peça não precisa desviar dela.
     const desvia = this.#quina * (1 - this.#sobe.valor);
     this.#olho.x += desvia;
-    if (this.contorna) {
-      this.#mira.x += desvia;
-      if (daCosta) this.#manterNoQuadro(alvo, p.campo);
-    }
+    this.#mira.x += desvia;
+    if (!this.contorna) this.#sairDaPeca(mundo);
+    if (daCosta) this.#manterNoQuadro(alvo, p.campo);
+    if (girada) manterMirado(this.#olho, this.#mira, alvo, p.campo);
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
+  }
+
+  /** Encostado numa coluna, nem colada nele ela cabe atrás: sai da peça pelo lado em que ele está. */
+  #sairDaPeca(mundo: Mundo): void {
+    const { x, z } = this.#olho;
+    mundo.sair(this.#olho, this.#peito, 0.03);
+    this.#mira.x += this.#olho.x - x;
+    this.#mira.z += this.#olho.z - z;
   }
 
   /** Anda de lado até a peça que ficou entre a câmera e ele sair da linha, pelo lado por onde ele passou. */
@@ -197,23 +205,14 @@ export class AtrasDoOmbro {
     this.#peito.y += 0.4 * sobe;
   }
 
-  /** Chegar perto do peito leva a câmera também de lado: a mira vai junto, senão ela viraria. */
-  #manterRumo(antes: Vector3): void {
-    const [x, z] = [this.#mira.x - antes.x, this.#mira.z - antes.z];
-    const comprimento = Math.hypot(x, z) || 1;
-    const [lx, lz] = [-z / comprimento, x / comprimento];
-    const lado = (this.#olho.x - antes.x) * lx + (this.#olho.z - antes.z) * lz;
-    this.#mira.x += lx * lado;
-    this.#mira.z += lz * lado;
-  }
-
   /** De 0 a 1, quanto do giro deixa a câmera longe do peito dele, já contando com o próximo meio metro da corrida. */
   #quantoGira(olhar: Olhar, mundo: Mundo, volta: number): number {
+    const frente = this.#frente.set(Math.sin(this.rumo), 0, Math.cos(this.rumo));
     for (let parte = 1; parte > 0; parte -= 0.25) {
       let livre = 1;
       for (const adiante of [0, ADIANTE]) {
-        this.#de.copy(this.#peito).z += adiante;
-        this.#ponto.copy(this.#olho).z += adiante;
+        this.#de.copy(this.#peito).addScaledVector(frente, adiante);
+        this.#ponto.copy(this.#olho).addScaledVector(frente, adiante);
         olhar.aplicar(this.#ponto, this.#ate.copy(this.#mira), this.#de, volta * parte);
         livre = Math.min(livre, mundo.alcance(this.#de, this.#ponto, 0.2));
       }

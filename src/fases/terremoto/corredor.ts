@@ -236,7 +236,7 @@ export class Corredor {
         continue;
       }
       const contra = -ns * this.v;
-      if (contra > 3.6 && this.protegido <= 0 && !c.raspa) {
+      if (contra > 3.6 && this.protegido <= 0) {
         this.v = -2.4;
         this.vy = Math.min(this.vy, 1);
         this.tropeco = 0;
@@ -244,7 +244,7 @@ export class Corredor {
         this.rolando = -1;
         this.aoTrombar(c);
       } else if (contra > 0) {
-        this.v = Math.min(this.v, c.raspa ? 5 : 2.5);
+        this.v = Math.min(this.v, 2.5);
         if (!this.noAr && c.y0 <= 0 && c.y1 < 1.3 && (this.#entalado += dt * 1.5) > ENTALADO) {
           // Entre um carro e um bloco não há lado para onde escorregar: ele sobe.
           this.#entalado = 0;
@@ -254,9 +254,7 @@ export class Corredor {
         // Encostado de frente, escorrega para o lado mais curto. O que fecha a rua inteira não tem lado.
         const lateral = c.hs * Math.abs(sen) + c.hu * Math.abs(cos);
         const sair = lateral > MARGEM ? 0 : c.u + lateral > MARGEM - 0.8 ? -1 : c.u - lateral < -MARGEM + 0.8 ? 1 : Math.sign(du) || 1;
-        // Raspando, sai para onde o jogador já vai: contra o comando ele ficaria grudado na lataria.
-        if (c.raspa) this.vu = (Math.abs(this.vu) > 1.5 ? Math.sign(this.vu) : sair) * 7;
-        else this.u += sair * 3.4 * dt;
+        this.u += sair * 3.4 * dt;
       }
     }
     return apoio;

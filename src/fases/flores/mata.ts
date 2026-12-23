@@ -55,8 +55,6 @@ export interface Mata {
 export const FIM = 132;
 /** Até onde se pode andar. A mata passa disso para todos os lados. */
 export const LIMITES = { x: 42, z0: -16, z1: FIM + 9 };
-/** Trecho sem perigo, em que a câmera corre de lado. */
-export const SOSSEGO = { de: 62, ate: 76 };
 const FOLGA_DO_CAMINHO = 2.7;
 
 /** Caminho sempre livre entre os troncos, que serpenteia até a última estrela. */
@@ -71,7 +69,6 @@ export function sortearMata(semente: number): Mata {
   const brotos: { x: number; z: number }[] = [];
   let vez = s.inteiro(0, 1);
   for (let z = 33; z < FIM - 12; z += s.entre(8.5, 11.5)) {
-    if (z > SOSSEGO.de - 4 && z < SOSSEGO.ate + 13) continue;
     const lado = s.chance(0.5) ? 1 : -1;
     if (vez++ % 2) espinheiros.push({ x: caminho(z, semente) + lado * s.entre(1, 2), z, raio: s.entre(0.85, 1.15) });
     else brotos.push({ x: caminho(z, semente) + lado * s.entre(0.5, 1), z });

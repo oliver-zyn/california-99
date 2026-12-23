@@ -20,7 +20,7 @@ export interface Lenhador {
   estado: EstadoDoLenhador;
   tempo: number;
   rapidez: number;
-  /** Lugar dele na roda, em radianos. */
+  /** Lugar dele na roda, em radianos: 0 é o lado da árvore. Bem atrás de quem joga, onde fica a câmera, não há ninguém. */
   vaga: number;
   acertou: boolean;
 }
@@ -54,7 +54,7 @@ export class Turma {
       const x = this.#centro.x + Math.sin(a) * (RAIO_DA_CLAREIRA + 0.5);
       const zz = z + Math.cos(a) * (RAIO_DA_CLAREIRA + 0.5);
       this.todos.push({
-        x, z: zz, y: mapa.altura(x, zz), rumo: a + Math.PI, estado: 'esperando', tempo: 0, rapidez: 0, vaga: ((i - 3.5) / QUANTOS) * TAU, acertou: false,
+        x, z: zz, y: mapa.altura(x, zz), rumo: a + Math.PI, estado: 'esperando', tempo: 0, rapidez: 0, vaga: ((i - 3) / QUANTOS) * TAU, acertou: false,
       });
     }
   }

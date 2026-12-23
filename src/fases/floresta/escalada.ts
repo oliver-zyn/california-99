@@ -7,8 +7,8 @@ import type { Mapa } from './mapa';
 export const TOPO = 26;
 /** Onde o salto da roda de lenhadores o deixa no tronco. */
 export const AGARRA = 4.6;
-/** Altura em que a câmera corta de cima dele para as costas. */
-export const CORTE = 7.8;
+/** Onde o jogador recebe o comando, acima do mato e dos lenhadores. Dali não se desce mais. */
+export const COMECO = 7.8;
 export const VOLTA = 1.25;
 /** Aceleração do galho que despenca. */
 export const QUEDA_LIVRE = 13;
@@ -49,7 +49,7 @@ export class Escalada {
   saltando = 0;
   escorregando = 0;
   protegido = 0;
-  /** Já passou de `CORTE`. Só volta a valer se escorregar bem abaixo: a câmera não fica cortando. */
+  /** Já é o jogador que sobe. */
   acima = false;
   readonly tocos: Toco[] = [];
   readonly quedas: Queda[] = [];
@@ -79,6 +79,12 @@ export class Escalada {
     this.saltando = 0;
   }
 
+  /** Acabou a cena do salto: daqui em diante há tocos e galhos. */
+  assumir(): void {
+    this.acima = true;
+    this.h = Math.max(this.h, COMECO);
+  }
+
   /** Lugar do corpo colado na casca. */
   ponto(saida: Vector3, h = this.h, a = this.a): Vector3 {
     const { gigante } = this.mapa;
@@ -106,7 +112,7 @@ export class Escalada {
         this.aoSaltar();
       }
     }
-    this.h = Math.max(0.4, this.h);
+    this.h = Math.max(this.acima ? COMECO : 0.4, this.h);
     this.a = limitar(this.a + (c.x * 1.7 * dt) / raio, -VOLTA, VOLTA);
 
     for (const t of this.tocos) {
@@ -121,8 +127,7 @@ export class Escalada {
         this.escorregando = 0;
       } else if (this.h < t.h && this.h + 1.75 > t.h) this.a = t.a + (Math.sign(lado || 1) * 0.62) / raio;
     }
-    this.acima = this.h > (this.acima ? CORTE - 3.5 : CORTE);
-    this.#derrubarGalhos(dt, raio);
+    if (this.acima) this.#derrubarGalhos(dt, raio);
     this.ritmo = aproximar(this.ritmo, (this.h - antes) / dt, 12, dt);
   }
 

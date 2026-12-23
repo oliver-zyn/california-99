@@ -14,7 +14,7 @@ import { pintada } from './montagem';
 import type { Faiscas } from '../ponte/faiscas';
 import { ondaEm } from './onda';
 import type { Cacos, Poeira } from './poeira';
-import { BATIDA_DA_TORRE, carroDaTorre, MEDIDAS, type ModeloDeCarro, ONIBUS, type Perigo, POSTE, ROSCA, TORRE, VAO } from './roteiro';
+import { BATIDA_DA_TORRE, carroDaTorre, MEDIDAS, type ModeloDeCarro, ONIBUS, QUEDA_DO_PREDIO, type Perigo, POSTE, ROSCA, TORRE, VAO } from './roteiro';
 import { CALCADA, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
 /** Pedaço de prédio que cai atrás do jogador. */
@@ -117,7 +117,7 @@ export class Destrocos extends Group {
     for (const a of abalos.todos) this.#montar(a);
     for (const t of tombados) this.#tombo(t);
     TRECHOS.forEach((t, i) => t.rua.vira && this.#esquina(i));
-    TRECHOS.forEach((_, i) => i && this.#atras(i));
+    TRECHOS.forEach((_, i) => this.#atras(i));
   }
 
   /** Carros batidos e blocos do outro lado de uma esquina: a corrida vira antes, e a vista para na bagunça. */
@@ -162,6 +162,8 @@ export class Destrocos extends Group {
     const { de } = TRECHOS[rua]!;
     const parados: Object3D[] = [];
     for (const { modelo, d, u, giro, cor } of TRANSITO_DE_TRAS) {
+      // Atrás de MILO a rua acaba numa torre.
+      if (!rua && d < -41) continue;
       const carro = this.#garagem.criar(modelo, cor ?? corDoCarro(modelo, s.valor()));
       naReta(rua, d, u, lugar);
       carro.position.set(lugar.x, 0, lugar.z);
@@ -460,7 +462,7 @@ export class Destrocos extends Group {
     });
   }
 
-  /** O alto de um prédio desaba de lado sobre a rua, logo atrás de quem corre. */
+  /** O alto de um prédio desaba de lado, engancha no da frente e só cede depois que ele passou por baixo. */
   #predio(a: Abalo): void {
     const { largo, alto, fundo, y } = QUEDA;
     const { p } = a;
@@ -477,10 +479,12 @@ export class Destrocos extends Group {
       por(g, p.s, p.lado * PAREDE, 0);
       if (p.lado < 0) g.rotateY(Math.PI);
       const k = this.queda;
-      const c = Math.max(0, (k - 0.25) / 0.75);
-      // Primeiro inclina para a rua; depois escorrega e cai.
-      gira.position.set(4.6 * c, misturar(y, -0.6, c ** 2.1), 0);
-      gira.rotation.z = -0.12 * degrau(0, 0.3, k) - 1.28 * c ** 1.5;
+      const { engancha, cede } = QUEDA_DO_PREDIO;
+      const cai = limitar(k / engancha, 0, 1) ** 2;
+      const range = limitar((k - engancha) / (cede - engancha), 0, 1);
+      const solta = limitar((k - cede) / (1 - cede), 0, 1) ** 2;
+      gira.position.set(2.6 * cai + 2 * solta, misturar(misturar(y, 9, cai) - 1.2 * range, -0.6, solta), 0);
+      gira.rotation.z = -0.06 - 1.14 * cai - 0.2 * solta - (range > 0 && range < 1 ? Math.sin(k * 260) * 0.004 : 0);
       g.visible = k > 0.001;
     });
   }

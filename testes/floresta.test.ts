@@ -48,18 +48,22 @@ describe('floresta jogada', () => {
     semTravar(trilha);
   });
 
-  it.each(['chuta', 'só corre'] as const)('no encontro com o caçador, quem %s', async como => {
+  it.each(['chuta', 'para na frente dele'] as const)('no encontro com o caçador, quem %s', async como => {
     const derrubados = vi.spyOn(PAINEL_NULO, 'bonus');
-    const { placar } = await correr('floresta', 2, (_, { fase, personagem }) => {
+    let [parado, antes, menor] = [0, 1, 1];
+    await correr('floresta', 2, (_, { fase, personagem, placar }) => {
       const { z } = personagem.raiz.position;
+      if (z < CACADOR.gatilho) antes = placar.vida;
+      else if (z < BOCA) menor = Math.min(menor, placar.vida);
       if (z > CACADOR.z + 4 && z < BOCA) derrubados.mockName('passou');
-      return como === 'chuta' || z < CACADOR.gatilho || z > CACADOR.z + 4 ? fase.piloto() : { ...fase.piloto(), pular: false };
+      if (como === 'chuta' || z < CACADOR.z - 6 || z > CACADOR.z + 4) return fase.piloto();
+      return parado++ < 60 * 3 ? {} : { ...fase.piloto(), pular: false };
     });
     const chutou = derrubados.mock.calls.some(([texto]) => texto?.startsWith('KICK'));
     expect(derrubados.getMockName()).toBe('passou');
     expect(chutou).toBe(como === 'chuta');
     // Sem o chute leva tiro, mas passa.
-    if (!chutou) expect(placar.vida).toBeLessThan(1);
+    expect(antes - menor > 0.1).toBe(!chutou);
   });
 
   it('quem volta para trás para no começo de cada mata', async () => {

@@ -1,13 +1,15 @@
 import { degrau, limitar, misturar, saidaCubica } from '../../motor/contas';
-import type { Buraco, Corredor, Terreno } from './corredor';
+import { type Buraco, type Corredor, type Terreno, TROTE } from './corredor';
 import { BATIDA_DA_TORRE, type Caixa, caixasDe, caixasDoCarro, ONIBUS, type Perigo, POSTE, ROSCA, VAO } from './roteiro';
 import { PAREDE } from './trajeto';
 
 /** Segundos antes do fim em que o bloco se solta lá do alto. */
 export const QUEDA_DO_BLOCO = 0.95;
 /** Quando o ônibus quebra no meio, em segundos depois de aparecer, e metros entre o nariz dele e RAY. */
-export const QUEBRA_DO_ONIBUS = 3.7;
-const FOLGA_DO_ONIBUS = 1.9;
+export const QUEBRA_DO_ONIBUS = 1.65;
+/** Segundos da quebra até a frente do ônibus ter ficado para trás. */
+const DEPOIS_DA_QUEBRA = 1.25;
+const ENCALCO = { de: 6.5, ate: 1.9, dura: 1.4 };
 
 export interface Abalo {
   readonly p: Perigo;
@@ -52,7 +54,7 @@ export interface MeioOnibus {
  */
 export function onibus({ p, t }: Pick<Abalo, 'p' | 't'>, atras: number): { frente: MeioOnibus; tras: MeioOnibus } {
   const meio = ONIBUS.hs / 2;
-  const nariz = atras - misturar(34, FOLGA_DO_ONIBUS, saidaCubica(limitar(t / 3.1, 0, 1)) * 0.7 + 0.3 * limitar(t / 3.1, 0, 1));
+  const nariz = atras - misturar(ENCALCO.de, ENCALCO.ate, saidaCubica(limitar(t / ENCALCO.dura, 0, 1)));
   const u = p.lado * 0.5;
   const q = t - QUEBRA_DO_ONIBUS;
   if (q <= 0) {
@@ -121,6 +123,15 @@ export class Abalos implements Terreno {
 
   achar(tipo: Perigo['tipo']): Abalo {
     return this.todos.find(a => a.p.tipo === tipo)!;
+  }
+
+  /** Quem pula a cena do ônibus já o encontra quebrado, com a frente longe da câmera de costas. */
+  adiantarOnibus(quem: Corredor): void {
+    const a = this.achar('onibus');
+    if (a.t > QUEBRA_DO_ONIBUS + DEPOIS_DA_QUEBRA) return;
+    a.t = QUEBRA_DO_ONIBUS + DEPOIS_DA_QUEBRA;
+    const quebrou = quem.s - TROTE * DEPOIS_DA_QUEBRA;
+    a.seguiu = [quebrou, quebrou];
   }
 
   passo(dt: number, quem: Corredor): void {

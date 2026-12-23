@@ -25,7 +25,7 @@ export const FIGURANTES: readonly Figurante[] = [
   { de: [-36, -6.8], ate: [-20, -6.8], passo: 3.4, comeca: 0.5, susto: 'corre' },
 ];
 /** Metros antes e depois do começo da rua em que os figurantes aparecem. */
-const NA_TROCA = { de: -14, ate: 34 };
+const NA_TROCA = { de: -17, ate: 34 };
 const COLADO = 1.6;
 const DE_LADO = new Vector3(1, 0, 0);
 const DE_FRENTE = new Vector3(0, 0, 1);
@@ -76,7 +76,7 @@ export class Pedestres {
   readonly #pessoas: Pessoa[] = [];
   readonly #figurantes: Pessoa[] = [];
   /** Rua em que os figurantes estão agora, e desde que segundo da fase. */
-  readonly #palco = { rua: 0, desde: 0 };
+  readonly #palco = { rua: -1, desde: 0 };
   readonly #sorteio: Sorteio;
   readonly #paredes: Perigo[];
   readonly #lugar = { x: 0, z: 0, rumo: 0 };
@@ -150,14 +150,15 @@ export class Pedestres {
     }
   }
 
-  /** Na troca de corredor a câmera olha para trás: a rua de lá também precisa de gente correndo. */
+  /** Na abertura, no ônibus e nas esquinas se vê a rua que ficou para trás: ela também precisa de gente correndo. */
   #encenar(dt: number, agora: number, jogador: number, lente: Vector3): void {
-    const rua = TRECHOS.findIndex((t, i) => i && jogador > t.de + NA_TROCA.de && jogador < t.de + NA_TROCA.ate);
-    const chegou = rua !== this.#palco.rua;
+    const rua = TRECHOS.findIndex(t => jogador > t.de + NA_TROCA.de && jogador < t.de + NA_TROCA.ate);
+    // Quem sai de vista e volta à mesma rua continua de onde ia.
+    const chegou = rua >= 0 && rua !== this.#palco.rua;
     if (chegou) Object.assign(this.#palco, { rua, desde: agora });
     this.#figurantes.forEach((p, i) => {
       const { raiz } = p.figura;
-      raiz.visible = rua > 0;
+      raiz.visible = rua >= 0;
       if (rua < 0) return;
       const { d, u, vd, vu } = trajetoDe(FIGURANTES[i]!, agora - this.#palco.desde);
       Object.assign(p, { s: d, u, vs: vd, vu });

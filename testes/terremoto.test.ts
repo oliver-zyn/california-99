@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DO_ONIBUS } from '../src/fases/terremoto/camera';
 import { criarMobiliario } from '../src/fases/terremoto/mobiliario';
 import { type Buraco, Corredor, type Ordens, type Pe, PULO, TROTE } from '../src/fases/terremoto/corredor';
-import { caixasDe, type Caixa, DISPARADA, noCaminho, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
+import { caixasDe, type Caixa, DISPARADA, noCaminho, REACAO, sortearPercurso } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, MEIO_FIO, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { limitar } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
@@ -50,8 +51,8 @@ describe('perigos sorteados', () => {
     for (const semente of sementes) {
       for (const p of sortearPercurso(semente).perigos) {
         if (!p.dura) continue;
-        // Com o ônibus atrás, RAY corre no trote e sem comando até a câmera voltar.
-        const preso = p.tipo === 'onibus' ? p.gatilho - (p.s - TRECHOS[1]!.de) + SEM_COMANDO : 0;
+        // Com o ônibus atrás, RAY corre no trote até a cinemática acabar.
+        const preso = p.tipo === 'onibus' ? TROTE * DO_ONIBUS : 0;
         const sobra = preso / TROTE + (p.gatilho - preso) / DISPARADA - p.dura;
         expect(sobra, p.tipo).toBeGreaterThanOrEqual(REACAO - 1e-6);
       }
@@ -75,21 +76,18 @@ describe('perigos sorteados', () => {
     }
   });
 
-  it('depois de cada corte de câmera sobra tempo de reagir, e de costas ela volta a trocar de ângulo em todas as ruas', () => {
+  it('de costas a rua inteira tem o que desviar: nenhum trecho com comando passa de 34 m vazio', () => {
     for (const semente of sementes) {
-      const { perigos, planos, cortes } = sortearPercurso(semente);
-      const voltas = [...cortes, ...planos.map(p => p.ate)];
-      for (const s of voltas) {
-        for (const p of perigos.filter(p => noCaminho(p) && p.tipo !== 'rosca')) {
-          // Encostado na calçada não é obstáculo de quem segue pelo meio.
-          if (p.s > s) expect((p.s - s) / DISPARADA, `semente ${semente}: ${p.tipo} depois do corte em ${s.toFixed(0)}`).toBeGreaterThanOrEqual(REACAO - 1e-6);
-        }
+      const { perigos } = sortearPercurso(semente);
+      for (const t of TRECHOS) {
+        const ate = Math.min(t.ate, FENDA - 27);
+        const marcos = perigos.filter(p => (noCaminho(p) || p.tipo === 'predio') && p.s > t.de && p.s < ate).map(p => p.s - t.de);
+        const torre = perigos.find(p => p.tipo === 'torre')!.s - t.de;
+        // Antes da torre a rua fica livre, para se ver a queda inteira.
+        const vaos = [...marcos, ate - t.de].map((d, i) => (d === torre ? 0 : d - (marcos[i - 1] ?? 0)));
+        // RAY começa com o ônibus: até ele parar, a rua é dele.
+        expect(Math.max(...(t.rua.quem === 'ray' ? vaos.slice(1) : vaos)), `semente ${semente}, rua de ${t.rua.quem}`).toBeLessThan(34);
       }
-      // De frente ou de lado, a câmera não mostra o caminho: ali não pode haver o que desviar.
-      for (const { de, ate, angulo } of planos) {
-        for (const p of perigos.filter(noCaminho)) expect(p.s > de && p.s < ate, `semente ${semente}: ${p.tipo} no plano ${angulo}`).toBe(false);
-      }
-      for (const t of TRECHOS) expect(voltas.filter(s => s > t.de - 10 && s < t.ate).length).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -245,7 +243,8 @@ describe('calçada', () => {
       const vai = this.u - antes;
       if (vai * ia < 0 && Math.min(Math.abs(vai), Math.abs(ia)) > 0.02) voltas++;
       [antes, ia] = [this.u, vai];
-      if (!this.caiu && pes.some(p => this.y <= p.alto && Math.hypot(p.s - this.s, p.u - this.u) < p.raio + 0.05)) dentro++;
+      // Tonto de uma trombada, ele cai para o lado que der: ali não está correndo.
+      if (!this.caiu && this.tropeco > 0.55 && pes.some(p => this.y <= p.alto && Math.hypot(p.s - this.s, p.u - this.u) < p.raio + 0.05)) dentro++;
     });
     await jogar('terremoto', semente, x ? (_, { fase }) => ({ ...fase.piloto(), x }) : undefined);
     vi.restoreAllMocks();

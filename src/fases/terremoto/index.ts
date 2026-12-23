@@ -2,7 +2,9 @@ import { Fog, Group, PointLight, type Texture, Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, misturar, TAU } from '../../motor/contas';
 import { criarCeu } from '../../motor/efeitos/ceu';
 import { criarEstrela } from '../../motor/estrela';
+import { noDesenho } from '../../motor/laco';
 import { luzAmbiente, Sol } from '../../motor/luz';
+import { OLHAR_A_PE } from '../../motor/olhar';
 import { Sismografo } from '../../motor/painel/instrumentos';
 import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase, IdPersonagem } from '../../motor/tipos';
@@ -11,7 +13,7 @@ import { Perseguidora, type Vista } from '../floresta/camera';
 import { type Abalo, Abalos, ALTO_DA_TORRE } from './abalos';
 import { Chao, FUNDO_DA_RACHA, type Racha } from './chao';
 import { criarPredios, type Ondulado, type Tombado, type Tombo } from './cidade';
-import { abertura, caminhoLivre, corteEm, entre, entreCarros, espelho, longeDaParede, NO_VAO, PARA_CIMA, planoEm, porCimaDosCarros, vistaDeCostas, vistaDoPlano } from './camera';
+import { ABERTURA, abertura, caminhoLivre, CORRIDA_DA_ABERTURA, deFrente, DO_ONIBUS, doOnibus, entre, entreCarros, NO_VAO, PARA_CIMA, porCimaDosCarros, vistaDeCostas } from './camera';
 import { Corredor, type Ordens, type Pe, piso, PULO, TROTE } from './corredor';
 import { Destrocos, type Efeitos } from './destrocos';
 import { chamarOsQuatro, endireitar, passada, piscar, protegerACabeca, separarMateriais, sombraDeUmLado } from './elenco';
@@ -25,17 +27,23 @@ import { Pedestres } from './pedestres';
 import { pilotar } from './piloto';
 import { Cacos, Poeira } from './poeira';
 import { Faiscas } from '../ponte/faiscas';
-import { noCaminho, ROSCA, SEM_COMANDO, sortearPercurso } from './roteiro';
+import { noCaminho, QUEDA_DO_PREDIO, ROSCA, sortearPercurso } from './roteiro';
 import { ensinarSons } from './sons';
 import { FASE_DA_FENDA, FENDA, MARGEM, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
+/** O que a câmera mostra enquanto o jogador só assiste. */
+type CenaAssistida = 'abertura' | 'onibus' | 'fim';
 type Momento = 'corrida' | 'buraco' | 'fenda' | 'desmaio';
 
 const LONGITUDE = -118.25;
 const LATITUDE = 34.05;
+/** Metro da primeira rua em que o jogador assume. */
+const COMECO = 4;
 /** Metros antes e depois da esquina em que um corredor passa a vez para o outro. */
 const TROCA = { de: -9, ate: 5 };
-/** Metros antes da fenda em que a câmera sobe e DUTCH vai sozinho. */
+/** De quantos metros mais atrás BUCK e DUTCH vêm: entram pela borda do quadro, em vez de aparecer nele. */
+const DE_TRAS = 5;
+/** Metros antes da fenda em que a cinemática do fim começa: DUTCH vai sozinho e a câmera sobe. */
 const SOZINHO = 27;
 const MEIA_FENDA = 8.5;
 /** Queda na fenda: quanto o corpo gira para a frente, em quantos segundos e em volta de que altura. */
@@ -47,7 +55,7 @@ const RICHTER = [3.3, 5.1, 6.4, 7.6];
 
 /** Corrida pela avenida enquanto a cidade desaba. Cada rua é de um dos quatro. */
 export default function terremoto(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, semente, sorteio } = ctx;
+  const { cena, camera, cinema, olhar, entrada, controles, painel, placar, som, semente, sorteio } = ctx;
   const percurso = sortearPercurso(semente);
   const abalos = new Abalos(percurso.perigos);
   const quem = new Corredor();
@@ -75,6 +83,7 @@ export default function terremoto(ctx: Contexto): Fase {
   let sons: Record<'terra' | 'vento', ReturnType<typeof som.continuo>>;
 
   let momento: Momento = 'corrida';
+  let assistindo: CenaAssistida | null = null;
   let tempo = 0;
   let desdeOComeco = 0;
   let rua = 0;
@@ -89,11 +98,10 @@ export default function terremoto(ctx: Contexto): Fase {
   let quedaDoPredio = 0;
   let inclina = 0;
   let desmaiou = false;
-  let enquadre = 'costas 0';
-  /** Que parte da distância até a câmera estava livre no quadro anterior. */
-  let folga = 1;
   /** Quanto a câmera já subiu para ele atravessar a fila de carros. */
   let sobe = 0;
+  /** A cinemática acabou de entrar: o plano dela nasce no lugar. */
+  let cortouAgora = true;
   /** Quando a onda que corre agora saiu, de onde e com que altura. */
   const crista = { desde: -99, de: 0, altura: 0, proxima: 2.5 };
   const antes = { s: 0, u: 0, y: 0, t: 0 };
@@ -112,6 +120,10 @@ export default function terremoto(ctx: Contexto): Fase {
   /** Colada no corpo, a câmera multiplica qualquer tranco: aqui ele vale menos que nas outras fases. */
   const tremer = (quanto: number) => camera.tremer(quanto * 0.66);
 
+  /** De 1 a 0: quanto falta para quem recebeu a vez chegar ao meio da rua. */
+  const chegando = (s: number) => (rua > 0 ? degrau(TROCA.ate, TROCA.de, s - TRECHOS[rua]!.de) : 0);
+  /** Metros por segundo de quem passou a vez. */
+  const rapidezDeSaida = () => misturar(TROTE + 0.9, 3, degrau(1.2, 3, saindo.t));
   const daVez = () => quatro[TRECHOS[rua]!.rua.quem];
   const ponto = (s: number, u: number, y: number, alvo = v) => {
     noMundo(s, u, lugar);
@@ -134,6 +146,68 @@ export default function terremoto(ctx: Contexto): Fase {
     quatro[id].raiz.visible = true;
     quatro[id].misturar({ correr: 1 }, 0);
     placar.somar(250);
+    if (id === 'ray') verOOnibus();
+  }
+
+  /** Corta de volta para as costas de quem corre. */
+  function paraAsCostas(): void {
+    assistindo = null;
+    olhar.zerar();
+    camera.cortar();
+    tela.cortar(visto, olha.rumo, vista());
+  }
+
+  /** Quem pula a cena cai num ponto em que já comanda: o corte esconde o avanço. */
+  function adiantar(s: number): void {
+    if (quem.s >= s) return;
+    quem.s = s;
+    gravar();
+    Object.assign(antes, agora);
+    ponto(quem.s, quem.u, quem.y, visto);
+    olha.rumo = agora.t;
+  }
+
+  function abrir(): void {
+    assistindo = 'abertura';
+    cinema.comecar({
+      duracao: ABERTURA,
+      aoAcabar(pulou) {
+        if (pulou) adiantar(COMECO);
+        paraAsCostas();
+      },
+    });
+  }
+
+  /** RAY entra de frente para a câmera, com o ônibus se desfazendo atrás dele. */
+  function verOOnibus(): void {
+    assistindo = 'onibus';
+    cinema.comecar({
+      duracao: DO_ONIBUS,
+      aoAcabar(pulou) {
+        if (pulou) {
+          adiantar(TRECHOS[1]!.de);
+          abalos.adiantarOnibus(quem);
+        }
+        paraAsCostas();
+      },
+    });
+    // O corte já cai em RAY: MILO ficou para trás da câmera.
+    quatro.milo.raiz.visible = false;
+    saindo.id = null;
+    camera.cortar();
+    cortouAgora = true;
+  }
+
+  /** Dos últimos metros até o fundo da fenda ninguém comanda. */
+  function verOFim(): void {
+    assistindo = 'fim';
+    cinema.comecar({
+      aoAcabar() {
+        placar.somar(1000);
+        placar.devolverTempo(25);
+        ctx.concluir();
+      },
+    });
   }
 
   function ferir(quanto: number): void {
@@ -211,15 +285,10 @@ export default function terremoto(ctx: Contexto): Fase {
     if (Math.abs(a.p.s - quem.s) < 60) destrocos.assentar(a);
   };
 
-  /** O corte vira a tela, mas não a mão: com a tecla segurada ele segue para onde ia, e só ao soltar o comando vira junto. */
-  let sentido: 1 | -1 = 1;
-  const sentidoDe = (x: number) => (Math.abs(x) < 0.2 ? espelho(percurso, quem.s) : sentido);
-
   function ordens(): Ordens {
     const { x, y } = entrada.mover;
-    sentido = sentidoDe(x);
     return {
-      x: x * sentido, y,
+      x, y,
       pular: entrada.apertou('pular'),
       segurandoPulo: entrada.segurando('pular') || abalos.porDentro,
       rolar: entrada.apertou('acao'),
@@ -227,10 +296,14 @@ export default function terremoto(ctx: Contexto): Fase {
     };
   }
 
+  /** Do pulo na rosquinha até a câmera, que vem atrás dele, também ter passado. */
+  let noFuro = false;
+
   /** Pulo por dentro do furo: a altura é calculada para os pés passarem raspando a borda de baixo. */
   function pularNaRosca(o: Ordens): void {
     const a = abalos.achar('rosca');
     const d = a.p.s - quem.s;
+    noFuro &&= d > -5.2;
     if (abalos.porDentro) {
       quem.u = aproximar(quem.u, 0, 6, 1 / 60);
       if (d < -2.4) {
@@ -245,7 +318,7 @@ export default function terremoto(ctx: Contexto): Fase {
     const t = d / Math.max(6, quem.v);
     const pes = ROSCA.raio + ROSCA.tubo - ROSCA.furo + 0.22;
     o.pular = false;
-    abalos.porDentro = true;
+    abalos.porDentro = noFuro = true;
     quem.saltar(Math.max(PULO, pes / t + 8.5 * t));
     camera.empurrar(5);
   }
@@ -302,6 +375,7 @@ export default function terremoto(ctx: Contexto): Fase {
     quem.protegido = 1.6;
     momento = 'corrida';
     tempo = 0;
+    olhar.zerar();
     camera.cortar();
     gravar();
     Object.assign(antes, agora);
@@ -316,19 +390,12 @@ export default function terremoto(ctx: Contexto): Fase {
 
   function passoDaCorrida(dt: number): void {
     const t = TRECHOS[rua]!;
-    const naVez = t.rua.quem === 'ray' && quem.s < t.de + SEM_COMANDO;
     const faltaDaFenda = FENDA - quem.s;
-    quem.solto = !naVez && !(quem.s > t.ate && t.rua.vira) && quem.s > t.de - 1 && faltaDaFenda > SOZINHO;
+    if (faltaDaFenda < SOZINHO && assistindo !== 'fim') verOFim();
+    quem.solto = !cinema.ativa && !(quem.s > t.ate && t.rua.vira) && quem.s > t.de - 1;
     const o = ordens();
     if (quem.solto) pularNaRosca(o);
-    else {
-      Object.assign(o, { x: 0, y: 0, disparar: false, rolar: false });
-      if (faltaDaFenda < SOZINHO) {
-        o.pular = false;
-        // Daqui até a fenda o jogador só assiste: o relógio espera.
-        placar.devolverTempo(dt);
-      }
-    }
+    else Object.assign(o, { x: 0, y: 0, disparar: false, rolar: false });
     abalos.passo(dt, quem);
     const buracos = fenda.meia > 0 ? [...abalos.buracos, { s: FENDA, meia: fenda.meia, fase: fenda.fase }] : abalos.buracos;
     const [s0, y0] = [quem.s, quem.y];
@@ -384,7 +451,8 @@ export default function terremoto(ctx: Contexto): Fase {
     placar.curar(dt * 0.005);
     const predio = abalos.achar('predio');
     if (predio.t >= 0) {
-      const k = limitar((quem.s - predio.p.s + 10) / 27, 0, 1);
+      const k = limitar((quem.s - predio.p.s + QUEDA_DO_PREDIO.de) / (QUEDA_DO_PREDIO.de + QUEDA_DO_PREDIO.ate), 0, 1);
+      if (quedaDoPredio < QUEDA_DO_PREDIO.engancha && k >= QUEDA_DO_PREDIO.engancha) enganchou(predio);
       if (quedaDoPredio < 1 && k >= 1) desabou(predio);
       quedaDoPredio = Math.max(quedaDoPredio, k);
     }
@@ -393,6 +461,17 @@ export default function terremoto(ctx: Contexto): Fase {
   function esquivou({ p }: Abalo): void {
     if (p.tipo === 'vidro' || p.tipo === 'predio' || quem.tropeco < 1.4 || !noCaminho(p)) return;
     placar.somar(100);
+  }
+
+  /** Bateu na fachada da frente e ficou atravessado lá em cima. */
+  function enganchou({ p }: Abalo): void {
+    tremer(0.5);
+    entrada.vibrar(0.7, 0.3);
+    som.tocar('desaba', { tom: 0.8 });
+    for (let d = -8; d <= 8; d += 4) {
+      poeira.baque(ponto(p.s + d, -p.lado * (PAREDE - 0.6), 13), 1.8, 6);
+      for (let i = 0; i < 8; i++) cacos.soltar(ponto(p.s + d, -p.lado * (PAREDE - 1), 13, w), 0, 1, 0, 4);
+    }
   }
 
   function desabou({ p }: Abalo): void {
@@ -415,7 +494,7 @@ export default function terremoto(ctx: Contexto): Fase {
     const p = daVez();
     if (momento === 'corrida') {
       if (quem.noAr) p.misturar({ ar: 1 }, 0.12);
-      else if (quem.rolando < 0 && quem.tropeco > 0.6) passada(p, Math.max(quem.v, 2));
+      else if (quem.rolando < 0 && quem.tropeco > 0.6) passada(p, Math.max(quem.v, 2) + (rua > 1 ? 3.5 * chegando(quem.s) : 0));
     }
     inclina = aproximar(inclina, limitar(quem.vu / 6, -1, 1), 8, 1 / 60);
   }
@@ -443,24 +522,23 @@ export default function terremoto(ctx: Contexto): Fase {
 
   function vista(): Vista {
     // No salto pela rosquinha a câmera também passa pelo furo.
-    if (abalos.porDentro) return { volta: 0, altura: 1.5, mira: 1.1, desvio: 0, distancia: 3.2, campo: 66 };
-    const plano = momento === 'corrida' ? planoEm(percurso, quem.s) : null;
-    const daCalcada = (v: Vista, sobe: number) => porCimaDosCarros(longeDaParede(v, quem.u, quem.beirada(quem.s, Math.sign(quem.u))), sobe);
-    if (plano) return daCalcada(vistaDoPlano(plano, quem.s), sobe);
+    // Ele já desce do outro lado quando ela chega: ela fica no alto, longe da massa.
+    if (noFuro) return { volta: 0, altura: 1.5 + 1.4 * degrau(0, 2, quem.s - abalos.achar('rosca').p.s), mira: 1.1, desvio: 0, distancia: 3.2, campo: 66 };
     const corre = degrau(TROTE + 0.6, 9.4, quem.v);
-    const alto = degrau(FENDA - 46, FENDA - SOZINHO, quem.s);
+    const alto = assistindo === 'fim' ? degrau(FENDA - SOZINHO, FENDA - 8, quem.s) : 0;
     const abre = abertura(abalos.todos, quem.s);
     // Logo depois da rosquinha a rua inteira aparece por um instante.
     const rosquinha = abalos.achar('rosca').p.s;
     const respiro = degrau(rosquinha, rosquinha + 4, quem.s) * degrau(rosquinha + 16, rosquinha + 9, quem.s);
     const { t, p: { s: daTorre } } = abalos.achar('torre');
     const noVao = degrau(daTorre - 13, daTorre - 7, quem.s) * degrau(daTorre + 10, daTorre + 6, quem.s);
-    const olhaParaCima = degrau(0, 0.6, t) * degrau(3.1, 2.4, t);
-    const v = daCalcada(entre(entre(vistaDeCostas(corteEm(percurso, quem.s), Math.max(abre, respiro), corre), PARA_CIMA, olhaParaCima), NO_VAO, noVao), sobe * (1 - Math.max(olhaParaCima, noVao)));
+    const doPredio = abalos.achar('predio').p.s;
+    const olhaParaCima = Math.max(degrau(0, 0.6, t) * degrau(3.1, 2.4, t), 0.7 * degrau(doPredio - 32, doPredio - 24, quem.s) * degrau(doPredio - 4, doPredio - 11, quem.s));
+    const v = porCimaDosCarros(entre(entre(vistaDeCostas(Math.max(abre, respiro), corre), PARA_CIMA, olhaParaCima), NO_VAO, noVao), sobe * (1 - Math.max(olhaParaCima, noVao)));
     // Espremida por um carro ou uma parede, ela traz o corpo de volta para o meio do quadro.
-    const aperto = 1 - folga;
+    const aperto = 1 - tela.perto;
     Object.assign(v, { desvio: v.desvio * (1 - 0.8 * aperto), mira: misturar(v.mira, 1.2, aperto) });
-    if (alto) return { ...v, volta: misturar(v.volta, 0.1, alto), altura: misturar(v.altura, 6.4, alto), distancia: misturar(v.distancia, 6.2, alto), mira: misturar(v.mira, 0.2, alto), campo: misturar(v.campo, 62, alto) };
+    if (alto) return { ...v, altura: misturar(v.altura, 6.4, alto), distancia: misturar(v.distancia, 6.2, alto), mira: misturar(v.mira, 0.2, alto), campo: misturar(v.campo, 62, alto) };
     return v;
   }
 
@@ -471,19 +549,7 @@ export default function terremoto(ctx: Contexto): Fase {
     raiz.position.sub(w).y += MERGULHO.quadril;
   }
 
-  /** O plano ou o ângulo mudou: corte seco, sem deslizar. */
-  function cortarSePreciso(): boolean {
-    if (momento !== 'corrida') return false;
-    const plano = planoEm(percurso, quem.s);
-    const cena_ = plano ? `plano ${plano.de}` : `costas ${corteEm(percurso, quem.s)}`;
-    if (cena_ === enquadre) return false;
-    enquadre = cena_;
-    camera.cortar();
-    tela.cortar(visto, olha.rumo, vista());
-    return true;
-  }
-
-  function filmar(dt: number): void {
+  function filmar(alfa: number, dt: number): void {
     if (momento === 'fenda') {
       // De cima, vendo a lava lá embaixo, enquanto ele cai de braços abertos.
       const k = degrau(0, 1.4, tempo);
@@ -495,14 +561,25 @@ export default function terremoto(ctx: Contexto): Fase {
       w.set(visto.x + dx * 0.5, visto.y - 2 * k, visto.z + dz * 0.5);
       return camera.mirar({ posicao: v, olhar: w, campo: 60, rolagem: -1.15 * degrau(0.25, 1.9, tempo), taxa: 6, taxaOlhar: 12 }, dt);
     }
-    sobe = aproximar(sobe, momento === 'corrida' ? entreCarros(quem.s, quem.u) : 0, 9, dt);
+    // Girada para o lado, quem está por cima da fila de carros é ela.
+    const deLado = olhar.volta ? quem.u + Math.sin(olhar.volta) * tela.vista.distancia : quem.u;
+    sobe = aproximar(sobe, momento === 'corrida' ? Math.max(entreCarros(quem.s, quem.u), entreCarros(quem.s, deLado)) : 0, 9, dt);
     const alvo = momento === 'buraco' ? w.copy(visto).setY(Math.max(visto.y, -0.6)) : visto;
-    const alta = rua === 3 && quem.s > FENDA - 46;
-    const cortou = cortarSePreciso();
-    // Encolhe em rampa: um carro que entra na frente dela não pode dar um tranco. No corte já nasce no lugar.
-    const cabe = caminhoLivre(quem, agora.t, abalos.caixas);
-    const livre = (de: Vector3, ate: Vector3) => (folga = Math.max(cabe(de, ate), cortou ? 0 : folga - dt * 2.6));
-    tela.mirar(camera, alvo, olha.rumo, vista(), { livre: momento === 'corrida' && !abalos.porDentro ? livre : undefined, taxa: alta ? 2 : misturar(3.4, 8, sobe), taxaDoRumo: 5, taxaDaAltura: abalos.porDentro ? 14 : 7, rolagem: inclina * 0.03 }, cortou ? 1 : dt);
+    if (assistindo === 'abertura' || assistindo === 'onibus') {
+      const relogio = noDesenho(cinema.tempo, alfa);
+      const plano = assistindo === 'abertura' ? deFrente(relogio / ABERTURA) : doOnibus(relogio / DO_ONIBUS, abalos.achar('onibus').p.lado);
+      if (cortouAgora) tela.cortar(alvo, olha.rumo, plano);
+      cortouAgora = false;
+      return tela.mirar(camera, alvo, olha.rumo, plano, { taxa: 9, taxaDoRumo: 5, taxaDaAltura: 7 }, dt);
+    }
+    tela.mirar(camera, alvo, olha.rumo, vista(), {
+      livre: noFuro ? undefined : caminhoLivre(quem, abalos.caixas, olhar.volta),
+      // Encolhe em rampa: um carro que entra na frente dela não pode dar um tranco.
+      encolhe: 2.6,
+      // Pelo furo da rosquinha só passa a câmera que está reta atrás dele.
+      gira: noFuro ? 0 : 1,
+      taxa: assistindo === 'fim' ? 2 : misturar(3.4, 8, noFuro ? 1 : sobe), taxaDoRumo: 5, taxaDaAltura: noFuro ? 14 : 7, rolagem: inclina * 0.03,
+    }, dt);
   }
 
   return {
@@ -579,7 +656,9 @@ export default function terremoto(ctx: Contexto): Fase {
     },
 
     iniciar() {
-      quem.por(4, 0, TROTE);
+      olhar.limites = OLHAR_A_PE;
+      tela.olhar = olhar;
+      quem.por(ctx.quieto ? COMECO : COMECO - CORRIDA_DA_ABERTURA, 0, TROTE);
       sacudir();
       gravar();
       Object.assign(antes, agora);
@@ -590,8 +669,9 @@ export default function terremoto(ctx: Contexto): Fase {
       painel.aviso('RUN!', 1.8);
       som.tocar('ronco');
       tremer(0.6);
-      tela.cortar(ponto(quem.s, quem.u, quem.y), agora.t, vista());
       olha.rumo = agora.t;
+      tela.cortar(ponto(quem.s, quem.u, quem.y, visto), agora.t, vista());
+      if (!ctx.quieto) abrir();
     },
 
     passo(dt) {
@@ -601,13 +681,13 @@ export default function terremoto(ctx: Contexto): Fase {
       controles.modo(momento === 'corrida' && quem.solto ? 'a pé' : null);
       desdeOComeco += dt;
       if (saindo.id) {
-        // Passou a vez: segue mais devagar para a calçada e some da tela.
+        // Passou a vez: ainda corre na frente da câmera até o outro chegar, e só então freia para a calçada.
         saindo.t += dt;
         const lado = TRECHOS[rua - 1]!.rua.vira;
-        saindo.s += misturar(6.2, 3, degrau(0, 2, saindo.t)) * dt;
-        saindo.u = aproximar(saindo.u, lado * (MARGEM - 1.4), 1.1, dt);
+        saindo.s += rapidezDeSaida() * dt;
+        saindo.u = aproximar(saindo.u, lado * (MARGEM - 1.4), 1.3 * degrau(0.4, 1.5, saindo.t), dt);
         saindo.y = aproximar(saindo.y, piso(saindo.s, saindo.u), 12, dt);
-        if (saindo.t > 3.4 || quem.s > TRECHOS[rua]!.de + 24) {
+        if (saindo.t > 4 || quem.s > TRECHOS[rua]!.de + 24) {
           quatro[saindo.id].raiz.visible = false;
           saindo.id = null;
         }
@@ -624,16 +704,11 @@ export default function terremoto(ctx: Contexto): Fase {
           } else voltar();
         }
       } else if (momento === 'fenda') {
-        placar.devolverTempo(dt);
         quem.vy -= 9 * dt;
         quem.y += quem.vy * dt;
         quem.s = Math.min(FENDA, quem.s + Math.max(1.5, quem.v * Math.exp(-tempo * 1.2)) * dt);
         tremer(dt * 1.4);
-        if (tempo > 2.1) {
-          placar.somar(1000);
-          placar.devolverTempo(25);
-          ctx.concluir();
-        }
+        if (tempo > 2.1) cinema.terminar();
       } else {
         quem.v = aproximar(quem.v, 0, 5, dt);
         if (quem.caiu) quem.y -= 9 * dt;
@@ -662,16 +737,15 @@ export default function terremoto(ctx: Contexto): Fase {
       destrocos.queda = quedaDoPredio;
       const p = daVez();
       const t = TRECHOS[rua]!;
-      const d = s - t.de;
-      const chega = rua > 0 ? degrau(TROCA.ate, TROCA.de, d) : 0;
-      // Num plano de frente ou de lado o corte já cai em quem entra.
-      const desliza = momento === 'corrida' && planoEm(percurso, quem.s) ? 0 : chega;
+      const chega = chegando(s);
+      // Em RAY o corte já cai nele; para BUCK e DUTCH ela desliza de um para o outro.
+      const desliza = rua === 1 ? 0 : chega;
 
       // A câmera desliza de um corredor para o outro enquanto os dois correm juntos.
       noMundo(s, u, lugar);
       const rumo = lugar.rumo;
       v.set(lugar.x, y, lugar.z);
-      if (rua > 0 && d < 0) naReta(rua, d, u - TRECHOS[rua - 1]!.rua.vira * chega * 1.2, lugar);
+      if (chega) naReta(rua, s - t.de - (rua > 1 ? DE_TRAS * chega : 0), u - TRECHOS[rua - 1]!.rua.vira * chega * 1.2, lugar);
       // Ele sobe e desce com a onda do chão; a câmera vai junto.
       visto.set(lugar.x, y + ondaEm(lugar.x, lugar.z), lugar.z);
       p.raiz.position.copy(visto);
@@ -689,7 +763,7 @@ export default function terremoto(ctx: Contexto): Fase {
         noMundo(misturar(saindo.antes.s, saindo.s, alfa), misturar(saindo.antes.u, saindo.u, alfa), lugar);
         outro.raiz.position.set(lugar.x, misturar(saindo.antes.y, saindo.y, alfa) + ondaEm(lugar.x, lugar.z), lugar.z);
         outro.raiz.rotation.y = lugar.rumo;
-        passada(outro, misturar(6.2, 3, degrau(0, 2, saindo.t)));
+        passada(outro, rapidezDeSaida());
         outro.atualizar(dt);
       }
 
@@ -711,9 +785,9 @@ export default function terremoto(ctx: Contexto): Fase {
       faiscas.atualizar(dt);
       entulho.desenhar(alfa);
       visto.copy(foco);
-      filmar(dt);
-      // De perto ela estoura a pele; com o ônibus por perto, estoura a lataria.
-      const perto = limitar(camera.three.position.distanceTo(visto) * 1.45, 0, 7) * (rua === 2 ? 0.45 : 1);
+      filmar(alfa, dt);
+      // De perto ela estoura a pele; com o ônibus ou o teto de um carro por perto, estoura a lataria.
+      const perto = limitar(camera.three.position.distanceTo(visto) * 1.45, 0, 7) * (rua === 2 ? 0.45 : 1) * (1 - 0.7 * sobe);
       const comOnibus = rua === 1 && s < abalos.achar('onibus').p.s + 8;
       lanterna.intensity = aproximar(lanterna.intensity, abalos.porDentro ? 0.4 : comOnibus ? 1.8 : perto, 9, dt);
       lanterna.position.copy(camera.three.position).lerp(visto, 0.35).y += 0.9;
@@ -735,9 +809,7 @@ export default function terremoto(ctx: Contexto): Fase {
 
     piloto() {
       if (momento !== 'corrida') return {};
-      const c = pilotar(quem, abalos, estrelas);
-      const x = c.x ?? 0;
-      return { ...c, x: x * sentidoDe(x) };
+      return pilotar(quem, abalos, estrelas);
     },
   };
 }

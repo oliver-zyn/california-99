@@ -59,7 +59,7 @@ export async function montarFase(id: string, semente: number, comandos: (fase: F
     fase.encerrar();
     fisica.liberar();
   };
-  return { laco, olhar, cinema, controles, camera, personagem, placar, estado, encerrar };
+  return { cena: contexto.cena, laco, olhar, cinema, controles, camera, personagem, placar, estado, encerrar };
 }
 
 /** Joga a fase com o piloto, como num monitor de `hz` quadros por segundo. */

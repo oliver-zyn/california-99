@@ -9,7 +9,7 @@ import { fecharDedos } from '../src/fases/floresta/gente';
 import { BOCA, CERCO, LONGE, MORRO, Mapa } from '../src/fases/floresta/mapa';
 import { type Texturas, comum, material, materialDeFolha, materialDeGalho, materialDoChao } from '../src/fases/floresta/materiais';
 import { criarCarrinho } from '../src/fases/floresta/mina';
-import { NO_CARRINHO, VISTA, planoDaMina } from '../src/fases/floresta/planos';
+import { VISTA } from '../src/fases/floresta/planos';
 import { Poses } from '../src/fases/floresta/poses';
 import { CameraJogo } from '../src/motor/camera';
 import type { Comandos } from '../src/motor/entrada';
@@ -54,26 +54,21 @@ const aCadaPasso = (olhar: (partida: Partida, n: number) => Partial<Comandos> | 
 };
 
 describe('floresta: câmera e corpo na mina', () => {
-  it.each([1, 2, 3])('pulando em qualquer plano a câmera fica abaixo do teto, na semente %i', async semente => {
+  it.each([1, 2, 3])('pulando ou não, a câmera fica abaixo do teto, na semente %i', async semente => {
     const visto = espiar();
-    const planos = new Set<string>();
+    let pulos = 0;
     await correr('floresta', semente, aCadaPasso((_, n) => {
       if (visto.momento !== 'mina') return;
       const { trilho, s, camera } = visto;
-      const plano = planoDaMina(trilho, s);
+      const viga = trilho.perigos[0]!.s;
       const noSalao = Math.abs(s - trilho.vao - 8) < 26;
-      const atras = plano === 'dentro' || plano === 'rente' ? NO_CARRINHO[plano].de[2] : -3;
-      const alto = camera.y - trilho.em(s + atras, 1).posicao.y;
       const noRamo = s > trilho.bifurca - 4 && s < trilho.junta + 4;
-      if (plano in NO_CARRINHO) {
-        planos.add(plano);
-        // As escoras começam a 2,64 m do trilho.
-        expect(alto, `${plano} em s=${s.toFixed(1)}`).toBeLessThan(2.6);
-        return { pular: n % 2 === 0 };
-      }
-      if (!noSalao && !noRamo) expect(alto, `${plano} em s=${s.toFixed(1)}`).toBeLessThan(3.25);
+      const alto = camera.y - trilho.em(s - 3, 1).posicao.y;
+      if (!noSalao && !noRamo) expect(alto, `s=${s.toFixed(1)}`).toBeLessThan(3.25);
+      // Aos saltos onde não há o que pular nem do que se abaixar.
+      if (s > viga + 5 && s < viga + 24 && n % 2 === 0) return void pulos++, { pular: true };
     }));
-    expect([...planos].sort()).toEqual(['dentro', 'rente']);
+    expect(pulos).toBeGreaterThan(20);
   });
 
   it.each(['inteira', 'capotando'])('nada treme nem salta de um passo para o outro, na fase %s', async como => {
@@ -104,7 +99,6 @@ describe('floresta: câmera e corpo na mina', () => {
         const fora = Math.hypot(mao.x - sinal * (CAIXA.largura / 2 + CAIXA.abre), mao.y - CAIXA.piso - CAIXA.altura);
         expect(fora, `mão ${lado} em s=${visto.s.toFixed(1)}`).toBeLessThan(0.1);
       }
-      if (planoDaMina(visto.trilho, visto.s) in NO_CARRINHO) return;
       // A linha da câmera até a nuca passa por cima da borda de trás: o osso fica 10 cm abaixo dela.
       const [olho, nuca] = [carrinho.worldToLocal(visto.camera.clone()), carrinho.worldToLocal(personagem.posicaoDoOsso('cabeca'))];
       const atras = -CAIXA.comprimento / 2 - CAIXA.abre;
@@ -229,6 +223,7 @@ describe('floresta: câmera e corpo na mina', () => {
   it.each([16, 19])('quando o galho mais antigo sai de cena, o que ainda cai não muda de giro, a %i m', h => {
     const mapa = new Mapa(1);
     const escalada = new Escalada(mapa, new Sorteio(1));
+    escalada.assumir();
     const alto = new Alto(mapa, escalada, new Proxy({}, { get: () => new Texture() }) as Texturas);
     const galhos = alto.raiz.children.filter(o => o.name === 'galho_que_cai');
     let antes = new Map<Queda, Quaternion>();
@@ -335,39 +330,21 @@ describe('floresta: cenas sem comando', () => {
   });
 });
 
-describe('floresta: planos a pé', () => {
-  it('a câmera troca de plano e de rumo sem arrancar de um quadro para o outro', () => {
+describe('floresta: câmera a pé', () => {
+  it('a câmera recua e muda de rumo sem arrancar de um quadro para o outro', () => {
     const [tela, camera, alvo, olho] = [new Perseguidora(), new CameraJogo(), new Vector3(), new Vector3()];
     tela.cortar(alvo, 0, VISTA.trilha);
     let [andou, tranco] = [0, 0];
     for (let i = 0; i < 720; i++) {
       olho.copy(camera.posicao);
-      tela.mirar(camera, alvo, i < 240 ? 0 : 0.5, i < 240 ? VISTA.trilha : VISTA.lado, { taxa: 2.8, taxaDoRumo: 3 }, 1 / 240);
+      tela.mirar(camera, alvo, i < 240 ? 0 : 0.5, i < 240 ? VISTA.trilha : VISTA.fuga, { taxa: 2.8, taxaDoRumo: 3 }, 1 / 240);
       const agora = camera.posicao.distanceTo(olho);
       if (i > 1) tranco = Math.max(tranco, Math.abs(agora - andou));
       andou = agora;
     }
     expect(tranco).toBeLessThan(0.003);
     expect(tela.rumo).toBeCloseTo(0.5, 2);
-    expect(tela.vista.distancia).toBeCloseTo(VISTA.lado.distancia, 2);
-  });
-
-  it('a corrida passa por todos os planos, na ordem dos encontros', async () => {
-    const nomes = Object.keys(VISTA) as (keyof typeof VISTA)[];
-    const vistos: string[] = [];
-    const { mirar } = Perseguidora.prototype;
-    vi.spyOn(Perseguidora.prototype, 'mirar').mockImplementation(function (this: Perseguidora, ...a) {
-      mirar.apply(this, a);
-      const nome = nomes.find(n => VISTA[n].distancia === a[3].distancia && VISTA[n].volta === Math.abs(a[3].volta) * Math.sign(VISTA[n].volta || 1));
-      if (nome && vistos.at(-1) !== nome) vistos.push(nome);
-    });
-    await correr('floresta', 1, aCadaPasso(() => undefined));
-    const aPe = ['trilha', 'lado', 'urso', 'fuga', 'cacador', 'chute', 'roda'];
-    expect(new Set(vistos)).toEqual(new Set([...aPe, 'mina', 'entrada', 'curva', 'voo']));
-    expect(vistos.indexOf('lado')).toBeLessThan(vistos.indexOf('urso'));
-    expect(vistos.indexOf('urso')).toBeLessThan(vistos.indexOf('fuga'));
-    expect(vistos.indexOf('cacador')).toBeLessThan(vistos.indexOf('chute'));
-    expect(vistos.lastIndexOf('lado')).toBeGreaterThan(vistos.indexOf('voo'));
+    expect(tela.vista.distancia).toBeCloseTo(VISTA.fuga.distancia, 2);
   });
 });
 

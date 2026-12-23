@@ -2,13 +2,12 @@ import { Mesh, Raycaster, Texture, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Andarilho } from '../src/fases/floresta/andar';
 import { Cacador, MIRA } from '../src/fases/floresta/cacador';
-import { type Batida, CAIXA, Carrinho, type ComandosDoCarrinho } from '../src/fases/floresta/carrinho';
-import { CORTE, Escalada, TOPO, VOLTA, raioDaGigante } from '../src/fases/floresta/escalada';
+import { type Batida, Carrinho, type ComandosDoCarrinho } from '../src/fases/floresta/carrinho';
+import { COMECO, Escalada, TOPO, VOLTA, raioDaGigante } from '../src/fases/floresta/escalada';
 import { AVISO, Turma } from '../src/fases/floresta/lenhadores';
 import { BOCA, CACADOR, LONGE, MATA, Mapa, URSO, maisPerto } from '../src/fases/floresta/mapa';
 import type { Texturas } from '../src/fases/floresta/materiais';
 import { criarMina, foraDoTunel } from '../src/fases/floresta/mina';
-import { NO_CARRINHO, type PlanoDaMina, planoDaMina, seguirNaMina } from '../src/fases/floresta/planos';
 import { AVISO_DO_BOTE, ERGUER, Urso } from '../src/fases/floresta/urso';
 import { giroCurto } from '../src/motor/contas';
 import { PASSO } from '../src/motor/laco';
@@ -359,6 +358,7 @@ describe('quem ataca avisa antes', () => {
     for (const lado of [-1, 1]) {
       const escalada = new Escalada(mapa, new Sorteio(semente));
       let [galhos, acertos] = [0, 0];
+      escalada.assumir();
       escalada.aoAvisar = () => galhos++;
       escalada.aoAcertar = () => acertos++;
       for (let t = 0; t < 30; t += PASSO) {
@@ -371,56 +371,26 @@ describe('quem ataca avisa antes', () => {
   });
 });
 
-describe('cortes de câmera', () => {
-  it.each(SEMENTES)('na mina, nenhum corte cai a menos de 16 m de um perigo, na semente %i', semente => {
-    const { trilho } = new Mapa(semente);
-    const planos = new Set<string>();
-    for (let s = 0.5; s < trilho.fim; s += 0.5) {
-      const plano = planoDaMina(trilho, s);
-      planos.add(plano);
-      if (plano === planoDaMina(trilho, s - 0.5)) continue;
-      for (const p of [...trilho.perigos.map(p => p.s), trilho.vao]) expect(p > s ? p - s : Infinity).toBeGreaterThan(16);
-      // Quem corta muito não deixa ninguém entender onde está.
-      expect(planoDaMina(trilho, s + 10)).toBe(plano);
-    }
-    expect(planos.size).toBeGreaterThanOrEqual(5);
-  });
-
-  it.each(SEMENTES)('de onde quer que se volte ao trilho, nenhum plano dura menos de 12 m, na semente %i', semente => {
-    const { trilho } = new Mapa(semente);
-    for (let volta = 0; volta < trilho.fim - 20; volta += 0.5) {
-      let plano: PlanoDaMina = 'mina';
-      let desde = -Infinity;
-      for (let s = volta; s < trilho.fim; s += 0.25) {
-        const novo = seguirNaMina(trilho, s, plano);
-        if (novo === plano) continue;
-        if (plano !== 'mina') expect(s - desde, `${plano} depois de voltar em ${volta}`).toBeGreaterThanOrEqual(11.75);
-        [plano, desde] = [novo, s];
-      }
-    }
-  });
-
-  it('no plano rente a tábua de trás do carrinho não tapa quem joga', () => {
-    const { de } = NO_CARRINHO.rente;
-    const [cabeca, tras] = [{ y: CAIXA.piso + 1.6, z: 0.45 }, -CAIXA.comprimento / 2 - CAIXA.abre];
-    const y = de[1] + ((cabeca.y - de[1]) * (tras - de[2])) / (cabeca.z - de[2]);
-    expect(y).toBeGreaterThan(CAIXA.piso + CAIXA.altura + 0.1);
-  });
-
-  it('na subida só corta de volta para cima depois de escorregar bastante', () => {
-    const e = new Escalada(new Mapa(1), new Sorteio(1));
-    const em = (h: number) => {
-      e.h = h;
-      e.passo(PASSO, { x: 0, y: 0, pular: false });
-      return e.acima;
-    };
-    expect([CORTE - 0.5, CORTE + 0.1, CORTE - 2.6, CORTE - 4].map(em)).toEqual([false, true, true, false]);
-  });
-});
-
 describe('escalada', () => {
   const PARADO = { x: 0, y: 0, pular: false };
-  const nova = () => new Escalada(new Mapa(1), new Sorteio(1));
+  /** Já nas mãos do jogador. */
+  const nova = (semente = 1, sorte = 1) => {
+    const e = new Escalada(new Mapa(semente), new Sorteio(sorte));
+    e.assumir();
+    return e;
+  };
+
+  it('na cena do salto não cai galho, e quem assumiu a subida não desce até os lenhadores', () => {
+    const e = new Escalada(new Mapa(1), new Sorteio(1));
+    e.aoAvisar = () => expect.unreachable();
+    for (let t = 0; t < 8; t += PASSO) e.passo(PASSO, { x: 0, y: t < 5 ? 1 : 0, pular: false });
+    e.aoAvisar = () => undefined;
+    e.h = 6;
+    e.assumir();
+    expect(e.h).toBe(COMECO);
+    for (let t = 0; t < 3; t += PASSO) e.passo(PASSO, { x: 0, y: -1, pular: false });
+    expect(e.h).toBe(COMECO);
+  });
 
   it('o galho estala antes de cair e só depois acerta quem não saiu', () => {
     const e = nova();
@@ -441,9 +411,9 @@ describe('escalada', () => {
 
   it.each(SEMENTES)('sempre sobra um lado livre do galho e do toco, na semente %i', semente => {
     let galhos = 0;
-    for (let h0 = CORTE + 1; h0 < TOPO - 6; h0 += 0.35) {
+    for (let h0 = COMECO + 1; h0 < TOPO - 6; h0 += 0.35) {
       for (const a0 of [-0.6, 0, 0.6]) {
-        const e = new Escalada(new Mapa(semente), new Sorteio(semente + Math.round(h0 * 10)));
+        const e = nova(semente, semente + Math.round(h0 * 10));
         for (let t = 0; t < 2 && !e.quedas.length; t += PASSO) {
           [e.h, e.a] = [h0, a0];
           e.passo(PASSO, PARADO);
