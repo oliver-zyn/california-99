@@ -116,7 +116,8 @@ describe('troca de corredor', () => {
       // O que está mesmo na cena, aceso até a raiz, e não o que o roteiro promete.
       let [carros, gente] = [0, 0];
       cena.traverseVisible(o => {
-        if (o.name !== 'figurante' && !(o.name in MEDIDAS)) return;
+        // Os carros do percurso não contam: sem os largados atrás, a rua de lá ficaria vazia.
+        if (o.name !== 'figurante' && o.parent?.name !== 'trânsito de trás') return;
         o.getWorldPosition(v).y += 0.8;
         if (!frustum.containsPoint(v) || v.distanceTo(three.position) > 70) return;
         if (o.name === 'figurante') gente++;
