@@ -181,6 +181,17 @@ describe('abertura e fim do estúdio', () => {
     expect(maior).toBeLessThan(35);
     expect(giro(osso!)).toBeLessThan(12);
   });
+
+  it('a inclinação do fim anda também entre dois passos, para não dar trancos num monitor rápido', async () => {
+    const mudou: number[] = [];
+    await correr('estudio', 1, (_, { fase, personagem }) => {
+      const meio = (alfa: number) => (fase.desenhar(alfa, 0), personagem.osso('coluna')!.quaternion.clone());
+      mudou.push(meio(0.25).angleTo(meio(0.75)));
+      return fase.piloto();
+    });
+    // Nos últimos 4 s a corrida já acabou: sem tempo de desenho, só a inclinação mexe na coluna.
+    expect(mudou.slice(-4 / PASSO).filter(m => m > 1e-4).length).toBeGreaterThan(30);
+  });
 });
 
 describe('luz e paredes das salas', () => {

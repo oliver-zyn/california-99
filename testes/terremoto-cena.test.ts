@@ -5,6 +5,7 @@ import { avancoDaRocha } from '../src/fases/terremoto/chao';
 import { Corredor } from '../src/fases/terremoto/corredor';
 import { TRANSITO_DE_TRAS } from '../src/fases/terremoto/destrocos';
 import { FORMAS } from '../src/fases/terremoto/entulho';
+import { onda, ONDA, ondaEm } from '../src/fases/terremoto/onda';
 import { FIGURANTES } from '../src/fases/terremoto/pedestres';
 import { MEDIDAS, sortearPercurso } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, naReta, noMundo, ruaEm, TRECHOS } from '../src/fases/terremoto/trajeto';
@@ -126,6 +127,25 @@ describe('troca de corredor', () => {
       }
     });
   });
+});
+
+it('o que é parado e o que se move sobem a mesma onda: a conta da placa é igual à do código', () => {
+  const corpo = /float ondaEm\(vec2 p, float tempo, float forca\) \{([\s\S]*)\}/.exec(ONDA)![1]!.replace('float d', 'const d').replaceAll('crista.xy', 'crista');
+  const naPlaca = new Function('p', 'tempo', 'forca', 'crista', 'dot', 'exp', 'sin', corpo) as (...a: unknown[]) => number;
+  const antes = { crista: onda.crista.value.clone(), tempo: onda.tempo.value, forca: onda.forca.value };
+  onda.crista.value.set(0.6, 0.8, 12, 0.9);
+  onda.tempo.value = 3.7;
+  onda.forca.value = 0.8;
+  let maior = 0;
+  for (let x = -20; x < 40; x += 1.7) for (let z = -20; z < 40; z += 1.3) {
+    const daqui = ondaEm(x, z);
+    maior = Math.max(maior, daqui);
+    expect(naPlaca({ x, y: z }, 3.7, 0.8, onda.crista.value, (a: Vector3, b: Vector3) => a.x * b.x + a.y * b.y, Math.exp, Math.sin)).toBeCloseTo(daqui, 9);
+  }
+  expect(maior).toBeGreaterThan(0.8);
+  onda.crista.value.copy(antes.crista);
+  onda.tempo.value = antes.tempo;
+  onda.forca.value = antes.forca;
 });
 
 it('cada entulho cabe na caixa com que ele quica', () => {
