@@ -516,7 +516,7 @@ export default function terremoto(ctx: Contexto): Fase {
       const fachadas = criarFachadas();
       await pausa(0.5);
       const vidro = percurso.perigos.find(p => p.tipo === 'vidro')!;
-      fenda = { s: FENDA - TRECHOS[3]!.de, meia: 0, fase: FASE_DA_FENDA, fundo: 34 };
+      fenda = { s: FENDA - TRECHOS[3]!.de, meia: 0, fase: FASE_DA_FENDA, fundo: 34, pedras: true };
       const tombados: (Tombado & { s: number })[] = [];
       TRECHOS.forEach((t, i) => {
         const g = new Group();
@@ -696,12 +696,12 @@ export default function terremoto(ctx: Contexto): Fase {
       destrocos.desenhar(alfa, dt, rua);
       for (const e of estrelas) {
         e.malha.visible = !e.pega && Math.abs(e.s - s) < 90;
-        e.malha.rotation.y = (desdeOComeco * 2.4) % TAU;
+        e.malha.rotation.y = (comum.tempo.value * 2.4) % TAU;
       }
       doFundo.visible = fenda.meia > 5;
       if (doFundo.visible) {
         doFundo.position.copy(ponto(FENDA + 0.9, momento === 'fenda' ? u : 0, -23));
-        doFundo.rotation.set(-1.1, desdeOComeco * 1.6, 0);
+        doFundo.rotation.set(-1.1, comum.tempo.value * 1.6, 0);
       }
       poeira.atualizar(dt);
       cacos.atualizar(dt);

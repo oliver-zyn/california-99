@@ -74,6 +74,7 @@ it('o clarão fotografa só os quatro e devolve materiais, camadas e alvo como e
   const cena = new Scene().add(...corpos, rocha, explosao);
   const malhas = corpos.map(c => c.children[0] as Mesh);
   const vistos: { alvo: unknown; pintados: boolean; naCamada: number }[] = [];
+  let tinta: Material | null = null;
   let alvo: unknown = 'tela';
   const renderer = {
     shadowMap: { autoUpdate: true },
@@ -82,6 +83,7 @@ it('o clarão fotografa só os quatro e devolve materiais, camadas e alvo como e
     render: (c: Scene, olho: PerspectiveCamera) => {
       let naCamada = 0;
       c.traverse(o => void ((o as Mesh).isMesh && o.layers.test(olho.layers) && naCamada++));
+      tinta = malhas[0]!.material as Material;
       vistos.push({ alvo, naCamada, pintados: malhas.every(m => m.material !== pele) && rocha.material !== daRocha });
     },
   };
@@ -94,6 +96,31 @@ it('o clarão fotografa só os quatro e devolve materiais, camadas e alvo como e
   expect(renderer.shadowMap.autoUpdate).toBe(true);
   expect(malhas.every(m => m.material === pele && m.layers.mask === 1)).toBe(true);
   expect(rocha.material).toBe(daRocha);
-  const tinta = programa(new MeshBasicMaterial(), 'basic').fragmentShader;
-  for (const parte of ['#include <opaque_fragment>', '#include <colorspace_fragment>']) expect(tinta).toContain(parte);
+  // A máscara guarda números: vermelho é o corpo, verde é da cintura para cima, sem conversão de cor no fim.
+  const { vertexShader, fragmentShader } = programa(tinta!, 'basic');
+  expect(vertexShader).toContain('vAltura = (modelMatrix');
+  expect(fragmentShader).toMatch(/outgoingLight = vec3\(1\.0, smoothstep\(0\.72, 1\.32, vAltura\), 0\.0\);\s*#include <opaque_fragment>/);
+  for (const parte of ['tonemapping_fragment', 'colorspace_fragment']) expect(fragmentShader).not.toContain(parte);
+});
+
+it('o clarão fica em volta do cubo, sem cobrir a tela de branco', () => {
+  const explosao = new Explosao({ value: 0 }, new Vector3(), [], new Mesh());
+  const u = explosao.veu.material.uniforms;
+  let maior = 0;
+  for (let i = 0; i <= 100; i++) {
+    explosao.desenhar(i / 100, 0, []);
+    maior = Math.max(maior, u['clarao']!.value as number);
+  }
+  for (let i = 0; i <= 100; i++) {
+    explosao.desenhar(1, i / 50, []);
+    maior = Math.max(maior, u['clarao']!.value as number);
+  }
+  expect(maior).toBeGreaterThan(0.2);
+  expect(maior).toBeLessThan(0.5);
+  // Na tela, o branco vem da máscara dos corpos e o clarão some com a distância ao cubo.
+  const f = explosao.veu.material.fragmentShader;
+  expect(f).toMatch(/float tinge = clarao \* exp\(-dot\(p, p\)/);
+  expect(f.match(/\bclarao\b/g)).toHaveLength(2);
+  expect(u['corpos']!.value).toBeInstanceOf(Texture);
+  explosao.soltar();
 });

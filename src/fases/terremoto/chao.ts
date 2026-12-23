@@ -33,6 +33,8 @@ export const FUNDO_DA_RACHA = 13;
 /** Uma racha de uma rua: meio, meia largura, fase do serrilhado e fundura. */
 export interface Racha extends Buraco {
   fundo: number;
+  /** Há lava no fundo, com pedras boiando. */
+  pedras?: boolean;
 }
 
 const ASFALTO = /* glsl */ `
@@ -420,7 +422,7 @@ export class Chao extends Group {
       const grande = r.fundo > 20;
       const alcance = grande ? 80 : PAREDE + 5;
       const malha = paredes(uniforme, alcance, texturas.pedra, texturas.relevo, grande);
-      const pedras = grande ? boiando(19) : null;
+      const pedras = r.pedras ? boiando(19) : null;
       if (pedras) this.add(pedras);
       const lava = new Mesh(new PlanoDeitado(alcance * 2, 1), texturas.lava(r.fundo));
       const ferro = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });

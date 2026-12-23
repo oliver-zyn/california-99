@@ -2,13 +2,16 @@ import { type Bone, Box3, Frustum, type Material, Matrix4, type Mesh, type Objec
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planoEm } from '../src/fases/terremoto/camera';
 import { avancoDaRocha } from '../src/fases/terremoto/chao';
+import { criarPredios } from '../src/fases/terremoto/cidade';
 import { Corredor } from '../src/fases/terremoto/corredor';
 import { TRANSITO_DE_TRAS } from '../src/fases/terremoto/destrocos';
 import { FORMAS } from '../src/fases/terremoto/entulho';
+import { criarFachadas } from '../src/fases/terremoto/fachadas';
 import { onda, ONDA, ondaEm } from '../src/fases/terremoto/onda';
-import { FIGURANTES } from '../src/fases/terremoto/pedestres';
+import { FIGURANTES, trajetoDe } from '../src/fases/terremoto/pedestres';
+import { plantaDa } from '../src/fases/terremoto/quadras';
 import { MEDIDAS, sortearPercurso } from '../src/fases/terremoto/roteiro';
-import { FENDA, MARGEM, naReta, noMundo, ruaEm, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { FENDA, MARGEM, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { correr, type Partida } from './robo';
 
 afterEach(() => void vi.restoreAllMocks());
@@ -69,6 +72,18 @@ describe('fenda do fim', () => {
     expect(pedras).toBeGreaterThan(0);
   }, 60_000);
 
+  it('a estrela lá embaixo gira também entre dois passos', async () => {
+    const giros: number[] = [];
+    await assistir(3, (_, { fase, cena }) => {
+      const estrela = cena.children.find(o => o.visible && Math.abs(o.position.y + 23) < 0.01);
+      if (!estrela || giros.length > 20) return;
+      const em = (alfa: number) => (fase.desenhar(alfa, 0), estrela.rotation.y);
+      giros.push(em(0.75) - em(0.25));
+    });
+    expect(giros.length).toBeGreaterThan(20);
+    for (const g of giros) expect(g).toBeCloseTo((1.6 * 0.5) / 60, 5);
+  }, 60_000);
+
   it('a parede leva a pintura das camadas até o programa da placa', async () => {
     let parede: Material | null = null;
     await assistir(1, (_, { cena }) => {
@@ -89,19 +104,24 @@ describe('fenda do fim', () => {
 describe('troca de corredor', () => {
   it('a rua atrás de quem entra tem carro e gente no quadro', async () => {
     const [frustum, matriz, v] = [new Frustum(), new Matrix4(), new Vector3()];
-    const { planos, perigos } = sortearPercurso(3);
+    const { planos } = sortearPercurso(3);
     const vistos = new Map<number, { carros: number; gente: number }>();
-    await assistir(3, (quem, { fase, camera }) => {
+    await assistir(3, (quem, { fase, camera, cena }) => {
       const plano = planoEm({ planos } as never, quem.s);
       if (!plano || plano.angulo === 'lado' || ruaEm(quem.s) === 0) return;
       fase.desenhar(1, 1 / 60);
       const { three } = camera;
       three.updateMatrixWorld();
       frustum.setFromProjectionMatrix(matriz.multiplyMatrices(three.projectionMatrix, three.matrixWorldInverse));
-      const noQuadro = ({ x, z }: { x: number; z: number }) => frustum.containsPoint(v.set(x, 0.8, z)) && v.distanceTo(three.position) < 70;
-      const rua = ruaEm(quem.s);
-      const carros = TRANSITO_DE_TRAS.filter(c => noQuadro(naReta(rua, c.d, c.u))).length + perigos.filter(p => p.tipo === 'carro' && noQuadro(noMundo(p.s, p.u))).length;
-      const gente = FIGURANTES.filter(f => noQuadro(naReta(rua, f.d, f.u))).length;
+      // O que está mesmo na cena, aceso até a raiz, e não o que o roteiro promete.
+      let [carros, gente] = [0, 0];
+      cena.traverseVisible(o => {
+        if (o.name !== 'figurante' && !(o.name in MEDIDAS)) return;
+        o.getWorldPosition(v).y += 0.8;
+        if (!frustum.containsPoint(v) || v.distanceTo(three.position) > 70) return;
+        if (o.name === 'figurante') gente++;
+        else carros++;
+      });
       const antes = vistos.get(plano.de) ?? { carros: 0, gente: 0 };
       vistos.set(plano.de, { carros: Math.max(antes.carros, carros), gente: Math.max(antes.gente, gente) });
     });
@@ -111,6 +131,23 @@ describe('troca de corredor', () => {
       expect(gente, `gente no plano de ${de.toFixed(0)}`).toBeGreaterThanOrEqual(3);
     }
   }, 60_000);
+
+  it('quem corre lá atrás não atravessa carro nem parede, por mais que o jogador demore', () => {
+    for (const f of FIGURANTES) {
+      for (let t = 0; t < 60; t += 0.1) {
+        const { d, u } = trajetoDe(f, t);
+        // Fora do cruzamento, por onde o jogador chega, e longe das fachadas.
+        expect(d).toBeLessThan(-PAREDE * 2);
+        expect(Math.abs(u)).toBeLessThan(MARGEM);
+        for (const c of TRANSITO_DE_TRAS) {
+          const { hs, hu } = MEDIDAS[c.modelo];
+          const [dd, du] = [d - c.d, u - c.u];
+          const [ao, de] = [dd * Math.cos(c.giro) + du * Math.sin(c.giro), du * Math.cos(c.giro) - dd * Math.sin(c.giro)];
+          expect(Math.abs(ao) > hs + 0.3 || Math.abs(de) > hu + 0.3, `${c.modelo} em ${c.d}, t ${t.toFixed(1)}`).toBe(true);
+        }
+      }
+    }
+  });
 
   it('os carros largados atrás da esquina ficam fora do caminho de quem corre', () => {
     TRECHOS.forEach((t, rua) => {
@@ -127,6 +164,24 @@ describe('troca de corredor', () => {
       }
     });
   });
+});
+
+it('a torre do fim da rua fecha a vista sem brilhar em branco', () => {
+  let maior = 0;
+  let pontos = 0;
+  for (const m of criarPredios(3, criarFachadas(), 3, null).children as Mesh[]) {
+    const { position: p, color: c } = m.geometry.attributes;
+    const quadra = plantaDa(3).quadras.filter(q => q.fecho === 'marco');
+    for (let i = 0; c && i < p!.count; i++) {
+      const [d, u] = [p!.getZ(i), -p!.getX(i)];
+      if (!quadra.some(q => d >= q.d0 - 0.1 && d <= q.d1 + 0.1 && u >= q.u0 - 0.1 && u <= q.u1 + 0.1)) continue;
+      pontos++;
+      maior = Math.max(maior, c.getX(i), c.getY(i), c.getZ(i));
+    }
+  }
+  expect(pontos).toBeGreaterThan(0);
+  // Na sombra a tinta passa um pouco de 1 para compensar; mais que isso é a torre branca de antes.
+  expect(maior).toBeLessThan(1.8);
 });
 
 it('o que é parado e o que se move sobem a mesma onda: a conta da placa é igual à do código', () => {

@@ -158,6 +158,7 @@ export class Destrocos extends Group {
   #atras(rua: number): void {
     const s = new Sorteio(rua * 29 + 5);
     const g = new Group();
+    g.name = 'trânsito de trás';
     const { de } = TRECHOS[rua]!;
     const parados: Object3D[] = [];
     for (const { modelo, d, u, giro, cor } of TRANSITO_DE_TRAS) {

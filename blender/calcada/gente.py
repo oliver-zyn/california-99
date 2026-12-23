@@ -559,7 +559,7 @@ def cozinheiro():
     return [pc.pele(c, pc.mostra(c, 1.80), pc.rosto("#d9a284", "#241510", .06, .3, extras=[bigode])), pc.olhos(c, "#3a2618"),
             pc.solta_no_corpo(c, pano, "dolma", pc.tronco(c, 1.88, 0, -.005), q - .12, .024, dolma, marca=FIXO, dobra=.011, liso=14), pano,
             pc.calcados(c, "#17161a", liso=True), pc.cabelo(c, "raspado", FIXO, "#241510"), pc.solta("toque", [toque], "cabeca", "#f6f5f1", aspereza=.9),
-            pc.saia(c, q + .10, q - .34, (.26, .25), lambda c, mp: pc.tecido(mp, .05, "#ecebe6"), marca=FIXO, folga=.03, res=(256, 128)),
+            pc.saia(c, q + .10, q - .34, (.26, .25), lambda c, mp: pc.tecido(mp, .05, "#ecebe6"), marca=FIXO, folga=.03, res=(256, 128), calca=pano),
             pc.solta("lenco", [pc.torno([(.066, -.02), (.088, -.012), (.090, .012), (.070, .022)], 18, (0, ombro + .062, c.jt["neck"][2] + .006))], "pescoco", "#c2262a", aspereza=.8)]
 
 
