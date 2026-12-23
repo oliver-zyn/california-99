@@ -83,7 +83,7 @@ export class Perseguidora {
     rumo: number,
     vista: Vista,
     {
-      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto, base, encolhe = Infinity, gira = 1,
+      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto, base, encolhe = 1e6, gira = 1,
     }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number; base?: number; encolhe?: number; gira?: number },
     dt: number,
   ): void {
