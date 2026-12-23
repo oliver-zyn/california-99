@@ -878,7 +878,8 @@ export default function flores(ctx: Contexto): Fase {
       v.set(visto.x, Math.max(0, visto.y), visto.z);
       if (chao) v.addScaledVector(w.set(Math.sin(rumoVisto), 0, Math.cos(rumoVisto)), 12);
       sol.seguir(v);
-      campo.atualizar(camera.three, dt);
+      campo.atualizar(camera.three, dt, nevoa.far);
+      floresta.podar(camera.three, sol);
     },
 
     encerrar() {

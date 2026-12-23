@@ -1,11 +1,12 @@
-import { InstancedMesh, type Material, Matrix4, Mesh, type MeshPhongMaterial, PointLight, Quaternion, ShaderLib, Vector2, Vector3 } from 'three';
+import { InstancedMesh, type Material, Matrix4, Mesh, type MeshPhongMaterial, type Object3D, PerspectiveCamera, PointLight, Quaternion, ShaderLib, Vector2, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { Campo } from '../src/fases/flores/campo';
 import { DIRIGIVEL, livre, PLANOS, sortearCeu, TOPO } from '../src/fases/flores/ceu';
-import { caminho, FIM, LIMITES, SOSSEGO, sortearMata } from '../src/fases/flores/mata';
+import { caminho, FIM, Floresta, LIMITES, SOSSEGO, sortearMata } from '../src/fases/flores/mata';
 import { Petalas } from '../src/fases/flores/petalas';
-import { criarCanteiro, pontoDaPetala, pontoDaSolta } from '../src/fases/flores/planta';
+import { criarCanteiro, type Detalhe, pontoDaPetala, pontoDaSolta } from '../src/fases/flores/planta';
 import { PASSO } from '../src/motor/laco';
+import { Sol } from '../src/motor/luz';
 import type { Radar } from '../src/motor/painel/instrumentos';
 import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
@@ -340,10 +341,106 @@ it('a pétala caída é curva e afina na ponta', () => {
   expect(pontoDaSolta(1, 1.2, 1, 1).p[2]).toBeLessThan(pontoDaSolta(1, 1.2, 0, 1).p[2] - 0.5);
 });
 
-it('o canteiro não passa dos triângulos que a placa aguenta', () => {
-  [124_000, 16_500, 4_400].forEach((limite, detalhe) => {
-    for (const semente of [1, 2]) expect(criarCanteiro(semente, 4, detalhe as 0 | 1 | 2).index!.count / 3).toBeLessThan(limite);
+it('cada nível do canteiro cabe nos triângulos que a placa aguenta', () => {
+  [111_000, 21_500, 7_500, 4_400, 2_200, 850, 500].forEach((limite, detalhe) => {
+    for (const semente of [1, 2]) expect(criarCanteiro(semente, 4, detalhe as Detalhe).index!.count / 3, `nível ${detalhe}`).toBeLessThan(limite);
   });
+});
+
+it('os níveis têm as mesmas flores, no mesmo lugar', () => {
+  /** Miolo de cada flor em pé: três casas bastam para achar a mesma. */
+  const flores = (detalhe: Detalhe) => {
+    const { array } = criarCanteiro(1, 4, detalhe).getAttribute('centro');
+    const miolos = new Set<string>();
+    // A pétala caída também abre do meio, mas mora perto do chão e some de longe.
+    for (let i = 0; i < array.length; i += 4) if (array[i + 3]) miolos.add([array[i], array[i + 1], array[i + 2]].map(n => n!.toFixed(3)).join());
+    return miolos;
+  };
+  const [perto, longe] = [flores(0), flores(6)];
+  expect(longe.size).toBeGreaterThan(130);
+  for (const detalhe of [1, 2, 3, 4, 5, 6] as const) for (const f of longe) expect(flores(detalhe).has(f) && perto.has(f)).toBe(true);
+});
+
+it('os quatro quartos somam o canteiro inteiro', () => {
+  for (const detalhe of [0, 1] as const) {
+    const partes = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(q => criarCanteiro(2, 4, detalhe, q as [number, number]).index!.count);
+    expect(partes.reduce((a, b) => a + b)).toBe(criarCanteiro(2, 4, detalhe).index!.count);
+  }
+});
+
+/** Triângulos que uma malha manda desenhar, somando as cópias. */
+const triangulos = (malhas: InstancedMesh[]) => malhas.reduce((soma, m) => soma + (m.count * m.geometry.index!.count) / 3, 0);
+const malhasDe = (o: Object3D | undefined) => (o?.visible ? o.children.filter(m => m instanceof InstancedMesh) : []) as InstancedMesh[];
+
+it.each([1, 2, 3, 4, 5, 6])('o campo e a mata nunca passam de 1,87 milhão de triângulos por quadro, na semente %i', async semente => {
+  let pior = 0;
+  const { fim } = await correr('flores', semente, (passo, { fase, cena }) => {
+    if (passo % 6 === 0) {
+      fase.desenhar(1, 6 * PASSO);
+      pior = Math.max(pior, triangulos([Campo, Floresta].flatMap(tipo => malhasDe(cena.children.find(o => o instanceof tipo)))));
+    }
+    return fase.piloto();
+  });
+  expect(fim).toBe('concluir');
+  expect(pior).toBeGreaterThan(1e6);
+  // O corpo, o céu e o painel completam o quadro: o teto dele é de dois milhões.
+  expect(pior).toBeLessThan(1.87e6);
+}, 60_000);
+
+it('a mata só deixa de desenhar o pé que não aparece nem faz sombra na imagem', () => {
+  const mata = sortearMata(3);
+  const floresta = new Floresta(mata, { value: new Vector3() });
+  floresta.nascer(0, 0);
+  floresta.andar(9);
+  const sol = new Sol({ direcao: new Vector3(0.35, 0.85, 0.35), sombra: 46 });
+  const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 4000);
+  const m = new Matrix4();
+  for (const [x, z, giro, y] of [[0, 0, 0, 1.4], [3, 40, 0.8, 1.2], [-4, 80, 3, 3], [2, 120, -1.7, 0.6]] as const) {
+    camera.position.set(x, y, z);
+    camera.lookAt(x + Math.sin(giro), y + 0.1, z + Math.cos(giro));
+    sol.seguir(new Vector3(x + Math.sin(giro) * 12, 0, z + Math.cos(giro) * 12));
+    floresta.podar(camera, sol);
+    const malhas = malhasDe(floresta).filter(o => o.geometry.hasAttribute('nasce'));
+    const lugares = (sombra: boolean) => new Set(malhas.filter(o => o.castShadow === sombra).flatMap(o => Array.from({ length: o.count }, (_, i) => (o.getMatrixAt(i, m), `${m.elements[12]!.toFixed(2)} ${m.elements[14]!.toFixed(2)}`))));
+    const [naTela, naSombra] = [lugares(false), lugares(true)];
+    const cabe = (p: Vector3) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1;
+    let vistos = 0;
+    for (const a of mata.arvores) {
+      if (a.broto) continue;
+      const nome = `${Math.fround(a.x).toFixed(2)} ${Math.fround(a.z).toFixed(2)}`;
+      const inteiras = malhas.filter(o => o.castShadow)[a.forma]!.geometry.getAttribute('position');
+      m.compose(new Vector3(a.x, 0, a.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), a.giro), new Vector3().setScalar(a.escala));
+      let [aparece, escurece] = [false, false];
+      for (let i = 0; i < inteiras.count; i += 3) {
+        const p = new Vector3().fromBufferAttribute(inteiras, i).applyMatrix4(m);
+        aparece ||= cabe(p.clone().project(camera));
+        const chao = p.clone().addScaledVector(sol.direcao, -p.y / sol.direcao.y);
+        escurece ||= cabe(p.clone().project(sol.shadow.camera)) && cabe(chao.project(camera));
+      }
+      if (aparece) expect(naTela.has(nome), nome).toBe(true);
+      if (escurece) expect(naSombra.has(nome), nome).toBe(true);
+      vistos += +aparece;
+    }
+    expect(vistos).toBeGreaterThan(5);
+    // Antes iam todos, na imagem e na sombra.
+    expect(naTela.size).toBeLessThan(mata.arvores.length * 0.7);
+    expect(naSombra.size).toBeLessThan(120);
+  }
+}, 30_000);
+
+it('na mata o campo acaba onde a névoa fecha', () => {
+  const campo = new Campo();
+  const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 4000);
+  camera.position.set(0, 1.4, 0);
+  camera.lookAt(0, 1.4, 10);
+  const m = new Matrix4();
+  const maisLonge = (nevoa?: number) => {
+    campo.atualizar(camera, 0, nevoa);
+    return Math.max(...malhasDe(campo).flatMap(o => Array.from({ length: o.count }, (_, i) => (o.getMatrixAt(i, m), m.elements[14]!))));
+  };
+  expect(maisLonge()).toBeGreaterThanOrEqual(108);
+  expect(maisLonge(74)).toBeGreaterThanOrEqual(74);
+  expect(maisLonge(74)).toBeLessThanOrEqual(78);
 });
 
 it('todo trecho do three.js que o campo troca foi trocado de verdade', () => {
