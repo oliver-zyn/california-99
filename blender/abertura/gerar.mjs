@@ -1,13 +1,15 @@
 // Versões leves, para a subida da abertura, do que as fases já têm: a primeira tela não pode passar de 5 MB.
-// Rodar: node blender/abertura/gerar.mjs [caminho do ffmpeg]
+// Rodar: node blender/abertura/gerar.mjs [caminho do ffmpeg] [caminho do blender]
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Glb } from '../personagens/leitor.mjs'
 
 const MODELOS = fileURLToPath(new URL('../../public/modelos/', import.meta.url))
 const SAIDA = `${MODELOS}abertura/`
-const ffmpeg = process.argv[2] ?? 'ffmpeg'
+const [ffmpeg = 'ffmpeg', blender = 'blender'] = process.argv.slice(2)
 mkdirSync(SAIDA, { recursive: true })
 
 for (const [nome, lado, qualidade] of [['musgo', 640, 62], ['terra', 512, 60], ['pedra', 320, 60]]) {
@@ -16,12 +18,14 @@ for (const [nome, lado, qualidade] of [['musgo', 640, 62], ['terra', 512, 60], [
 }
 
 // Carros vistos de cima: sem o que olha para baixo, com a posição em milímetros inteiros.
-// De cada um: lugar dos dois eixos, raio da roda e distância entre as rodas, como em blender/carro/transito.py.
-const TIPOS = {
-  sedan: [[-1.42, 1.42], 0.33, 1.54], cupe: [[-1.36, 1.38], 0.33, 1.54], compacto: [[-1.18, 1.18], 0.31, 1.34],
-  perua: [[-1.46, 1.45], 0.33, 1.54], picape: [[-1.5, 1.5], 0.37, 1.6], policia: [[-1.42, 1.42], 0.33, 1.54],
-}
-const g = new Glb(`${MODELOS}carro/transito.glb`)
+const transito = new Glb(`${MODELOS}carro/transito.glb`)
+// O conversível só existe na abertura, e sai do Blender na hora.
+const pasta = mkdtempSync(join(tmpdir(), 'abertura-'))
+execFileSync(blender, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', fileURLToPath(new URL('conversivel.py', import.meta.url)), '--', join(pasta, 'c.glb')], { stdio: ['ignore', 'ignore', 'inherit'] })
+const conversivel = new Glb(join(pasta, 'c.glb'))
+rmSync(pasta, { recursive: true })
+const materiais = transito.json.materials
+const TIPOS = [...['sedan', 'cupe', 'compacto', 'perua', 'picape', 'policia'].map(tipo => [tipo, transito]), ['conversivel', conversivel]]
 const pedacos = []
 let tamanho = 0
 const acessores = []
@@ -35,7 +39,8 @@ const guardar = (dados, extra, vista = {}) => {
   return acessores.length - 1
 }
 const malhas = []
-for (const [tipo, [eixos, raio, bitola]] of Object.entries(TIPOS)) {
+for (const [tipo, g] of TIPOS) {
+  const { eixos, raio, bitola } = g.json.nodes[g.indice[`${tipo}_pintura`]].extras
   for (const parte of ['detalhe', 'pintura']) {
     const { attributes, indices, material } = g.json.meshes[g.nos[g.indice[`${tipo}_${parte}`]].mesh].primitives[0]
     const [v, n, lista] = [g.ler(attributes.POSITION), g.ler(attributes.NORMAL), g.ler(indices)]
@@ -97,14 +102,14 @@ for (const [tipo, [eixos, raio, bitola]] of Object.entries(TIPOS)) {
     if (cor) atributos.COLOR_0 = guardar(tinta, { componentType: 5121, normalized: true, count: quantos, type: 'VEC3' }, { byteStride: 4, target: 34962 })
     malhas.push({
       name: `${tipo}_${parte}`,
-      primitives: [{ attributes: atributos, indices: guardar(new Uint16Array(ids), { componentType: 5123, count: ids.length, type: 'SCALAR' }, { target: 34963 }), material }],
+      primitives: [{ attributes: atributos, indices: guardar(new Uint16Array(ids), { componentType: 5123, count: ids.length, type: 'SCALAR' }, { target: 34963 }), material: materiais.findIndex(m => m.name === g.json.materials[material].name) }],
     })
   }
 }
 const nos = malhas.map((m, i) => ({ name: m.name, mesh: i }))
 const json = JSON.stringify({
   asset: { version: '2.0' }, extensionsUsed: ['KHR_mesh_quantization'], extensionsRequired: ['KHR_mesh_quantization'],
-  scene: 0, scenes: [{ nodes: nos.map((_, i) => i) }], nodes: nos, meshes: malhas, materials: g.json.materials,
+  scene: 0, scenes: [{ nodes: nos.map((_, i) => i) }], nodes: nos, meshes: malhas, materials: materiais,
   accessors: acessores, bufferViews: vistas, buffers: [{ byteLength: tamanho }],
 })
 const texto = Buffer.from(json + ' '.repeat((4 - (Buffer.byteLength(json) % 4)) % 4))
