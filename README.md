@@ -16,7 +16,7 @@ Projeto pessoal de fã, não oficial, sem vínculo com artistas, gravadora ou es
 - O recorde e a última fase ficam guardados no navegador. Com uma partida guardada, o título oferece `CONTINUE` e `NEW GAME`.
 - Câmera atrás do personagem, que você gira com o mouse ou o analógico, e cenas curtas que dá para pular.
 - Na pausa: volumes, tela 4:3, sensibilidade da câmera e a lista de comandos.
-- Música em segundo plano: um arquivo seu, que fica guardado só no seu navegador, ou, sem arquivo, o player do YouTube. O jogo não traz música.
+- Música em segundo plano: um arquivo seu, escolhido na pausa e guardado só no seu navegador, ou, sem arquivo, o player do YouTube. O jogo não traz música.
 
 ## Controles
 

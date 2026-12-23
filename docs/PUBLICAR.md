@@ -22,13 +22,11 @@ A configuração fica em `sws.toml`, dentro da imagem:
 - o resto (`index.html`, `modelos/`, as imagens) é conferido a cada visita (`no-cache`) e volta como 304 quando não mudou;
 - a compressão fica com o proxy na frente.
 
-O servidor compara só a data do arquivo (`Last-Modified`). Por isso, para desfazer uma versão ruim para quem já a abriu, reverta o commit na `main`: a imagem nova tem arquivos com data nova. Voltar a imagem antiga deixa essas pessoas com os arquivos de nome fixo que já têm.
-
 ## Deploy automático
 
 Dois workflows em `.github/workflows/`:
 
-- **`ci.yml`:** tipos, conferência dos modelos, build, testes e o jogo no Chrome. Roda em cada pull request e é chamado pelo deploy (`workflow_call`).
+- **`ci.yml`:** tipos, conferência dos modelos, build, testes e o jogo no Chrome. Um dos jobs monta a imagem e confere o 404, o 304, o cache e os tipos. Roda em cada pull request e é chamado pelo deploy (`workflow_call`).
 - **`deploy.yml`:** roda a cada push na `main` (ou pelo `workflow_dispatch`, só na `main`), um de cada vez:
   1. `test`: o `ci.yml`;
   2. `build`: publica `ghcr.io/oliver-zyn/california-99:sha-<7 caracteres do commit>` e `:latest`;
@@ -36,4 +34,8 @@ Dois workflows em `.github/workflows/`:
 
 Os segredos do ambiente `producao` são `DEPLOY_HOST`, `DEPLOY_SSH_KEY` (a chave privada só deste app) e `DEPLOY_KNOWN_HOSTS` (a linha da chave do servidor). O pacote no GHCR precisa ser público.
 
-**Voltar uma versão.** No servidor, faça o deploy da tag anterior (`sha-…`): as tags ficam no GHCR.
+## Voltar uma versão
+
+Reverta o commit na `main`. O deploy monta uma imagem nova, com arquivos de data nova, e todo navegador os busca de novo.
+
+Fazer no servidor o deploy de uma tag anterior (`sha-…`, no GHCR) é só para emergência. O servidor compara apenas a data do arquivo (`Last-Modified`) e responde 304 a quem tem uma data mais nova: quem abriu a versão ruim continua com o `index.html` dela, que pede arquivos que a imagem antiga não tem. Para essas pessoas, fases ou o jogo inteiro deixam de carregar até sair uma imagem nova.
