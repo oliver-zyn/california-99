@@ -62,11 +62,6 @@ export class Cacador {
     this.posicao.set(fundo.centro(z) + 14, NIVEL, z);
   }
 
-  /** Nenhum ataque pelos próximos segundos: dá para a câmera sair de trás do jogador. */
-  get calmo(): boolean {
-    return this.estado === 'longe' || (this.estado === 'ronda' && this.#descanso > 1.6);
-  }
-
   get focinho(): Vector3 {
     return this.frente(ponta).multiplyScalar(FOCINHO).add(this.posicao);
   }
@@ -106,15 +101,19 @@ export class Cacador {
         this.#descanso -= dt;
         this.#volta += dt * 0.7 * this.#sentido;
         if (Math.abs(this.#volta) > 1) this.#sentido = this.#volta > 0 ? -1 : 1;
-        const a = jogador.rumo + limitar(this.#volta, -1.1, 1.1) * 0.9;
-        alvo.set(j.x + Math.sin(a) * 13.5, j.y + 1.8 + Math.sin(this.tempo * 0.9) * 1.4, j.z + Math.cos(a) * 13.5);
+        // Sempre onde a câmera, às costas do jogador, o alcança.
+        const a = jogador.rumo + limitar(this.#volta, -1.1, 1.1) * 0.6;
+        const sobe = Math.sin(jogador.subida * 0.75) * 13.5 + 1.2 + Math.sin(this.tempo * 0.9);
+        alvo.set(j.x + Math.sin(a) * 13.5, j.y + sobe, j.z + Math.cos(a) * 13.5);
         const longe = this.posicao.distanceTo(alvo);
         const ultimo = j.z > ULTIMO;
         rapidez = limitar(4 + longe * 0.75, 5, ultimo ? 15 : 12);
         if (ultimo) agilidade = 2.8;
-        const naFrente = Math.abs(giroCurto(jogador.rumo, Math.atan2(this.posicao.x - j.x, this.posicao.z - j.z)));
+        const deLado = Math.abs(giroCurto(jogador.rumo, Math.atan2(this.posicao.x - j.x, this.posicao.z - j.z)));
         const d = this.posicao.distanceTo(j);
-        if (this.#descanso < 0 && ((naFrente < 0.75 && d > 11 && d < 18) || this.#descanso < (ultimo ? -2.2 : -7))) {
+        // Só investe de onde é visto parando e abrindo a boca.
+        const naFrente = deLado < 0.6 && Math.abs(Math.asin(limitar((this.posicao.y - j.y) / d, -1, 1)) - jogador.subida * 0.75) < 0.36;
+        if (this.#descanso < 0 && ((naFrente && d > 11 && d < 18) || (deLado < 0.7 && this.#descanso < (ultimo ? -2.2 : -7)) || this.#descanso < -14)) {
           this.#mudar('anuncio');
           this.aoAnunciar();
         }

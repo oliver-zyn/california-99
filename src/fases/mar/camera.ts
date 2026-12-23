@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { aproximar, giroCurto, limitar } from '../../motor/contas';
 import type { CameraJogo } from '../../motor/camera';
-import { BAIA, FLORESTA, type Fundo, NAUFRAGIO } from './fundo';
+import type { LimitesDoOlhar, Olhar } from '../../motor/olhar';
+import type { Fundo } from './fundo';
 
 export interface Vista {
   /** Ângulo em volta do jogador, a partir das costas. */
@@ -28,6 +29,18 @@ const PERTO_DEMAIS = 0.12;
 const LONGE_DA_PERNA = 0.85;
 /** Radianos para cada lado em que a câmera procura a pedra que vem. */
 const ESPIA = 0.35;
+/** Radianos que ela sai das costas dele para contornar a pedra. */
+const CONTORNO = 0.5;
+
+const GRAU = Math.PI / 180;
+/** Dentro d'água: menos que a pé, porque o corpo já vira para todo lado. */
+export const OLHAR_NO_NADO: LimitesDoOlhar = { lado: 60 * GRAU, cima: 14 * GRAU, baixo: 22 * GRAU };
+/** Na onda a parede fecha um lado e a espuma o outro. */
+export const OLHAR_NA_ONDA: LimitesDoOlhar = { lado: 26 * GRAU, cima: 6 * GRAU, baixo: 12 * GRAU };
+/** Somados a curva do corpo, a pedra e o olhar: abaixo de 90°, direita é sempre a direita da tela. */
+const MAIOR_GIRO = 74 * GRAU;
+/** Metros que podem faltar no lugar para onde o jogador gira a lente, até ela ter de girar menos. */
+const APERTO_NO_GIRO = 1.1;
 
 /** Câmera que nada atrás do jogador. Encurta a distância quando há pedra no caminho. */
 export class Mergulhadora {
@@ -45,8 +58,15 @@ export class Mergulhadora {
   readonly #olhar = new Vector3();
   /** Quanto a lente já saiu do caminho do tubarão. */
   readonly #desvio = new Vector3();
+  /** Radianos que o jogador girou, sem passar para a frente dele. */
+  #giro = 0;
+  /** Quanto do olhar do jogador cabe entre as pedras, de 0 a 1. */
+  #cabe = 1;
 
-  constructor(private readonly fundo: Fundo) {}
+  constructor(
+    private readonly fundo: Fundo,
+    private readonly olhar?: Olhar,
+  ) {}
 
   /** O próximo `mirar` já começa em `vista`, sem deslizar até ela. */
   cortar(rumo: number, subida = 0, vista?: Vista): void {
@@ -56,7 +76,8 @@ export class Mergulhadora {
     this.#subida = subida;
     this.#rolagem = 0;
     this.#folga = 1;
-    this.#aperto = this.#contorno = 0;
+    this.#aperto = this.#contorno = this.#giro = 0;
+    this.#cabe = 1;
   }
 
   /** Onde a lente ficaria se nada atrapalhasse, `mais` radianos além da vista pedida. */
@@ -65,8 +86,27 @@ export class Mergulhadora {
     const a = this.#rumo + Math.PI + v.volta + mais;
     const plano = Math.cos(this.#subida * 0.8) * v.distancia;
     p.set(alvo.x + Math.sin(a) * plano, alvo.y + v.altura - Math.sin(this.#subida * 0.8) * v.distancia, alvo.z + Math.cos(a) * plano);
+    if (this.olhar && this.#cabe > 0) {
+      this.olhar.aplicar(girada.copy(p), alvo, alvo, this.#giro);
+      p.lerp(girada, this.#cabe);
+    }
     p.y = Math.min(p.y, MAIS_ALTO);
     return p;
+  }
+
+  /** O olhar do jogador, menos o que poria a lente na pedra ou de frente para ele. */
+  #girar(alvo: Vector3, rumo: number, dt: number): void {
+    const ja = giroCurto(rumo, this.#rumo) + this.#vista.volta + this.#contorno;
+    const pedido = limitar(this.olhar?.volta ?? 0, Math.min(0, -MAIOR_GIRO - ja), Math.max(0, MAIOR_GIRO - ja));
+    this.#giro = pedido;
+    const foi = this.#cabe;
+    let cabe = 1;
+    for (; cabe > 0 && (pedido || this.olhar?.altura); cabe -= 0.25) {
+      this.#cabe = cabe;
+      const p = this.#lugar(this.#contorno, alvo, prova);
+      if (this.fundo.alcance(alvo, p, RAIO_DA_LENTE) * p.distanceTo(alvo) > this.#vista.distancia - APERTO_NO_GIRO) break;
+    }
+    this.#cabe = aproximar(foi, cabe, cabe < foi ? 7 : 2.2, dt);
   }
 
   /** Quanto estaria livre se a lente estivesse `mais` radianos ao lado. Na fenda a parede é sempre rente: não conta. */
@@ -81,7 +121,7 @@ export class Mergulhadora {
     const cabe = (mais: number) => this.fundo.alcance(alvo, this.#lugar(mais, alvo, prova), RAIO_DA_LENTE + 0.3);
     let [melhor, quanto] = [0, cabe(0)];
     if (quanto > 0.95) return 0;
-    for (const mais of this.#contorno < 0 ? [-0.6, 0.6, -1.2, 1.2] : [0.6, -0.6, 1.2, -1.2]) {
+    for (const mais of this.#contorno < 0 ? [-CONTORNO, CONTORNO] : [CONTORNO, -CONTORNO]) {
       const k = cabe(mais);
       if (k > quanto + 0.15) [melhor, quanto] = [mais, k];
     }
@@ -91,11 +131,12 @@ export class Mergulhadora {
   mirar(camera: CameraJogo, alvo: Vector3, rumo: number, subida: number, rolagem: number, vista: Vista, dt: number, tubarao?: Eixo): void {
     const v = this.#vista;
     for (const k of Object.keys(v) as (keyof Vista)[]) v[k] = aproximar(v[k], vista[k] ?? 0, 2.2, dt);
-    this.#rumo += giroCurto(this.#rumo, rumo) * (1 - Math.exp(-3.4 * dt));
+    this.#rumo += giroCurto(this.#rumo, rumo) * (1 - Math.exp(-5 * dt));
     this.#subida = aproximar(this.#subida, subida, 3, dt);
     this.#rolagem = aproximar(this.#rolagem, rolagem, 4, dt);
 
-    this.#contorno = aproximar(this.#contorno, this.#desviar(alvo), 3.5, dt);
+    this.#contorno = aproximar(this.#contorno, this.#desviar(alvo), 2.2, dt);
+    this.#girar(alvo, rumo, dt);
     const p = this.#lugar(this.#contorno, alvo, this.posicao);
     // Encurta antes de a pedra ao lado entrar na frente, estica devagar: nunca a atravessa nem fica pulando.
     const livre = this.fundo.alcance(alvo, p, RAIO_DA_LENTE);
@@ -131,8 +172,10 @@ export class Mergulhadora {
       p.lerpVectors(alvo, p, this.fundo.alcance(alvo, p, RAIO_DA_LENTE));
     }
 
-    // `perna` aponta para trás: o contrário dela é o peito.
-    this.#olhar.copy(alvo).addScaledVector(perna, -v.adiante);
+    // Girada, mirar longe à frente o tiraria do quadro.
+    const adiante = v.adiante * Math.cos(this.#giro * this.#cabe * 1.3);
+    const plano = Math.cos(this.#subida);
+    this.#olhar.copy(alvo).add(perna.set(Math.sin(rumo) * plano, Math.sin(this.#subida), Math.cos(rumo) * plano).multiplyScalar(adiante));
     const [dx, dz] = [alvo.x - p.x, alvo.z - p.z];
     const d = Math.hypot(dx, dz) || 1;
     // De muito perto, o mesmo desvio viraria a câmera de lado.
@@ -146,82 +189,4 @@ export class Mergulhadora {
 const sai = new Vector3();
 const perna = new Vector3();
 const prova = new Vector3();
-
-export interface Plano extends Vista {
-  /** Só começa entre `de` e `ate`, em metros de percurso. */
-  de: number;
-  ate: number;
-  dura: number;
-  rolagem: number;
-}
-
-/**
- * Planos curtos do mergulho, como os do clipe. Só entram com o tubarão longe; se ele se mexer, a câmera volta para as
- * costas na hora.
- */
-export const PLANOS: readonly Plano[] = [
-  // Rente ao chão da fenda, olhando para cima: ele é a silhueta contra a fresta.
-  { de: 27, ate: 38, dura: 2.2, volta: 0.32, distancia: 1.7, altura: -0.62, desvio: 0.25, campo: 64, rolagem: -0.12 },
-  // Saiu para o azul: por cima, com a tela virada até o corpo ficar na horizontal.
-  { de: BAIA + 9, ate: BAIA + 18, dura: 2.1, volta: 0.2, distancia: 1.75, altura: 0.75, desvio: 0.1, campo: 66, rolagem: 1.25 },
-  // De frente, com a fenda ficando para trás.
-  { de: BAIA + 28, ate: BAIA + 42, dura: 1.7, volta: 2.75, distancia: 2, altura: -0.1, desvio: 0.25, campo: 58, rolagem: -0.35 },
-  // De lado, em diagonal.
-  { de: BAIA + 48, ate: BAIA + 62, dura: 1.8, volta: 1.35, distancia: 1.8, altura: 0.25, desvio: 0, campo: 62, rolagem: 0.6 },
-  // No naufrágio, do chão, com ele chegando.
-  { de: NAUFRAGIO + 8, ate: NAUFRAGIO + 24, dura: 1.8, volta: 2.35, distancia: 2.1, altura: -0.55, desvio: 0.25, campo: 58, rolagem: 0.16 },
-  // Quase de cima, contra o fundo rasgado.
-  { de: NAUFRAGIO + 28, ate: FLORESTA + 6, dura: 1.8, volta: 0.9, distancia: 1.65, altura: 1.15, desvio: 0.1, campo: 62, rolagem: -0.5 },
-];
-
-/** Escolhe o plano do mergulho e traduz o comando lateral, que segue a câmera. */
-export class Diretor {
-  plano: Plano | null = null;
-  #tempo = 0;
-  #feitos = 0;
-  #sinal: 1 | -1 = 1;
-  /** Direção que estava apertada quando a câmera virou: continua valendo até soltar. */
-  #presa = 0;
-
-  /** Devolve `true` no passo em que a câmera corta. `livre`: não há perigo nem pedra logo à frente. */
-  passo(dt: number, z: number, livre: boolean): boolean {
-    this.#tempo += dt;
-    if (this.plano) {
-      if (livre && this.#tempo < this.plano.dura) return false;
-      this.plano = null;
-      return true;
-    }
-    while (this.#feitos < PLANOS.length && PLANOS[this.#feitos]!.ate < z) this.#feitos++;
-    const p = PLANOS[this.#feitos];
-    if (!p || z < p.de || !livre) return false;
-    this.#feitos++;
-    this.plano = p;
-    this.#tempo = 0;
-    return true;
-  }
-
-  /** Volta para as costas: tombo, carona, recomeço. */
-  parar(): void {
-    this.plano = null;
-  }
-
-  /** De frente para a lente, direita e esquerda trocam. Quem já vinha apertando não vira de repente no corte. */
-  lateral(x: number): number {
-    this.#sinal = this.#sinalPara(x);
-    this.#presa = sentido(x);
-    return x * this.#sinal;
-  }
-
-  /** O comando que resulta em `x` no mundo, para o piloto. Se nenhum serve, é preciso soltar antes. */
-  comando(x: number): number {
-    return [x, -x].find(c => c * this.#sinalPara(c) === x) ?? 0;
-  }
-
-  #sinalPara(x: number): 1 | -1 {
-    const quer = this.plano && Math.cos(this.plano.volta) < -0.3 ? -1 : 1;
-    const lado = sentido(x);
-    return lado === 0 || lado !== this.#presa ? quer : this.#sinal;
-  }
-}
-
-const sentido = (x: number) => (Math.abs(x) < 0.25 ? 0 : Math.sign(x));
+const girada = new Vector3();

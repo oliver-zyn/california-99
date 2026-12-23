@@ -83,9 +83,12 @@ export function compararTaxas(parte: number): void {
       expect(base.fim).toBe('concluir');
       for (const hz of [144, 240]) {
         const outra = await jogarNaTaxa(id, hz);
-        expect({ ...outra, fotos: outra.fotos.length }, `${hz} Hz`).toEqual({ ...base, fotos: base.fotos.length });
+        // O fim pode cair bem no instante de uma foto: a última conta ou não conforme o arredondamento.
+        const fotos = Math.min(base.fotos.length, outra.fotos.length);
+        expect(Math.max(base.fotos.length, outra.fotos.length) - fotos).toBeLessThanOrEqual(1);
+        expect({ ...outra, fotos }, `${hz} Hz`).toEqual({ ...base, fotos });
         // Também entre dois passos e parado numa batida, ele aparece no mesmo lugar.
-        expect(Math.max(...base.fotos.map((onde, i) => onde.distanceTo(outra.fotos[i]!))), `metros, a ${hz} Hz`).toBeLessThan(0.01);
+        expect(Math.max(...base.fotos.slice(0, fotos).map((onde, i) => onde.distanceTo(outra.fotos[i]!))), `metros, a ${hz} Hz`).toBeLessThan(0.01);
       }
     }, 120_000);
   });

@@ -7,14 +7,14 @@ import { Velocimetro } from '../../motor/painel/instrumentos';
 import { relogio } from '../../motor/placar';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { ALTURA_DA_ROSQUINHA, FURO, GOMO, sortearEstrelas } from './alvos';
-import { Perseguidora, Planos, vistaDeCorrida } from './camera';
+import { cabeNoTransito, CENA_DO_RIO, comecaACena, NA_AGUA, OLHAR_AO_VOLANTE, Perseguidora, RODA, SECA, vistaDeCorrida, vistaDoJogo } from './camera';
 import { Carro, CARRO, GRAVIDADE } from './carro';
 import { Cenario } from './cenario';
 import { BANCO, Conversivel, ESCALA } from './conversivel';
 import { Frota } from './frota';
 import { pintarReflexo } from './modelos';
 import {
-  CANCELAS, COLINA, LADEIRAS, MIRANTE, naAgua, naRua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, PILARES, PONTE, ROSQUINHA, SAIDA, SALTO,
+  CANCELAS, COLINA, LADEIRAS, MIRANTE, naAgua, naRua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, PILARES, PONTE, RIO, ROSQUINHA, SAIDA, SALTO,
 } from './percurso';
 import { Piloto } from './piloto';
 import { ensinarSons } from './sons';
@@ -30,21 +30,21 @@ const MERGULHO = { chega: 2.9, sai: 4.2 };
 const DURA_O_MAPA = 4.6;
 /** Batida de frente acima disto para o carro; abaixo, só tira vida e velocidade. */
 const TROMBADA = 40;
+const DURA_O_VOO = 2.1;
 /** Quanto o tempo anda no voo do fim. */
 const CAMERA_LENTA = 0.42;
 const VOLTAS = { antes: '06:22', melhor: '05:07' };
 
 /** Conversível da ponte ao letreiro: pedágio, viaduto, ladeiras, rio, rosquinha e colina. */
 export default function fase(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, cinema, olhar, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const pista = new Percurso();
   const carro = new Carro(pista);
   const transito = new Transito(pista, semente);
   const piloto = new Piloto(pista, transito);
   const conversivel = new Conversivel();
   const frota = new Frota(transito, pista);
-  const tela = new Perseguidora(pista);
-  const planos = new Planos(pista);
+  const tela = new Perseguidora(pista, olhar, cabeNoTransito(pista, transito));
   const velocimetro = new Velocimetro();
   const lugares = sortearEstrelas(pista, semente);
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
@@ -59,6 +59,7 @@ export default function fase(ctx: Contexto): Fase {
   let momento: Momento = 'abertura';
   let tempo = 0;
   let volta = 0;
+  let noMapa = DURA_O_MAPA;
   let protegido = 0;
   let parado = 0;
   let acabou = false;
@@ -67,6 +68,9 @@ export default function fase(ctx: Contexto): Fase {
   let passouDaRosquinha = false;
   let mergulhou = false;
   let saiuDaAgua = false;
+  /** A cena do mergulho é uma só, e o segundo plano dela começa quando o carro deixa a margem. */
+  let caiuNoRio = false;
+  let sobreAAgua = false;
   let rajada = 0;
   const seguro = { s: 8 };
 
@@ -155,7 +159,7 @@ export default function fase(ctx: Contexto): Fase {
       w.y = sorteio.entre(1, 5);
       faiscas.emitir({ posicao: ponto, velocidade: w, espalhar: 5, vida: 0.5, tamanho: 0.06 });
     }
-    if (protegido > 0 || momento !== 'corrida') return;
+    if (protegido > 0 || momento !== 'corrida' || cinema.ativa) return;
     machucar(0.012 + impacto * 0.0034);
     protegido = 0.45;
     if (impacto > TROMBADA && !acabou) trombar(quem);
@@ -185,6 +189,20 @@ export default function fase(ctx: Contexto): Fase {
     seguro.s = s > SAIDA - 45 && s < SAIDA ? SAIDA - 50 : Math.max(4, s - 9);
   }
 
+  /** Corta para a câmera do jogo. */
+  function paraTras(): void {
+    tela.cortar(carro, vistaDoJogo(carro).vista);
+    camera.cortar();
+  }
+
+  /** A queda no rio, filmada: a água engole a lente no corte do fim. Quem guia é o piloto. */
+  function cairNoRio(): void {
+    caiuNoRio = true;
+    tela.cortar(carro, RODA);
+    camera.cortar();
+    cinema.comecar({ duracao: CENA_DO_RIO.dura, aoAcabar: paraTras });
+  }
+
   /** De volta à pista, uns metros antes e numa faixa livre. */
   function voltar(): void {
     const { s } = seguro;
@@ -203,9 +221,8 @@ export default function fase(ctx: Contexto): Fase {
     mergulhou = naAgua(s);
     guardar();
     guardar();
-    planos.voltar();
-    tela.cortar(carro, vistaDeCorrida(carro));
-    camera.cortar();
+    olhar.zerar();
+    paraTras();
     som.tocar('zunido', { volume: 0.5 });
   }
 
@@ -237,7 +254,7 @@ export default function fase(ctx: Contexto): Fase {
     }
   }
 
-  const comandos = () => ({
+  const comandos = () => (cinema.ativa ? { ...piloto.guiar(carro), turbo: false } : {
     x: entrada.mover.x,
     y: entrada.mover.y,
     freioDeMao: entrada.segurando('pular'),
@@ -255,6 +272,7 @@ export default function fase(ctx: Contexto): Fase {
     if (momento !== 'corrida') return;
     transito.passo(dt, carro, protegido > 0.5);
     if (momento !== 'corrida') return;
+    if (!caiuNoRio && comecaACena(carro)) cairNoRio();
     baterEmPilares();
     quebrarCancelas();
     pegarEstrelas();
@@ -264,7 +282,7 @@ export default function fase(ctx: Contexto): Fase {
     }
     const torto = Math.abs(giroCurto(pista.rumo(lugar.s), carro.rumo));
     const preso = (carro.rapidez < 1.6 && Math.abs(c.y) > 0.3) || (torto > 1.9 && carro.rapidez < 14);
-    parado = preso ? parado + dt : 0;
+    parado = preso && !cinema.ativa ? parado + dt : 0;
     if (parado > 1.8) return voltar();
     if (lugar.s > MIRANTE + 1.5) {
       momento = 'voo';
@@ -273,6 +291,13 @@ export default function fase(ctx: Contexto): Fase {
       painel.cabecas(personagem.id);
       som.tocar('zunido', { volume: 0.9, tom: 0.6 });
       camera.empurrar(5);
+      cinema.comecar({
+        duracao: DURA_O_VOO,
+        aoAcabar() {
+          placar.devolverTempo(30);
+          ctx.concluir();
+        },
+      });
     }
   }
 
@@ -406,9 +431,16 @@ export default function fase(ctx: Contexto): Fase {
     const devagar = dt * CAMERA_LENTA;
     carro.passo(devagar, { x: 0, y: 0, freioDeMao: false, turbo: false });
     transito.passo(devagar, carro, true);
-    if (tempo < 2.1) return;
-    placar.devolverTempo(30);
-    ctx.concluir();
+  }
+
+  /** Acabou a abertura. Pulada, a câmera corta para trás; inteira, ela já está lá. */
+  function largar(pulou: boolean): void {
+    momento = 'corrida';
+    tempo = 0;
+    protegido = 1.2;
+    marcarVolta();
+    painel.aviso('GO!');
+    if (pulou) paraTras();
   }
 
   function soltarParticulas(dt: number): void {
@@ -446,7 +478,7 @@ export default function fase(ctx: Contexto): Fase {
     velocimetro.velocidade = Math.min(166, carro.mph);
     velocimetro.giro = carro.rotacao;
     // O mapa da localização ocupa o lugar dos dados no começo.
-    if (volta < DURA_O_MAPA) return;
+    if (noMapa > 0) return;
     painel.linhas([
       [relogio(volta).padStart(5, '0'), 'LAP TIME'],
       [VOLTAS.antes, 'PREV LAP'],
@@ -491,13 +523,17 @@ export default function fase(ctx: Contexto): Fase {
       const vista = { volta: 0.2, distancia: 4.7, altura: 1.75, mira: 1.55, adiante: 0, desvio: 0.25, campo: 54 };
       return tela.mirar(camera, visto, carro, vista, 2.4, dt, -Infinity, conversivel.rapidez);
     }
-    const { vista, taxa, corte, piso } = planos.escolher(carro, dt);
-    if (momento === 'trombada') return tela.mirar(camera, visto, carro, { ...vistaDeCorrida(carro), distancia: 7.5, altura: 3, campo: 56 }, 4, dt, -Infinity, conversivel.rapidez);
-    if (corte) {
-      tela.cortar(carro, corte);
-      camera.cortar();
+    if (cinema.ativa) {
+      if (!sobreAAgua && carro.noAr && carro.lugar.s > RIO - 6) {
+        sobreAAgua = true;
+        tela.cortar(carro, NA_AGUA);
+        camera.cortar();
+      }
+      return tela.mirar(camera, visto, carro, sobreAAgua ? NA_AGUA : RODA, 4, dt, sobreAAgua ? SECA : -Infinity, conversivel.rapidez);
     }
-    tela.mirar(camera, visto, carro, vista, taxa, dt, piso, conversivel.rapidez);
+    if (momento === 'trombada') return tela.mirar(camera, visto, carro, { ...vistaDeCorrida(carro), distancia: 7.5, altura: 3, campo: 56 }, 4, dt, -Infinity, conversivel.rapidez);
+    const { vista, taxa } = vistaDoJogo(carro);
+    tela.mirar(camera, visto, carro, vista, taxa, dt, -Infinity, conversivel.rapidez);
   }
 
   /** Põe o motorista no banco, com o corpo acompanhando a curva. */
@@ -577,6 +613,8 @@ export default function fase(ctx: Contexto): Fase {
       guardar();
       visto.copy(agora.posicao);
       momento = ctx.quieto ? 'corrida' : 'abertura';
+      olhar.limites = OLHAR_AO_VOLANTE;
+      if (!ctx.quieto) cinema.comecar({ duracao: ABERTURA, aoAcabar: largar });
       tela.cortar(carro, vistaDeCorrida(carro));
       painel.localizar(LONGITUDE, LATITUDE, velocimetro);
       personagem.misturar({ dirigir: 1 }, 0);
@@ -584,20 +622,12 @@ export default function fase(ctx: Contexto): Fase {
 
     passo(dt) {
       tempo += dt;
-      controles.modo(momento === 'corrida' ? 'ao volante' : null);
-      if (momento !== 'trombada') volta += dt;
+      controles.modo(momento === 'corrida' && !cinema.ativa ? 'ao volante' : null);
+      noMapa -= dt;
+      if (momento !== 'trombada' && !cinema.ativa) volta += dt;
       if (momento === 'abertura') {
-        const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
         carro.passo(dt, { ...piloto.guiar(carro), y: carro.rapidez > 41 ? 0 : 0.7, turbo: false });
         transito.passo(dt, carro, true);
-        if (tempo > ABERTURA || pular) {
-          momento = 'corrida';
-          tempo = 0;
-          protegido = 1.2;
-          marcarVolta();
-          painel.aviso('GO!');
-          if (pular) tela.cortar(carro, vistaDeCorrida(carro));
-        }
       } else if (momento === 'corrida') correr(dt);
       else if (momento === 'trombada') rodarNaTrombada(dt);
       else voarParaOFim(dt);
@@ -639,7 +669,7 @@ export default function fase(ctx: Contexto): Fase {
     },
 
     piloto: () => {
-      if (momento !== 'corrida') return {};
+      if (momento !== 'corrida' || cinema.ativa) return {};
       const { x, y, freioDeMao, turbo } = piloto.guiar(carro);
       return { x, y, pular: freioDeMao, especial: turbo };
     },

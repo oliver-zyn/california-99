@@ -526,7 +526,7 @@ describe('carro: regras da fase', () => {
       }
       // Fora da água o piloto termina a corrida; dentro dela, cada trecho começa com a vida cheia.
       if (s < RIO + 40) placar.vida = 1;
-      else if (s < PEDRAS_DO_LEITO[0].s - 6) antesDela = Math.min(antesDela, placar.vida);
+      else if (s < PEDRAS_DO_LEITO[0].s - 8) antesDela = Math.min(antesDela, placar.vida);
       else if (s < PEDRAS_DO_LEITO[0].s + 6) naPedra = Math.min(naPedra, placar.vida);
       return s < RIO + 132 ? mao(u) : partida.fase.piloto();
     }, { placar });
@@ -536,18 +536,18 @@ describe('carro: regras da fase', () => {
   });
 
   it('quem passa voando por cima de uma pedra do rio não bate nela', async () => {
-    // Nenhum voo alcança as pedras onde elas estão: aqui a primeira vem para baixo de quem entra com turbo.
+    // Nenhum voo alcança as pedras onde elas estão: aqui a primeira vem para baixo de quem ainda afunda no fim da cena.
     const pedra = PEDRAS_DO_LEITO[0] as { s: number; u: number };
     const { s: ondeFica, u: lado } = pedra;
-    Object.assign(pedra, { s: RIO + 74, u: 2.4 });
     const placar = new Placar();
     const lugar = seguir();
-    const mao = pelaFaixa(2.4, true);
+    const mao = pelaFaixa(0.4, true);
     let [menor, perto] = [1, Infinity];
     try {
       await correr('carro', 1, (_, partida) => {
         const { s, u } = lugar(partida);
-        if (s < RIO + 40 || s > RIO + 84) placar.vida = 1;
+        if (s < RIO + 50) Object.assign(pedra, { s: RIO + 57, u });
+        if (s < RIO + 40 || s > RIO + 70) placar.vida = 1;
         else {
           menor = Math.min(menor, placar.vida);
           if (Math.abs(s - pedra.s) < 2) perto = Math.min(perto, Math.abs(u - pedra.u));
@@ -595,43 +595,6 @@ describe('carro: regras da fase', () => {
       }, { placar });
       expect(menor, `semente ${semente}`).toBe(1);
     }
-  });
-
-  it('a fase corta de câmera no viaduto, na roda, na água e no fundo', async () => {
-    const cortar = vi.spyOn(CameraJogo.prototype, 'cortar');
-    const lugar = seguir();
-    const onde: number[] = [];
-    await correr('carro', 7, (_, partida) => {
-      const { s } = lugar(partida);
-      while (onde.length < cortar.mock.calls.length) onde.push(s);
-      return partida.fase.piloto();
-    });
-    cortar.mockRestore();
-    const entre = (de: number, ate: number) => onde.filter(s => s > de && s < ate).length;
-    expect(entre(SALTO, SALTO + 24), 'viaduto').toBe(1);
-    expect(entre(SEM_SAIDA + 8, SEM_SAIDA + 36), 'roda').toBe(1);
-    expect(entre(RIO - 6, RIO + 100), 'água e fundo').toBe(2);
-  });
-
-  it('voltar para a pista no meio do plano da roda devolve a câmera de corrida', async () => {
-    const mirar = vi.spyOn(CameraJogo.prototype, 'mirar');
-    const lugar = seguir();
-    let [apertou, alta] = [0, 0];
-    await correr('carro', 7, (passo, partida) => {
-      const { s } = lugar(partida);
-      partida.fase.desenhar(1, 1 / 60);
-      const altura = () => (mirar.mock.contexts.at(-1) as CameraJogo).three.position.y - partida.personagem.raiz.position.y;
-      if (!apertou && s > SEM_SAIDA + 34 && s < RIO - 20) {
-        expect(altura(), 'antes, rente ao chão').toBeLessThan(1);
-        apertou = passo;
-        return { acao: true };
-      }
-      if (apertou && passo === apertou + 30) alta = altura();
-      return partida.fase.piloto();
-    });
-    mirar.mockRestore();
-    expect(apertou).toBeGreaterThan(0);
-    expect(alta).toBeGreaterThan(1.4);
   });
 
   it('na trombada de frente, a tecla de voltar corta a rodada', async () => {

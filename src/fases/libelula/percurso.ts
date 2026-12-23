@@ -86,12 +86,6 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
   const estruturas: Estrutura[] = [];
   const lado = (): 1 | -1 => (s.chance(0.5) ? 1 : -1);
   const passar = (onde: number, u: number, v: number, tombo: Passagem['tombo'] = 0) => passagens.push({ s: onde, u, v, tombo });
-  /** Na cena da câmera do clipe o caminho fica no meio, longe de tudo. */
-  const livrar = (i: number) => {
-    passar(CENAS[i]!.s0 + 30, 0, 1);
-    passar(CENAS[i]!.s1, 0, 1);
-  };
-
   // Cada obstáculo da cidade, na ordem em que o clipe os mostra, e por onde se passa.
   // O do salto de RAY: alto demais para bater, com a lança na frente da torre branca.
   estruturas.push({ tipo: 'guindaste', s: 64, lado: 1, u: 23, y: t.altura(64) + 29, alcance: 62, giro: -0.12, carga: 4, cor: 'verde' });
@@ -110,12 +104,16 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
     passar(218, s.entre(-8, 8), alto ? 1 : -1.5);
     passar(262, s.entre(-8, 8), alto ? 1.5 : -0.5);
   }
-  livrar(0);
-  // Por cima e fora do alcance: nas cenas quem voa vê isto passar e ficar para trás.
-  estruturas.push({ tipo: 'trelica', s: 372, y: t.altura(372) + 21, giro: 0.3 });
+  {
+    const porCima = s.chance(0.5);
+    estruturas.push({ tipo: 'trelica', s: 346, y: t.altura(346) + (porCima ? -9 : 10), giro: s.entre(-0.3, 0.3) });
+    passar(346, s.entre(-7, 7), porCima ? 1.5 : -1);
+  }
   {
     const l = lado();
-    estruturas.push({ tipo: 'guindaste', s: 412, lado: l, u: l * 22, y: t.altura(412) + 28, alcance: 50, giro: 0.2 * l, carga: 5, cor: 'laranja' });
+    const v = s.entre(5.5, 8);
+    estruturas.push({ tipo: 'guindaste', s: 424, lado: l, u: l * 22, y: t.altura(424) + v, alcance: 50, giro: s.entre(-0.2, 0.2), carga: s.entre(9, 15), cor: 'laranja' });
+    passar(424, -l * s.entre(1, 5), v - s.entre(8, 9.5));
   }
   {
     const meio = s.entre(-7, 7);
@@ -144,9 +142,14 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
     estruturas.push({ tipo: 'torre', s: 774, u: l * 9, raio: 10, altura: 175 });
     passar(774, -l * 11, s.entre(-5, 6));
   }
-  livrar(1);
-  estruturas.push({ tipo: 'passarela', s: 872, y: t.altura(872) + 21, giro: -0.25, arco: true });
-  estruturas.push({ tipo: 'tubo', s: 916, y: t.altura(916) - 24, desnivel: 5, giro: 0.35, raio: 4.2 });
+  {
+    const porBaixo = s.chance(0.5);
+    const v = porBaixo ? 8 : -9;
+    estruturas.push({ tipo: 'passarela', s: 860, y: t.altura(860) + v, giro: s.entre(-0.25, 0.25), arco: true });
+    passar(860, s.entre(-5, 5), porBaixo ? -7 : 3);
+    estruturas.push({ tipo: 'tubo', s: 940, y: t.altura(940) + (porBaixo ? -12 : 13), desnivel: 5, giro: s.entre(-0.35, 0.35), raio: 4.2 });
+    passar(940, s.entre(-6, 6), porBaixo ? 2 : -2);
+  }
   {
     const l = lado();
     estruturas.push({ tipo: 'tubo', s: 1014, y: t.altura(1014) - 1, desnivel: l * 15, giro: s.entre(-0.3, 0.3), raio: 4.2 });
@@ -162,7 +165,15 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
     passar(1068, u, 0, tombo);
     passar(1110, u, 0, tombo);
   }
-  livrar(2);
+  {
+    const l = lado();
+    const v = s.entre(5.5, 8);
+    estruturas.push({ tipo: 'guindaste', s: 1168, lado: l, u: l * 21, y: t.altura(1168) + v, alcance: 52, giro: s.entre(-0.2, 0.2), carga: s.entre(9, 15), cor: 'verde' });
+    passar(1168, -l * s.entre(1, 5), v - s.entre(8, 9.5));
+    const porCima = s.chance(0.5);
+    estruturas.push({ tipo: 'trelica', s: 1238, y: t.altura(1238) + (porCima ? -9 : 10), giro: s.entre(-0.3, 0.3) });
+    passar(1238, s.entre(-7, 7), porCima ? 1.5 : -1);
+  }
   {
     const meio = s.entre(-9, 9);
     const v = s.entre(-5, 5);
@@ -225,23 +236,21 @@ export function naveMae(passagens: readonly Passagem[]): { u: number; v: number 
   return { u: u * 0.4, v: v - 22 };
 }
 
-/** Quanto dá para sair do caminho nas cenas, na cidade e no céu: quem não vê a frente não alcança nada. */
-const VAO_NA_CIDADE = { largura: 10, folga: 8 };
-const VAO_NO_CEU = { largura: 12, folga: 2 };
+/** Quanto dá para sair do caminho onde uma cinemática começa: dali o voo segue sozinho sem nada no alcance. */
+const VAO_NA_CENA = { largura: 12, folga: 2 };
 
-/** O vão em `s`: o corredor inteiro e, nas cenas, só a volta do caminho. Fecha e abre aos poucos. */
+/** O vão em `s`: o corredor inteiro e, nas cinemáticas, só a volta do caminho. Fecha e abre aos poucos. */
 export function vaoEm(t: Trajeto, passagens: readonly Passagem[], s: number, alvo: Vao): Vao {
   const [largura, folga] = [t.largura(s), t.folga(s)];
   Object.assign(alvo, { u: 0, v: 0, largura, folga });
   for (const c of CENAS) {
-    const k = degrau(c.s0 - (c.s0 > CEU ? 110 : 45), c.s0, s) * (1 - degrau(c.s1, c.s1 + 15, s));
+    const k = degrau(c.s0 - 110, c.s0, s) * (1 - degrau(c.s1, c.s1 + 15, s));
     if (!k) continue;
-    const vao = c.s0 > CEU ? VAO_NO_CEU : VAO_NA_CIDADE;
     const caminho = rota(passagens, s);
     alvo.u = caminho.u * k;
     alvo.v = caminho.v * k;
-    alvo.largura = misturar(largura, vao.largura, k);
-    alvo.folga = misturar(folga, vao.folga, k);
+    alvo.largura = misturar(largura, VAO_NA_CENA.largura, k);
+    alvo.folga = misturar(folga, VAO_NA_CENA.folga, k);
   }
   return alvo;
 }
@@ -520,7 +529,7 @@ function soltarVoadores(s: Sorteio, passagens: readonly Passagem[]): Voador[] {
     return { u: (s.chance(0.5) ? 1 : -1) * s.entre(48, 160), v: v + s.entre(-40, 55) };
   };
   // Nas cenas não basta desviar do caminho: nada fica onde o vão ainda deixa chegar.
-  const foraDoVao = Math.hypot(VAO_NO_CEU.largura + SOBRA, VAO_NO_CEU.folga + SOBRA) + 4;
+  const foraDoVao = Math.hypot(VAO_NA_CENA.largura + SOBRA, VAO_NA_CENA.folga + SOBRA) + 4;
   const longeDoCaminho = (k: number, u: number, v: number, raio: number) => {
     const margem = emCena(k, 15) ? foraDoVao : 5.5;
     for (let d = -raio - margem; d <= raio + margem; d += 4) {
@@ -547,13 +556,13 @@ function soltarVoadores(s: Sorteio, passagens: readonly Passagem[]): Voador[] {
   };
 
   voadores.push({ tipo: 'disco', s: NAVE_MAE, ...naveMae(passagens), raio: 24, sorte: 0.3 });
-  // Ao lado da cena do dirigível e atrás do salto: sempre no mesmo lugar, para a câmera achar.
+  // Um dirigível de perto no meio do céu, e o balão e o outro atrás do salto: sempre no mesmo lugar, para a câmera achar.
   // Paralelo ao caminho, que ali serpenteia: assim o bico e a cauda não entram no vão.
   const inclina = Math.atan2(caminho(1915).u - caminho(1865).u, 50);
   voadores.push({ tipo: 'dirigivel', s: 1890, u: caminho(1890).u + 36, v: caminho(1865).v - 9, giro: inclina, tamanho: 1.1 });
   voadores.push({ tipo: 'balao', s: SALTO + 34, u: caminho(SALTO + 34).u - 27, v: caminho(SALTO + 34).v + 1, raio: 14, cor: 1, sorte: 0.2 });
   voadores.push({ tipo: 'dirigivel', s: SALTO + 230, u: -70, v: -14, giro: 1.3, tamanho: 1.1 });
-  for (const [k, tamanho] of [[1660, 1], [2060, 1.1], [2390, 1]] as const) {
+  for (const [k, tamanho] of [[1660, 1], [2190, 1.1], [2390, 1]] as const) {
     const l = s.chance(0.5) ? 1 : -1;
     tentar(
       () => ({ tipo: 'dirigivel', s: k + s.entre(-15, 15), u: caminho(k).u + l * s.entre(24, 42), v: caminho(k).v + s.entre(-14, 20), giro: s.entre(-0.7, 0.7), tamanho }),

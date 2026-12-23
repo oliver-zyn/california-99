@@ -1,10 +1,10 @@
 import { type Material, type Quaternion, ShaderLib, Texture, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { planoEm, tapaALente } from '../src/fases/centro/camera';
+import { tapaALente } from '../src/fases/centro/camera';
 import { desfazer, FLECHA, vestir } from '../src/fases/centro/poses';
 import { cristalino, rochoso } from '../src/fases/centro/rocha';
 import { RODA, Roda, TODOS } from '../src/fases/centro/roda';
-import { alturaDe, ateBater, BOCA, DEPOIS_DO_CORTE, type Perigo, RAIO_LIVRE, sortearDescida, VAOS } from '../src/fases/centro/roteiro';
+import { alturaDe, ateBater, BOCA, type Perigo, RAIO_LIVRE, RESPIROS, sortearDescida } from '../src/fases/centro/roteiro';
 import { CameraJogo } from '../src/motor/camera';
 import type { Comandos } from '../src/motor/entrada';
 import { PASSO } from '../src/motor/laco';
@@ -37,6 +37,8 @@ function perseguir(perigos: readonly Perigo[], p: Vector3): Partial<Comandos> {
   const alto = alturaDe(o, p.y);
   return ateBater(o, p.x, alto, p.z, fora, alto) < -0.3 ? {} : { x: fora.x, y: -fora.y };
 }
+/** Vê o pouso inteiro e pula o resto. */
+const depoisDoPouso = (y: number, passo: number): Partial<Comandos> => (y > 5 ? {} : { pular: passo % 20 < 5 });
 const parado: Manda = () => ({});
 const vaivem: Manda = passo => ({ x: Math.floor(passo / 50) % 2 ? 1 : -1, y: Math.floor(passo / 37) % 2 ? 1 : -1 });
 
@@ -52,11 +54,11 @@ it.each<[string, number, Manda | null]>([
     camera = this;
     mirar.apply(this, a);
   });
-  const antes = { corpo: new Vector3(), lente: new Vector3(), plano: 9 };
+  const antes = { corpo: new Vector3(), lente: new Vector3(), naCena: true };
   let [saiu, corpoAndou, lenteAndou] = [0, 0, 0];
   let [semCabeca, quadros] = [0, 0];
   const cabeca = new Vector3();
-  await cair(semente, manda, ({ cena, personagem: { raiz: { position: p } } }) => {
+  await cair(semente, manda, ({ cena, cinema: { ativa: naCena }, personagem: { raiz: { position: p } } }) => {
     camera.three.updateMatrixWorld();
     const ray = cena.getObjectByName('personagem_ray')!;
     ray.updateMatrixWorld();
@@ -66,14 +68,13 @@ it.each<[string, number, Manda | null]>([
     const t = p.clone().project(camera.three);
     saiu = Math.max(saiu, Math.abs(t.x), Math.abs(t.y));
     const lente = camera.posicao.clone().sub(p).setY(0);
-    const plano = planoEm(p.y);
-    if (antes.plano === plano) {
+    if (antes.naCena === naCena) {
       corpoAndou = Math.max(corpoAndou, Math.hypot(p.x - antes.corpo.x, p.z - antes.corpo.z));
-      if (plano < 0) lenteAndou = Math.max(lenteAndou, lente.distanceTo(antes.lente));
+      if (!naCena) lenteAndou = Math.max(lenteAndou, lente.distanceTo(antes.lente));
     }
     antes.corpo.copy(p);
     antes.lente.copy(lente);
-    antes.plano = plano;
+    antes.naCena = naCena;
   });
   expect(saiu).toBeLessThan(0.9);
   expect(semCabeca / quadros).toBeLessThan(0.01);
@@ -111,11 +112,12 @@ it.each<[string, number, Manda | null]>([['parado', 10, parado], ['robô', 4, nu
   if (manda) expect(sumiu.size).toBeGreaterThan(0);
 }, 30_000);
 
-it('nenhuma estrela fica onde a câmera filma de lado, nem logo depois do corte', () => {
+it('nenhuma estrela fica dentro da cinemática da garganta, nem logo depois do corte', () => {
+  const [, { de, ate }] = RESPIROS;
   for (let semente = 1; semente <= 200; semente++) {
     const { estrelas, perigos } = sortearDescida(semente);
     for (const e of estrelas) {
-      for (const { de, corte } of VAOS) expect(e.y >= de || e.y <= corte - DEPOIS_DO_CORTE, `${semente}: ${e.y}`).toBe(true);
+      expect(e.y >= de || e.y <= ate + 6, `${semente}: ${e.y}`).toBe(true);
       for (const o of perigos) if (o.tipo !== 'brasa' && o.tipo !== 'carro') expect(ateBater(o, e.x, e.y, e.z, fora), `${semente}`).toBeGreaterThan(0);
     }
   }
@@ -188,7 +190,7 @@ describe('regras da queda', () => {
           antes = giro;
           viu++;
         }
-        return y > BOCA + 6 ? vaivem(passo, null as never) : { pular: passo % 20 < 5 };
+        return y > BOCA + 6 ? vaivem(passo, null as never) : depoisDoPouso(y, passo);
       }, { placar });
     }
     expect(batidas).toBeGreaterThan(5);
@@ -207,7 +209,7 @@ it('quem bate no último perigo e mergulha chega de frente à plataforma', async
       const p = personagem.raiz.position;
       const ray = cena.getObjectByName('personagem_ray');
       if (ray && p.y < BOCA + 5 && p.y > 7) lado.set(1, 0, 0).applyQuaternion(ray.quaternion);
-      return p.y > BOCA + 6 ? { ...perseguir(perigos.slice(-1), p), especial: true } : { pular: passo % 20 < 5 };
+      return p.y > BOCA + 6 ? { ...perseguir(perigos.slice(-1), p), especial: true } : depoisDoPouso(p.y, passo);
     }, { placar });
     // 1 seria de frente sem nenhum balanço do corpo.
     expect(lado.x, `${semente}`).toBeGreaterThan(0.85);

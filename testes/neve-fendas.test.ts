@@ -72,7 +72,8 @@ describe('volta depois do tombo', () => {
       vida = placar.vida;
       const frente = new Vector3(0, 0, 1).applyQuaternion(personagem.raiz.quaternion);
       const rumo = Math.atan2(frente.x, frente.z);
-      return z < alvo.z && vida === 1 ? { x: limitar((rumo - Math.atan2(alvo.x - x, alvo.z - z)) * 3, -1, 1) } : fase.piloto();
+      // Até perto dele vai pelo corredor: há pedras na beira antes.
+      return z > alvo.z - 24 && z < alvo.z && vida === 1 ? { x: limitar((rumo - Math.atan2(alvo.x - x, alvo.z - z)) * 3, -1, 1) } : fase.piloto();
     });
     expect(voltas.length).toBeGreaterThan(0);
     for (const v of voltas) expect(v.desvio, `voltou em z ${v.z.toFixed(0)}`).toBeLessThan(1);

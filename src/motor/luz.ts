@@ -41,6 +41,12 @@ export class Sol extends DirectionalLight {
     this.shadow.bias = -0.0004;
     // Cobre a meia largura da passagem lisa: com menos, o pano e a pele fazem degraus de sombra em si mesmos.
     this.shadow.normalBias = (sombra / resolucao) * 2.5;
+    this.apontar(this.direcao);
+  }
+
+  /** Muda de onde o sol vem. Chame `seguir` depois. */
+  apontar(direcao: Vector3): void {
+    this.direcao.copy(direcao).normalize();
     this.#direita.set(0, 1, 0).cross(this.direcao).normalize();
     this.#cima.copy(this.direcao).cross(this.#direita).normalize();
   }

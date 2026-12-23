@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import type { CameraJogo } from '../../motor/camera';
-import { ARCOS, CRISTA, FENDAS, PENHASCO, TROCA_DO_SOL } from './relevo';
+import type { LimitesDoOlhar, Olhar } from '../../motor/olhar';
+import { ARCOS } from './relevo';
 
 export interface Vista {
   /** Ângulo da câmera em volta do jogador, a partir das costas. */
@@ -18,6 +19,15 @@ export interface Vista {
 /** Quanto a câmera sobe, no máximo, para ver por cima do que tampa o jogador. */
 const SUBIDA_MAXIMA = 2.4;
 
+const GRAU = Math.PI / 180;
+export const OLHAR_NA_PRANCHA: LimitesDoOlhar = { lado: 60 * GRAU, cima: 8 * GRAU, baixo: 20 * GRAU };
+/** Na queda e no teto do tanque há menos o que ver dos lados, e o pouso não pode sair da tela. */
+export const OLHAR_NO_VALE: LimitesDoOlhar = { lado: 45 * GRAU, cima: 8 * GRAU, baixo: 14 * GRAU };
+/** Somado à curva da prancha: abaixo de 90°, direita é sempre a direita da tela. */
+const MAIOR_GIRO = 74 * GRAU;
+/** Metros à frente, no caminho da lente girada, em que não pode haver tronco nem pedra alta. */
+const ADIANTE = [0, 6, 12];
+
 /** Câmera que persegue a prancha por trás, em ângulos: não atrasa por mais rápido que ela vá. */
 export class Perseguidora {
   readonly #vista: Vista = { volta: 0, distancia: 5, altura: 1.8, mira: 1, desvio: 0.7, campo: 62 };
@@ -25,12 +35,19 @@ export class Perseguidora {
   #rolagem = 0;
   #sobe = 0;
   #livre = 0;
+  /** Quanto do giro do jogador passaria do limite. */
+  #sobra = 0;
+  /** Quanto do giro do jogador cabe entre as árvores, de 0 a 1. */
+  #cabe = 1;
   readonly posicao = new Vector3();
   readonly #olhar = new Vector3();
 
+  constructor(private readonly olhar?: Olhar) {}
+
   cortar(rumo: number, vista?: Vista): void {
     this.#rumo = rumo;
-    this.#rolagem = this.#sobe = this.#livre = 0;
+    this.#rolagem = this.#sobe = this.#livre = this.#sobra = 0;
+    this.#cabe = 1;
     if (vista) Object.assign(this.#vista, vista);
   }
 
@@ -46,6 +63,7 @@ export class Perseguidora {
       velocidadeY = 0,
       folga = 0.55,
       forro,
+      livre,
     }: {
       taxa?: number;
       rolagem?: number;
@@ -55,6 +73,8 @@ export class Perseguidora {
       folga?: number;
       /** Até onde a lente pode subir, debaixo de um teto. */
       forro?: (x: number, z: number) => number;
+      /** Se a lente cabe neste ponto. */
+      livre?: (x: number, y: number, z: number) => boolean;
     },
     dt: number,
   ): void {
@@ -65,9 +85,27 @@ export class Perseguidora {
     // Descendo, a câmera fica acima da ladeira; subindo a rampa, abaixo.
     this.#sobe = aproximar(this.#sobe, limitar(-velocidadeY * 0.06, -0.6, 1.2) * Math.max(0, Math.cos(v.volta)), 4, dt);
 
-    const a = this.#rumo + Math.PI + v.volta;
+    // O desvio também vira a lente: a conta é até para onde ela olha.
+    const ja = giroCurto(rumo, this.#rumo) + v.volta + v.desvio / v.distancia;
+    const volta = this.olhar?.volta ?? 0;
+    const sobra = volta - limitar(volta, Math.min(0, -MAIOR_GIRO - ja), Math.max(0, MAIOR_GIRO - ja));
+    // Aos poucos: a batida numa pedra vira a prancha de uma vez, e a lente não pode ir junto.
+    this.#sobra = limitar(aproximar(this.#sobra, sobra, 9, dt), Math.min(0, volta), Math.max(0, volta));
+    const pedido = volta - this.#sobra;
+    const y = alvo.y + v.altura + this.#sobe;
+    if (livre) {
+      let cabe = 1;
+      for (; cabe > 0 && pedido; cabe -= 0.25) {
+        const a = this.#rumo + Math.PI + v.volta + pedido * cabe;
+        const [x, z] = [alvo.x + Math.sin(a) * v.distancia, alvo.z + Math.cos(a) * v.distancia];
+        if (ADIANTE.every(d => livre(x + Math.sin(rumo) * d, y + velocidadeY * d * 0.04, z + Math.cos(rumo) * d))) break;
+      }
+      this.#cabe = aproximar(this.#cabe, cabe, cabe < this.#cabe ? 4.5 : 1.5, dt);
+    }
+    const a = this.#rumo + Math.PI + v.volta + pedido * this.#cabe;
     const p = this.posicao;
-    p.set(alvo.x + Math.sin(a) * v.distancia, alvo.y + v.altura + this.#sobe, alvo.z + Math.cos(a) * v.distancia);
+    p.set(alvo.x + Math.sin(a) * v.distancia, y, alvo.z + Math.cos(a) * v.distancia);
+    this.olhar?.aplicar(p, this.#olhar.copy(alvo).setY(alvo.y + v.mira), alvo, 0);
     if (chao) {
       // Sobe o bastante para nenhuma rampa, pedra ou lombada tampar o jogador.
       let falta = chao(p.x, p.z) + folga - p.y;
@@ -99,7 +137,8 @@ export function vistaDaDescida(rapidez: number, noAr: boolean, tempoNoAr: number
   const ar = noAr ? degrau(0.15, 0.7, tempoNoAr) : 0;
   const curva = Math.abs(inclinado);
   return {
-    volta: 0.3,
+    // Um fio para o lado: a prancha e a pose aparecem, e a pista à frente também.
+    volta: 0.14,
     distancia: misturar(2.9, 3.25, v) + ar * 0.5 - curva * 0.25,
     altura: misturar(1.45, 1.3, v) + ar * 0.4 - curva * 0.55,
     mira: misturar(0.95, 1.05, v) - ar * 0.15,
@@ -108,53 +147,8 @@ export function vistaDaDescida(rapidez: number, noAr: boolean, tempoNoAr: number
   };
 }
 
-/** Plano de corte seco da descida. Com `noAr`, só vale enquanto a prancha está no ar. */
-export interface Plano {
-  de: number;
-  ate: number;
-  noAr: boolean;
-  vista: Vista;
-  folga?: number;
-}
-
-/**
- * Os planos do clipe, só onde não há perigo por perto. No chão a câmera nunca passa de 70° das
- * costas: a direita do comando continua sendo a direita da tela.
- */
-export const PLANOS: readonly Plano[] = [
-  // Largada: rente à neve, de lado.
-  { de: 9, ate: 34, noAr: false, vista: { volta: 1.1, distancia: 2.6, altura: 0.45, mira: 0.8, desvio: 0.5, campo: 58 }, folga: 0.3 },
-  // Debaixo do primeiro arco: baixa e do outro lado.
-  { de: ARCOS[0]! - 13, ate: ARCOS[0]! + 11, noAr: false, vista: { volta: -0.8, distancia: 2.7, altura: 0.55, mira: 1, desvio: 0.5, campo: 60 }, folga: 0.3 },
-  // Primeira fenda: de cima, com o abismo e as pedras embaixo.
-  { de: FENDAS[0]!.z - 3, ate: FENDAS[0]!.z + 60, noAr: true, vista: { volta: 0.55, distancia: 2.7, altura: 2.5, mira: 0.55, desvio: 0.45, campo: 64 } },
-  // Entre as pedras: do alto, com o caminho livre inteiro à vista.
-  { de: 424, ate: 504, noAr: false, vista: { volta: 0.42, distancia: 4.4, altura: 3.2, mira: 0.75, desvio: 0.9, campo: 58 } },
-  // Chegada ao segundo arco: baixa, com a boca de luz no fundo. É neste corte que o sol troca de lado.
-  { de: TROCA_DO_SOL + 12, ate: ARCOS[1]! + 14, noAr: false, vista: { volta: -0.55, distancia: 2.9, altura: 0.6, mira: 1, desvio: 0.6, campo: 62 }, folga: 0.3 },
-  // Subida da crista: rente à neve, contra o céu.
-  { de: ARCOS[1]! + 14, ate: CRISTA + 1, noAr: false, vista: { volta: 0.6, distancia: 2.7, altura: 0.3, mira: 1.05, desvio: 0.6, campo: 60 }, folga: 0.25 },
-  // Salto da crista: de lado e de baixo, contra o sol; depois quase de frente, com a serra atrás.
-  { de: CRISTA + 1, ate: CRISTA + 24, noAr: true, vista: { volta: 0.95, distancia: 3.9, altura: -0.75, mira: 0.95, desvio: 0.7, campo: 60 } },
-  { de: CRISTA + 24, ate: CRISTA + 72, noAr: true, vista: { volta: 2.35, distancia: 3.3, altura: 0.1, mira: 0.9, desvio: 0.6, campo: 58 } },
-  // Segunda fenda: silhueta vista de baixo.
-  { de: FENDAS[1]!.z - 3, ate: FENDAS[1]!.z + 60, noAr: true, vista: { volta: 0.85, distancia: 3.3, altura: -0.85, mira: 0.85, desvio: 0.7, campo: 60 } },
-  // Últimos metros antes do penhasco.
-  { de: PENHASCO - 42, ate: PENHASCO + 1, noAr: false, vista: { volta: -0.75, distancia: 2.7, altura: 0.5, mira: 0.95, desvio: 0.5, campo: 60 }, folga: 0.3 },
+/** A cena do segundo arco: baixa, com a boca de luz no fundo; depois, rente à neve, contra o céu da crista. */
+export const PLANOS_DO_ARCO: readonly { ate: number; vista: Vista; folga: number }[] = [
+  { ate: ARCOS[1]! + 12, vista: { volta: -0.55, distancia: 2.9, altura: 0.6, mira: 1, desvio: 0.6, campo: 62 }, folga: 0.3 },
+  { ate: Infinity, vista: { volta: 0.75, distancia: 2.7, altura: 0.3, mira: 1.05, desvio: 0.6, campo: 60 }, folga: 0.25 },
 ];
-
-export const PLANO_DO_ARCO = PLANOS.find(p => p.de === ARCOS[0]! - 13)!;
-
-/** Metros que um plano ainda precisa ter para valer o corte. */
-const ENTRADA = 10;
-
-/**
- * O plano que vale agora, ou nenhum: aí é a câmera de costas. No ar, um plano só entra se ainda houver
- * voo para ele; senão fica o `atual` até a hora de devolver a vista da pista.
- */
-export function planoEm(z: number, noAr: boolean, tempoNoAr: number, chegando: number, atual: Plano | null = null): Plano | null {
-  const voa = noAr && chegando > 0.42;
-  // Só entra quem ainda tem uns metros pela frente: senão seria um corte para voltar logo em seguida.
-  const novo = PLANOS.find(p => z >= p.de && z < p.ate - (p === atual ? 0 : ENTRADA) && (!p.noAr || (voa && tempoNoAr > 0.08 && (p === atual || chegando > 1.1))));
-  return novo ?? (voa && atual?.noAr ? atual : null);
-}

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
 import { aproximar, limitar } from '../../motor/contas';
+import type { LimitesDoOlhar, Olhar } from '../../motor/olhar';
 
 /** Lugar da câmera em volta do jogador. Ângulos em radianos, o resto em metros. */
 export interface Vista {
@@ -17,6 +18,13 @@ export interface Vista {
   rola: number;
 }
 const NOMES = ['volta', 'distancia', 'altura', 'mira', 'desvio', 'campo', 'rola'] as const;
+
+const GRAU = Math.PI / 180;
+export const OLHAR_NO_CABO: LimitesDoOlhar = { lado: 60 * GRAU, cima: 8 * GRAU, baixo: 20 * GRAU };
+/** Somado ao que a câmera já tem de lado: abaixo de 90°, direita é sempre a direita da tela. */
+const MAIOR_GIRO = 74 * GRAU;
+/** Metros da lente ao aço, no mínimo. */
+const FOLGA = 0.35;
 
 /** Vistas com hora marcada: a câmera passa por todas sem parar em nenhuma. */
 export type Trilho = readonly (readonly [tempo: number, vista: Vista])[];
@@ -43,7 +51,7 @@ function curva(trilho: Trilho, t: number, nome: (typeof NOMES)[number]): number 
   );
 }
 
-/** A câmera da fase: persegue com folga, segue um trilho ou corta seco para outro plano. */
+/** A câmera da fase: atrás do jogador, com o olhar dele por cima; na cinemática, segue um trilho. */
 export class Filmadora {
   readonly vista: Vista = { volta: 0, distancia: 3.2, altura: 1.5, mira: 1, desvio: 0.7, campo: 58, rola: 0 };
   readonly #posicao = new Vector3();
@@ -51,6 +59,8 @@ export class Filmadora {
   #sobe = 0;
   #trilho: Trilho | null = null;
   #tempo = 0;
+
+  constructor(private readonly olhar: Olhar) {}
 
   cortar(vista: Vista): void {
     Object.assign(this.vista, vista);
@@ -65,21 +75,20 @@ export class Filmadora {
     this.#tempo = 0;
   }
 
-  get noTrilho(): boolean {
-    return this.#trilho !== null;
-  }
-
   largar(): void {
     this.#trilho = null;
   }
 
-  /** `vista` só vale fora do trilho. `velocidadeY` põe a câmera acima da descida e abaixo da subida. */
-  filmar(camera: CameraJogo, alvo: Vector3, vista: Vista, taxa: number, velocidadeY: number, dt: number): void {
+  /**
+   * `vista` só vale fora do trilho. `velocidadeY` põe a câmera acima da descida e abaixo da subida.
+   * `aco` é a altura do que houver de aço embaixo de um ponto.
+   */
+  filmar(camera: CameraJogo, alvo: Vector3, vista: Vista, velocidadeY: number, aco: (x: number, z: number) => number, dt: number): void {
     const v = this.vista;
     if (this.#trilho) {
       this.#tempo += dt;
       for (const k of NOMES) v[k] = curva(this.#trilho, this.#tempo, k);
-    } else for (const k of NOMES) v[k] = aproximar(v[k], vista[k], taxa, dt);
+    } else for (const k of NOMES) v[k] = aproximar(v[k], vista[k], 3, dt);
     this.#sobe = aproximar(this.#sobe, this.#trilho ? 0 : limitar(-velocidadeY * 0.075, -0.7, 1.5), 4, dt);
     const a = Math.PI + v.volta;
     const p = this.#posicao;
@@ -89,6 +98,11 @@ export class Filmadora {
     // Mirar à esquerda do jogador põe o jogador à direita.
     o.x += -Math.cos(a) * v.desvio;
     o.z += Math.sin(a) * v.desvio;
+    if (!this.#trilho) {
+      const ja = v.volta + v.desvio / v.distancia;
+      this.olhar.aplicar(p, o, alvo, limitar(this.olhar.volta, -MAIOR_GIRO - ja, MAIOR_GIRO - ja));
+      p.y = Math.max(p.y, aco(p.x, p.z) + FOLGA);
+    }
     camera.mirar({ posicao: p, olhar: o, campo: v.campo, rolagem: v.rola, taxa: Infinity }, dt);
   }
 }

@@ -153,7 +153,7 @@ export function erguerRio(pista: Percurso, m: Materiais, semente: number): { gru
   }
   // Duas do tamanho de uma casa, uma de cada lado, e as duas baixas que ficam no caminho.
   deitar(RIO + 98, 20, 7.2, 1, '#2c5c8c', 1.3, visiveis);
-  deitar(RIO + 138, -21, 7.6, 2, '#2c5c8c', 1.15, visiveis);
+  deitar(RIO + 138, -22.2, 7.6, 2, '#2c5c8c', 1.15, visiveis);
   for (const [i, p] of PEDRAS_DO_LEITO.entries()) deitar(p.s, p.u, p.raio * 1.18, i, '#86b4e2', p.alto / TOPO / (p.raio * 1.18), visiveis);
   const acesa = afundar(m.rocha.clone(), luz);
   acesa.emissive.set('#3f8cd0');
