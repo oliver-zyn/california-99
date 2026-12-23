@@ -330,7 +330,10 @@ export class Jogo {
         if (this.#perdeu && this.#sim) void this.#trocar(() => this.#continuar());
         else {
           void this.#trocar(async () => {
-            if (!this.#sim) this.#subida ??= await Subida.criar();
+            if (!this.#sim && !this.#subida) {
+              this.#subida = await Subida.criar();
+              this.#subida.preparar(this.#tela.renderer);
+            }
             this.#irPara(this.#sim ? 'selecao' : 'subida');
           }, '#ffffff');
         }

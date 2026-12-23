@@ -251,6 +251,18 @@ test('fase aberta pelo endereço não mexe na partida, e dela se entra no jogo d
   await expect(voz(p)).toContainText('Recorde!');
 });
 
+test('responder NO no fim volta para a abertura, que chega ao título sozinha', async ({ jogo: p }) => {
+  await p.goto('/?fase=exemplo&quieto=1&semente=3');
+  await comecouAFase(p);
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
+  await apertar(p, 'Enter');
+  await naTela(p, 'proxima');
+  await apertar(p, 'ArrowRight');
+  await apertar(p, 'Enter');
+  await naTela(p, 'subida');
+  await naTela(p, 'titulo');
+});
+
 test('terminar a última fase guarda o recorde, encerra a partida e só devolve o cubo na próxima', async ({ jogo: p }) => {
   const ultima = FICHAS.at(-1)!.id;
   await comPartida(p, ultima);
