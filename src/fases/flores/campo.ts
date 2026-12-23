@@ -24,7 +24,7 @@ const ALCANCE = [6, 15, 26, 37, 55, 80, 112] as const;
 const LONGE = ALCANCE[6];
 const VARIANTES = 2;
 /** Canteiros à vista ao mesmo tempo, por nível e variante. */
-const VAGAS = [24, 60, 90, 120, 160, 400, 500] as const;
+const VAGAS = [60, 200, 200, 600, 600, 600, 900] as const;
 /** O canteiro de perto tem 120 mil triângulos: nos dois primeiros níveis ele vai em quatro partes, cada uma com a sua distância. */
 const EM_QUARTOS = 2;
 const QUARTOS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;

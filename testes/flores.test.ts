@@ -428,6 +428,18 @@ it('a mata só deixa de desenhar o pé que não aparece nem faz sombra na imagem
   }
 }, 30_000);
 
+it('caindo com a câmera deitada, nenhum canteiro à vista fica sem planta', () => {
+  const campo = new Campo();
+  const camera = new PerspectiveCamera(62, 21 / 9, 0.1, 4000);
+  for (const y of [1, 5, 9, 14, 20, 26]) {
+    camera.position.set(0, y, 0);
+    camera.lookAt(0, 0, 30);
+    campo.atualizar(camera, 0);
+    // Vaga cheia seria canteiro deixado de fora.
+    for (const malha of malhasDe(campo)) expect(malha.count).toBeLessThan(malha.instanceMatrix.count);
+  }
+});
+
 it('na mata o campo acaba onde a névoa fecha', () => {
   const campo = new Campo();
   const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 4000);

@@ -313,10 +313,6 @@ class Bosque extends InstancedMesh {
     return [this.instanceMatrix, this.instanceColor!, this.#nasce, this.#novo];
   }
 
-  esvaziar(): void {
-    this.count = 0;
-  }
-
   por({ matriz, cor, broto }: Pe, hora: number): void {
     const i = this.count++;
     this.setMatrixAt(i, matriz);
@@ -427,7 +423,7 @@ export class Floresta extends Group {
     sol.shadow.updateMatrices(sol);
     const daSombra = sol.shadow.getFrustum();
     const bosques = [...this.#naTela, ...this.#aoLonge, ...this.#naSombra];
-    for (const b of bosques) b.esvaziar();
+    for (const b of bosques) b.count = 0;
     this.#pes.forEach((pe, k) => {
       // Antes da hora ele está debaixo do chão.
       if (this.idade(k) <= 0) return;
