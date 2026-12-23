@@ -93,6 +93,33 @@ describe('câmera de quem joga no estúdio', () => {
   });
 });
 
+describe('câmera do estúdio com quem sai do caminho', () => {
+  it.each([[1, 1], [3, -1]])('de lado contra as peças, ela não entra nelas (semente %i, lado %i)', async (semente, x) => {
+    const { solidos } = sortearMapa(semente);
+    let [quadros, dentro, passo] = [0, 0, 0];
+    await filmar('estudio', semente, ({ camera: { three: { position: p } }, placar }) => {
+      placar.vida = 1;
+      placar.tempo = 200;
+      quadros++;
+      if (solidos.some(o => Math.abs(p.x - o.x) < o.hx && Math.abs(p.z - o.z) < o.hz && p.y < o.topo && p.y > (o.base ?? 0))) dentro++;
+    }, { segundos: 70, volta: 4, comandos: ({ cinema }) => (passo++, cinema.ativa ? {} : passo % 240 > 150 ? { x, y: 0.4 } : undefined) });
+    expect(quadros).toBeGreaterThan(1500);
+    expect(dentro).toBe(0);
+  });
+
+  it('quem é posto para fora volta olhando para a frente', async () => {
+    const voltas: number[] = [];
+    let saiu = false;
+    await filmar('estudio', 1, q => {
+      saiu ||= q.personagem.raiz.position.z > CANCELA;
+      if (q.cortou && saiu) voltas.push(Math.abs(q.olhar.volta) * GRAU);
+      q.placar.vida = 1;
+    }, { segundos: 40, comandos: () => (saiu ? {} : undefined), mexer: olhar => olhar.mexer(60, 0) });
+    expect(voltas.length).toBeGreaterThan(1);
+    expect(Math.max(...voltas)).toBeLessThan(10);
+  });
+});
+
 describe('cinemáticas do estúdio', () => {
   /** Joga e conta quanto dura cada cinemática, e o que a do meio custou. */
   const assistir = async (semente: number, pularEm = Infinity) => {

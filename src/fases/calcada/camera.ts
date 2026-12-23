@@ -121,9 +121,18 @@ export class AtrasDoOmbro {
     const desvia = this.#quina * (1 - this.#sobe.valor);
     this.#olho.x += desvia;
     this.#mira.x += desvia;
+    if (!this.contorna) this.#sairDaPeca(mundo);
     if (daCosta) this.#manterNoQuadro(alvo, p.campo);
     if (girada) manterMirado(this.#olho, this.#mira, alvo, p.campo);
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
+  }
+
+  /** Encostado numa coluna, nem colada nele ela cabe atrás: sai da peça pelo lado em que ele está. */
+  #sairDaPeca(mundo: Mundo): void {
+    const { x, z } = this.#olho;
+    mundo.sair(this.#olho, this.#peito, 0.03);
+    this.#mira.x += this.#olho.x - x;
+    this.#mira.z += this.#olho.z - z;
   }
 
   /** Anda de lado até a peça que ficou entre a câmera e ele sair da linha, pelo lado por onde ele passou. */
