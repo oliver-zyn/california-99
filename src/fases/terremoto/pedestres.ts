@@ -153,7 +153,8 @@ export class Pedestres {
   /** Na abertura, no ônibus e nas esquinas se vê a rua que ficou para trás: ela também precisa de gente correndo. */
   #encenar(dt: number, agora: number, jogador: number, lente: Vector3): void {
     const rua = TRECHOS.findIndex(t => jogador > t.de + NA_TROCA.de && jogador < t.de + NA_TROCA.ate);
-    const chegou = rua !== this.#palco.rua;
+    // Quem sai de vista e volta à mesma rua continua de onde ia.
+    const chegou = rua >= 0 && rua !== this.#palco.rua;
     if (chegou) Object.assign(this.#palco, { rua, desde: agora });
     this.#figurantes.forEach((p, i) => {
       const { raiz } = p.figura;
