@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Abalos } from '../src/fases/terremoto/abalos';
+import { Abalos, onibus, QUEBRA_DO_ONIBUS } from '../src/fases/terremoto/abalos';
 import { DO_ONIBUS } from '../src/fases/terremoto/camera';
 import { Corredor } from '../src/fases/terremoto/corredor';
-import { type Caixa, ONIBUS, sortearPercurso } from '../src/fases/terremoto/roteiro';
+import { Destrocos } from '../src/fases/terremoto/destrocos';
+import { type Caixa, ONIBUS, QUEDA_DO_PREDIO, ROSCA, sortearPercurso } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, naEsquina, noMundo, PAREDE, ruaEm, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { giroCurto } from '../src/motor/contas';
 import { filmar, paraADireita, rumoDaCamera } from './costas';
@@ -17,6 +18,16 @@ function vigiar() {
     passo.apply(this, a);
   });
   return quem;
+}
+/** O mesmo com os perigos da rua. */
+function vigiarAbalos() {
+  const rua = { agora: new Abalos([]) };
+  const passo = Abalos.prototype.passo;
+  vi.spyOn(Abalos.prototype, 'passo').mockImplementation(function (this: Abalos, ...a) {
+    rua.agora = this;
+    passo.apply(this, a);
+  });
+  return rua;
 }
 const GRAU = Math.PI / 180;
 
@@ -115,6 +126,41 @@ describe('câmera de quem joga no terremoto', () => {
   });
 });
 
+describe('o que a câmera do terremoto encontra no caminho', () => {
+  it.each([1, -1])('girada até o fim para um lado (%i), passa pelo furo da rosquinha', async lado => {
+    const [quem, rua] = [vigiar(), vigiarAbalos()];
+    let [antes, longe, entrou] = [-1, Infinity, false];
+    await filmar('terremoto', 2, ({ camera: { three: { position: p } } }) => {
+      const { s } = rua.agora.achar('rosca').p;
+      entrou ||= rua.agora.porDentro;
+      const t = TRECHOS[ruaEm(s)]!;
+      const [dx, dz] = [p.x - t.x, p.z - t.z];
+      const falta = t.de + dx * Math.sin(t.rumo) + dz * Math.cos(t.rumo) - s;
+      // No quadro em que ela cruza a rosquinha.
+      if (antes < 0 && falta >= 0 && Math.abs(quem.agora.s - s) < 12) longe = Math.hypot(dz * Math.sin(t.rumo) - dx * Math.cos(t.rumo), p.y - ROSCA.raio - ROSCA.tubo);
+      antes = falta;
+    }, { segundos: 32, mexer: olhar => olhar.mexer(60 * lado, 0) });
+    expect(entrou).toBe(true);
+    expect(longe).toBeLessThan(ROSCA.furo);
+  });
+
+  it.each([1, 2, 3])('o prédio só cede com ele já do outro lado (semente %i)', async semente => {
+    const [quem, rua] = [vigiar(), vigiarAbalos()];
+    const { desenhar } = Destrocos.prototype;
+    let queda = 0;
+    vi.spyOn(Destrocos.prototype, 'desenhar').mockImplementation(function (this: Destrocos, ...a) {
+      queda = this.queda;
+      desenhar.apply(this, a);
+    });
+    let cedeu = Infinity;
+    await filmar('terremoto', semente, () => {
+      if (cedeu === Infinity && queda > QUEDA_DO_PREDIO.cede) cedeu = quem.agora.s - rua.agora.achar('predio').p.s;
+    });
+    expect(cedeu).toBeGreaterThan(6);
+    expect(cedeu).toBeLessThan(15);
+  });
+});
+
 describe('cinemáticas do terremoto', () => {
   /** Joga e conta quanto dura cada cinemática, onde começa, e o que ela custou. */
   const assistir = async (semente: number, pularEm = Infinity) => {
@@ -147,6 +193,42 @@ describe('cinemáticas do terremoto', () => {
     expect(FENDA - cenas[2]!.de).toBeLessThan(28);
     expect(gasto).toBe(0);
     expect(ferido).toBe(0);
+  });
+
+  it('quem pula a abertura já sai no comando', async () => {
+    const quem = vigiar();
+    let [quadros, mudos] = [0, 0];
+    await filmar('terremoto', 2, () => {
+      quadros++;
+      if (!quem.agora.solto) mudos++;
+    }, { segundos: 4, comandos: ({ cinema }) => (cinema.ativa ? { pular: cinema.tempo > 0.5 } : undefined) });
+    expect(quadros).toBeGreaterThan(120);
+    expect(mudos).toBeLessThan(3);
+  });
+
+  it.each([1, 2, 3])('na cena do ônibus só RAY aparece, e quem a pula já o encontra quebrado e no comando (semente %i)', async semente => {
+    const [quem, rua] = [vigiar(), vigiarAbalos()];
+    let [milo, cena, quadro, mudos] = [0, 0, 0, 0];
+    let quebrado = -1;
+    let deLado = 0;
+    await filmar('terremoto', semente, q => {
+      if (ruaEm(quem.agora.s) !== 1 && !cena) return;
+      if (q.cinema.ativa) {
+        if (quadro) return;
+        cena++;
+        if (q.cena.getObjectByName('personagem_milo')!.visible) milo++;
+      } else if (cena && quadro++ < 60) {
+        const a = rua.agora.achar('onibus');
+        if (quebrado < 0) [quebrado, deLado] = [a.t - QUEBRA_DO_ONIBUS, quem.agora.s - onibus(a, a.seguiu[1]).frente.s];
+        if (!quem.agora.solto) mudos++;
+      }
+    }, { tudo: true, segundos: 60, comandos: ({ cinema }) => (cinema.ativa ? { pular: cinema.tempo > 0.5 } : undefined) });
+    expect(cena).toBeGreaterThan(10);
+    expect(milo).toBe(0);
+    expect(quebrado).toBeGreaterThan(1.2);
+    // A frente travou para trás da câmera.
+    expect(deLado).toBeGreaterThan(6);
+    expect(mudos).toBeLessThan(3);
   });
 
   it('dá para pular as três, e depois do ônibus sobra tempo de ver a traseira parar na frente', async () => {

@@ -37,6 +37,8 @@ type Momento = 'corrida' | 'buraco' | 'fenda' | 'desmaio';
 
 const LONGITUDE = -118.25;
 const LATITUDE = 34.05;
+/** Metro da primeira rua em que o jogador assume. */
+const COMECO = 4;
 /** Metros antes e depois da esquina em que um corredor passa a vez para o outro. */
 const TROCA = { de: -9, ate: 5 };
 /** De quantos metros mais atrás BUCK e DUTCH vêm: entram pela borda do quadro, em vez de aparecer nele. */
@@ -155,9 +157,25 @@ export default function terremoto(ctx: Contexto): Fase {
     tela.cortar(visto, olha.rumo, vista());
   }
 
+  /** Quem pula a cena cai num ponto em que já comanda: o corte esconde o avanço. */
+  function adiantar(s: number): void {
+    if (quem.s >= s) return;
+    quem.s = s;
+    gravar();
+    Object.assign(antes, agora);
+    ponto(quem.s, quem.u, quem.y, visto);
+    olha.rumo = agora.t;
+  }
+
   function abrir(): void {
     assistindo = 'abertura';
-    cinema.comecar({ duracao: ABERTURA, aoAcabar: paraAsCostas });
+    cinema.comecar({
+      duracao: ABERTURA,
+      aoAcabar(pulou) {
+        if (pulou) adiantar(COMECO);
+        paraAsCostas();
+      },
+    });
   }
 
   /** RAY entra de frente para a câmera, com o ônibus se desfazendo atrás dele. */
@@ -166,7 +184,10 @@ export default function terremoto(ctx: Contexto): Fase {
     cinema.comecar({
       duracao: DO_ONIBUS,
       aoAcabar(pulou) {
-        if (pulou) abalos.adiantarOnibus(quem);
+        if (pulou) {
+          adiantar(TRECHOS[1]!.de);
+          abalos.adiantarOnibus(quem);
+        }
         paraAsCostas();
       },
     });
@@ -275,10 +296,14 @@ export default function terremoto(ctx: Contexto): Fase {
     };
   }
 
+  /** Do pulo na rosquinha até a câmera, que vem atrás dele, também ter passado. */
+  let noFuro = false;
+
   /** Pulo por dentro do furo: a altura é calculada para os pés passarem raspando a borda de baixo. */
   function pularNaRosca(o: Ordens): void {
     const a = abalos.achar('rosca');
     const d = a.p.s - quem.s;
+    noFuro &&= d > -5.2;
     if (abalos.porDentro) {
       quem.u = aproximar(quem.u, 0, 6, 1 / 60);
       if (d < -2.4) {
@@ -293,7 +318,7 @@ export default function terremoto(ctx: Contexto): Fase {
     const t = d / Math.max(6, quem.v);
     const pes = ROSCA.raio + ROSCA.tubo - ROSCA.furo + 0.22;
     o.pular = false;
-    abalos.porDentro = true;
+    abalos.porDentro = noFuro = true;
     quem.saltar(Math.max(PULO, pes / t + 8.5 * t));
     camera.empurrar(5);
   }
@@ -497,7 +522,8 @@ export default function terremoto(ctx: Contexto): Fase {
 
   function vista(): Vista {
     // No salto pela rosquinha a câmera também passa pelo furo.
-    if (abalos.porDentro) return { volta: 0, altura: 1.5, mira: 1.1, desvio: 0, distancia: 3.2, campo: 66 };
+    // Ele já desce do outro lado quando ela chega: ela fica no alto, longe da massa.
+    if (noFuro) return { volta: 0, altura: 1.5 + 1.4 * degrau(0, 2, quem.s - abalos.achar('rosca').p.s), mira: 1.1, desvio: 0, distancia: 3.2, campo: 66 };
     const corre = degrau(TROTE + 0.6, 9.4, quem.v);
     const alto = assistindo === 'fim' ? degrau(FENDA - SOZINHO, FENDA - 8, quem.s) : 0;
     const abre = abertura(abalos.todos, quem.s);
@@ -547,12 +573,12 @@ export default function terremoto(ctx: Contexto): Fase {
       return tela.mirar(camera, alvo, olha.rumo, plano, { taxa: 9, taxaDoRumo: 5, taxaDaAltura: 7 }, dt);
     }
     tela.mirar(camera, alvo, olha.rumo, vista(), {
-      livre: abalos.porDentro ? undefined : caminhoLivre(quem, abalos.caixas, olhar.volta),
+      livre: noFuro ? undefined : caminhoLivre(quem, abalos.caixas, olhar.volta),
       // Encolhe em rampa: um carro que entra na frente dela não pode dar um tranco.
       encolhe: 2.6,
       // Pelo furo da rosquinha só passa a câmera que está reta atrás dele.
-      gira: abalos.porDentro ? 0 : 1,
-      taxa: assistindo === 'fim' ? 2 : misturar(3.4, 8, sobe), taxaDoRumo: 5, taxaDaAltura: abalos.porDentro ? 14 : 7, rolagem: inclina * 0.03,
+      gira: noFuro ? 0 : 1,
+      taxa: assistindo === 'fim' ? 2 : misturar(3.4, 8, noFuro ? 1 : sobe), taxaDoRumo: 5, taxaDaAltura: noFuro ? 14 : 7, rolagem: inclina * 0.03,
     }, dt);
   }
 
@@ -632,7 +658,7 @@ export default function terremoto(ctx: Contexto): Fase {
     iniciar() {
       olhar.limites = OLHAR_A_PE;
       tela.olhar = olhar;
-      quem.por(ctx.quieto ? 4 : 4 - CORRIDA_DA_ABERTURA, 0, TROTE);
+      quem.por(ctx.quieto ? COMECO : COMECO - CORRIDA_DA_ABERTURA, 0, TROTE);
       sacudir();
       gravar();
       Object.assign(antes, agora);
