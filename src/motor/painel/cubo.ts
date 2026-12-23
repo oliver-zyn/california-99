@@ -101,10 +101,17 @@ function bateria(): Group {
   return g;
 }
 
-function baqueta(): Mesh {
-  const b = new Mesh(new CylinderGeometry(0.007, 0.01, 0.4, 8), new MeshPhongMaterial({ color: '#e2c88f' }));
-  b.position.set(0, -0.06, 0.12);
-  b.rotation.x = 1.9;
+/** Vão do punho em `tocar_bateria`, a partir do encaixe da mão direita: um ponto do eixo e o rumo da ponta. */
+const VAO = { ponto: [0.0403, 0.0031, 0], rumo: [0.1435, -0.4171, 0.8975] } as const;
+
+function baqueta(lado: 'E' | 'D'): Mesh {
+  const b = new Mesh(new CylinderGeometry(0.0055, 0.0075, 0.4, 10), new MeshPhongMaterial({ color: '#e2c88f' }));
+  const espelho = lado === 'D' ? 1 : -1;
+  const rumo = new Vector3(...VAO.rumo).normalize();
+  b.position.set(...VAO.ponto).addScaledVector(rumo, 0.125);
+  b.position.x *= espelho;
+  rumo.x *= espelho;
+  b.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), rumo);
   return b;
 }
 
@@ -137,9 +144,9 @@ export function darInstrumento(personagem: Personagem): void {
   }
   if (id === 'buck') {
     raiz.add(bateria());
-    for (const lado of ['E', 'D']) {
+    for (const lado of ['E', 'D'] as const) {
       const mao = personagem.posicaoDoOsso(`encaixe_mao_${lado}`).sub(raiz.position);
-      const b = baqueta();
+      const b = baqueta(lado);
       prender(`mao_${lado}`, b, mao.add(b.position));
     }
   }

@@ -159,9 +159,9 @@ def ray():
     cab = co.juntar(couro, co.mechas(c, [
         (30, ponta(-.004), .009, .0150, [.60, .30, .10, 0]), (34, ponta(.004), .0155, .0125, [.26, .24, .34, .16]),
         (22, ponta(.018), .022, .0090, [.16, .14, .36, .34])], tons))
-    calca = ro.calca(c, 0.985, 0.335, lambda y: np.interp(y, [.33, .55, .85], [.094, .092, .10]), 0.016,
+    calca = ro.calca(c, 0.985, 0.335, lambda y: np.interp(y, [.33, .55, .85], [.080, .088, .10]), 0.016,
                      pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#1d1c21"), cor("#3a3840")))
-    botas = ro.calcados(c, 0.235, (cor("#1b1919"), cor("#6f6a62"), cor("#6b5a36")), ro.pintar_bota)
+    botas = ro.calcados(c, 0.235, (cor("#2a2624"), cor("#8a8478"), cor("#8a7446"), cor("#57493a")), ro.pintar_bota)
     return [pele, co.olhos(c, cor("#5b7f8c"), True), cab, calca, botas]
 
 
@@ -178,9 +178,9 @@ def dutch():
     def pinta(c, mp, ci, ba):
         img = ro.pano(mp, azul, cor("#31468a"))
         return misturar(img, azul * 0.55, _linha(mp["p"][..., 1] - ci + 0.034, 0.0022))
-    calca = ro.calca(c, 1.005, 0.046, lambda y: np.interp(y, [.05, .5, .85], [.083, .080, .092]), 0.010, dobra=0.008,
+    calca = ro.calca(c, 1.005, 0.092, lambda y: np.interp(y, [.09, .5, .85], [.076, .079, .092]), 0.010, dobra=0.008,
                      pintar=pinta, semente=4)
-    tenis = ro.calcados(c, 0.098, (cor("#e4e2dc"), cor("#f4f2ec"), cor("#8f979f")), ro.pintar_tenis)
+    tenis = ro.calcados(c, 0.098, (cor("#e4e2dc"), cor("#f4f2ec"), cor("#8f979f"), cor("#d6d4ce")), ro.pintar_tenis)
     return [pele, co.olhos(c, cor("#4d6a7a"), True), cab, calca, tenis]
 
 
@@ -207,9 +207,9 @@ def milo():
             d = np.hypot(np.abs(x) - rx, by - ry)
             img = misturar(img, cor("#d9cfa8"), rampa(d, 0.0055, 0.0040) * costas)
         return img
-    calca = ro.calca(c, 0.965, 0.034, lambda y: np.interp(y, [.03, .3, .55, .85], [.106, .094, .092, .104]), 0.018,
+    calca = ro.calca(c, 0.965, 0.086, lambda y: np.interp(y, [.08, .3, .55, .85], [.081, .085, .090, .104]), 0.018,
                      queda=0.055, dobra=0.014, pintar=pinta, semente=7)
-    tenis = ro.calcados(c, 0.100, (cor("#2747a8"), cor("#eceae4"), cor("#e4e4ea")), ro.pintar_tenis)
+    tenis = ro.calcados(c, 0.100, (cor("#2747a8"), cor("#f2f0ea"), cor("#e4e4ea"), cor("#dcdad4")), ro.pintar_tenis)
     return [pele, co.olhos(c, cor("#4a3322"), True), cab, ro.elastico(c, 0.950, 1.040), calca, tenis]
 
 
@@ -223,9 +223,9 @@ def buck():
         lambda i, c, p: faixa_dentes(i, c, p, "D", 0.32, 0.54, 7)], VOLUME), aspereza=FOSCO)
     ponta, vol = _curto(0.005)
     cab = co.cabelo(c, 36, 7, ponta(c), vol, castanho * 1.3, cor("#5b412c"), castanho * 0.6)
-    calca = ro.calca(c, 1.010, 0.034, lambda y: np.interp(y, [.03, .3, .55, .85], [.106, .096, .092, .102]), 0.017,
+    calca = ro.calca(c, 1.010, 0.086, lambda y: np.interp(y, [.08, .3, .55, .85], [.081, .086, .090, .102]), 0.017,
                      dobra=0.012, pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#17161b"), cor("#34323c")), semente=11)
-    tenis = ro.calcados(c, 0.102, (cor("#17171b"), cor("#efede6"), cor("#efede6")), ro.pintar_tenis)
+    tenis = ro.calcados(c, 0.102, (cor("#17171b"), cor("#f2f0ea"), cor("#efede6"), cor("#8c8a88")), ro.pintar_tenis)
     return [pele, co.olhos(c, cor("#3d4a3a"), True), cab, co.chapeu(c), calca, tenis]
 
 
