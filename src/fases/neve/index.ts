@@ -15,7 +15,7 @@ import { desfazer, materialDaMontanha, pararFlocos, SOL, SOL_DE_LADO, SOL_DO_VAL
 import { criarArcos, criarBalizas, criarCordilheira, criarMorros, criarPedras, criarPinheiros, criarTerreno } from './montanha';
 import { corredorEm, criarColisores, type Obstaculo, type Percurso, sortearPercurso } from './percurso';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from './prancha';
-import { CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from './relevo';
+import { ARCOS, CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from './relevo';
 import { criarPrancha, enterrada } from './tabua';
 import {
   alturaDaAbobada,
@@ -102,6 +102,8 @@ export default function neve(ctx: Contexto): Fase {
   const ambiente = luzAmbiente('#5a6494', 0.3);
   /** Luz curta do lado da câmera: tira o corpo do preto total sem clarear o cenário. */
   const rebatida = new PointLight('#ffe8d2', 0, 5, 1);
+  /** Luz fria por trás do corpo na sombra do primeiro arco: sem ela ele some na rocha escura. */
+  const contorno = new PointLight('#a8c6ff', 0, 7, 1);
   const nevoa = new Fog('#28315f', 60, 1100);
   const flocos = new Flocos();
   const borrifo = new Borrifo(new Sorteio(semente + 5));
@@ -808,7 +810,7 @@ export default function neve(ctx: Contexto): Fase {
       deFora.push(fundoDoVale.getObjectByName('paredao')!);
       for (const s of [solDeLado, solDaCrista, solDoVale]) cena.add(s, s.target);
       pararFlocos(flocos.material, BOCA);
-      cena.add(ambiente, rebatida, flocos, borrifo, lente);
+      cena.add(ambiente, rebatida, contorno, flocos, borrifo, lente);
       solDaCrista.visible = solDoVale.visible = false;
       cena.fog = nevoa;
       for (const lugar of percurso.estrelas) {
@@ -902,6 +904,11 @@ export default function neve(ctx: Contexto): Fase {
       const deFrente = momento === 'abertura' ? 2.4 : sol === solDaCrista ? 0.75 : 0.5;
       rebatida.intensity = deFrente * misturar(1, 0.55, solAqui * (sol === solDeLado && momento !== 'abertura' ? 1 : 0));
       rebatida.position.copy(visto).lerp(c, 0.62).setY(Math.max(visto.y + 1.5, misturar(visto.y + 1, c.y, 0.62)));
+      const doArco = visto.z - ARCOS[0]!;
+      // Mais forte só depois do corte para debaixo da pedra: na chegada ainda há sol e a pele estouraria.
+      contorno.intensity = doArco < -13 ? 4 * degrau(-40, -30, doArco) : 11 * (1 - degrau(9, 18, doArco));
+      v.set(visto.x - c.x, 0, visto.z - c.z).normalize();
+      contorno.position.set(visto.x - v.x * 0.5 + v.z * 2.2, visto.y + 1.6, visto.z - v.z * 0.5 - v.x * 2.2);
       Object.assign(malha.olho, { x: visto.x, y: visto.y + 1, z: visto.z, rumo: momento === 'teto' ? 0 : rumo });
       if (sol === solDaCrista) lente.atualizar(camera.three, relevo.luzDoSol(c.x, c.y, c.z, SOL), dt);
       else lente.visible = false;
