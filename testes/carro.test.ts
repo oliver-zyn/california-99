@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { InstancedMesh, Matrix4, Object3D, Vector3 } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { FURO, sortearEstrelas } from '../src/fases/carro/alvos';
 import { Perseguidora, vistaDeCorrida } from '../src/fases/carro/camera';
@@ -7,6 +7,7 @@ import { Carro, CARRO } from '../src/fases/carro/carro';
 import { terreno } from '../src/fases/carro/cenario/colina';
 import { CANCELAS, COLINA, CRUZAMENTO, CRUZAMENTOS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, PILARES, RIO, SAIDA, SALTO, SEM_SAIDA } from '../src/fases/carro/percurso';
 import { Frota } from '../src/fases/carro/frota';
+import { abrirModelo } from '../src/fases/carro/modelos';
 import { Piloto } from '../src/fases/carro/piloto';
 import { abertura, TIPOS, Transito, TRAVESSA, type Tipo } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
@@ -16,6 +17,11 @@ import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
 import { correr, type Partida, vigiarTremida } from './robo';
+
+vi.mock('../src/fases/carro/modelos', async original => {
+  const m = await original<typeof import('../src/fases/carro/modelos')>();
+  return { ...m, abrirModelo: vi.fn(m.abrirModelo) };
+});
 
 const pista = new Percurso();
 
@@ -275,6 +281,37 @@ describe('carro: modelos', () => {
 });
 
 describe('carro: desenho entre dois passos', () => {
+  it('as rodas vão para onde o modelo diz', async () => {
+    const notas = { eixos: [-1.11, 1.77], raio: 0.41, bitola: 1.22 };
+    const modelo = new Group();
+    for (const tipo of Object.keys(TIPOS)) {
+      const lataria = new Mesh(new BoxGeometry(), undefined);
+      lataria.name = `${tipo}_pintura`;
+      lataria.userData = notas;
+      modelo.add(lataria);
+    }
+    vi.mocked(abrirModelo).mockResolvedValueOnce(modelo);
+    const transito = new Transito(pista, 2);
+    const frota = new Frota(transito, pista);
+    await frota.montar(new Object3D() as never);
+    transito.abrir(8, 5.65);
+    transito.passo(1 / 60, new Carro(pista));
+    frota.guardar(1 / 60);
+    frota.desenhar(1, { s: 0, u: 0, rumo: 0, alto: 9 });
+    const malhas = frota.children as InstancedMesh[];
+    const [rodas] = malhas.slice(-2);
+    const [m, carro, roda] = [new Matrix4(), new Matrix4(), new Vector3()];
+    malhas.find(o => o.count)!.getMatrixAt(0, carro);
+    carro.invert();
+    const lugares: string[] = [];
+    for (let i = 0; i < rodas!.count; i++) {
+      rodas!.getMatrixAt(i, m);
+      roda.setFromMatrixPosition(m).applyMatrix4(carro);
+      lugares.push(roda.toArray().map(n => n.toFixed(2)).join());
+    }
+    for (const z of notas.eixos) for (const lado of [1, -1]) expect(lugares).toContain([(lado * notas.bitola) / 2, notas.raio, z].map(n => n.toFixed(2)).join());
+  });
+
   it('nada em cena treme num monitor rápido', async () => {
     const vigia = vigiarTremida();
     await correr('carro', 1, (_, partida) => (vigia.olhar(partida), partida.fase.piloto()));

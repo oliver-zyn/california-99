@@ -328,7 +328,8 @@ class Bosque extends InstancedMesh {
 
 /** O mesmo bosque só na sombra: quem está atrás da câmera ainda escurece o chão da frente. */
 class BosqueNaSombra extends Bosque {
-  #quantos = 0;
+  /** Começa em um: no carregamento a sombra é desenhada uma vez, para a placa montar o programa dela. */
+  #quantos = 1;
 
   override enviar(): void {
     super.enviar();
