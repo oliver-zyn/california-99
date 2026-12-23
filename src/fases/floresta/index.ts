@@ -398,7 +398,7 @@ export default function floresta(ctx: Contexto): Fase {
   function posarNoCarrinho(): void {
     assento(agora.posicao);
     // Vai com o carrinho: reto dentro da caixa torta, uma das mãos não alcançaria a borda.
-    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.06 * (1 - carrinho.abaixado) + deitaNaCurva() + carrinho.tombo, agora.giro);
+    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.02 * (1 - carrinho.abaixado) + deitaNaCurva() + carrinho.tombo, agora.giro);
     personagem.misturar({ parado: 1 }, 0.1);
   }
 
@@ -416,7 +416,7 @@ export default function floresta(ctx: Contexto): Fase {
     const { raiz } = personagem;
     const abaixado = misturar(antes.abaixado, agora.abaixado, alfa);
     poses.girar('coluna', ESQUERDA, 0.2 + 0.45 * abaixado);
-    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.17 * (1 - abaixado));
+    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.1 * (1 - abaixado));
     poses.girar('pescoco', ESQUERDA, -0.16 - 0.3 * abaixado);
     raiz.updateWorldMatrix(true, true);
     for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
@@ -424,7 +424,7 @@ export default function floresta(ctx: Contexto): Fase {
       poses.perna(lado, pe, new Vector3(sinal * 0.3, 0.1, 1).applyQuaternion(giro), 0);
       poses.braco(lado);
       // Agachado, os ombros vão à frente e abaixo da borda: as mãos escorregam junto e a seguram por dentro.
-      const lugar = new Vector3(sinal * (CAIXA.largura / 2 + CAIXA.abre - 0.05 * abaixado), CAIXA.piso + CAIXA.altura + 0.045 - 0.05 * abaixado, PES + 0.2 + 0.16 * abaixado);
+      const lugar = new Vector3(sinal * (CAIXA.largura / 2 + CAIXA.abre - 0.05 * abaixado), CAIXA.piso + CAIXA.altura + 0.045 - 0.05 * abaixado, PES + 0.1 + 0.26 * abaixado);
       const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 0.1, 1), dedos: new Vector3(sinal, -0.35, 0.15) });
       const polo = new Vector3(sinal * 0.5, 0.1, -1).applyQuaternion(giro);
       segurar(personagem, lado, lugar.applyQuaternion(giro).add(carro), giro.clone().multiply(punho), polo);

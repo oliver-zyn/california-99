@@ -102,7 +102,7 @@ describe('floresta: câmera e corpo na mina', () => {
       for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
         const mao = carrinho.worldToLocal(personagem.posicaoDoOsso(`encaixe_mao_${lado}`));
         const fora = Math.hypot(mao.x - sinal * (CAIXA.largura / 2 + CAIXA.abre), mao.y - CAIXA.piso - CAIXA.altura);
-        expect(fora, `mão ${lado} em s=${visto.s.toFixed(1)}`).toBeLessThan(0.14);
+        expect(fora, `mão ${lado} em s=${visto.s.toFixed(1)}`).toBeLessThan(0.1);
       }
       if (planoDaMina(visto.trilho, visto.s) in NO_CARRINHO) return;
       // A linha da câmera até a nuca passa por cima da borda de trás: o osso fica 10 cm abaixo dela.
