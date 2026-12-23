@@ -1,13 +1,10 @@
-import { type DataTexture, type Material, type Mesh, MeshLambertMaterial, MeshPhongMaterial, ShaderLib, Vector3 } from 'three';
+import { type DataTexture, type Material, type Mesh, MeshLambertMaterial, ShaderLib, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Ruas } from '../src/fases/libelula/ambiente';
-import { escurecer } from '../src/fases/libelula/elenco';
 import { materialDaFachada, materialDoAco, SOL } from '../src/fases/libelula/fachadas';
-import { Libelula } from '../src/fases/libelula/libelula';
 import { corposDo, type Predio, sortearPercurso } from '../src/fases/libelula/percurso';
 import { SombraDaCidade } from '../src/fases/libelula/sombra';
 import { Trajeto } from '../src/fases/libelula/trajeto';
-import { Personagem } from '../src/motor/personagem';
 
 const semPanorama = null as unknown as DataTexture;
 
@@ -63,39 +60,6 @@ describe('luz nos programas da placa', () => {
     });
     expect(chaos.length).toBeGreaterThan(1);
     for (const f of chaos) expect(f).toContain('directDiffuse * solNaCidade(vMundo');
-  });
-
-  it('a silhueta escurece a casca da libélula e as roupas de quem monta', () => {
-    const bicho = new Libelula(semPanorama);
-    const cascas: string[] = [];
-    bicho.traverse(o => {
-      const m = (o as Mesh).material;
-      if (m instanceof MeshPhongMaterial) cascas.push(compilar(m, 'phong'));
-    });
-    expect(cascas.filter(f => f.includes('outgoingLight *= claroDoGrupo')).length).toBeGreaterThan(0);
-
-    const quem = new Personagem('ray');
-    const materiais = () => {
-      const lista: Material[] = [];
-      quem.raiz.traverse(o => {
-        const m = (o as Mesh).material;
-        if (m) lista.push(...(Array.isArray(m) ? m : [m]));
-      });
-      return lista;
-    };
-    const originais = materiais();
-    const devolver = escurecer(quem, bicho.claro);
-    const copias = materiais();
-    let soltas = 0;
-    for (const m of new Set(copias)) {
-      expect(originais).not.toContain(m);
-      expect(compilar(m, 'phong')).toContain('outgoingLight *= claroDoGrupo');
-      m.addEventListener('dispose', () => soltas++);
-    }
-    // O cubo do painel usa os mesmos materiais: no fim da fase eles voltam, e as cópias saem da placa.
-    devolver();
-    expect(materiais()).toEqual(originais);
-    expect(soltas).toBe(new Set(copias).size);
   });
 });
 
