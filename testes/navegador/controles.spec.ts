@@ -80,7 +80,8 @@ test('a pausa mostra os controles da fase e guarda a sensibilidade e o eixo inve
   await expect(tabela).toBeHidden();
   await expect(pausa(p)).toBeVisible();
 
-  await p.reload();
+  // Outra carga da página, numa fase leve de desenhar.
+  await p.goto('/?fase=exemplo&quieto=1');
   await naTela(p, 'fase');
   expect(await p.evaluate(() => [window.__jogo!.jogo.olhar.sensibilidade, window.__jogo!.jogo.olhar.inverterY])).toEqual([0.8, true]);
   await apertar(p, 'Escape');
@@ -90,7 +91,7 @@ test('a pausa mostra os controles da fase e guarda a sensibilidade e o eixo inve
 });
 
 test('os controles da pausa andam pelo teclado', async ({ jogo: p }) => {
-  await p.goto('/?fase=calcada&semente=3&quieto=1');
+  await p.goto('/?fase=exemplo&quieto=1');
   await naTela(p, 'fase');
   await apertar(p, 'Escape');
   await pausa(p).getByRole('button', { name: 'Controles' }).focus();
@@ -110,10 +111,10 @@ test('a cinemática da abertura se pula com a tecla, e segurá-la não faz o per
   await p.goto('/?fase=calcada&semente=3');
   await comecouAFase(p);
   const cena = () => p.evaluate(() => ({ ativa: window.__jogo!.jogo.cinema!.ativa, y: (window.__jogo!.estado()['posicao'] as number[])[1]! }));
-  // A cena só corre depois que o cubo do carregamento se abre.
+  // A cena só corre depois que o cubo do carregamento se abre. De 12 em 12 passos, só os últimos quatro são desenhados.
   await p.evaluate(() => {
     const j = window.__jogo!;
-    for (let i = 0; i < 600 && j.jogo.cinema!.tempo < 0.6; i++) j.avancar(1);
+    for (let i = 0; i < 50 && j.jogo.cinema!.tempo < 0.6; i++) j.avancar(12);
   });
   expect((await cena()).ativa).toBe(true);
   await p.keyboard.down('Space');
