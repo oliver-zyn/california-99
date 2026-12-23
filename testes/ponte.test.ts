@@ -1,6 +1,6 @@
 import { type InstancedMesh, Matrix4, type Scene } from 'three';
 import { expect, it } from 'vitest';
-import { alturaNoSalto, calcularSalto, chaoDoCabo, DESVIO, FIM, LARGURA, sortearPercurso, TORRES, xDoCabo } from '../src/fases/ponte/cabo';
+import { alturaNoSalto, calcularSalto, chaoDoCabo, DESVIO, ENTRE_PERIGOS, FIM, LARGURA, sortearPercurso, TORRES, xDoCabo } from '../src/fases/ponte/cabo';
 import { FAIXAS, SELA } from '../src/fases/ponte/estrutura';
 import type { MalhaDaPonte } from '../src/fases/ponte/instrumento';
 import { Transito } from '../src/fases/ponte/transito';
@@ -37,19 +37,16 @@ it('dura o combinado no roteiro', async () => {
   expect(placar.estrelas).toBeGreaterThanOrEqual(3);
 }, 60_000);
 
-it('os três perigos aparecem em cada partida, com um respiro para a câmera entre eles', () => {
+it('os três perigos aparecem em cada partida, um de cada vez e sem trecho vazio longe das torres', () => {
   for (let semente = 1; semente <= 40; semente++) {
-    const { obstaculos, rajadas, respiros } = sortearPercurso(semente);
+    const { obstaculos, rajadas } = sortearPercurso(semente);
     expect(rajadas.length).toBeGreaterThanOrEqual(2);
     for (const placa of [true, false]) expect(obstaculos.filter(o => (o.tipo === 'placa') === placa).length).toBeGreaterThanOrEqual(2);
-    expect(respiros.length).toBeGreaterThanOrEqual(3);
-    for (const { de, ate } of respiros) {
-      for (const { z } of [...obstaculos, ...rajadas]) {
-        // Nada no trecho filmado de lado nem no segundo que vem depois dele.
-        expect(z < de - 4 || z > ate + 28).toBe(true);
-      }
-      // A rajada ainda sopra depois do ponto dela: já acabou quando a câmera vira.
-      for (const { z } of rajadas) expect(z < de - 30 || z > ate + 28).toBe(true);
+    const zs = [...obstaculos, ...rajadas].map(o => o.z).sort((a, b) => a - b);
+    for (let i = 1; i < zs.length; i++) {
+      const [antes, z] = [zs[i - 1]!, zs[i]!];
+      expect(z - antes, `semente ${semente}, z ${z.toFixed(0)}`).toBeGreaterThanOrEqual(ENTRE_PERIGOS - 0.001);
+      if (!TORRES.some(t => t > antes && t < z)) expect(z - antes, `semente ${semente}, z ${z.toFixed(0)}`).toBeLessThan(75);
     }
   }
 });
