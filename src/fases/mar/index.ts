@@ -265,7 +265,8 @@ export default function mar(ctx: Contexto): Fase {
       const tufo = i % 5 === 0;
       v.copy(agora.tubarao);
       v.z += sorteio.entre(-2, 1.4);
-      v.x += sorteio.entre(-0.75, -0.35);
+      // O tufo é um borrão largo e chapado: mais perto que isto, ele cortaria o corpo do tubarão em anéis.
+      v.x += tufo ? sorteio.entre(-1.5, -1.1) : sorteio.entre(-0.75, -0.35);
       v.y -= 0.1;
       w.set(sorteio.entre(-1, 0.1) * forca * 0.5, forca * sorteio.entre(0.3, 0.9), VELOCIDADE_DA_ONDA * 0.7);
       borrifo.emitir({
@@ -585,7 +586,9 @@ export default function mar(ctx: Contexto): Fase {
     // O primeiro segundo é o tubarão saindo da água, como no clipe.
     const emerge = momento === 'surfe' ? (1 - degrau(0, 0.9, tempo)) * -1.9 : 0;
     const balanco = Math.sin(total * 5.1) * 0.05 + Math.sin(total * 3.3) * 0.04;
-    lugar.copy(s.lugar).addScaledVector(s.normal, -0.2 + balanco + emerge);
+    // De pé numa parede quase vertical, os pés ficariam dentro da onda: quanto mais em pé ela está, mais ele sai.
+    const paraFora = 0.02 + 0.22 * (1 - Math.max(0, s.normal.y));
+    lugar.copy(s.lugar).addScaledVector(s.normal, paraFora + balanco + emerge);
     lugar.y += s.h;
     lugar.z += quebra;
     agora.tubarao.copy(lugar);
@@ -602,9 +605,10 @@ export default function mar(ctx: Contexto): Fase {
       return q.setFromRotationMatrix(matriz.makeBasis(v, normal, u)).multiply(inclinado.setFromAxisAngle(FRENTE, deita));
     };
     const taxa = dt ? 1 - Math.exp(-7 * dt) : 1;
-    // Quase a prumo, o flanco e a boca ficam de frente para a praia; RAY se inclina mais, para dentro da onda.
-    prumo.slerp(naParede(0.64), taxa);
-    equilibrio.slerp(naParede(0.5), taxa);
+    // A prumo, o flanco, a boca e a barriga ficam de frente para a praia; deitado na parede só se via um dorso liso.
+    prumo.slerp(naParede(0.9), taxa);
+    // RAY se inclina mais, para dentro da onda.
+    equilibrio.slerp(naParede(0.66), taxa);
     agora.giroDoTubarao.copy(prumo);
     agora.giro.copy(equilibrio);
     if (s.tonto > 0) {
@@ -1045,6 +1049,8 @@ export default function mar(ctx: Contexto): Fase {
       mundoDaOnda.quebra.value = z;
       const { d, f, voando, tempo: t } = surfista;
       mundoDaOnda.esteira.value = [d - 1.6, andadoNaFace(d, f), voando || momento !== 'surfe' ? 0 : degrau(0.4, 1.4, tempo), limitar(-surfista.vf * 0.55, -0.5, 0.5)];
+      mundoDaOnda.tubarao.value.copy(vistoTubarao);
+      mundoDaOnda.eixoDoTubarao.value.copy(FRENTE).applyQuaternion(bicho.raiz.quaternion);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0015;
       let corte = 0;
       for (const c of mundoDaOnda.cortes.value) c.z = 0;

@@ -199,6 +199,9 @@ const uniformes = {
   /** `d`, posição na curva, força e inclinação da esteira de quem surfa. */
   esteira: { value: [0, 0, 0, 0] },
   /** O mesmo lugar das barbatanas que cortam a face: posição na curva, `d` e força da espuma em volta. */
+  /** Meio do tubarão e para onde ele aponta: os tufos de espuma se desfazem antes de tocar nele. */
+  tubarao: { value: new Vector3() },
+  eixoDoTubarao: { value: new Vector3(0, 0, 1) },
   cortes: { value: Array.from({ length: CORTES_NA_AGUA }, () => new Vector3()) },
 };
 export const mundoDaOnda = uniformes;
@@ -421,6 +424,7 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
           varying vec2 vUv;
           varying float vAlfa;
           varying float vAlto;
+          varying vec3 vMundo;
           void main() {
             float ritmo = 0.55 + 0.35 * berco.w;
             float ciclo = tempo * ritmo + berco.w * 17.0;
@@ -438,16 +442,23 @@ export class Explosao extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
             vAlfa = salto.w * smoothstep(0.0, 0.12, vida) * (1.0 - smoothstep(0.45, 1.0, vida)) * smoothstep(1.5, 5.0, -visao.z);
             vUv = uv;
             vAlto = clamp(p.y / 12.0 + position.y * 0.4, 0.0, 1.0);
+            // A folha do tufo é paralela à tela: o ponto dela no mundo sai da mesma conta ao contrário.
+            vMundo = cameraPosition + visao.xyz * mat3(viewMatrix);
             gl_Position = projectionMatrix * visao;
           }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D tufo;
+          uniform vec3 tubarao, eixoDoTubarao;
           varying vec2 vUv;
           varying float vAlfa;
           varying float vAlto;
+          varying vec3 vMundo;
           void main() {
             vec4 t = texture2D(tufo, vUv);
-            float a = t.a * vAlfa;
+            // Folha chapada que atravessa o corpo do tubarão desenharia nele um anel de beira dura.
+            vec3 dele = vMundo - tubarao;
+            dele -= eixoDoTubarao * clamp(dot(dele, eixoDoTubarao), -2.6, 2.4);
+            float a = t.a * vAlfa * smoothstep(0.75, 1.7, length(dele));
             if (a < 0.01) discard;
             vec3 cor = mix(vec3(0.38, 0.63, 0.82), vec3(0.81, 0.87, 0.89), clamp(t.r * 1.5 - 0.65 + vAlto * 0.45, 0.0, 1.0));
             gl_FragColor = vec4(cor, a);
