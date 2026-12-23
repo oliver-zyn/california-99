@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
-import { aproximar, giroCurto, limitar } from '../../motor/contas';
+import { aproximar, Deslize, limitar } from '../../motor/contas';
 import type { Mundo } from './mundo';
 
 export interface Plano {
@@ -21,30 +21,35 @@ export const CORRENDO: Plano = { distancia: 2.25, altura: 1.62, mira: 1.32, desv
 /** Câmera de perto, atrás de quem corre. Encosta no jogador quando uma parede entraria na frente. */
 export class AtrasDoOmbro {
   readonly #plano: Plano = { ...CORRENDO };
+  readonly #indo = Object.fromEntries(Object.entries(CORRENDO).map(([k, v]) => [k, new Deslize(v)])) as Record<keyof Plano, Deslize>;
+  readonly #rumo = new Deslize();
   readonly #pe = new Vector3();
   readonly #olho = new Vector3();
   readonly #olhar = new Vector3();
   readonly #peito = new Vector3();
-  rumo = 0;
   /** Até onde a câmera pode ir em X, quando a rua é estreita. */
   limites: readonly [number, number] | null = null;
   #livre = 1;
   #quina = 0;
   #y = 0;
 
+  get rumo(): number {
+    return this.#rumo.valor;
+  }
+
   cortar(rumo: number, alvo: Vector3, plano?: Plano): void {
-    this.rumo = rumo;
+    this.#rumo.parar(rumo);
     this.#pe.copy(alvo);
     this.#y = alvo.y;
     this.#livre = 1;
     this.#quina = 0;
-    if (plano) Object.assign(this.#plano, plano);
+    if (plano) for (const k of Object.keys(this.#indo) as (keyof Plano)[]) this.#indo[k].parar(plano[k]);
   }
 
   mirar(camera: CameraJogo, alvo: Vector3, rumo: number, plano: Plano, mundo: Mundo, dt: number, taxa = 4, viradas = 3.4): void {
     const p = this.#plano;
-    for (const k of Object.keys(p) as (keyof Plano)[]) p[k] = aproximar(p[k], plano[k], taxa, dt);
-    this.rumo += giroCurto(this.rumo, rumo) * (1 - Math.exp(-viradas * dt));
+    for (const k of Object.keys(p) as (keyof Plano)[]) p[k] = this.#indo[k].passo(plano[k], taxa, dt);
+    this.#rumo.girar(rumo, viradas, dt);
     // De lado a câmera atrasa um pouco: o jogador se mexe na tela, em vez de ficar pregado.
     this.#pe.x = aproximar(this.#pe.x, alvo.x, 9, dt);
     this.#pe.z = aproximar(this.#pe.z, alvo.z, 14, dt);

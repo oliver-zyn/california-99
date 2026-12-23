@@ -101,6 +101,48 @@ async function irParaASelecao(p: Page) {
   await naTela(p, 'selecao');
 }
 
+test('título e seleção não montam nada na hora: programas de vídeo e física vêm prontos', async ({ jogo: p }) => {
+  await p.addInitScript(() => {
+    const contas = { programas: 0, wasmNaPagina: 0, audios: 0 };
+    Object.assign(window, { contas });
+    const { linkProgram } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.linkProgram = function (programa) {
+      contas.programas++;
+      linkProgram.call(this, programa);
+    };
+    // Módulo pronto não conta: quem compila é o worker.
+    const { compile, instantiate } = WebAssembly;
+    const contar = (f: (...a: never[]) => unknown) => (...a: unknown[]) => {
+      if (!(a[0] instanceof WebAssembly.Module)) contas.wasmNaPagina++;
+      return f.apply(WebAssembly, a as never[]);
+    };
+    Object.assign(WebAssembly, { compile: contar(compile), instantiate: contar(instantiate) });
+    window.AudioContext = class extends AudioContext {
+      constructor(opcoes?: AudioContextOptions) {
+        super(opcoes);
+        contas.audios++;
+      }
+    };
+  });
+  const contas = () => p.evaluate(() => ({ ...(window as unknown as { contas: Record<string, number> }).contas }));
+  await p.goto('/?semente=3');
+  await naTela(p, 'subida');
+  const antes = await contas();
+  expect(antes['programas']).toBeGreaterThan(5);
+  expect(antes['audios']).toBe(1);
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  // As letras só entram depois de um segundo.
+  await p.waitForTimeout(1800);
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  await quadros(p);
+  expect(await contas()).toEqual(antes);
+  await apertar(p, 'Enter');
+  await comecouAFase(p);
+  expect((await contas())['wasmNaPagina']).toBe(0);
+});
+
 test('do carregamento ao fim com o teclado, e de novo na fase em que perdeu', async ({ jogo: p }) => {
   await irParaASelecao(p);
   await apertar(p, 'ArrowRight');

@@ -315,6 +315,22 @@ describe('floresta: cenas sem comando', () => {
 });
 
 describe('floresta: planos a pé', () => {
+  it('a câmera troca de plano e de rumo sem arrancar de um quadro para o outro', () => {
+    const [tela, camera, alvo, olho] = [new Perseguidora(), new CameraJogo(), new Vector3(), new Vector3()];
+    tela.cortar(alvo, 0, VISTA.trilha);
+    let [andou, tranco] = [0, 0];
+    for (let i = 0; i < 720; i++) {
+      olho.copy(camera.posicao);
+      tela.mirar(camera, alvo, i < 240 ? 0 : 0.5, i < 240 ? VISTA.trilha : VISTA.lado, { taxa: 2.8, taxaDoRumo: 3 }, 1 / 240);
+      const agora = camera.posicao.distanceTo(olho);
+      if (i > 1) tranco = Math.max(tranco, Math.abs(agora - andou));
+      andou = agora;
+    }
+    expect(tranco).toBeLessThan(0.003);
+    expect(tela.rumo).toBeCloseTo(0.5, 2);
+    expect(tela.vista.distancia).toBeCloseTo(VISTA.lado.distancia, 2);
+  });
+
   it('a corrida passa por todos os planos, na ordem dos encontros', async () => {
     const nomes = Object.keys(VISTA) as (keyof typeof VISTA)[];
     const vistos: string[] = [];

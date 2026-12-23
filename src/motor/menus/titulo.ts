@@ -8,10 +8,24 @@ import {
   Scene,
   type WebGLRenderer,
 } from 'three';
-import { limitar, misturar, saidaCubica } from '../contas';
+import { limitar, misturar, saidaCubica, TAU } from '../contas';
 import { luzAmbiente } from '../luz';
+import { escrever } from '../painel/fonte';
+import type { Partida } from '../partida';
 import { criarCeuDosMenus, reflexoDoCeu } from './ceuDosMenus';
 import { estrela3d, letra3d } from './letras3d';
+
+/** Botões do título, no quadro de 1440 × 1080, quando há uma partida guardada. */
+export const CONTINUAR = { x: 250, y: 953, l: 420, a: 96 };
+export const NOVO = { x: 770, y: 953, l: 420, a: 96 };
+
+/** O que o jogador já fez, para o que está escrito embaixo da estrela. */
+export interface Chamada {
+  partida: Partida | null;
+  recorde: number;
+  /** A opção acesa é a de continuar. */
+  sim: boolean;
+}
 
 const TEXTO = 'CALIFORNIA 99 ';
 /** Vão entre letras e entre palavras, na medida das letras (altura 1). */
@@ -79,7 +93,30 @@ export class Titulo {
     this.#tempo = 0;
   }
 
-  desenhar(renderer: WebGLRenderer, aspecto: number, dt: number): void {
+  /** Desenha tudo uma vez no carregamento: senão a estrela e, um segundo depois, as letras chegam travando. */
+  preparar(renderer: WebGLRenderer, tela: { width: number; height: number }): void {
+    // Numa folha à parte: a tela de verdade está mostrando o carregamento.
+    const folha = document.createElement('canvas');
+    folha.width = tela.width;
+    folha.height = tela.height;
+    const g = folha.getContext('2d')!;
+    const u = tela.height / 1080;
+    g.setTransform(u, 0, 0, u, tela.width / 2 - 720 * u, 0);
+    const partida: Partida = { fase: '', escolha: 'elenco', pontos: 0, tempo: 0, estrelas: 0 };
+    // Letras ainda entrando e já firmes, com e sem partida guardada.
+    for (const t of [1.2, 10]) {
+      for (const p of [partida, null]) {
+        this.#tempo = t;
+        this.desenhar(renderer, g, 1, 0, { partida: p, recorde: 99999, sim: true });
+      }
+    }
+    // O navegador só desenha de fato uma folha que ninguém vê quando alguém a lê.
+    g.getImageData(0, 0, 1, 1);
+    this.#tempo = 0;
+  }
+
+  /** `g` já no quadro de 1440 × 1080. */
+  desenhar(renderer: WebGLRenderer, g: CanvasRenderingContext2D, aspecto: number, dt: number, chamada: Chamada): void {
     this.#tempo += dt;
     const t = this.#tempo;
     const entra = saidaCubica(limitar(t / 0.9, 0, 1));
@@ -93,5 +130,30 @@ export class Titulo {
     this.#anel.rotation.z = 0.35 - t * 0.32;
     this.#anel.rotation.y = Math.sin(t * 0.5) * 0.12;
     renderer.render(this.#cena, camera);
+    this.#chamar(g, chamada);
+  }
+
+  #chamar(g: CanvasRenderingContext2D, { partida, recorde, sim }: Chamada): void {
+    const chegou = limitar((this.#tempo - 1) * 2, 0, 1);
+    const pulsa = 0.62 + 0.38 * Math.sin(this.#tempo * TAU * 0.8);
+    const letra = { cor: '#f4f6ff', tipo: 'vazada', alinhar: 'centro', peso: 1.45, relevo: 'rgba(20,24,110,.6)' } as const;
+    const opcao = (texto: string, lugar: { x: number; y: number; l: number }, acesa: boolean) => {
+      // A escolhida brilha sempre: piscando até sumir, pareceria a apagada.
+      g.globalAlpha = chegou * (acesa ? 0.75 + pulsa * 0.25 : 0.5);
+      const luz = acesa ? { tipo: 'cheia', cor: '#fbffe0', brilho: 'rgba(214,240,60,.95)' } as const : {};
+      escrever(g, texto, lugar.x + lugar.l / 2, lugar.y + 22, { ...letra, ...luz, altura: 46 });
+    };
+    if (partida) {
+      opcao('CONTINUE', CONTINUAR, sim);
+      opcao('NEW GAME', NOVO, !sim);
+    } else {
+      g.globalAlpha = chegou * pulsa;
+      escrever(g, 'PRESS START', 724, 975, { ...letra, altura: 46 });
+    }
+    g.globalAlpha = chegou;
+    if (recorde) {
+      escrever(g, `HI-SCORE ${String(recorde).padStart(5, '0')}`, 1372, 54, { ...letra, altura: 30, alinhar: 'direita', peso: 1.3 });
+    }
+    g.globalAlpha = 1;
   }
 }

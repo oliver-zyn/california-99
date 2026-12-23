@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { criarEstrela } from '../../motor/estrela';
 import type { Contato } from '../../motor/painel/instrumentos';
@@ -647,10 +647,11 @@ export default function floresta(ctx: Contexto): Fase {
     const k = degrau(2.6, ABERTURA, t);
     // Acaba onde a câmera da trilha começa: entre as duas não há corte.
     const { volta, distancia, altura, mira, desvio, campo } = VISTA.trilha;
-    const a = misturar(0, Math.PI - volta, k);
-    const d = misturar(1.95, distancia, k);
+    const costas = mapa.rumo(3) + Math.PI + volta;
+    const a = misturar(0, TAU - costas, k);
+    const d = misturar(1.9, distancia, k);
     v.set(visto.x - Math.sin(a) * d - (1 - k) * 0.35, visto.y + misturar(1.42, altura, k), visto.z + Math.cos(a) * d);
-    w.set(visto.x + misturar(0.1, desvio, k), visto.y + misturar(1.28, mira, k), visto.z);
+    w.set(visto.x + misturar(0.1, -Math.cos(costas) * desvio, k), visto.y + misturar(1.28, mira, k), visto.z + Math.sin(costas) * desvio * k);
     camera.mirar({ posicao: v, olhar: w, campo: misturar(46, campo, k), taxa: Infinity }, dt);
   }
 

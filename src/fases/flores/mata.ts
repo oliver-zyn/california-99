@@ -3,6 +3,8 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
+  DynamicDrawUsage,
+  Frustum,
   Group,
   type IUniform,
   InstancedMesh,
@@ -10,12 +12,15 @@ import {
   InstancedBufferAttribute,
   MeshDepthMaterial,
   MeshPhongMaterial,
+  type PerspectiveCamera,
   Quaternion,
   RGBADepthPacking,
+  Sphere,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, degrau, limitar, misturar } from '../../motor/contas';
+import type { Sol } from '../../motor/luz';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { corDaPetala, pontoDaPetala } from './planta';
 
@@ -124,9 +129,8 @@ function fechar({ p, n, c, i }: Peca): BufferGeometry {
 }
 
 /** Talo grosso e torto, com quinas arredondadas: a mata é o canteiro visto por uma formiga. */
-function talo(inclina: number, rumo: number, altura: number, raio: number, semente: number): { g: BufferGeometry; em: (t: number) => Vector3 } {
+function talo(inclina: number, rumo: number, altura: number, raio: number, semente: number, aneis: number): { g: BufferGeometry; em: (t: number) => Vector3 } {
   const lados = 11;
-  const aneis = 13;
   const em = (t: number) => {
     const fora = inclina * t ** 1.4 + 0.35 * Math.sin(t * 4 + semente);
     return new Vector3(Math.sin(rumo) * fora, altura * t - 0.3, Math.cos(rumo) * fora);
@@ -138,7 +142,7 @@ function talo(inclina: number, rumo: number, altura: number, raio: number, semen
     const grosso = raio * (0.5 + 0.5 * (1 - t) ** 1.3 + 0.55 * Math.exp(-t * 14)) * (1 + 0.14 * Math.sin(t * 9 + semente * 2));
     for (let i = 0; i <= lados; i++) {
       const a = (i / lados) * TAU;
-      const r = grosso * (1 + 0.12 * Math.cos(a * 5 + t * 3) + 0.05 * ruido(i * 1.3, j * 0.8, semente));
+      const r = grosso * (1 + 0.12 * Math.cos(a * 5 + t * 3) + 0.05 * ruido(i * 1.3, t * 10.4, semente));
       peca.p.push(meio.x + Math.sin(a) * r, meio.y, meio.z + Math.cos(a) * r);
       const quina = -0.45 * Math.sin(a * 5 + t * 3);
       peca.n.push(Math.sin(a) * 1 + Math.cos(a) * quina * 0.4, 0.12, Math.cos(a) - Math.sin(a) * quina * 0.4);
@@ -153,8 +157,7 @@ function talo(inclina: number, rumo: number, altura: number, raio: number, semen
 }
 
 /** Folha larga e pontuda, que sai do talo e pende. Metros. */
-function folhona(s: Sorteio, de: Vector3, rumo: number, comprido: number): BufferGeometry {
-  const linhas = 9;
+function folhona(s: Sorteio, de: Vector3, rumo: number, comprido: number, [colunas, linhas]: readonly [number, number]): BufferGeometry {
   const peca: Peca = { p: [], n: [], c: [], i: [] };
   const [dx, dz] = [Math.sin(rumo), Math.cos(rumo)];
   const sobe = s.entre(0.1, 0.75);
@@ -168,50 +171,50 @@ function folhona(s: Sorteio, de: Vector3, rumo: number, comprido: number): Buffe
     const y = de.y + comprido * (sobe * t - cai * t * t * 0.75);
     const inclina = (sobe - 1.5 * cai * t) / Math.max(0.35, 1 - 0.6 * t);
     const meia = largo * (Math.sin(Math.PI * Math.min(1, t * 0.88 + 0.1)) ** 0.85 + 0.01);
-    for (let i = -2; i <= 2; i++) {
-      const u = i / 2;
+    for (let i = 0; i <= colunas; i++) {
+      const u = (i / colunas) * 2 - 1;
       const lado = u * meia;
       const giro = torce * t;
       const veia = 0.03 * comprido * Math.cos(t * 26 - Math.abs(u) * 5) * Math.abs(u) * 0.12;
       peca.p.push(de.x + dx * fora + dz * lado * Math.cos(giro), y + Math.abs(u) * meia * 0.35 + lado * Math.sin(giro) + veia, de.z + dz * fora - dx * lado * Math.cos(giro));
       const onda = 0.22 * Math.sin(t * 26 - Math.abs(u) * 5);
       peca.n.push(-dx * (inclina + onda) + dz * -u * 0.4, 1, -dz * (inclina + onda) + dx * u * 0.4);
-      const k = claro * (i === 0 ? 1.5 : 0.85 + 0.25 * Math.abs(u)) * (0.75 + 0.35 * t);
+      const k = claro * (u === 0 ? 1.5 : 0.85 + 0.25 * Math.abs(u)) * (0.75 + 0.35 * t);
       peca.c.push(0.07 * k, 0.33 * k, 0.1 * k);
-      if (j === linhas || i === 2) continue;
-      const b = j * 5 + i + 2;
-      peca.i.push(b, b + 1, b + 5, b + 1, b + 6, b + 5);
+      if (j === linhas || i === colunas) continue;
+      const b = j * (colunas + 1) + i;
+      peca.i.push(b, b + 1, b + colunas + 1, b + 1, b + colunas + 2, b + colunas + 1);
     }
   }
   return fechar(peca);
 }
 
 /** Papoula gigante na ponta do talo: a mata é o próprio canteiro, visto por uma formiga. */
-function florDoAlto(s: Sorteio, em: Vector3): BufferGeometry {
+function florDoAlto(s: Sorteio, em: Vector3, [N, linhas]: readonly [number, number]): BufferGeometry {
   const peca: Peca = { p: [], n: [], c: [], i: [] };
   const [raio, abre, tomba] = [s.entre(0.6, 0.85), s.entre(0.1, 0.7), s.entre(-0.5, 0.5)];
   const [tom, gira] = [s.valor(), s.entre(0, TAU)];
-  const N = 5;
   for (let k = 0; k < 4; k++) {
     const dentro = k % 2 === 1;
     const petala = { raio, alto: raio * 1.8, abre, dentro, meio: gira + (k / 4) * TAU, acaso: gira * 3 + k * 2.1 };
     const inicio = peca.p.length / 3;
-    for (let j = 0; j < N; j++) {
+    for (let j = 0; j < linhas; j++) {
       for (let i = 0; i < N; i++) {
-        const v = j / (N - 1);
+        const v = j / (linhas - 1);
         const { p, n } = pontoDaPetala(petala, (i / (N - 1)) * 2 - 1, v);
         peca.p.push(em.x + p[0] + tomba * p[1], em.y + p[1] - 0.1, em.z + p[2]);
         peca.n.push(...n);
         peca.c.push(...corDaPetala(tom, v, dentro));
         const b = inicio + j * N + i;
-        if (i < N - 1 && j < N - 1) peca.i.push(b, b + 1, b + N, b + 1, b + N + 1, b + N);
+        if (i < N - 1 && j < linhas - 1) peca.i.push(b, b + 1, b + N, b + 1, b + N + 1, b + N);
       }
     }
   }
   return fechar(peca);
 }
 
-function criarForma(n: number): BufferGeometry {
+/** Um pé da mata. O de longe tem as mesmas folhas e flores com menos da metade dos triângulos. */
+export function criarForma(n: number, longe = false): BufferGeometry {
   const s = new Sorteio(n * 41 + 5);
   const partes: BufferGeometry[] = [];
   // Em geral dois talos saem do mesmo pé, abertos em V.
@@ -219,16 +222,19 @@ function criarForma(n: number): BufferGeometry {
   for (let k = 0; k < talos; k++) {
     const altura = s.entre(11, 15);
     const rumo = k * Math.PI + s.entre(-0.4, 0.4);
-    const { g, em } = talo(talos === 1 ? 0.8 : s.entre(1.4, 2.8), rumo, altura, k ? 0.52 : 0.86, n * 7 + k);
-    partes.push(g, florDoAlto(s, em(1)));
+    const { g, em } = talo(talos === 1 ? 0.8 : s.entre(1.4, 2.8), rumo, altura, k ? 0.52 : 0.86, n * 7 + k, longe ? 6 : 13);
+    partes.push(g, florDoAlto(s, em(1), longe ? [5, 4] : [5, 5]));
     const folhas = 9;
     for (let f = 0; f < folhas; f++) {
       const t = 0.22 + 0.76 * ((f + s.valor() * 0.7) / folhas);
-      partes.push(folhona(s, em(t), f * 2.4 + s.entre(-0.4, 0.4), misturar(1.7, 4.2, degrau(0.22, 0.8, t))));
+      partes.push(folhona(s, em(t), f * 2.4 + s.entre(-0.4, 0.4), misturar(1.7, 4.2, degrau(0.22, 0.8, t)), longe ? [2, 6] : [4, 9]));
     }
   }
   return mergeGeometries(partes);
 }
+
+/** Metros da câmera em que o pé passa a ser o simples. */
+const LONGE = 40;
 
 /** Relógio da mata e hora em que cada pé nasce. */
 const NUNCA = 1e6;
@@ -283,13 +289,85 @@ function comSumico(material: MeshPhongMaterial, foco: IUniform<Vector3>, relogio
   return material;
 }
 
+/** Cópias de um mesmo pé, em que só se desenha a lista escolhida a cada quadro. */
+class Bosque extends InstancedMesh {
+  readonly #nasce: InstancedBufferAttribute;
+  readonly #novo: InstancedBufferAttribute;
+
+  constructor(forma: BufferGeometry, material: MeshPhongMaterial, vagas: number) {
+    const g = new BufferGeometry();
+    for (const [nome, atributo] of Object.entries(forma.attributes)) g.setAttribute(nome, atributo);
+    g.setIndex(forma.index);
+    super(g, material, vagas);
+    this.instanceColor = new InstancedBufferAttribute(new Float32Array(vagas * 3), 3);
+    this.#nasce = new InstancedBufferAttribute(new Float32Array(vagas), 1);
+    this.#novo = new InstancedBufferAttribute(new Float32Array(vagas), 1);
+    g.setAttribute('nasce', this.#nasce);
+    g.setAttribute('novo', this.#novo);
+    for (const a of this.#porCopia) a.setUsage(DynamicDrawUsage);
+    this.frustumCulled = false;
+    this.count = 0;
+  }
+
+  get #porCopia(): InstancedBufferAttribute[] {
+    return [this.instanceMatrix, this.instanceColor!, this.#nasce, this.#novo];
+  }
+
+  por({ matriz, cor, broto }: Pe, hora: number): void {
+    const i = this.count++;
+    this.setMatrixAt(i, matriz);
+    this.setColorAt(i, cor);
+    this.#nasce.setX(i, hora);
+    this.#novo.setX(i, broto ? 1 : 0);
+  }
+
+  enviar(): void {
+    for (const a of this.#porCopia) a.needsUpdate = true;
+  }
+}
+
+/** O mesmo bosque só na sombra: quem está atrás da câmera ainda escurece o chão da frente. */
+class BosqueNaSombra extends Bosque {
+  /** Começa em um: no carregamento a sombra é desenhada uma vez, para a placa montar o programa dela. */
+  #quantos = 1;
+
+  override enviar(): void {
+    super.enviar();
+    this.#quantos = this.count;
+  }
+
+  // A sombra é desenhada primeiro. Na imagem, quem aparece é o outro bosque.
+  override onBeforeShadow = (): void => {
+    this.count = this.#quantos;
+  };
+  override onBeforeRender = (): void => {
+    this.count = 0;
+  };
+}
+
+interface Pe {
+  x: number;
+  z: number;
+  forma: number;
+  matriz: Matrix4;
+  cor: Color;
+  broto: boolean;
+  /** Esfera em que ele cabe já crescido. */
+  cabe: Sphere;
+}
+
 /** A mata inteira. Nada existe até `nascer`. */
 export class Floresta extends Group {
   readonly #relogio = { value: 0 };
-  readonly #nasce: InstancedBufferAttribute[] = [];
   /** Hora em que cada pé de `mata.arvores` nasce, na mesma ordem. */
   readonly #horas: Float32Array;
-  readonly #lugar: { forma: number; i: number }[] = [];
+  readonly #pes: Pe[];
+  readonly #naTela: Bosque[] = [];
+  readonly #aoLonge: Bosque[] = [];
+  readonly #naSombra: BosqueNaSombra[] = [];
+  readonly #frustum = new Frustum();
+  readonly #m = new Matrix4();
+  readonly #chao = new Vector3();
 
   constructor(
     private readonly mata: Mata,
@@ -307,38 +385,63 @@ export class Floresta extends Group {
         .replace('#include <common>', `#include <common>\n${BROTAR.comum}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${BROTAR.crescer}`);
     };
-    const m = new Matrix4();
+    const formas = [0, 1, 2].map(n => criarForma(n));
+    const cabem = formas.map((forma, n) => {
+      const vagas = mata.arvores.filter(a => a.forma === n).length;
+      const [naTela, aoLonge, naSombra] = [new Bosque(forma, material, vagas), new Bosque(criarForma(n, true), material, vagas), new BosqueNaSombra(forma, material, vagas)];
+      naTela.receiveShadow = aoLonge.receiveShadow = naSombra.castShadow = true;
+      naSombra.customDepthMaterial = sombra;
+      this.#naTela.push(naTela);
+      this.#aoLonge.push(aoLonge);
+      this.#naSombra.push(naSombra);
+      this.add(naTela, aoLonge, naSombra);
+      forma.computeBoundingSphere();
+      // Ao brotar ele passa um pouco da altura antes de assentar.
+      const cabe = forma.boundingSphere!.clone();
+      cabe.radius *= 1.08;
+      return cabe;
+    });
     const q = new Quaternion();
     const cima = new Vector3(0, 1, 0);
-    const cor = new Color();
-    for (let forma = 0; forma < 3; forma++) {
-      const destas = mata.arvores.filter(a => a.forma === forma);
-      const malha = new InstancedMesh(criarForma(forma), material, destas.length);
-      malha.customDepthMaterial = sombra;
-      const nasce = new InstancedBufferAttribute(new Float32Array(destas.length).fill(NUNCA), 1);
-      malha.geometry.setAttribute('nasce', nasce);
-      malha.geometry.setAttribute('novo', new InstancedBufferAttribute(Float32Array.from(destas, a => (a.broto ? 1 : 0)), 1));
-      this.#nasce.push(nasce);
-      destas.forEach((a, i) => {
-        malha.setMatrixAt(i, m.compose(new Vector3(a.x, 0, a.z), q.setFromAxisAngle(cima, a.giro), new Vector3(a.escala, a.escala, a.escala)));
-        // O broto é novo: verde vivo, para se destacar dos troncos quase pretos.
-        malha.setColorAt(i, a.broto ? cor.setRGB(2.4, 2.7, 1.2) : cor.setScalar(0.7 + 0.5 * ((i * 0.618) % 1)));
-      });
-      malha.frustumCulled = false;
-      malha.castShadow = malha.receiveShadow = true;
-      this.add(malha);
-    }
     const contagem = [0, 0, 0];
-    for (const { forma } of mata.arvores) this.#lugar.push({ forma, i: contagem[forma]!++ });
+    this.#pes = mata.arvores.map(({ x, z, giro, escala, forma, broto }) => {
+      const i = contagem[forma]!++;
+      const matriz = new Matrix4().compose(new Vector3(x, 0, z), q.setFromAxisAngle(cima, giro), new Vector3(escala, escala, escala));
+      // O broto é novo: verde vivo, para se destacar dos troncos quase pretos.
+      const cor = broto ? new Color().setRGB(2.4, 2.7, 1.2) : new Color().setScalar(0.7 + 0.5 * ((i * 0.618) % 1));
+      return { x, z, forma, matriz, cor, broto: !!broto, cabe: cabem[forma]!.clone().applyMatrix4(matriz) };
+    });
     this.add(criarEspinheiros(mata.espinheiros, foco));
     this.visible = false;
   }
 
-  #marcar(k: number, hora: number): void {
-    this.#horas[k] = hora;
-    const { forma, i } = this.#lugar[k]!;
-    this.#nasce[forma]!.setX(i, hora);
-    this.#nasce[forma]!.needsUpdate = true;
+  /** Separa os pés que aparecem na imagem e os que fazem sombra nela. Chame depois de mover a câmera e o sol. */
+  podar(camera: PerspectiveCamera, sol: Sol): void {
+    if (!this.visible) return;
+    camera.updateMatrixWorld();
+    this.#frustum.setFromProjectionMatrix(this.#m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    sol.updateMatrixWorld();
+    sol.shadow.updateMatrices(sol);
+    const daSombra = sol.shadow.getFrustum();
+    const bosques = [...this.#naTela, ...this.#aoLonge, ...this.#naSombra];
+    for (const b of bosques) b.count = 0;
+    this.#pes.forEach((pe, k) => {
+      // Antes da hora ele está debaixo do chão.
+      if (this.idade(k) <= 0) return;
+      const { forma, cabe } = pe;
+      if (this.#frustum.intersectsSphere(cabe)) {
+        const longe = Math.hypot(pe.x - camera.position.x, pe.z - camera.position.z) > LONGE;
+        (longe ? this.#aoLonge : this.#naTela)[forma]!.por(pe, this.#horas[k]!);
+      }
+      if (daSombra.intersectsSphere(cabe) && this.#sombraAparece(cabe, sol.direcao)) this.#naSombra[forma]!.por(pe, this.#horas[k]!);
+    });
+    for (const b of bosques) b.enviar();
+  }
+
+  /** A sombra de um pé corre dele até o chão, contra o sol. Só interessa se algum pedaço desse caminho está na imagem. */
+  #sombraAparece({ center, radius }: Sphere, sol: Vector3): boolean {
+    const chao = this.#chao.copy(center).addScaledVector(sol, -(center.y + radius) / sol.y);
+    return this.#frustum.planes.every(p => Math.max(p.distanceToPoint(center), p.distanceToPoint(chao)) > -radius);
   }
 
   /** A mata toda brota em volta do ponto, de longe para perto. Os do caminho esperam. */
@@ -347,13 +450,13 @@ export class Floresta extends Group {
     this.mata.arvores.forEach((a, k) => {
       if (a.broto) return;
       const d = Math.hypot(a.x - x, a.z - z);
-      this.#marcar(k, this.#relogio.value + 0.75 * (1 - degrau(5, 26, d)) + ((k * 0.618) % 1) * 0.5);
+      this.#horas[k] = this.#relogio.value + 0.75 * (1 - degrau(5, 26, d)) + ((k * 0.618) % 1) * 0.5;
     });
   }
 
   /** Um pé só, no caminho. */
   brotar(k: number, espera: number): void {
-    this.#marcar(k, this.#relogio.value + espera);
+    this.#horas[k] = this.#relogio.value + espera;
   }
 
   /** Segundos desde que o pé saiu do chão: negativo se ainda não saiu. */

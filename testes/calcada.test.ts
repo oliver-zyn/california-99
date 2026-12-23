@@ -306,6 +306,24 @@ describe('regras do movimento de perto', () => {
     }
   });
 
+  it('a câmera das costas troca de plano sem arrancar de um quadro para o outro', () => {
+    const tela = new AtrasDoOmbro();
+    const camera = new CameraJogo();
+    const alvo = new Vector3();
+    tela.cortar(0, alvo, CORRENDO);
+    const olho = new Vector3();
+    let [andou, tranco] = [0, 0];
+    for (let i = 0; i < 480; i++) {
+      olho.copy(camera.posicao);
+      tela.mirar(camera, alvo, 0, i < 240 ? CORRENDO : { ...CORRENDO, distancia: 3.2, altura: 0.8, volta: 0.4 }, new Mundo(), 1 / 240);
+      const agora = camera.posicao.distanceTo(olho);
+      if (i > 1) tranco = Math.max(tranco, Math.abs(agora - andou));
+      andou = agora;
+    }
+    expect(tranco).toBeLessThan(0.002);
+    expect(camera.posicao.y).toBeCloseTo(0.8, 2);
+  });
+
   it.each([1, -1])('a câmera das costas desvia aos poucos de um mural quando ele passa raspando e já abre, do lado %i', lado => {
     const mural = { x: 1.95 * lado, z: 0, hx: 0.86, hz: 0.2, topo: 1.6 };
     const mundo = new Mundo();
