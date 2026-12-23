@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as poses from '../src/fases/centro/poses';
 import { Diretor } from '../src/fases/mar/camera';
+import * as carona from '../src/fases/mar/carona';
 import { BAIA, FIM } from '../src/fases/mar/fundo';
 import { Nadador } from '../src/fases/mar/nado';
 import { aguaEm, Onda } from '../src/fases/mar/onda';
@@ -14,7 +15,11 @@ import { correr, type Partida } from './robo';
 
 vi.mock('../src/fases/centro/poses', async original => {
   const de = await original<typeof poses>();
-  return { ...de, desfazer: vi.fn(de.desfazer), levarMao: vi.fn(de.levarMao) };
+  return { ...de, desfazer: vi.fn(de.desfazer) };
+});
+vi.mock('../src/fases/mar/carona', async original => {
+  const de = await original<typeof carona>();
+  return { ...de, agarrarBarbatana: vi.fn(de.agarrarBarbatana) };
 });
 
 afterEach(() => void vi.restoreAllMocks());
@@ -111,7 +116,7 @@ describe('cortes de câmera no mar', () => {
 
 describe('carona no tubarão', () => {
   it.each([1, 3, 6, 8, 9, 15])('a câmera vê os dois de fora, sem entrar no tubarão nem dar tranco, na semente %i', async semente => {
-    const mao = vi.mocked(poses.levarMao);
+    const mao = vi.mocked(carona.agarrarBarbatana);
     mao.mockClear();
     const [eixo, dele, antes, passo] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
     let [quadros, menor, tranco] = [0, Infinity, 0];
@@ -180,15 +185,15 @@ describe('comando e corpo no mar', () => {
   });
 
   it('os braços da carona são devolvidos antes de cada quadro e depois dela', async () => {
-    const [mao, solta] = [vi.mocked(poses.levarMao), vi.mocked(poses.desfazer)];
+    const [mao, solta] = [vi.mocked(carona.agarrarBarbatana), vi.mocked(poses.desfazer)];
     mao.mockClear();
     solta.mockClear();
     await correr('mar', 7);
     const maos = mao.mock.invocationCallOrder;
     const soltas = solta.mock.invocationCallOrder;
     expect(maos.length).toBeGreaterThan(20);
-    // Duas mãos por quadro, e `desfazer` entre um quadro e o outro.
-    for (let i = 2; i < maos.length; i += 2) expect(soltas.some(x => x > maos[i - 1]! && x < maos[i]!)).toBe(true);
+    // Uma vez por quadro, e `desfazer` entre um quadro e o outro.
+    for (let i = 1; i < maos.length; i++) expect(soltas.some(x => x > maos[i - 1]! && x < maos[i]!)).toBe(true);
     // Depois da carona vem o surfe: ali também, e não só no fim da fase.
     expect(soltas.filter(x => x > maos.at(-1)!).length).toBeGreaterThan(20);
   });
@@ -201,7 +206,7 @@ describe('relógio no mar', () => {
       let apertou = false;
       const { fim } = await correr('mar', 7, (_, { fase, personagem }) => {
         // `queda_livre` começa na carona e no salto: o instante em que o jogador já não pode mais falhar.
-        if (!apertou && vi.mocked(poses.levarMao).mock.calls.length > 0 && quando === 0) apertou = Boolean(placar.passo(placar.tempo - 0.5)) || true;
+        if (!apertou && vi.mocked(carona.agarrarBarbatana).mock.calls.length > 0 && quando === 0) apertou = Boolean(placar.passo(placar.tempo - 0.5)) || true;
         if (!apertou && quando > 0 && personagem.raiz.position.y > 9 && personagem.raiz.position.z > quando) apertou = Boolean(placar.passo(placar.tempo - 0.5)) || true;
         // No surfe o relógio volta a correr: aqui só interessa a carona.
         if (quando === 0 && apertou && personagem.raiz.position.z > FIM + 60) placar.devolverTempo(PASSO);
@@ -210,7 +215,7 @@ describe('relógio no mar', () => {
       expect(apertou).toBe(true);
       expect(fim).toBe('concluir');
       expect(placar.tempo).toBeLessThan(TEMPO_INICIAL);
-      vi.mocked(poses.levarMao).mockClear();
+      vi.mocked(carona.agarrarBarbatana).mockClear();
     }
   });
 });

@@ -14,6 +14,7 @@ import { criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
+import { noDesenho } from '../../motor/laco';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import { carregarModelo, existeModelo } from '../../motor/modelos';
 import { Oxigenio } from '../../motor/painel/instrumentos';
@@ -30,6 +31,7 @@ import {
   Plancton,
   SOL_DO_FUNDO,
 } from './agua';
+import { agarrarBarbatana, GARUPA } from './carona';
 import { CorpoDeTubarao, COSTAS, criarBarbatana } from './bicho';
 import { Cacador, FOCINHO } from './cacador';
 import { Diretor, Mergulhadora, type Vista } from './camera';
@@ -40,7 +42,7 @@ import { buscarModelo, proprio } from './modelos';
 import { MAIOR_SUBIDA, Nadador } from './nado';
 import { aguaEm, andadoNaFace, CORTES_NA_AGUA, Explosao, FRAGMENTO_DE_RESPINGO, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
 import { ALCANCE, APROXIMACAO, type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
-import { desfazer, levarMao } from '../centro/poses';
+import { desfazer } from '../centro/poses';
 import { abrirCaminho, Moradores } from './vida';
 
 type Momento = 'abertura' | 'nado' | 'tombo' | 'carona' | 'surfe' | 'caldo' | 'salto';
@@ -314,9 +316,9 @@ export default function mar(ctx: Contexto): Fase {
     agora.posicao.copy(agora.tubarao).add(v);
   }
 
-  /** Ao lado da barbatana e arrastado por ela: o quadril fica atrás, os braços esticam até a beira da frente. */
+  /** Montado no lombo, atrás da barbatana e um pouco para o lado de onde a câmera olha. */
   function naBarbatana(): void {
-    v.set(-0.42, 0.98, -1.35).applyQuaternion(agora.giroDoTubarao);
+    v.set(GARUPA.x * ladoDaCarona(), GARUPA.y, GARUPA.z).applyQuaternion(agora.giroDoTubarao);
     agora.posicao.copy(agora.tubarao).add(v).sub(w.set(0, QUADRIL, 0).applyQuaternion(agora.giroDoTubarao));
   }
 
@@ -444,6 +446,8 @@ export default function mar(ctx: Contexto): Fase {
 
   /** De onde a câmera filma a carona, em volta do tubarão: o ângulo que tem água livre. */
   let voltaDaCarona = 1.42;
+  /** +1 se a câmera está à esquerda dele, -1 à direita. */
+  const ladoDaCarona = () => -Math.sign(voltaDaCarona);
   /** Rumo da subida, escolhido na montada: um só até a luz, sem dar voltas. */
   let rumoDaCarona = 0;
   /**
@@ -505,7 +509,7 @@ export default function mar(ctx: Contexto): Fase {
     subidaDaCarona.rola = 0;
     // O corte esconde o pulo: ele já aparece chegando por cima da barbatana, e não por dentro do corpo do tubarão.
     naBarbatana();
-    agora.posicao.add(v.set(-0.5, 0.6, -0.9).applyQuaternion(agora.giroDoTubarao));
+    agora.posicao.add(v.set(0.5 * ladoDaCarona(), 0.6, -0.9).applyQuaternion(agora.giroDoTubarao));
     agora.giro.copy(agora.giroDoTubarao);
     guardar();
     personagem.tocar('queda_livre', { transicao: 0.3 });
@@ -711,14 +715,6 @@ export default function mar(ctx: Contexto): Fase {
     if (tempo > SALTO) {
       placar.devolverTempo(60);
       ctx.concluir();
-    }
-  }
-
-  /** As duas mãos na barbatana de cima. */
-  function agarrar(): void {
-    const quanto = degrau(0.1, 0.5, tempo);
-    for (const [lado, x, y, z] of [['E', -0.05, 1.02, -0.42], ['D', -0.07, 0.86, -0.3]] as const) {
-      levarMao(personagem, lado, w.set(x, y, z).applyQuaternion(bicho.raiz.quaternion).add(bicho.raiz.position), quanto, u.set(-1, -0.3, 0).applyQuaternion(bicho.raiz.quaternion));
     }
   }
 
@@ -1018,7 +1014,10 @@ export default function mar(ctx: Contexto): Fase {
       visto.set(0, embaixo.visible ? QUADRIL : 0, 0).applyQuaternion(raiz.quaternion).add(raiz.position);
       desfazer();
       personagem.atualizar(dt);
-      if (momento === 'carona') agarrar();
+      if (momento === 'carona') {
+        const { position, quaternion } = bicho.raiz;
+        agarrarBarbatana(personagem, position, quaternion, ladoDaCarona(), noDesenho(tempo, alfa), degrau(0.05, 0.5, noDesenho(tempo, alfa)));
+      }
       bolhas.atualizar(dt);
       borrifo.atualizar(dt);
       pintarAgua(dt);
