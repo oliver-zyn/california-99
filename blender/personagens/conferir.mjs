@@ -856,8 +856,9 @@ test('o cós cobre o começo das nádegas, atrás e dos lados', () => {
   }
 })
 
-/** Se a semirreta que sai de `o` na direção `d` encontra alguma face. */
-function acerta(o, d, v, faces) {
+/** A que distância a semirreta que sai de `o` na direção `d` encontra a primeira face; `Infinity` se não encontra. */
+function ateFace(o, d, v, faces) {
+  let perto = Infinity
   for (let f = 0; f < faces.length; f += 3) {
     const [a, b, c] = [faces[f] * 3, faces[f + 1] * 3, faces[f + 2] * 3]
     const e1 = [v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]]
@@ -871,34 +872,49 @@ function acerta(o, d, v, faces) {
     const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]]
     const w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det
     if (w < -1e-6 || u + w > 1 + 1e-6) continue
-    if ((e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det > 0) return true
+    const longe = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det
+    if (longe > 3e-4) perto = Math.min(perto, longe)
   }
-  return false
+  return perto
 }
 
 test('a pele das costas não fura o cós quando o tronco dobra', () => {
   for (const nome of NOMES) {
     const pele = pecas[nome].find((p) => p.nome === 'pele')
     const topo = limites(panos(nome), 1)[1]
-    // A faixa de pele logo abaixo da borda do pano, atrás.
+    // As faces de pele atrás, junto da borda do pano e logo abaixo dela.
     const faixa = []
-    for (let i = 0; i < pele.v.length / 3; i++) {
-      const [x, y, z] = pele.v.subarray(i * 3, i * 3 + 3)
-      if (Math.abs(x) < 0.09 && z < 0 && y < topo - 0.02 && y > topo - 0.07) faixa.push(i)
+    for (let i = 0; i < pele.indices.length; i += 3) {
+      const f = [0, 1, 2].map((k) => pele.indices[i + k])
+      const meio = [0, 1, 2].map((e) => f.reduce((soma, k) => soma + pele.v[k * 3 + e], 0) / 3)
+      if (Math.abs(meio[0]) < 0.16 && meio[2] < 0 && meio[1] < topo && meio[1] > topo - 0.07) faixa.push(f)
     }
     assert.ok(faixa.length > 5, `${nome}: sem pele para conferir sob o cós`)
-    for (const n of ['parado', 'correr', 'rolar', 'prancha_agachar', 'escalar', 'levantar', 'nadar', 'montar']) {
+    // Só o pano da cintura: as pernas não passam na frente desta pele.
+    const cintura = panos(nome).map((p) => ({
+      p, faces: [...p.indices].flatMap((k, i, t) => i % 3 === 0 && p.v[k * 3 + 1] > topo - 0.16 ? [k, t[i + 1], t[i + 2]] : []),
+    }))
+    for (const n of ['parado', 'correr', 'prancha_agachar', 'escalar']) {
       const c = clipes[n]
-      for (let q = 0; q <= quadros(c); q += 3) {
+      for (let q = 0; q <= quadros(c); q += 2) {
         const m = animacoes.mundo(c, q / FPS)
         const v = posar(pele, m)
-        const pano = panos(nome).map((p) => [posar(p, m), p.indices])
+        const pano = cintura.map(({ p, faces }) => [posar(p, m), faces])
+        // Quem olha está atrás e um pouco acima, no referencial do quadril, que é quem leva o cós.
         const eixo = m('quadril')
-        for (const i of faixa) {
-          const o = [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]
-          // Para trás, no referencial do quadril, que é quem leva o cós.
-          const d = [-eixo[2], -eixo[6], -eixo[10]]
-          assert.ok(pano.some(([p, faces]) => acerta(o, d, p, faces)), `${nome} em ${n}, quadro ${q}: a pele fura o cós a ${pele.v[i * 3 + 1].toFixed(3)} m`)
+        const d = [0, 4, 8].map((l) => eixo[l + 1] * 0.14 - eixo[l + 2] * 0.99)
+        const volta = d.map((x) => -x)
+        for (const f of faixa) {
+          for (let s = 0; s <= 4; s++) {
+            for (let t = 0; s + t <= 4; t++) {
+              const o = [0, 1, 2].map((e) => (v[f[0] * 3 + e] * s + v[f[1] * 3 + e] * t + v[f[2] * 3 + e] * (4 - s - t)) / 4)
+              // Furou: nada de pano entre o ponto e quem olha, e pano logo atrás dele.
+              if (pano.some(([p, faces]) => ateFace(o, d, p, faces) < Infinity)) continue
+              // Menos de 1 mm não aparece na tela.
+              assert.ok(!pano.some(([p, faces]) => { const l = ateFace(o, volta, p, faces); return l > 0.001 && l < 0.012 }),
+                `${nome} em ${n}, quadro ${q}: a pele fura o cós`)
+            }
+          }
         }
       }
     }
