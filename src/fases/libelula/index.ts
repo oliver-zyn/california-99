@@ -229,6 +229,7 @@ export default function libelula(ctx: Contexto): Fase {
   }
 
   function passoDoRodopio(dt: number): void {
+    seguirCamera(dt);
     const dura = acabou ? 1.7 : 1.25;
     const k = limitar(tempo / dura, 0, 1);
     giroSolto = saidaCubica(k) * TAU * (acabou ? 2.5 : 1);
@@ -303,10 +304,13 @@ export default function libelula(ctx: Contexto): Fase {
     else if (voo.s > CENA_DA_MAQUINA.s0) chegar();
   }
 
-  /** Só com a câmera chamada para a frente o comando troca de lado, e com a alavanca solta: ninguém vira no meio da volta. */
+  /**
+   * Só com a câmera chamada para a frente o comando troca de lado, e com a alavanca solta: ninguém vira no meio da volta.
+   * No rodopio ninguém guia, então o lado segue a tela mesmo com a alavanca presa.
+   */
   function seguirCamera(dt: number): void {
     deFrente = aproximar(deFrente, entrada.segurando('acao') ? 1 : 0, 2.7, dt);
-    if (Math.abs(entrada.mover.x) < 0.25) ladoDaTela = Math.cos(deFrente * DE_FRENTE.volta) < -0.3 ? -1 : 1;
+    if (momento === 'rodopio' || Math.abs(entrada.mover.x) < 0.25) ladoDaTela = Math.cos(deFrente * DE_FRENTE.volta) < -0.3 ? -1 : 1;
   }
 
   /** Raspar num balão ou disco sem encostar vale pontos: dá motivo para voar rente. */
@@ -346,6 +350,9 @@ export default function libelula(ctx: Contexto): Fase {
   /** BUCK se joga da nave-mãe em direção à lente. O voo segue sozinho por cima dela. */
   function verANave(): void {
     viuANave = true;
+    // A câmera volta da cena às costas dele, e o comando com ela.
+    deFrente = 0;
+    ladoDaTela = 1;
     comecar('nave');
     som.tocar('disco');
     cinema.comecar({
