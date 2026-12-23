@@ -234,7 +234,7 @@ describe('calçada', () => {
   });
 
   // x 0 é o robô; nos outros a tecla fica presa até o fim, quando ele é levado para o meio da rua.
-  it.each([[0, 5], [0, 6], [0, 8], [0, 17], [0, 21], [0, 24], [1, 19], [-1, 18]])('na fase inteira não treme entre a peça e o carro nem corre por dentro dela (x %i, semente %i)', async (x, semente) => {
+  it.each([[0, 5], [0, 6], [0, 8], [0, 17], [0, 21], [0, 24], [1, 19], [-1, 18], [-1, 3]])('na fase inteira não treme entre a peça e o carro nem corre por dentro dela (x %i, semente %i)', async (x, semente) => {
     const pes: Pe[] = [];
     const { perigos } = sortearPercurso(semente);
     TRECHOS.forEach((_, rua) => criarMobiliario(rua, semente, perigos, pes));
