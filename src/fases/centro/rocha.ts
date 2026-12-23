@@ -7,10 +7,12 @@ import {
   CylinderGeometry,
   IcosahedronGeometry,
   type IUniform,
+  LatheGeometry,
   MeshPhongMaterial,
   type MeshPhongMaterialParameters,
   ShaderMaterial,
   type Texture,
+  Vector2,
   Vector3,
   Vector4,
 } from 'three';
@@ -225,8 +227,8 @@ export function incandescente(grao: Texture, tempo: IUniform<number>): ShaderMat
 }
 
 /** Pedregulho de raio 1: bojos, fendas e lados chapados. */
-export function pedregulho(semente: number, detalhe = 5): BufferGeometry {
-  const g = mergeVertices(new IcosahedronGeometry(1, detalhe).deleteAttribute('uv').deleteAttribute('normal'));
+export function pedregulho(semente: number, detalhe = 5, bola: BufferGeometry = new IcosahedronGeometry(1, detalhe)): BufferGeometry {
+  const g = mergeVertices(bola.deleteAttribute('uv').deleteAttribute('normal'));
   const p = g.attributes['position'] as BufferAttribute;
   const s = new Sorteio(semente);
   const cortes = Array.from({ length: 9 }, () => ({ n: new Vector3(s.entre(-1, 1), s.entre(-1, 1), s.entre(-1, 1)).normalize(), d: s.entre(0.66, 0.9) }));
@@ -239,6 +241,22 @@ export function pedregulho(semente: number, detalhe = 5): BufferGeometry {
     }
     const k = 1 + fractal(v.x * 2.1 + semente, v.y * 2.1 + v.z * 1.7, 4, semente) * 0.34;
     p.setXYZ(i, v.x * k, v.y * k, v.z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Rocha fina e alta vista de perto e só em silhueta: a beira é lascada, porque um lado chapado viraria um polígono preto. */
+export function rochaDaFrente(semente: number, altura: number): BufferGeometry {
+  // Noventa anéis no pedaço que aparece, a cada 4 cm, e poucos daí para baixo.
+  const aneis = Array.from({ length: 101 }, (_, i) => (i < 90 ? (i / 90) * 1.27 : 1.27 + ((i - 90) / 10) * (Math.PI - 1.27)));
+  const g = pedregulho(semente, 0, new LatheGeometry(aneis.map(a => new Vector2(Math.sin(a), Math.cos(a))).reverse(), 28));
+  const p = g.attributes['position'] as BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const m = y * altura;
+    const k = 0.66 + fractal(m * 3 + x, z + semente, 5, semente) * 0.6 + ruido(m * 8 + x * 2, z * 2, semente + 1) * 0.16 + ruido(m * 17 + x * 3, z * 3, semente + 3) * 0.12;
+    p.setXYZ(i, x * k, y + (ruido(x * 5, z * 5, semente + 2) * 0.14) / altura, z * k);
   }
   g.computeVertexNormals();
   return g;

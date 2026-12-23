@@ -19,7 +19,7 @@ import {
 import { degrau, misturar, TAU } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { lavaLisa } from './lava';
-import { clima, cristal, cristalino, FOCOS, pedregulho, type Pedraria, rochoso } from './rocha';
+import { clima, cristal, cristalino, FOCOS, pedregulho, type Pedraria, rochaDaFrente, rochoso } from './rocha';
 import { BOCA, LAVA, RAIO_DA_BOCA } from './roteiro';
 
 /** Meio lado da plataforma e meia largura das passarelas. */
@@ -275,7 +275,7 @@ export class Caverna extends Group {
     });
 
     // Rochas altas perto da câmera: passam na frente, escuras, enquanto ela dá a volta.
-    const perto = new InstancedMesh(formas[1]!, new MeshPhongMaterial({ color: '#0b0706', shininess: 4 }), DA_FRENTE.length);
+    const perto = new InstancedMesh(rochaDaFrente(9, 2.9), new MeshPhongMaterial({ color: '#0b0706', shininess: 4 }), DA_FRENTE.length);
     DA_FRENTE.forEach(([a, d, topo, largo], i) => {
       this.#v.set(Math.sin(a) * d, topo - 2.6, Math.cos(a) * d);
       this.#q.setFromAxisAngle(this.#eixo.set(0, 1, 0), i * 2.1);
