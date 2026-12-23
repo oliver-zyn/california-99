@@ -92,6 +92,28 @@ describe('indicação dos controles', () => {
     expect(indicacao.nivel).toBe(1);
   });
 
+  it('modo interrompido continua de onde parou, até ficar na tela o tempo de ler', () => {
+    const indicacao = new Indicacao(FICHA, () => false);
+    /** Segundos com a indicação à vista. */
+    const ver = (modo: string, segundos: number) => {
+      indicacao.modo(modo);
+      let visto = 0;
+      for (let i = 0; i < Math.round(segundos / PASSO); i++) {
+        indicacao.passo(PASSO);
+        if (indicacao.nivel > 0) visto += PASSO;
+      }
+      return visto;
+    };
+    ver('andar', 1);
+    expect(ver('voar', 0.2)).toBeGreaterThan(0.15);
+    expect(ver('andar', 20)).toBeCloseTo(MOSTRA - 1, 1);
+    expect(ver('voar', 2.5)).toBeGreaterThan(2.4);
+    ver('andar', 15);
+    expect(ver('voar', 10)).toBeCloseTo(MOSTRA - 2.7, 1);
+    ver('andar', 1);
+    expect(ver('voar', 10)).toBe(0);
+  });
+
   it('recusa modo fora da ficha e inclui o giro da câmera só quando a fase o usa', () => {
     let comOlhar = false;
     const indicacao = new Indicacao(FICHA, () => comOlhar);

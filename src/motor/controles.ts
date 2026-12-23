@@ -41,8 +41,10 @@ export const GERAIS: readonly LinhaDeControle[] = [
 const GIRAR: LinhaDeControle = ['olhar', 'GIRAR A CÂMERA'];
 /** Segundos na tela a cada modo. */
 export const MOSTRA = 6;
-/** Quem voltou a um modo que acabou de ler, como depois de um agarrão, não lê tudo de novo. */
+/** Quem voltou a um modo que acabou de ler não lê tudo de novo. Interrompido, continua de onde parou. */
 const LEMBRA = 45;
+/** Com menos que isto por mostrar, já deu tempo de ler. */
+const RESTO = 1.5;
 const ENTRA = 0.25;
 const SAI = 0.5;
 
@@ -56,10 +58,13 @@ export interface ModosDaFase {
 export class Indicacao implements ModosDaFase {
   #atual: string | null = null;
   #visivel = false;
+  /** Segundos deste modo na tela, somadas as vezes em que apareceu. */
   #tempo = 0;
+  /** Segundos desde que apareceu desta vez. */
+  #entrou = 0;
   #relogio = 0;
-  /** Quando cada modo apareceu pela última vez. */
-  readonly #vistos = new Map<string, number>();
+  /** Quanto cada modo já ficou na tela, e quando foi a última vez. */
+  readonly #vistos = new Map<string, { tempo: number; quando: number }>();
 
   constructor(
     readonly controles: Controles,
@@ -76,7 +81,10 @@ export class Indicacao implements ModosDaFase {
     if (nome === null || nome === this.#atual) return;
     if (!(nome in this.controles)) throw new Error(`A ficha da fase não declara os controles do modo "${nome}"`);
     this.#atual = nome;
-    this.#tempo = this.#relogio - (this.#vistos.get(nome) ?? -Infinity) < LEMBRA ? MOSTRA : 0;
+    const visto = this.#vistos.get(nome);
+    const tempo = visto && this.#relogio - visto.quando < LEMBRA ? visto.tempo : 0;
+    this.#tempo = tempo > MOSTRA - RESTO ? MOSTRA : tempo;
+    this.#entrou = 0;
   }
 
   /** Só conta enquanto o jogador manda: nem na pausa, nem na cinemática, nem com um aviso no lugar dela. */
@@ -84,13 +92,14 @@ export class Indicacao implements ModosDaFase {
     this.#relogio += dt;
     if (!this.#visivel || !this.#atual || this.#tempo >= MOSTRA) return;
     this.#tempo += dt;
-    this.#vistos.set(this.#atual, this.#relogio);
+    this.#entrou += dt;
+    this.#vistos.set(this.#atual, { tempo: this.#tempo, quando: this.#relogio });
   }
 
   /** De 0 (escondida) a 1. */
   get nivel(): number {
     if (!this.#visivel || !this.#atual || this.#tempo >= MOSTRA) return 0;
-    return Math.min(1, this.#tempo / ENTRA, (MOSTRA - this.#tempo) / SAI);
+    return Math.min(1, this.#entrou / ENTRA, (MOSTRA - this.#tempo) / SAI);
   }
 
   /** As linhas de um modo, com o giro da câmera se a fase o usa. */
