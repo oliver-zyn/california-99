@@ -547,7 +547,7 @@ export default function terremoto(ctx: Contexto): Fase {
       return tela.mirar(camera, alvo, olha.rumo, plano, { taxa: 9, taxaDoRumo: 5, taxaDaAltura: 7 }, dt);
     }
     tela.mirar(camera, alvo, olha.rumo, vista(), {
-      livre: abalos.porDentro ? undefined : caminhoLivre(quem, abalos.caixas),
+      livre: abalos.porDentro ? undefined : caminhoLivre(quem, abalos.caixas, olhar.volta),
       // Encolhe em rampa: um carro que entra na frente dela não pode dar um tranco.
       encolhe: 2.6,
       // Pelo furo da rosquinha só passa a câmera que está reta atrás dele.

@@ -64,9 +64,13 @@ export const porCimaDosCarros = (v: Vista, k: number): Vista => ({ ...v, altura:
 /** Metros além da reta em que a câmera ainda pode estar nela: a esquina e mais um pouco. */
 const NA_QUINA = 24;
 
-/** Até onde a câmera pode recuar sem entrar em carro, bloco ou parede. O que encosta no corpo não conta: ali ela não chega. */
-export function caminhoLivre(quem: Corredor, caixas: readonly Caixa[]): Livre {
+/**
+ * Até onde a câmera pode recuar sem entrar em carro, bloco ou parede. O que encosta no corpo não conta: ali ela não chega.
+ * `girada`: quanto o jogador a virou, em radianos. De lado, um teto alto rente à lente taparia as pernas dele: ela pede mais folga.
+ */
+export function caminhoLivre(quem: Corredor, caixas: readonly Caixa[], girada = 0): Livre {
   const PARTES = 14;
+  const folga = misturar(0.22, 0.7, degrau(0.1, 0.8, Math.abs(girada)));
   const ruas = TRECHOS.filter(t => quem.s > t.de - NA_QUINA && quem.s < t.ate + NA_QUINA);
   const perto = caixas.filter(c => Math.abs(c.s - quem.s) < 14 + c.hs + c.hu);
   /** Está numa das ruas, e fora do que há nela. */
@@ -78,7 +82,7 @@ export function caminhoLivre(quem: Corredor, caixas: readonly Caixa[]): Livre {
       const [s, u] = [t.de + dx * sen + dz * cos, dz * sen - dx * cos];
       if (Math.abs(u) > quem.beirada(s, Math.sign(u)) + 0.35) continue;
       naRua = true;
-      if (s > t.de - 1 && s < t.ate + 1 && perto.some(c => dentro(c, s, u, y))) return false;
+      if (s > t.de - 1 && s < t.ate + 1 && perto.some(c => dentro(c, s, u, y, folga))) return false;
     }
     return naRua;
   };
@@ -91,8 +95,8 @@ export function caminhoLivre(quem: Corredor, caixas: readonly Caixa[]): Livre {
   };
 }
 
-function dentro(c: Caixa, s: number, u: number, y: number): boolean {
-  if (c.suave || c.y0 > 0.5 || y > c.y1 + 0.22 || y < c.y0 - 0.2) return false;
+function dentro(c: Caixa, s: number, u: number, y: number, folga: number): boolean {
+  if (c.suave || c.y0 > 0.5 || y > c.y1 + folga || y < c.y0 - 0.2) return false;
   const [ds, du] = [s - c.s, u - c.u];
   if (Math.abs(ds) > c.hs + c.hu + 1 || Math.abs(du) > c.hs + c.hu + 1) return false;
   const [sen, cos] = [Math.sin(c.giro), Math.cos(c.giro)];

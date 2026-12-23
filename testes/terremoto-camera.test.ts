@@ -44,12 +44,16 @@ describe('câmera do terremoto', () => {
     const quem = new Corredor();
     quem.por(50, 0);
     // Na reta de rumo zero, `s` anda em +Z e `u` em −X.
-    const recuo = (caixas: Caixa[], du = 0) => caminhoLivre(quem, caixas)(new Vector3(-quem.u, 1.3, quem.s), new Vector3(-quem.u - du, 1.5, quem.s - 3));
+    const recuo = (caixas: Caixa[], du = 0, girada = 0) => caminhoLivre(quem, caixas, girada)(new Vector3(-quem.u, 1.3, quem.s), new Vector3(-quem.u - du, 1.5, quem.s - 3));
     const caixa: Caixa = { s: 47.6, u: 0, hs: 0.5, hu: 1, giro: 0, y0: 0, y1: 2 };
     expect(recuo([])).toBe(1);
     expect(recuo([caixa])).toBeLessThan(0.65);
     expect(recuo([{ ...caixa, y0: 1 }])).toBe(1);
     expect(recuo([{ ...caixa, y1: 0.8 }])).toBe(1);
+    // Girada, um teto rente à lente já não serve: taparia as pernas dele. Um baixo ainda serve.
+    expect(recuo([{ ...caixa, y1: 1.15 }])).toBe(1);
+    expect(recuo([{ ...caixa, y1: 1.15 }], 0, -1.2)).toBeLessThan(0.65);
+    expect(recuo([{ ...caixa, y1: 0.6 }], 0, 1.2)).toBe(1);
     quem.por(50, PAREDE - 1.4);
     expect(recuo([], 2)).toBeLessThan(0.6);
   });
