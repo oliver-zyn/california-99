@@ -51,6 +51,11 @@ export class Perseguidora {
     return this.#rumo.valor;
   }
 
+  /** Para onde ela olha. */
+  get mira(): Readonly<Vector3> {
+    return this.#olhar;
+  }
+
   /** De 0 a 1, que parte da distância dela sobrou entre ele e o que está atrás. */
   get perto(): number {
     return this.#perto;

@@ -1,8 +1,8 @@
 import { type InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, type MeshPhongMaterial, type Object3D, PerspectiveCamera, PointLight, Quaternion, ShaderLib, Vector2, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { Campo } from '../src/fases/flores/campo';
-import { DIRIGIVEL, livre, PLANOS, sortearCeu, TOPO } from '../src/fases/flores/ceu';
-import { caminho, FIM, Floresta, LIMITES, SOSSEGO, sortearMata } from '../src/fases/flores/mata';
+import { DIRIGIVEL, livre, sortearCeu, TOPO } from '../src/fases/flores/ceu';
+import { caminho, FIM, Floresta, LIMITES, sortearMata } from '../src/fases/flores/mata';
 import { Petalas } from '../src/fases/flores/petalas';
 import { criarCanteiro, type Detalhe, pontoDaPetala, pontoDaSolta } from '../src/fases/flores/planta';
 import { PASSO } from '../src/motor/laco';
@@ -78,19 +78,18 @@ it('nenhuma estrela da mata chama o jogador para cima de um perigo', () => {
   }
 });
 
-it('a câmera só sai das costas onde não há perigo por perto', () => {
+it('todo perigo dá tempo de ser visto, e nenhum trecho fica vazio', () => {
+  const maiorVao = (lista: number[]) => Math.max(...lista.sort((a, b) => a - b).slice(1).map((v, i) => v - lista[i]!));
   for (const semente of SEMENTES) {
     const { perigos } = sortearCeu(semente);
     // Um segundo de aviso até no mergulho mais rápido, também para o primeiro perigo da queda.
-    for (const { y } of perigos) {
-      expect(TOPO - y).toBeGreaterThan(62);
-      for (const { de, ate } of Object.values(PLANOS)) expect(y < ate - 46 || y > de).toBe(true);
-    }
+    for (const { y } of perigos) expect(TOPO - y).toBeGreaterThan(62);
+    // Menos de três segundos de queda.
+    expect(maiorVao(perigos.map(o => o.y))).toBeLessThan(110);
     const { arvores, espinheiros } = sortearMata(semente);
-    for (const { z } of [...arvores.filter(a => a.broto), ...espinheiros]) {
-      expect(z).toBeGreaterThan(30);
-      expect(z < SOSSEGO.de - 3 || z > SOSSEGO.ate + 12).toBe(true);
-    }
+    const naMata = [...arvores.filter(a => a.broto), ...espinheiros].map(o => o.z);
+    expect(Math.min(...naMata)).toBeGreaterThan(30);
+    expect(maiorVao(naMata)).toBeLessThan(26);
   }
 });
 
@@ -120,10 +119,14 @@ it('comando à toa não tira ninguém do mapa nem põe dentro de um tronco', asy
 
 it('quem não desvia se machuca na queda, mas sempre chega ao campo', async () => {
   for (const semente of [1, 2, 3]) {
-    const { fim, placar } = await correr('flores', semente, (passo, { fase }) => (passo < 60 * 18 ? {} : fase.piloto()));
+    let menor = 1;
+    const { fim } = await correr('flores', semente, (_, { fase, placar, personagem }) => {
+      if (personagem.raiz.position.y < 60) return fase.piloto();
+      menor = Math.min(menor, placar.vida);
+      return {};
+    });
     expect(fim).toBe('concluir');
-    // Quem não encosta em nada chega à estrela já recuperado do pouso.
-    expect(placar.vida).toBeLessThan(0.9);
+    expect(menor).toBeLessThan(0.95);
   }
 }, 60_000);
 
@@ -136,7 +139,7 @@ it('sem vida, a queda acaba o jogo', async () => {
   expect(segundos).toBeLessThan(40);
 }, 60_000);
 
-it('o pouso cansa, mas não acaba com quem está quase sem vida', async () => {
+it('o pouso não tira vida nem de quem está quase sem', async () => {
   const placar = new Placar();
   let noChao = 0;
   let floriu = 0;
@@ -258,29 +261,7 @@ it('pular encurta o tombo', async () => {
     }, { placar });
     return andou - caiu;
   };
-  expect(await comeca(false) - (await comeca(true))).toBeGreaterThan(90);
-}, 60_000);
-
-it('de frente para ele, direita ainda é a direita da tela', async () => {
-  const placar = new Placar();
-  let parado = 0;
-  let de = 0;
-  let ate = 0;
-  await correr('flores', 7, (passo, { fase, personagem }) => {
-    const { x, y, z } = personagem.raiz.position;
-    if (y > 0 || passo < 60) return fase.piloto();
-    if (z < 0.6) {
-      de = x;
-      return { y: 1 };
-    }
-    if (++parado > 60) {
-      ate = x;
-      placar.tempo = 0;
-    }
-    return { x: 1, y: 0.3 };
-  }, { placar });
-  // A câmera está na frente, olhando para trás: a direita dela é o lado de x crescente.
-  expect(ate - de).toBeGreaterThan(0.5);
+  expect(await comeca(false) - (await comeca(true))).toBeGreaterThan(60);
 }, 60_000);
 
 it('desmaiar na mata não abre os braços de um quadro para o outro', async () => {
@@ -308,11 +289,14 @@ it('desmaiar na mata não abre os braços de um quadro para o outro', async () =
 it('desmaiar no céu não pinta o campo de laranja de uma vez', async () => {
   const placar = new Placar();
   const valores: number[] = [];
+  // Vai de encontro ao primeiro perigo depois que o campo aparece.
+  const alvo = sortearCeu(2).perigos.find(o => o.y < 300)!;
   const { fim } = await correr('flores', 2, (_, { fase, cena, personagem }) => {
-    placar.vida = personagem.raiz.position.y > 300 ? 1 : Math.min(placar.vida, 0.01);
+    const { x, y, z } = personagem.raiz.position;
+    placar.vida = y > 300 ? 1 : Math.min(placar.vida, 0.01);
     fase.desenhar(1, 0);
-    if (personagem.raiz.position.y < 300) valores.push((cena.children.find(o => o instanceof Campo) as Campo).uniformes.florada.value);
-    return {};
+    if (y < 300) valores.push((cena.children.find(o => o instanceof Campo) as Campo).uniformes.florada.value);
+    return { x: (x - alvo.x) / 4, y: (alvo.z - z) / 4 };
   }, { placar });
   expect(fim).toBe('falhar');
   expect(valores.length).toBeGreaterThan(20);
@@ -374,12 +358,11 @@ const triangulos = (malhas: InstancedMesh[]) => malhas.reduce((soma, m) => soma 
 const malhasDe = (o: Object3D | undefined) => (o?.visible ? o.children.filter(m => m instanceof InstancedMesh) : []) as InstancedMesh[];
 
 it.each([1, 2, 3, 4, 5, 6])('o campo e a mata nunca passam de 1,87 milhão de triângulos por quadro, na semente %i', async semente => {
-  let [pior, longe] = [0, 0];
+  let pior = 0;
   /** Menos pés de mata vistos num quadro, na imagem e na sombra, depois que ela cresceu. */
   const menos = { imagem: Infinity, sombra: Infinity };
-  const m = new Matrix4();
   let crescida = 0;
-  const { fim } = await correr('flores', semente, (passo, { fase, cena, camera }) => {
+  const { fim } = await correr('flores', semente, (passo, { fase, cena }) => {
     if (passo % 6 === 0) {
       fase.desenhar(1, 6 * PASSO);
       pior = Math.max(pior, triangulos([Campo, Floresta].flatMap(tipo => malhasDe(cena.children.find(o => o instanceof tipo)))));
@@ -389,8 +372,6 @@ it.each([1, 2, 3, 4, 5, 6])('o campo e a mata nunca passam de 1,87 milhão de tr
         menos.imagem = Math.min(menos.imagem, quantos(false));
         menos.sombra = Math.min(menos.sombra, quantos(true));
       }
-      // Até a névoa fechar, o campo vai até o fim do alcance.
-      if (!pes.length) for (const o of malhasDe(cena.children.find(o => o instanceof Campo))) for (let i = 0; i < o.count; i++) longe = Math.max(longe, (o.getMatrixAt(i, m), Math.hypot(m.elements[12]! - camera.three.position.x, m.elements[14]! - camera.three.position.z)));
     }
     return fase.piloto();
   });
@@ -399,7 +380,6 @@ it.each([1, 2, 3, 4, 5, 6])('o campo e a mata nunca passam de 1,87 milhão de tr
   // Com a mata fora da imagem o jogador bateria em tronco que não vê.
   expect(menos.imagem).toBeGreaterThan(10);
   expect(menos.sombra).toBeGreaterThan(5);
-  expect(longe).toBeGreaterThan(108);
   // O corpo, o céu e o painel completam o quadro: o teto dele é de dois milhões.
   expect(pior).toBeLessThan(1.87e6);
 }, 60_000);

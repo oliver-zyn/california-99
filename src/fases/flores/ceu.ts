@@ -57,12 +57,6 @@ export const ALCANCE_DO_CAVALO = 4.2;
 
 /** Altura em que o chão sai da névoa. Acima dela só se vê céu. */
 export const NEVOA = 325;
-/** Trechos sem perigo, em altura, em que a câmera muda de lugar. */
-export const PLANOS = {
-  rosto: { de: 566, ate: 512 },
-  costas: { de: NEVOA + 48, ate: NEVOA },
-};
-
 /** Caminho livre pelo céu, que o piloto segue: ninguém nasce em cima dele. */
 export function livre(y: number, semente: number, alvo: Vector2): Vector2 {
   const a = y / 76 + semente * 1.7;
@@ -75,13 +69,16 @@ export function sortearCeu(semente: number): Ceu {
   const perigos: Perigo[] = [];
   const p = new Vector2();
   const antes = new Vector2();
-  // Poucos, um de cada vez, e um dirigível só. Entre os grupos sobra céu para trocar de câmera.
+  // Poucos, um de cada vez, e um dirigível só.
   const alto: Tipo[] = s.chance(0.5) ? ['aviao', 'passaros', 'cavalo'] : ['cavalo', 'aviao', 'passaros'];
   const baixo: Tipo[] = s.chance(0.5) ? ['passaros', 'aviao', 'cavalo'] : ['aviao', 'passaros', 'aviao'];
   const fila: [number, Tipo][] = [
     ...alto.map((tipo, i): [number, Tipo] => [692 - i * 41, tipo]),
+    [532, s.escolher(['passaros', 'cavalo'] as const)],
     [452, 'dirigivel'],
     [408, s.escolher(['aviao', 'cavalo'] as const)],
+    // Ainda acima da névoa, para se ver a tempo.
+    [358, 'passaros'],
     ...baixo.map((tipo, i): [number, Tipo] => [258 - i * 38, tipo]),
   ];
   for (const [altura, tipo] of fila) {
