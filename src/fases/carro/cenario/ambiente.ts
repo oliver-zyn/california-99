@@ -1,5 +1,5 @@
 import {
-  BackSide, Color, CylinderGeometry, Fog, Group, type AmbientLight, Mesh, PlaneGeometry, type Scene, ShaderMaterial, type Texture, Vector3, DoubleSide,
+  BackSide, Color, CylinderGeometry, Fog, Group, type AmbientLight, Mesh, PlaneGeometry, type Scene, ShaderMaterial, type Texture, Vector2, Vector3, DoubleSide,
 } from 'three';
 import { degrau, limitar, misturar } from '../../../motor/contas';
 import { type Ceu, criarCeu } from '../../../motor/efeitos/ceu';
@@ -22,17 +22,19 @@ interface Clima {
   luz: Color;
   forca: number;
   sol: number;
+  /** O mínimo de luz do carro do jogador. */
+  carro: number;
 }
-const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number): Clima => ({ nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
+const clima = (nevoa: string, perto: number, longe: number, luz: string, forca: number, sol: number, carro = 0): Clima => ({ carro, nevoa: new Color(nevoa), perto, longe, luz: new Color(luz), forca, sol });
 
 const CLIMAS = {
   ponte: clima('#96a3f0', 60, 1050, '#aeb4ea', 0.4, 0.96),
   cidade: clima('#97a4f1', 40, 620, '#a4abe8', 0.36, 0.98),
   // Entre os prédios a sombra é quase preta, e o fundo da rua estoura de claro.
-  ladeiras: clima('#a3a6ee', 45, 520, '#8188cc', 0.16, 1.08),
-  parque: clima('#97a4f1', 40, 620, '#9aa2e0', 0.3, 0.98),
-  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.36, 0.92),
-  fundo: clima('#30356e', 3, 105, '#5a66aa', 0.44, 0.12),
+  ladeiras: clima('#a3a6ee', 45, 520, '#8188cc', 0.2, 1.08, 0.5),
+  parque: clima('#97a4f1', 40, 620, '#9aa2e0', 0.3, 0.98, 0.5),
+  colina: clima('#6f86dc', 110, 1100, '#8b96d6', 0.36, 0.92, 0.5),
+  fundo: clima('#30356e', 3, 105, '#5a66aa', 0.44, 0.12, 0.26),
 };
 
 /** Silhuetas de arranha-céus na neblina, em três distâncias. */
@@ -60,12 +62,12 @@ function pintarCidadeAoLonge(): Texture {
   });
 }
 
-/** Mar e rio numa superfície só: roxo-azulado, com manchas claras e o sol quebrado nas ondas. */
+/** Mar da ponte e lago do parque numa superfície só. O mar é roxo-azulado, com o sol quebrado nas ondas. */
 function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderMaterial> {
   const ondas = relevoDaAgua();
   const material = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { ondas: { value: ondas }, cidade: { value: cidade }, saida: { value: saida }, tempo: { value: 0 }, sol: { value: SOL }, longe: { value: new Color() }, alcance: { value: 900 } },
+    uniforms: { ondas: { value: ondas }, cidade: { value: cidade }, saida: { value: saida }, tempo: { value: 0 }, sol: { value: SOL }, longe: { value: new Color() }, alcance: { value: 900 }, lago: { value: 0 }, carro: { value: new Vector3() }, rumo: { value: new Vector2(0, 1) }, queda: { value: new Vector3(0, 0, 99) } },
     vertexShader: /* glsl */ `
       varying vec3 vMundo;
       void main() {
@@ -75,10 +77,58 @@ function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderM
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D ondas, cidade;
-      uniform float tempo, alcance;
-      uniform vec3 sol, longe, saida;
+      uniform float tempo, alcance, lago;
+      uniform vec3 sol, longe, saida, carro, queda;
+      uniform vec2 rumo;
       varying vec3 vMundo;
       vec3 onda(vec2 p, float metros, vec2 corrente) { return texture2D(ondas, p / metros + corrente * tempo).xyz * 2.0 - 1.0; }
+      /** Quanto do raio que sai da água passa pelo carro, com a borda desfeita. */
+      float noCarro(vec3 raio, float borda) {
+        vec3 o = vMundo - carro - vec3(0.0, 0.62, 0.0);
+        vec3 medida = vec3(0.95, 0.62, 2.35);
+        vec3 a = vec3(o.x * rumo.y - o.z * rumo.x, o.y, o.x * rumo.x + o.z * rumo.y) / medida;
+        vec3 b = vec3(raio.x * rumo.y - raio.z * rumo.x, raio.y, raio.x * rumo.x + raio.z * rumo.y) / medida;
+        float t = max(0.0, -dot(a, b) / dot(b, b));
+        return smoothstep(1.0 + borda, 1.0 - borda * 0.6, length(a + b * t));
+      }
+      /** Lago parado: azul fundo aos pés, lilás do céu ao longe, tudo refletido sem nitidez. */
+      vec3 lagoParado(vec3 v, vec2 p, float d) {
+        vec3 a = onda(p, 23.0, vec2(0.012, 0.018));
+        vec3 b = onda(p.yx, 71.0, vec2(-0.009, 0.006));
+        float perto = exp(-d / 70.0);
+        vec2 r = a.xy * (0.012 + 0.03 * perto) + b.xy * 0.035;
+        vec3 n = normalize(vec3(r.x, 1.0, r.y));
+        float rasante = pow(1.0 - max(dot(n, v), 0.0), 4.4);
+        vec3 volta = reflect(-v, n);
+        volta.y = abs(volta.y) + 0.02;
+        // Nuvens borradas, bem largas, e a cidade como uma faixa mais escura perto do horizonte.
+        vec2 alto = vMundo.xz + volta.xz / volta.y * 260.0;
+        float nuvem = smoothstep(-0.25, 0.55, onda(alto, 2600.0, vec2(0.0004)).x + 0.6 * onda(alto.yx, 1100.0, vec2(0.0006)).y);
+        vec3 ceu = mix(vec3(0.4, 0.47, 0.88), vec3(0.68, 0.73, 1.0), nuvem);
+        float raso = max(length(volta.xz), 0.001);
+        float subida = volta.y / raso;
+        float predio = 0.0;
+        for (int i = -2; i <= 2; i++) predio += texture2D(cidade, vec2(atan(volta.z, volta.x) * 0.477465 + float(i) * 0.004, clamp(subida * 1.6 + 0.02, 0.0, 1.0))).a / 5.0;
+        ceu = mix(ceu, vec3(0.3, 0.34, 0.68), 0.55 * predio * smoothstep(0.5, 0.05, subida));
+        vec3 fundo = mix(vec3(0.048, 0.052, 0.22), vec3(0.085, 0.095, 0.32), 0.5 + 0.9 * b.x + 0.5 * a.y);
+        vec3 cor = mix(fundo, ceu, clamp(0.03 + 1.1 * rasante, 0.0, 1.0));
+        // Riscos finos e deitados, que só aparecem com o olhar rente à água.
+        float risco = onda(p, 5.5, vec2(0.05, 0.03)).y + 0.6 * a.x;
+        cor += vec3(0.13, 0.14, 0.17) * smoothstep(0.1, 0.9, risco) * smoothstep(0.03, 0.3, rasante) * exp(-d / 260.0);
+        cor += vec3(0.1, 0.1, 0.13) * smoothstep(0.35, 0.75, b.x + 0.4 * a.x) * (0.25 + rasante);
+        // O carro escurece a água por cima dela: reflexo e sombra.
+        cor = mix(cor, vec3(0.035, 0.035, 0.13), 0.72 * noCarro(volta, 0.55));
+        cor *= 1.0 - 0.4 * noCarro(sol, 0.4);
+        // Espuma de quem caiu na água: um anel que abre e se desfaz. Em queda: lugar e segundos.
+        if (queda.z < 6.0) {
+          float raio = 0.8 + 3.4 * sqrt(queda.z);
+          float longeDaQueda = length(p - queda.xy) + a.x * 0.9 + b.y * 0.7;
+          float falha = 0.32 + 0.8 * onda(p, 4.3, vec2(0.02)).x + 0.7 * onda(p.yx, 2.9, vec2(-0.03)).x;
+          float anel = smoothstep(1.1 + queda.z * 0.5, 0.0, abs(longeDaQueda - raio)) + 0.5 * smoothstep(raio, raio * 0.3, longeDaQueda) * exp(-queda.z * 0.7);
+          cor = mix(cor, vec3(0.78, 0.83, 1.0), clamp(anel * smoothstep(0.1, 0.8, falha + anel * 0.3), 0.0, 1.0) * exp(-queda.z * 0.55) * 0.75);
+        }
+        return cor;
+      }
       void main() {
         vec3 paraOlho = cameraPosition - vMundo;
         float d = length(paraOlho);
@@ -104,6 +154,10 @@ function criarAgua(cidade: Texture, saida: Vector3): Mesh<PlaneGeometry, ShaderM
           // Onde a rampa sai da água a luz do dia entra.
           cor += vec3(0.42, 0.46, 0.6) * exp(-dot(vMundo.xz - saida.xz, vMundo.xz - saida.xz) / 260.0);
           gl_FragColor = vec4(mix(cor, vec3(0.25, 0.28, 0.58), smoothstep(30.0, 260.0, d) * 0.7), 1.0);
+          return;
+        }
+        if (lago > 0.5) {
+          gl_FragColor = vec4(mix(lagoParado(v, p, d), longe, smoothstep(alcance * 0.2, alcance * 1.5, d)), 1.0);
           return;
         }
         float perto = exp(-d / 130.0);
@@ -139,6 +193,7 @@ export class Ambiente extends Group {
   readonly #lente = new Lente(SOL);
   readonly #foco = new Vector3();
   submersa = false;
+  claroDoCarro = 0;
 
   /** `saida`: onde a rampa deixa o rio. */
   constructor(saida: Vector3) {
@@ -160,6 +215,11 @@ export class Ambiente extends Group {
     this.#cidade.renderOrder = -900;
     this.#cidade.frustumCulled = false;
     this.add(this.sol, this.sol.target, this.#luz, this.#ceu, this.#cidade, this.#agua, this.#lente);
+  }
+
+  /** Alguém caiu na água em `onde`. */
+  espumar(onde: Vector3): void {
+    (this.#agua.material.uniforms['queda']!.value as Vector3).set(onde.x, onde.z, 0);
   }
 
   ligar(cena: Scene): void {
@@ -187,6 +247,7 @@ export class Ambiente extends Group {
     this.#luz.color.lerp(c.luz, k);
     this.#luz.intensity = misturar(this.#luz.intensity, c.forca * Math.PI, k);
     this.sol.intensity = misturar(this.sol.intensity, c.sol * Math.PI, k);
+    this.claroDoCarro = misturar(this.claroDoCarro, c.carro, k);
     this.#ceu.visible = this.#cidade.visible = !afundou;
     this.#agua.material.depthWrite = !afundou;
     // Fora do rio a água só aparece de cima da ponte; o chão da cidade cobre o resto.
@@ -194,6 +255,10 @@ export class Ambiente extends Group {
     this.#agua.position.z = Math.round(camera.position.z / 50) * 50;
     const u = this.#agua.material.uniforms;
     u['tempo']!.value += dt;
+    (u['queda']!.value as Vector3).z += dt;
+    u['lago']!.value = s > LADEIRAS ? 1 : 0;
+    (u['carro']!.value as Vector3).copy(carro);
+    (u['rumo']!.value as Vector2).set(frente.x, frente.z);
     (u['longe']!.value as Color).copy(this.#nevoa.color);
     u['alcance']!.value = this.#nevoa.far;
     this.#ceu.material.uniforms['deslocar']!.value += dt * 0.0006;

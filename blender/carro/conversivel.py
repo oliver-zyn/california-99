@@ -57,7 +57,7 @@ def pintura():
 
 
 def carroceria(mats):
-    casca = FORMA.casca(estacoes=84, divide=(3, 3, 3, 4, 4, 3, 3, 3, 3, 2, 2))
+    casca = FORMA.casca(estacoes=84, divide=(3, 3, 3, 4, 4, 3, 3, 3, 3, 2, 1, 1, 1))
     cabine = [(.60, -1.02), (.70, -.85), (.725, -.2), (.70, .45), (.60, .66)]
     contorno = m.suave(cabine + [(-x, z) for x, z in cabine[::-1]], 5, True)
     # Anti-horário visto de cima.
@@ -82,7 +82,7 @@ def paralamas():
             a = np.radians(g)
             y, z = RAIO + .012 + .42 * np.sin(a), z0 + .42 * np.cos(a)
             meia = FORMA.meia_secao(z, 8)
-            lado = meia[len(meia) // 3:]
+            lado = meia[29:]
             x = np.interp(-y, -lado[:, 1], lado[:, 0])
             caminho.append((x + .002, y, z))
         pecas += m.dos_dois_lados(m.tubo(caminho, m.retangulo(.022, .024, .009, 2), "azul", cima=(1, 0, 0)))

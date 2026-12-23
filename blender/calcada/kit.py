@@ -138,24 +138,47 @@ def tex_tronco():
     return np.clip(np.ones((256, 128, 3)) * cor("#a5896a") * g[..., None], 0, 1)
 
 
+MORRO = (840, 330)  # largura e fundo da encosta, em metros
+
+
+def altura_do_morro(gx, gz):
+    """Altura da encosta e o quanto cada ponto está numa crista (1) ou no fundo de uma grota (0)."""
+    zero = np.zeros_like(gx)
+    s = gz / MORRO[1]
+    grande = ruido(np.stack([gx / 130, gz / 200, zero], -1), 1, 4)
+    # Grotas que descem a encosta: o vinco é o módulo do ruído, esticado para baixo.
+    vinco = np.abs(ruido(np.stack([gx / 46 + gz / 160, gz / 210, zero], -1), 1, 9) - .5) * 2
+    miudo = ruido(np.stack([gx / 17, gz / 17, zero], -1), 2, 5)
+    h = np.sin(np.clip(s * 1.15, 0, 1) * np.pi * .60) * (58 + 74 * grande) + (30 * np.sqrt(vinco) - 14 + 9 * miudo) * np.sin(np.clip(s * 1.3, 0, 1) * np.pi) - 3
+    return h, np.clip(vinco * 1.5, 0, 1)
+
+
 def tex_mato():
-    """Copas vistas de longe: bolas de folha com luz de um lado e sombra funda entre elas."""
-    n = 1024
-    u, v = malha_uv(n, n)
-    img = np.ones((n, n, 3)) * cor("#0c1408")
-    rnd = np.random.default_rng(5)
-    for k in range(1500):
-        r = rnd.uniform(.012, .034) * (1.25 - .5 * k / 1500)
-        x, y = rnd.random(2)
-        i0, j0, m = int(x * n), int(y * n), int(r * n) + 2
-        ii, jj = np.arange(i0 - m, i0 + m) % n, np.arange(j0 - m, j0 + m) % n
-        a, b = np.meshgrid(np.arange(-m, m) / n / r, np.arange(-m, m) / n / r)
-        d = np.hypot(a, b) + .28 * (np.sin(a * 9 + k) * np.sin(b * 11 + k * 2))
-        luz = np.clip(.42 - .42 * a + .55 * b, .05, 1.1) * (.75 + .5 * rnd.random((2 * m, 2 * m)))
-        tom = cor(["#4c7a22", "#6f9a2a", "#8aa632", "#35601e", "#a8a83c"][rnd.integers(5)])
-        q = img[np.ix_(jj, ii)]
-        img[np.ix_(jj, ii)] = np.where((d < 1)[..., None], tom * luz[..., None], q)
-    return np.clip(img, 0, 1)
+    """A encosta inteira vista de longe, sem repetir: matas fechadas em manchas grandes, capim claro e terra. A última faixa é só copa."""
+    larg, alt = 2048, 1024
+    u, v = np.meshgrid((np.arange(larg) + .5) / larg, (np.arange(alt) + .5) / alt)
+    gx, gz = (.5 - u) * MORRO[0], v * MORRO[1]
+    zero = np.zeros_like(gx)
+
+    def r(metros, oitavas, semente, estica=1.0):
+        return ruido(np.stack([gx / metros, gz / (metros * estica), zero], -1), oitavas, semente)
+    _, crista = altura_do_morro(gx, gz)
+    # A mata toma as grotas; o capim, as costas dos morros.
+    mata = rampa(.62 * r(52, 3, 41, 1.5) + .38 * r(15, 2, 42) + .30 * (.45 - crista), .43, .53)
+    mata = np.where(v > .965, 1, mata)
+    copa = r(5.5, 2, 43)
+    funda = rampa(r(8.5, 1, 44), .32, .5)
+    verde = misturar(np.ones((alt, larg, 3)) * cor("#23401e"), cor("#4d6e2b"), rampa(copa, .34, .68))
+    verde = misturar(verde, cor("#6c8434"), rampa(r(34, 2, 45), .5, .72) * rampa(copa, .45, .7) * .8) * (.62 + .38 * funda)[..., None]
+    capim = misturar(np.ones((alt, larg, 3)) * cor("#7f8f42"), cor("#a8a050"), rampa(r(40, 2, 46), .38, .66))
+    capim = misturar(capim, cor("#8d6f48"), rampa(r(21, 3, 47), .6, .74) * .75)
+    # Moitas soltas no capim, cada vez mais juntas perto da mata.
+    moitas = rampa(r(6.5, 2, 48) + .22 * mata, .58, .66)
+    capim = misturar(capim, cor("#3f5c27"), moitas * .85) * (.86 + .28 * r(3.2, 1, 49))[..., None]
+    img = misturar(capim, verde, mata)
+    # Luz de um lado das grotas.
+    d = altura_do_morro(gx - 3, gz)[0] - altura_do_morro(gx + 3, gz)[0]
+    return np.clip(img * (.92 + .30 * np.clip(d / 7, -1, 1))[..., None], 0, 1)
 
 
 # ---------------------------------------------------------------- lojas
@@ -349,20 +372,24 @@ def colinas():
     """Morros de mata fechada no fim da rua, com o letreiro pequeno e torto perto do topo."""
     o = obra("colinas", False)
     nx, nz = 110, 34
-    X, Z = np.linspace(-420, 420, nx), np.linspace(0, 330, nz)
+    X, Z = np.linspace(-MORRO[0] / 2, MORRO[0] / 2, nx), np.linspace(0, MORRO[1], nz)
     gx, gz = np.meshgrid(X, Z)
-    zero = gx * 0
-    s = gz / 330
-    grande = ruido(np.stack([gx / 130, gz / 200, zero], -1), 1, 4)
-    # Grotas que descem a encosta: o vinco é o módulo do ruído, esticado para baixo.
-    vinco = np.abs(ruido(np.stack([gx / 46 + gz / 160, gz / 210, zero], -1), 1, 9) - .5) * 2
-    miudo = ruido(np.stack([gx / 17, gz / 17, zero], -1), 2, 5)
-    h = np.sin(np.clip(s * 1.15, 0, 1) * np.pi * .60) * (58 + 74 * grande) + (30 * np.sqrt(vinco) - 14 + 9 * miudo) * np.sin(np.clip(s * 1.3, 0, 1) * np.pi) - 3
+    h, crista = altura_do_morro(gx, gz)
     p = np.stack([gx, h, gz], -1)
-    # A luz entra na cor: crista clara, grota quase preta, manchas de capim seco.
-    seco = rampa(ruido(np.stack([gx / 60, gz / 50, zero], -1), 2, 31), .52, .68)
-    tom = misturar(np.ones((nz, nx, 3)) * cor("#c8dc8c"), cor("#f2e49a"), seco * .8) * (.34 + .85 * np.clip(vinco * 1.5, 0, 1) * (.65 + .5 * miudo))[..., None]
-    o.grade(p[:, ::-1], np.clip(tom[:, ::-1], 0, 1), "mato", uv=lambda i, j: (j * .24, i * .33), fechada=False)
+    tom = np.repeat((.80 + .20 * crista)[..., None], 3, -1)
+    o.grade(p[:, ::-1], tom[:, ::-1], "mato", uv=lambda i, j: (j / (nx - 1), i / (nz - 1)), fechada=False)
+    # Copas soltas na linha do céu, em grupos: é o que dá o tamanho do morro.
+    rnd = np.random.default_rng(8)
+    for x in np.sort(np.concatenate([rnd.normal(c, 11, 4) for c in (-150, -96, -52, -8, 34, 78, 122, 168)])):
+        fundo = np.linspace(60, 325, 90)
+        alto = altura_do_morro(np.full(90, x), fundo)[0]
+        k = int(np.argmax((alto - 4) / (fundo + 235)))
+        r = rnd.uniform(3.2, 5.6)
+        for dx, dy, e in ((0, .75, 1), (rnd.uniform(-.9, .9), .45, .72), (rnd.uniform(-.5, .5), 1.35, .6)):
+            a = np.linspace(-np.pi / 2, np.pi / 2, 6)
+            perfil = [(max(.02, r * e * np.cos(q) * rnd.uniform(.82, 1.12)), r * e * .92 * np.sin(q)) for q in a]
+            canto = rnd.random()
+            o.torno(perfil, (x + dx * r, alto[k] + dy * r, fundo[k]), [np.ones(3) * q for q in np.linspace(.55, 1, 6)], "mato", n=8, uv=lambda i, j, canto=canto: (canto + j * .002, .975 + i * .004))
     # Letras de madeira branca sobre a encosta, cada uma num prumo.
     rnd = np.random.default_rng(2)
     x = 128.0
@@ -769,9 +796,19 @@ def carro(nome, comp, larg, alt, perfil_teto, conversivel=False, taxi=False, van
     cap = .92 if van else .80
     secoes = [(-hc, .42, .62, cap - .10, hl * .84), (-hc + .10, .30, .64, cap - .01, hl * .95), (-hc + .7, .26, .66, cap + .03, hl), (-.5, .24, .66, cap + .04, hl * 1.01), (.7, .24, .66, cap + .02, hl), (hc - .9, .26, .62, cap - .04, hl * .99),
               (hc - .18, .30, .58, cap - .14, hl * .93), (hc, .40, .54, cap - .22, hl * .80)]
+    eixos, arco = (-hc + .82, hc - .86), .385
+    # Mais seções em volta das rodas: a lateral sobe e abre o vão delas.
+    corte = np.unique(np.round(np.concatenate([[q[0] for q in secoes], *[e + arco * np.cos(np.linspace(0, np.pi, 13)) for e in eixos]]), 4))
     linhas = []
-    for z, b, omb, c, w in secoes:
-        meio = [(w * .90, b), (w * .985, b + .10), (w, omb - .08), (w * .985, omb), (w * .93, c - .02), (w * .84, c + .015), (0, c + .035)]
+    for z in corte:
+        b, omb, c, w = (np.interp(z, [q[0] for q in secoes], [q[k] for q in secoes]) for k in range(1, 5))
+        meio = np.array([(w * .90, b), (w * .985, b + .10), (w, omb - .08), (w * .985, omb), (w * .93, c - .02), (w * .84, c + .015), (0, c + .035)])
+        vao = max(.335 + np.sqrt(max(arco ** 2 - (z - e) ** 2, 0)) if abs(z - e) < arco - 1e-3 else 0 for e in eixos)
+        if vao > b:
+            topo = c - .02
+            t = (vao - b) / (topo - b)
+            for k in range(4):
+                meio[k] = meio[k][0] + (w * .97 - meio[k][0]) * t, vao + (meio[k][1] - b) / (topo - b) * (topo - vao)
         linhas.append([(x, y, z) for x, y in meio] + [(-x, y, z) for x, y in meio[-2::-1]])
     o.grade(linhas, "#ffffff", "pintura", fechada=False)
     for i, s in ((0, -1), (-1, 1)):
@@ -811,16 +848,21 @@ def carro(nome, comp, larg, alt, perfil_teto, conversivel=False, taxi=False, van
         o.face(q, "#26303c", "janela"), o.face(q[::-1], "#26303c", "janela")
         o.cano([q[0], q[3], q[2], q[1]], .018, PRATA, "metal", n=5)
     # Rodas, para-lamas, frisos e luzes
-    for z in (-hc + .82, hc - .86):
+    for z in eixos:
         for s in (1, -1):
-            x = s * (hl - .09)
+            x = s * (hl - .085)
             o.torno([(.0, -.10), (.30, -.10), (.335, -.07), (.335, .07), (.30, .10), (.21, .10), (.20, .06), (.02, .075)], (x, .335, z), [cor(q) for q in ["#121216"] * 6 + ["#b8bac4"] * 2], "liso", n=16, g=giro(z=-90 * s))
-            a = np.linspace(0, np.pi, 10)
-            o.grade([[(s * (hl + d), .33 + (r) * np.sin(q), z + r * np.cos(q)) for q in (a if s > 0 else a[::-1])] for r, d in ((.375, -.12), (.385, .015), (.425, .012), (.44, -.005))], [cor("#101014")] * 2 + [cor("#26262c")] * 2, "liso", fechada=False, avesso=True)
+            # Caixa de roda: o túnel escuro e a borda do para-lama.
+            a = np.linspace(-.22, np.pi + .22, 14)
+            volta = a if s > 0 else a[::-1]
+            o.grade([[(s * (hl + d), .335 + r * np.sin(q), z + r * np.cos(q)) for q in volta] for r, d in ((.02, -.36), (.392, -.36), (.392, -.01))], [cor("#050506"), cor("#070708"), cor("#101013")], "liso", fechada=False, liso=False)
+            a = np.linspace(0, np.pi, 14)
+            volta = a if s > 0 else a[::-1]
+            o.grade([[(s * (hl + d), .335 + r * np.sin(q), z + r * np.cos(q)) for q in volta] for r, d in ((.383, -.05), (.383, .012), (.412, .010), (.422, -.03))], "#26262c", "liso", fechada=False, avesso=True)
     for s in (1, -1):
         o.caixa((s * hl * .62, .60, hc - .02), (.17, .075, .05), "#fff6d8", "luz_do_carro", g=giro(y=s * 14))
         o.caixa((s * hl * .66, .66, -hc + .02), (.16, .07, .05), "#d01a1a", "luz_do_carro", g=giro(y=-s * 12))
-        o.caixa((s * (hl * 1.0), .50, .0), (.014, .022, hc - .95), PRATA, "metal")
+        o.caixa((s * (hl * 1.0), .50, (eixos[0] + eixos[1]) / 2), (.014, .022, (eixos[1] - eixos[0]) / 2 - .45), PRATA, "metal")
         o.caixa((s * (hl + .06), cap + .06, .72), (.08, .05, .05), "#ffffff", "pintura")
         o.caixa((s * hl * .995, .70, -.12), (.012, .014, .07), PRATA, "metal")
     o.caixa((0, .42, hc - .0), (hl * .82, .055, .07), PRATA, "metal"), o.caixa((0, .44, -hc + .0), (hl * .82, .055, .07), PRATA, "metal")
@@ -831,7 +873,7 @@ def carro(nome, comp, larg, alt, perfil_teto, conversivel=False, taxi=False, van
         o.caixa((0, hs + .09, -.1), (.30, .08, .10), "#fff0a0", "luz_do_carro")
         for s in (1, -1):
             for k in range(14):
-                o.caixa((s * hl * 1.013, .60 + (k % 2) * .05, -1.1 + k * .16), (.004, .025, .08), "#17171c")
+                o.caixa((s * hl * 1.013, .60 + (k % 2) * .05, -.98 + k * .155), (.004, .025, .08), "#17171c")
     return o
 
 
@@ -862,7 +904,7 @@ def onibus():
             o.caixa((s * (hl - .012), 2.0, z), (.02, .46, .50), "#26303c", "janela")
             o.caixa((s * (hl - .002), 2.0, z), (.016, .49, .53), "#2a2a30")
         for z in (-3.4, 3.5):
-            o.torno([(.0, -.13), (.42, -.13), (.47, -.09), (.47, .09), (.42, .13), (.28, .13), (.27, .07), (.02, .09)], (s * (hl - .10), .47, z), [cor(q) for q in ["#121216"] * 6 + ["#c8cad2"] * 2], "liso", n=18, g=giro(z=-90 * s))
+            o.torno([(.0, -.13), (.42, -.13), (.47, -.09), (.47, .09), (.42, .13), (.28, .13), (.27, .112), (.02, .125)], (s * (hl - .10), .47, z), [cor(q) for q in ["#121216"] * 6 + ["#c8cad2"] * 2], "liso", n=18, g=giro(z=-90 * s))
             a = np.linspace(0, np.pi, 11)
             o.grade([[(s * (hl + d), .45 + r * np.sin(q), z + r * np.cos(q)) for q in (a if s > 0 else a[::-1])] for r, d in ((.53, -.2), (.54, .012), (.60, .012))], "#1c1c22", fechada=False, avesso=True)
         for z in (-hc, hc):
@@ -907,7 +949,7 @@ def caminhao():
             o.caixa((s * (hl - .10 + .02 * (2 - k)), .42 + k * .28, 2.35), (.16, .025, .32), "#9a9eac", "metal")
         o.torno([(.02, -.62), (.30, -.60), (.31, .60), (.02, .62)], (s * .86, .74, 1.0), "#a8acb8", "metal", n=16, g=giro(x=90))
         for z in (3.55, -2.4, -3.5):
-            o.torno([(.0, -.17), (.45, -.17), (.52, -.12), (.52, .12), (.45, .17), (.31, .17), (.29, .07), (.13, .09), (.11, .20), (.02, .21)], (s * (hl - .12), .52, z), [cor(q) for q in ["#0e0e12"] * 6 + ["#8a8e9a"] * 4], "liso", n=22, g=giro(z=-90 * s))
+            o.torno([(.0, -.17), (.45, -.17), (.52, -.12), (.52, .12), (.45, .17), (.31, .17), (.29, .135), (.13, .145), (.11, .20), (.02, .21)], (s * (hl - .12), .52, z), [cor(q) for q in ["#0e0e12"] * 6 + ["#8a8e9a"] * 4], "liso", n=22, g=giro(z=-90 * s))
             for k in range(8):
                 a = k * np.pi / 4
                 o.torno([(.022, 0), (.022, .03)], (s * (hl + .0), .52 + .22 * np.cos(a), z + .22 * np.sin(a)), "#c8cad2", "metal", n=5, g=giro(z=-90 * s), tampas=True)

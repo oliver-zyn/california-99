@@ -657,9 +657,11 @@ export class Velocimetro extends Medidor {
       g.stroke();
       if (v === 0 || v % 20) continue;
       g.save();
-      g.translate(cx + Math.cos(a) * (raio + 17), cy + Math.sin(a) * (raio + 17));
+      g.translate(cx + Math.cos(a) * (raio + 14), cy + Math.sin(a) * (raio + 14));
       g.rotate(a + Math.PI / 2);
-      escrever(g, String(v), 0, -8, { altura: 16, cor: CLARO, alinhar: 'centro', peso: 1 });
+      // Estreitos: três algarismos têm de caber no arco entre dois traços, com folga para o vizinho.
+      g.scale(0.82, 1);
+      escrever(g, String(v), 0, -5.5, { altura: 11, cor: CLARO, alinhar: 'centro', peso: 1 });
       g.restore();
     }
     const a = angulo(this.velocidade);

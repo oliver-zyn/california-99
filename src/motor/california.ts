@@ -44,8 +44,7 @@ export function distanciaDaBorda(x: number, y: number): number {
 }
 
 /** Relevo de 0 a 1: serra a leste, vale no meio, serra baixa na costa. */
-export function relevoDaCalifornia(x: number, y: number): number {
-  const borda = distanciaDaBorda(x, y);
+export function relevoDaCalifornia(x: number, y: number, borda = distanciaDaBorda(x, y)): number {
   if (borda <= 0) return 0;
   // Distância até a linha do vale central, que desce de noroeste para sudeste.
   const vale = (x + 0.12) * 0.82 + (y - 0.05) * 0.57;

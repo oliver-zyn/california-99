@@ -1,14 +1,14 @@
 import {
   AddEquation, AdditiveBlending, Color, type ColorRepresentation, CustomBlending, DstColorFactor, Group, InstancedBufferAttribute, InstancedBufferGeometry,
-  Mesh, OneFactor, type PerspectiveCamera, PlaneGeometry, ReverseSubtractEquation, ShaderMaterial, type ShaderMaterialParameters, Vector3, ZeroFactor,
+  Mesh, MinEquation, OneFactor, type PerspectiveCamera, PlaneGeometry, ReverseSubtractEquation, ShaderMaterial, type ShaderMaterialParameters, Vector3, ZeroFactor,
 } from 'three';
 import { aproximar, limitar } from '../../motor/contas';
 
 const plano = () => new PlaneGeometry(2, 2);
 
-/** Um valor só, misturado com a tela inteira pela placa de vídeo, sem passada extra. */
+/** Uma cor só, misturada com a tela inteira pela placa de vídeo, sem passada extra. */
 class Lavagem extends Mesh<PlaneGeometry, ShaderMaterial> {
-  constructor(valor: number, ordem: number, mistura: Pick<ShaderMaterialParameters, 'blendEquation' | 'blendSrc' | 'blendDst'>) {
+  constructor(valor: Color, ordem: number, mistura: Pick<ShaderMaterialParameters, 'blendEquation' | 'blendSrc' | 'blendDst'>) {
     super(
       plano(),
       new ShaderMaterial({
@@ -16,7 +16,7 @@ class Lavagem extends Mesh<PlaneGeometry, ShaderMaterial> {
         blending: CustomBlending, blendEquationAlpha: AddEquation, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, ...mistura,
         uniforms: { valor: { value: valor } },
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: 'uniform float valor; void main() { gl_FragColor = vec4(vec3(valor), 1.0); }',
+        fragmentShader: 'uniform vec3 valor; void main() { gl_FragColor = vec4(valor, 1.0); }',
       }),
     );
     this.frustumCulled = false;
@@ -26,14 +26,16 @@ class Lavagem extends Mesh<PlaneGeometry, ShaderMaterial> {
 
 /**
  * Curva de contraste da imagem inteira: `c × (c + ganho)`, com `c` já sem o véu de `preto`. Fecha a sombra e segura o
- * claro. Fica por cima da cena e por baixo dos reflexos da lente.
+ * claro. `teto` corta antes o que passaria do branco: parede no sol e pele não estouram. Fica por cima da cena e por baixo
+ * do sol e dos reflexos da lente.
  */
 export class Contraste extends Group {
-  constructor(preto: number, ganho: number) {
+  constructor(preto: number, ganho: number, teto: Color) {
     super();
     this.add(
-      new Lavagem(preto, 889, { blendEquation: ReverseSubtractEquation, blendSrc: OneFactor, blendDst: OneFactor }),
-      new Lavagem(ganho, 890, { blendEquation: AddEquation, blendSrc: DstColorFactor, blendDst: DstColorFactor }),
+      new Lavagem(teto, 888, { blendEquation: MinEquation, blendSrc: OneFactor, blendDst: OneFactor }),
+      new Lavagem(new Color(preto, preto, preto), 889, { blendEquation: ReverseSubtractEquation, blendSrc: OneFactor, blendDst: OneFactor }),
+      new Lavagem(new Color(ganho, ganho, ganho), 890, { blendEquation: AddEquation, blendSrc: DstColorFactor, blendDst: DstColorFactor }),
     );
   }
 }
@@ -62,12 +64,12 @@ export class Clarao extends Mesh<PlaneGeometry, ShaderMaterial> {
           void main() {
             float r = length(vUv);
             float some = 1.0 - smoothstep(0.55, 1.0, r);
-            gl_FragColor = vec4((cor * (smoothstep(0.16, 0.05, r) + 0.75 * exp(-r * r * 42.0)) + volta * exp(-r * 4.2)) * some, 1.0);
+            gl_FragColor = vec4((cor * (smoothstep(0.08, 0.035, r) + 0.6 * exp(-r * r * 120.0)) + volta * exp(-r * 4.2)) * some, 1.0);
           }`,
       }),
     );
     this.frustumCulled = false;
-    this.renderOrder = 500;
+    this.renderOrder = 895;
   }
 }
 
