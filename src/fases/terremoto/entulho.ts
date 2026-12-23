@@ -22,6 +22,8 @@ export function lasca(largo: number, alto: number, fundo: number, semente: numbe
     return { n: n.normalize(), d };
   });
   const v = new Vector3();
+  const canto = new Vector3(largo, alto, fundo).multiplyScalar(0.5);
+  const oposto = canto.clone().negate();
   const cortado: boolean[] = [];
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -32,6 +34,8 @@ export function lasca(largo: number, alto: number, fundo: number, semente: numbe
       v.addScaledVector(n, -passa);
       sai = true;
     }
+    // O corte inclinado empurra pontos para fora da peça, que afundaria no chão ao parar.
+    v.clamp(oposto, canto);
     cortado.push(sai);
     p.setXYZ(i, v.x, v.y, v.z);
   }
