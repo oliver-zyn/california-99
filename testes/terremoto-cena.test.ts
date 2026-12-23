@@ -218,7 +218,7 @@ it('quem se machuca pisca em vermelho sem sumir, e sem acender o mesmo corpo em 
   piscar(aqui, false);
   expect(cor()).toBe(0);
 
-  let [sumiu, machucou] = [0, 0];
+  let [sumiu, machucou, aceso] = [0, 0, 0];
   const placar = new Placar();
   let quem = new Corredor();
   const passo = Corredor.prototype.passo;
@@ -230,11 +230,17 @@ it('quem se machuca pisca em vermelho sem sumir, e sem acender o mesmo corpo em 
     if (quem.protegido <= 0 || quem.caiu || placar.vida <= 0) return {};
     machucou++;
     const { position: aqui } = personagem.raiz;
-    if (!cena.children.some(o => o !== personagem.raiz && o.visible && o.position.distanceTo(aqui) < 1 && o.getObjectByName('cabeca'))) sumiu++;
+    const corpo = cena.children.find(o => o !== personagem.raiz && o.visible && o.position.distanceTo(aqui) < 1 && o.getObjectByName('cabeca'));
+    if (!corpo) sumiu++;
+    let vermelho = false;
+    corpo?.traverse(o => void (vermelho ||= o instanceof Mesh && (o.material as MeshPhongMaterial).emissive?.getHex() === 0x7a2418));
+    if (vermelho) aceso++;
     return {};
   }, { placar });
   expect(machucou).toBeGreaterThan(200);
   expect(sumiu).toBe(0);
+  expect(aceso).toBeGreaterThan(20);
+  expect(aceso).toBeLessThan(machucou / 2);
 }, 60_000);
 
 it('cada entulho cabe na caixa com que ele quica', () => {
