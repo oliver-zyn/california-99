@@ -35,8 +35,11 @@ export function vistaDeCorrida(carro: Carro): Vista {
   };
 }
 
-/** Embaixo do carro, que passa por cima da lente e desce para dentro do quadro. */
-const POR_BAIXO: Vista = { volta: 0, distancia: 1.1, altura: -1.15, mira: -0.5, adiante: 9, desvio: 0.55, campo: 66 };
+/**
+ * Logo atrás do carro e abaixo dele: a traseira inteira voa no alto do quadro, com a rua lá embaixo. Mais à frente que isto a
+ * lente fica debaixo do assoalho, e só aparecem os pneus no preto.
+ */
+const POR_BAIXO: Vista = { volta: 0, distancia: 4.2, altura: -0.6, mira: 0.35, adiante: 1, desvio: 0.5, campo: 64 };
 /** Rente ao asfalto, ao lado da roda de trás. */
 const RODA: Vista = { volta: 0.44, distancia: 3.9, altura: 0.66, mira: 0.74, adiante: 1, desvio: 0, campo: 58 };
 /** De lado e na altura da água: o carro cai, espirra e some até a borda das portas. */

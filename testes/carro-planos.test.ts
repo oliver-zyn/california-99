@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { sortearEstrelas } from '../src/fases/carro/alvos';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
-import { erguerColina } from '../src/fases/carro/cenario/colina';
+import { erguerCidade } from '../src/fases/carro/cenario/cidade';
+import { BAIRRO, RUA_DA_CIDADE } from '../src/fases/carro/cenario/bairro';
+import { erguerColina, terreno } from '../src/fases/carro/cenario/colina';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
-import { erguerRio } from '../src/fases/carro/cenario/rio';
+import { erguerParque, erguerRio } from '../src/fases/carro/cenario/rio';
 import { materiaisDoCarro } from '../src/fases/carro/modelos';
-import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
+import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PARQUE, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
 import { Piloto } from '../src/fases/carro/piloto';
 import { Transito } from '../src/fases/carro/transito';
 import { CameraJogo } from '../src/motor/camera';
@@ -82,6 +84,18 @@ describe('carro: planos de câmera', () => {
       expect(q.solta.distanceTo(antes.solta), `tranco: ${onde}`).toBeLessThan(0.45);
       expect(q.olha.angleTo(antes.olha), `giro: ${onde}`).toBeLessThan(0.09);
     });
+  });
+
+  it.each([1, 3, 7, 11])('no salto por baixo, a traseira do carro nunca sai do quadro, na semente %i', semente => {
+    const salto = filmar(semente).filter(q => q.plano === 'salto');
+    expect(salto.length).toBeGreaterThan(40);
+    for (const q of salto) {
+      // Da lente até a altura das lanternas; a tela abre 32 graus para cima e para baixo.
+      const lanternas = q.solta.clone().negate().setY(0.55 - q.solta.y);
+      lanternas.addScaledVector(lanternas.clone().setY(0).normalize(), -CARRO.meioComprimento);
+      const sobe = (v: Vector3) => Math.atan2(v.y, Math.hypot(v.x, v.z));
+      expect(Math.abs(sobe(lanternas) - sobe(q.olha)), `s=${q.s.toFixed(0)}`).toBeLessThan(0.56);
+    }
   });
 
   it('no plano rente à roda, nada que quebra passa pela lente', () => {
@@ -245,6 +259,22 @@ describe('carro: chão e desvios', () => {
         pista.ponto(s + 2, u, c).sub(a);
         expect(b.cross(c).y, `s=${s} u=${u}`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('onde um trecho de asfalto emenda no outro não fica fresta', () => {
+    const m = criarMateriais();
+    const chao = [erguerCidade(pista, m, 1, []), erguerParque(pista, m, 1, []), erguerColina(pista, m, 1, [])]
+      .flatMap(g => g.children).filter(o => 'pista' in ((o as Mesh).geometry?.attributes ?? {}));
+    const raio = new Raycaster();
+    const [p, baixo] = [new Vector3(), new Vector3(0, -1, 0)];
+    const altura = (s: number, u: number) => {
+      pista.ponto(s, u, p).y += 3;
+      raio.set(p, baixo);
+      return raio.intersectObjects(chao, false)[0]?.point.y ?? NaN;
+    };
+    for (const emenda of [LADEIRAS + 184, LADEIRAS + 368, PARQUE + 26]) {
+      for (let u = -7; u <= 7; u += 0.5) expect(Math.abs(altura(emenda - 0.01, u) - altura(emenda + 0.01, u)), `s=${emenda} u=${u}`).toBeLessThan(0.004);
     }
   });
 
@@ -418,5 +448,15 @@ describe('carro: colina', () => {
       });
     }
     expect(tapados).toEqual([]);
+  });
+
+  it('a cidade do fim fica inteira acima da terra', () => {
+    for (let s = MIRANTE + BAIRRO.de; s < MIRANTE + 400; s += 9) {
+      for (let u = s < MIRANTE + 270 ? 15 : -72; u < 200; u += 9) {
+        // O morro das letras fica à esquerda, e os paredões do salto entram pela beira da direita.
+        if (u > 60 && s < MIRANTE + 200) continue;
+        expect(terreno(pista, s, u), `${s - MIRANTE} ${u}`).toBeLessThan(RUA_DA_CIDADE);
+      }
+    }
   });
 });

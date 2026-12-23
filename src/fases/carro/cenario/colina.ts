@@ -4,6 +4,7 @@ import { letra3d } from '../../../motor/menus/letras3d';
 import { fractal, Sorteio } from '../../../motor/sorteio';
 import { COLINA, FIM, MIRANTE, type Percurso } from '../percurso';
 import type { Planta } from './arvores';
+import { BAIRRO, calcarBairro, RUA_DA_CIDADE } from './bairro';
 import { Bloco } from './bloco';
 import type { Materiais } from './materiais';
 import { pedra } from './rio';
@@ -81,6 +82,9 @@ export function terreno(pista: Percurso, s: number, u: number): number {
     else if (depois > 0) y = misturar(base - 0.12, vale, degrau(0.4, 17, depois));
   }
   const { peso, alto } = noRochedo(s, u);
+  // Debaixo da cidade a terra é rasa: quem aparece é o asfalto.
+  const bairro = degrau(MIRANTE + BAIRRO.de - 24, MIRANTE + BAIRRO.de - 2, s) * degrau(BAIRRO.esquerda - 30, BAIRRO.esquerda, u);
+  if (bairro) y = misturar(y, RUA_DA_CIDADE - 1.6, bairro);
   if (peso) y = misturar(y, base + alto + 5 * solto + 2 * miudo, peso);
   // O morro sobe até o pé das letras e continua atrás delas até passar do topo.
   const morro = noMorro(s, u);
@@ -89,7 +93,7 @@ export function terreno(pista: Percurso, s: number, u: number): number {
   // Entre a estrada e as letras o chão fica abaixo da linha do olhar.
   const frente = degrau(-130, -95, fundo) * (1 - degrau(20, 26, fundo)) * (1 - degrau(150, 175, Math.abs(aoLongo)));
   if (frente) y = misturar(y, Math.min(y, LETREIRO.alto - 7 + 0.3 * Math.min(0, fundo)), frente);
-  return Math.max(y, BAIXO - 1.4 + solto * 0.6);
+  return Math.max(y, BAIXO - 1.4 + solto * 0.6 * (1 - bairro));
 }
 
 const COLUNAS = [-900, -560, -360, -250, -185, -140, -108, -84, -66, -52, -41, -32, -25, -20, -16, -13, -10.6, -8.8, -7.5, -6.6];
@@ -138,7 +142,7 @@ export function erguerColina(pista: Percurso, m: Materiais, semente: number, pla
   g.add(lata.pronto(new MeshPhongMaterial({ vertexColors: true, specular: '#c8ccda', shininess: 50 })), metal.pronto(m.metal));
 
   semear(pista, s, m, g, plantas);
-  g.add(letreiro(pista), metropole(pista, m, s));
+  g.add(letreiro(pista), metropole(pista, m, s), calcarBairro(pista, m, s, plantas));
   return g;
 }
 
@@ -347,6 +351,7 @@ function metropole(pista: Percurso, m: Materiais, s: Sorteio): Group {
   const torres = { fachadaClara: new Bloco(pista), fachadaDeObra: new Bloco(pista), fachadaDeVidro: new Bloco(pista) };
   const topos = new Bloco(pista);
   const ferro = new Bloco(pista);
+  const lojas = new Bloco(pista);
   const p = new Vector3();
   const erguer = (z: number, u: number, l: number, f: number, h: number, estilo: Estilo, giro: number) => {
     pontoLargo(pista, z, u, p);
@@ -355,6 +360,11 @@ function metropole(pista: Percurso, m: Materiais, s: Sorteio): Group {
     const rumo = pista.rumo(MIRANTE) + giro;
     const [b, t] = [torres[estilo.material].noMundo(p.x, BAIXO - 4, p.z, rumo), topos.noMundo(p.x, BAIXO - 4, p.z, rumo)];
     b.caixa({ d: [-l / 2, l / 2], y: [0, h], f: [-f / 2, f / 2], ...caixa });
+    // Térreo de lojas com marquise: a torre nasce na calçada, e não no chão batido.
+    const [pe, laje] = [RUA_DA_CIDADE - BAIXO + 4.3, RUA_DA_CIDADE - BAIXO + 9.6];
+    const largo = Math.round(Math.max(l, f) / 5);
+    lojas.noMundo(p.x, BAIXO - 4, p.z, rumo).caixa({ d: [-l / 2 - 0.7, l / 2 + 0.7], y: [pe, laje], f: [-f / 2 - 0.7, f / 2 + 0.7], cor: '#b8bcdc', recorte: [0, 0, largo / 4, 1], semTopo: true });
+    t.caixa({ d: [-l / 2 - 1.6, l / 2 + 1.6], y: [laje, laje + 0.8], f: [-f / 2 - 1.6, f / 2 + 1.6], cor: '#4a5078', topo: '#8a90b4', fundo: true });
     const beiral = estilo.material === 'fachadaDeObra' ? '#8a5c4a' : '#c9cce4';
     t.caixa({ d: [-l / 2 - 0.5, l / 2 + 0.5], y: [h, h + 1.8], f: [-f / 2 - 0.5, f / 2 + 0.5], cor: beiral, topo: '#7f86ac', fundo: true });
     if (estilo.material === 'fachadaDeObra') {
@@ -390,12 +400,15 @@ function metropole(pista: Percurso, m: Materiais, s: Sorteio): Group {
   for (const [z, u, h, r] of REDONDAS) {
     pontoLargo(pista, z, u, p);
     redondas.noMundo(p.x, 0, p.z, 0).tubo([0, 0, 0], [0, h, 0], r, '#ffffff', { lados: 40, voltas: [4, h / 32] });
-    topos.noMundo(p.x, 0, p.z, 0).tubo([0, h, 0], [0, h + 2.4, 0], r + 0.7, '#dfe2f0', { lados: 40, tampa: true }).tubo([0, h + 2.4, 0], [0, h + 9, 0], r * 0.62, '#b9bfdc', { lados: 28, tampa: true });
+    lojas.noMundo(p.x, 0, p.z, 0).tubo([0, RUA_DA_CIDADE, 0], [0, RUA_DA_CIDADE + 5.6, 0], r + 0.8, '#b8bcdc', { lados: 40, voltas: [6, 1] });
+    topos.noMundo(p.x, 0, p.z, 0).tubo([0, RUA_DA_CIDADE + 5.6, 0], [0, RUA_DA_CIDADE + 6.5, 0], r + 2, '#4a5078', { lados: 40, tampa: true }).tubo([0, h, 0], [0, h + 2.4, 0], r + 0.7, '#dfe2f0', { lados: 40, tampa: true }).tubo([0, h + 2.4, 0], [0, h + 9, 0], r * 0.62, '#b9bfdc', { lados: 28, tampa: true });
   }
   for (const [z, u, h, giro] of [[MIRANTE + 205, 46, 112, -1.2], [MIRANTE + 260, -58, 126, 1.3], [MIRANTE + 330, 120, 150, 1.9]] as const) {
     pontoLargo(pista, z, u, p);
     ferro.noMundo(p.x, 0, p.z, giro);
     const cor = '#74c04a';
+    // Sapata de concreto e os contrapesos em volta do mastro.
+    topos.noMundo(p.x, RUA_DA_CIDADE, p.z, giro).caixa({ d: [-3.4, 3.4], y: [-0.5, 1.5], f: [-3.4, 3.4], cor: '#8f93ac', topo: '#c4c8da' }).caixa({ d: [-2, 2], y: [1.5, 2.9], f: [-2, 2], cor: '#7a7f9a', topo: '#b0b4ca' });
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) ferro.tubo([a, 0, b], [a, h, b], 0.22, cor, { lados: 4 });
     for (let y = 0; y < h; y += 4) for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, 1, -1, 1], [-1, 1, -1, -1], [1, -1, 1, 1]] as const) ferro.tubo([a, y, b], [c, y + 4, d], 0.12, cor, { lados: 4 });
     ferro.caixa({ d: [-1.4, 1.4], y: [h, h + 2.6], f: [-1.4, 1.4], cor }).tubo([0, h + 2, 0], [0, h + 11, 0], 0.3, cor, { lados: 4 });
@@ -405,6 +418,6 @@ function metropole(pista: Percurso, m: Materiais, s: Sorteio): Group {
   }
   const longe = { projeta: false, recebe: false };
   for (const [nome, b] of Object.entries(torres)) g.add(b.pronto(m[nome as Estilo['material']], longe));
-  g.add(redondas.pronto(m.fachadaRedonda, longe), topos.pronto(m.liso, longe), ferro.pronto(m.aceso, { projeta: false, recebe: false }));
+  g.add(redondas.pronto(m.fachadaRedonda, longe), topos.pronto(m.liso, longe), lojas.pronto(m.loja, longe), ferro.pronto(m.aceso, { projeta: false, recebe: false }));
   return g;
 }
