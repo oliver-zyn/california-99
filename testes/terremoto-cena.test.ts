@@ -1,10 +1,11 @@
-import { type Bone, Box3, Frustum, type Material, Matrix4, type Mesh, type Object3D, ShaderLib, Vector3 } from 'three';
+import { type Bone, Box3, BufferGeometry, Frustum, Group, type Material, Matrix4, Mesh, MeshPhongMaterial, type Object3D, ShaderLib, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planoEm } from '../src/fases/terremoto/camera';
 import { avancoDaRocha } from '../src/fases/terremoto/chao';
 import { criarPredios } from '../src/fases/terremoto/cidade';
 import { Corredor } from '../src/fases/terremoto/corredor';
 import { TRANSITO_DE_TRAS } from '../src/fases/terremoto/destrocos';
+import { piscar, separarMateriais } from '../src/fases/terremoto/elenco';
 import { FORMAS } from '../src/fases/terremoto/entulho';
 import { criarFachadas } from '../src/fases/terremoto/fachadas';
 import { onda, ONDA, ondaEm } from '../src/fases/terremoto/onda';
@@ -12,6 +13,7 @@ import { FIGURANTES, trajetoDe } from '../src/fases/terremoto/pedestres';
 import { plantaDa } from '../src/fases/terremoto/quadras';
 import { MEDIDAS, sortearPercurso } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from '../src/fases/terremoto/trajeto';
+import { Placar } from '../src/motor/placar';
 import { correr, type Partida } from './robo';
 
 afterEach(() => void vi.restoreAllMocks());
@@ -203,6 +205,37 @@ it('o que é parado e o que se move sobem a mesma onda: a conta da placa é igua
   onda.tempo.value = antes.tempo;
   onda.forca.value = antes.forca;
 });
+
+it('quem se machuca pisca em vermelho sem sumir, e sem acender o mesmo corpo em outro lugar', async () => {
+  const comum = new MeshPhongMaterial({ emissive: '#000000' });
+  const [aqui, noPainel] = [new Group(), new Mesh(new BufferGeometry(), comum)];
+  aqui.add(new Mesh(new BufferGeometry(), comum));
+  separarMateriais(aqui);
+  const cor = () => ((aqui.children[0] as Mesh).material as MeshPhongMaterial).emissive.getHex();
+  piscar(aqui, true);
+  expect(cor()).toBeGreaterThan(0);
+  expect((noPainel.material as MeshPhongMaterial).emissive.getHex()).toBe(0);
+  piscar(aqui, false);
+  expect(cor()).toBe(0);
+
+  let [sumiu, machucou] = [0, 0];
+  const placar = new Placar();
+  let quem = new Corredor();
+  const passo = Corredor.prototype.passo;
+  vi.spyOn(Corredor.prototype, 'passo').mockImplementation(function (this: Corredor, ...a) {
+    quem = this;
+    passo.apply(this, a);
+  });
+  await correr('terremoto', 1, (_, { cena, personagem }) => {
+    if (quem.protegido <= 0 || quem.caiu || placar.vida <= 0) return {};
+    machucou++;
+    const { position: aqui } = personagem.raiz;
+    if (!cena.children.some(o => o !== personagem.raiz && o.visible && o.position.distanceTo(aqui) < 1 && o.getObjectByName('cabeca'))) sumiu++;
+    return {};
+  }, { placar });
+  expect(machucou).toBeGreaterThan(200);
+  expect(sumiu).toBe(0);
+}, 60_000);
 
 it('cada entulho cabe na caixa com que ele quica', () => {
   for (const { meia, criar } of FORMAS) {

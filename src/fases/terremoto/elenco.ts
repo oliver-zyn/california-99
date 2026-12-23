@@ -1,4 +1,4 @@
-import { BackSide, type Material, type Mesh, type Object3D, Quaternion, Vector3 } from 'three';
+import { BackSide, Color, type Material, type Mesh, type MeshPhongMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { degrau } from '../../motor/contas';
 import { Elenco } from '../../motor/modelos';
 import { Personagem } from '../../motor/personagem';
@@ -17,6 +17,38 @@ export function sombraDeUmLado(raiz: Object3D): void {
     const { material } = o as Mesh;
     for (const m of ([] as (Material | undefined)[]).concat(material)) if (m) m.shadowSide = BackSide;
   });
+}
+
+const CLARAO = new Color('#7a2418');
+const acesos = new WeakMap<Object3D, { m: MeshPhongMaterial; antes: Color }[]>();
+/** Dá a cada um os próprios materiais: o clarão da batida não pode acender o mesmo corpo no cubo do painel. */
+export function separarMateriais(raiz: Object3D): void {
+  const lista: { m: MeshPhongMaterial; antes: Color }[] = [];
+  const meus = new Map<Material, Material>();
+  const copiar = (m: Material) => {
+    let meu = meus.get(m);
+    if (!meu) {
+      meus.set(m, (meu = m.clone()));
+      // A cópia é da fase e sai com ela.
+      delete meu.userData['compartilhado'];
+      const { emissive } = meu as MeshPhongMaterial;
+      if (emissive) lista.push({ m: meu as MeshPhongMaterial, antes: emissive.clone() });
+    }
+    return meu;
+  };
+  raiz.traverse(o => {
+    const malha = o as Mesh;
+    if (malha.isMesh) malha.material = Array.isArray(malha.material) ? malha.material.map(copiar) : copiar(malha.material);
+  });
+  acesos.set(raiz, lista);
+}
+
+/** Pisca de vermelho em vez de sumir: num quadro parado, o corpo que some parece um erro. */
+export function piscar(raiz: Object3D, sim: boolean): void {
+  for (const { m, antes } of acesos.get(raiz) ?? []) {
+    m.emissive.copy(antes);
+    if (sim) m.emissive.add(CLARAO);
+  }
 }
 
 /** Os quatro corredores juntos na cena. No robô são bonecos. */

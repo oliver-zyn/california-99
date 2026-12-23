@@ -5,6 +5,7 @@ import { pintarTextura } from '../../motor/efeitos/texturas';
 import { Sorteio } from '../../motor/sorteio';
 import { material, semTela } from './materiais';
 import { pintada } from './montagem';
+import type { Pe } from './corredor';
 import { type Perigo, POSTE, ROSCA } from './roteiro';
 import { CALCADA, FENDA, MEIO_FIO, PAREDE, TRECHOS } from './trajeto';
 
@@ -150,8 +151,13 @@ const unirMalha = (partes: BufferGeometry[], parado = false): Mesh => {
 export const criarPoste = () => unirMalha([poste()]);
 export const criarSinal = () => unirMalha([sinal(0)]);
 
-/** O que fica parado na calçada de uma rua, numa malha só, no espaço do grupo da rua. */
-export function criarMobiliario(rua: number, semente: number, perigos: readonly Perigo[]): Mesh {
+const PES = {
+  hidrante: { raio: 0.2, alto: 0.75 }, correio: { raio: 0.34, alto: 1.45 }, parquimetro: { raio: 0.1, alto: 1.4 },
+  lixeira: { raio: 0.33, alto: 1.05 }, placa: { raio: 0.05, alto: 2.5 }, banca: { raio: 0.27, alto: 1.1 },
+};
+
+/** O que fica parado na calçada de uma rua, numa malha só, no espaço do grupo da rua. Anota em `pes` onde cada peça pisa. */
+export function criarMobiliario(rua: number, semente: number, perigos: readonly Perigo[], pes: Pe[] = []): Mesh {
   const s = new Sorteio(semente * 13 + rua + 50);
   const t = TRECHOS[rua]!;
   const partes: BufferGeometry[] = [];
@@ -162,13 +168,16 @@ export function criarMobiliario(rua: number, semente: number, perigos: readonly 
   for (const lado of [-1, 1] as const) {
     const beira = -lado * (MEIO_FIO + 0.62);
     for (let d = lado > 0 ? 12 : 4; d < fim - 5; d += 17) {
-      if (livre(d)) partes.push(poste().rotateZ(s.entre(-0.09, 0.09)).rotateX(s.entre(-0.1, 0.1)).rotateY(lado > 0 ? 0 : Math.PI).translate(-lado * POSTE.u, CALCADA, d));
+      if (!livre(d)) continue;
+      pes.push({ s: t.de + d, u: lado * POSTE.u, raio: 0.27, alto: 9 });
+      partes.push(poste().rotateZ(s.entre(-0.09, 0.09)).rotateX(s.entre(-0.1, 0.1)).rotateY(lado > 0 ? 0 : Math.PI).translate(-lado * POSTE.u, CALCADA, d));
     }
     for (let d = 5; d < fim - 4; d += s.entre(2.4, 5.2)) {
       if (!livre(d)) continue;
       const nome = s.escolher(['hidrante', 'correio', 'parquimetro', 'parquimetro', 'parquimetro', 'lixeira', 'lixeira', 'placa', 'placa', 'banca'] as const);
       const paraARua = lado > 0 ? 0 : Math.PI;
       const giro = nome === 'correio' ? paraARua : nome === 'placa' || nome === 'parquimetro' ? Math.PI : paraARua + Math.PI / 2;
+      pes.push({ s: t.de + d, u: -beira, ...PES[nome] });
       partes.push(formas[nome]().rotateY(giro + s.entre(-0.08, 0.08)).translate(beira, CALCADA, d));
     }
   }
@@ -176,7 +185,10 @@ export function criarMobiliario(rua: number, semente: number, perigos: readonly 
   for (const [c, ultima] of esquinas) {
     // De frente para quem vem: antes do cruzamento e do outro lado dele.
     partes.push(semaforo(0).translate(-MEIO_FIO - 1.7, CALCADA, c - PAREDE - 0.4));
-    if (!ultima) partes.push(semaforo(0).rotateY(Math.PI).scale(1, 1, -1).translate(MEIO_FIO + 1.7, CALCADA, c + PAREDE + 0.4));
+    pes.push({ s: t.de + c - PAREDE - 0.4, u: MEIO_FIO + 1.7, raio: 0.24, alto: 6 });
+    if (ultima) continue;
+    pes.push({ s: t.de + c + PAREDE + 0.4, u: -MEIO_FIO - 1.7, raio: 0.24, alto: 6 });
+    partes.push(semaforo(0).rotateY(Math.PI).scale(1, 1, -1).translate(MEIO_FIO + 1.7, CALCADA, c + PAREDE + 0.4));
   }
   // Na rua que segue para trás da esquina, de frente para a câmera que filma a troca de corredor.
   if (rua) partes.push(semaforo(0).rotateY(Math.PI).translate(MEIO_FIO + 1.7, CALCADA, -PAREDE * 2 - 0.4), hidrante().translate(-MEIO_FIO - 0.7, CALCADA, -PAREDE * 2 - 3));

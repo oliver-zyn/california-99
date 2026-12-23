@@ -11,9 +11,18 @@ export interface Buraco {
   fase: number;
 }
 
+/** Onde pisa um poste, uma lixeira, uma placa. */
+export interface Pe {
+  s: number;
+  u: number;
+  raio: number;
+  alto: number;
+}
+
 export interface Terreno {
   caixas: readonly Caixa[];
   buracos: readonly Buraco[];
+  postes?: readonly Pe[];
 }
 
 export interface Ordens {
@@ -28,6 +37,10 @@ export interface Ordens {
 }
 
 const RAIO = 0.34;
+/** Metros antes de um poste em que ele já desvia, a que velocidade, e meia largura das pernas. */
+const DESVIA = 2.6;
+const DE_LADO = 3.4;
+const PERNAS = 0.36;
 const EM_PE = 1.74;
 const ENROLADO = 0.85;
 const GRAVIDADE = 17;
@@ -86,6 +99,8 @@ export class Corredor {
   beirada: (s: number, lado: number) => number = () => MARGEM;
 
   #querPular = 0;
+  /** Lado por onde contorna os postes: 1 é a direita, 0 com o caminho livre. */
+  #porOnde = 0;
   /** Segundos empurrando uma coisa baixa sem sair do lugar. */
   #entalado = 0;
   #desdeOChao = 0;
@@ -102,6 +117,18 @@ export class Corredor {
     this.#querPular = 0;
     this.#desdeOChao = 9;
     this.aoPular();
+  }
+
+  /** Poste e lixeira não derrubam: ele passa ao lado, sem perder velocidade. */
+  #contornar(postes: readonly Pe[], dt: number): void {
+    const noCaminho = postes.filter(p => p.s - this.s > -0.5 && p.s - this.s < DESVIA && this.y <= p.alto + 0.1 && Math.abs(this.u - p.u) < p.raio + PERNAS);
+    if (!noCaminho.length) return void (this.#porOnde = 0);
+    // Um lado só para todos: entre um poste e a lixeira colada nele não se passa.
+    const perto = noCaminho.reduce((a, b) => (b.s < a.s ? b : a));
+    const lado = (this.#porOnde ||= this.u < perto.u ? -1 : 1);
+    if (this.vu * lado < 0) this.vu = 0;
+    const falta = Math.max(...noCaminho.map(p => (p.u - this.u) * lado + p.raio + PERNAS));
+    this.u += lado * Math.min(falta, Math.max(0, DE_LADO - Math.abs(this.vu)) * dt);
   }
 
   passo(dt: number, o: Ordens, terreno: Terreno): void {
@@ -135,6 +162,7 @@ export class Corredor {
     const beira = this.beirada(this.s, Math.sign(this.u));
     this.u = limitar(this.u, -beira, beira);
 
+    if (terreno.postes && !this.caiu) this.#contornar(terreno.postes, dt);
     const apoio = this.#encostar(terreno.caixas, dt);
     this.#cair(dt, apoio, terreno.buracos);
   }

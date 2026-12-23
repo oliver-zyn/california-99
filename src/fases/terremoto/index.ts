@@ -12,9 +12,9 @@ import { type Abalo, Abalos, ALTO_DA_TORRE } from './abalos';
 import { Chao, FUNDO_DA_RACHA, type Racha } from './chao';
 import { criarPredios, type Ondulado, type Tombado, type Tombo } from './cidade';
 import { abertura, caminhoLivre, corteEm, entre, entreCarros, espelho, longeDaParede, NO_VAO, PARA_CIMA, planoEm, porCimaDosCarros, vistaDeCostas, vistaDoPlano } from './camera';
-import { Corredor, type Ordens, piso, PULO, TROTE } from './corredor';
+import { Corredor, type Ordens, type Pe, piso, PULO, TROTE } from './corredor';
 import { Destrocos, type Efeitos } from './destrocos';
-import { chamarOsQuatro, endireitar, passada, protegerACabeca, sombraDeUmLado } from './elenco';
+import { chamarOsQuatro, endireitar, passada, piscar, protegerACabeca, separarMateriais, sombraDeUmLado } from './elenco';
 import { Entulho } from './entulho';
 import { criarFachadas } from './fachadas';
 import { criarLava } from './lava';
@@ -51,6 +51,7 @@ export default function terremoto(ctx: Contexto): Fase {
   const percurso = sortearPercurso(semente);
   const abalos = new Abalos(percurso.perigos);
   const quem = new Corredor();
+  const postes: Pe[] = [];
   const sismografo = new Sismografo();
   const tela = new Perseguidora();
   const estrelas = percurso.estrelas.map(e => ({ ...e, pega: false, malha: criarEstrela() }));
@@ -331,7 +332,7 @@ export default function terremoto(ctx: Contexto): Fase {
     abalos.passo(dt, quem);
     const buracos = fenda.meia > 0 ? [...abalos.buracos, { s: FENDA, meia: fenda.meia, fase: fenda.fase }] : abalos.buracos;
     const [s0, y0] = [quem.s, quem.y];
-    quem.passo(dt, o, { caixas: abalos.caixas, buracos });
+    quem.passo(dt, o, { caixas: abalos.caixas, buracos, postes });
     if (momento !== 'corrida') return;
     trocar();
 
@@ -535,7 +536,7 @@ export default function terremoto(ctx: Contexto): Fase {
         if (ruaEm(queda.s) === i) tombos.push({ d: queda.s - t.de, lado: -queda.lado as -1 | 1, corta: ALTO_DA_TORRE });
         const predios = criarPredios(i, fachadas, semente, ondulado, tombos);
         tombados.push(...predios.tombados.map(x => ({ ...x, s: x.d + t.de, fachada: [x.fachada[0] + t.de, x.fachada[1] + t.de] as [number, number] })));
-        g.add(chao, predios, criarMobiliario(i, semente, percurso.perigos));
+        g.add(chao, predios, criarMobiliario(i, semente, percurso.perigos, postes));
         ruas.push(g);
         chaos.push(chao);
         cena.add(g);
@@ -551,6 +552,7 @@ export default function terremoto(ctx: Contexto): Fase {
       cena.add(destrocos, poeira, cacos, faiscas, entulho);
       quatro = await chamarOsQuatro();
       for (const p of Object.values(quatro)) {
+        separarMateriais(p.raiz);
         sombraDeUmLado(p.raiz);
         cena.add(p.raiz);
       }
@@ -680,7 +682,7 @@ export default function terremoto(ctx: Contexto): Fase {
       endireitar();
       p.atualizar(dt);
       protegerACabeca(p, momento === 'corrida' && quem.rolando < 0 && !quem.noAr ? degrau(0, 0.5, susto) * 0.8 : 0);
-      p.raiz.visible = !(quem.protegido > 0 && quem.tropeco > 0.6 && Math.floor(quem.protegido * 12) % 3 === 2);
+      piscar(p.raiz, quem.protegido > 0 && quem.tropeco > 0.6 && Math.floor(quem.protegido * 12) % 3 === 2);
       if (saindo.id) {
         const outro = quatro[saindo.id];
         noMundo(misturar(saindo.antes.s, saindo.s, alfa), misturar(saindo.antes.u, saindo.u, alfa), lugar);

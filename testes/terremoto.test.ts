@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type Buraco, Corredor, type Ordens, PULO, TROTE } from '../src/fases/terremoto/corredor';
+import { criarMobiliario } from '../src/fases/terremoto/mobiliario';
+import { type Buraco, Corredor, type Ordens, type Pe, PULO, TROTE } from '../src/fases/terremoto/corredor';
 import { caixasDe, type Caixa, DISPARADA, noCaminho, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, MEIO_FIO, naEsquina, noMundo, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { limitar } from '../src/motor/contas';
@@ -174,6 +175,35 @@ describe('corrida', () => {
     const { c, trombadas } = correr(() => ({}), [carro], [], 420);
     expect(trombadas).toBe(1);
     expect(c.s).toBeGreaterThan(40);
+  });
+});
+
+describe('calçada', () => {
+  const pes: Pe[] = [];
+  const malha = criarMobiliario(0, 3, [], pes);
+
+  it('cada pé anotado está debaixo de uma peça de verdade', () => {
+    const p = malha.geometry.attributes['position']!;
+    for (const pe of pes) {
+      let perto = 9;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.6) perto = Math.min(perto, Math.hypot(p.getZ(i) + TRECHOS[0]!.de - pe.s, -p.getX(i) - pe.u));
+      expect(perto, `s ${pe.s.toFixed(1)} u ${pe.u.toFixed(1)}`).toBeLessThan(pe.raio + 0.12);
+    }
+  });
+
+  it.each([[0, 5.6], [0, 6.1], [0, 6.6], [0, -5.6], [0, -6.1], [0, -6.6], [1, 5], [-1, -5]])('quem corre nela passa ao lado de poste e lixeira, sem tranco nem freio (x %i, u %f)', (x, u) => {
+    const c = new Corredor();
+    c.por(0.5, u);
+    let [perto, tranco] = [9, 0];
+    while (c.s < 60) {
+      const antes = c.u;
+      c.passo(PASSO, { ...PARADO, x }, { caixas: [], buracos: [], postes: pes });
+      tranco = Math.max(tranco, Math.abs(c.u - antes));
+      expect(c.v).toBeGreaterThan(TROTE - 0.5);
+      for (const p of pes) if (Math.abs(p.s - c.s) < 0.2) perto = Math.min(perto, Math.abs(p.u - c.u) - p.raio);
+    }
+    expect(perto).toBeGreaterThan(0.25);
+    expect(tranco).toBeLessThan(0.12);
   });
 });
 
