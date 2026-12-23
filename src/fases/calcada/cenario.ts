@@ -51,11 +51,19 @@ interface CarroNaAvenida {
   fase: number;
 }
 
+/** Na névoa dos prédios o morro sumiria: nele, ela para no meio. */
+export function nevoaDoMorro(material: Material): void {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.34 * smoothstep(60.0, 420.0, vFogDepth));\n#endif');
+  };
+  material.customProgramCacheKey = () => 'morro-da-calcada';
+}
+
 /** Tudo o que se vê na rua, fora a gente: prédios, chão, mobiliário e o trânsito da avenida. */
 export class Rua {
   readonly raiz = new Group();
   /** Rebatida do outro lado da avenida, sem sombra: acende as fachadas e as costas do jogador, quase nada o chão. */
-  readonly preenchimento = new DirectionalLight('#d8ccd4', 0.95 * Math.PI);
+  readonly preenchimento = new DirectionalLight('#d4ccdc', 0.7 * Math.PI);
 
   #pecas: Pecas = new Map();
   #materiais = new Map<string, Material>();
@@ -99,17 +107,25 @@ export class Rua {
     m('chao').reflectivity = 0.05;
     m('chao').specular.set('#4a382c');
     m('chao').shininess = 90;
-    // O morro fica na contraluz ou longe demais: a mata pede cor mais clara do que a da textura.
-    m('mato').color.set('#fff6d0').multiplyScalar(2);
-    Object.assign(m('mato'), { fog: false, emissiveMap: m('mato').map });
-    m('mato').emissive.set('#8a9a3c');
-    m('liso').color.setScalar(0.82);
+    // O morro fica na contraluz: metade da cor é luz própria.
+    const mato = m('mato');
+    mato.color.set('#d8dcc8');
+    mato.emissive.set('#767a70');
+    mato.emissiveMap = mato.map;
+    nevoaDoMorro(mato);
+    m('liso').color.setScalar(0.76);
     m('janela').reflectivity = 0.24;
     m('janela').specular.set('#584c48');
     m('pintura').reflectivity = 0.15;
     m('metal').reflectivity = 0.2;
     m('cartaz').color.set('#c8c6c8');
-    for (const [nome, k] of [['reboco', 1.15], ['tijolo', 1.8], ['predio', 2], ['janela', 2]] as const) m(nome).color.setScalar(k);
+    for (const [nome, k] of [['reboco', 1.15], ['tijolo', 1.9], ['predio', 2.8], ['janela', 3]] as const) {
+      const fachada = m(nome);
+      fachada.color.setScalar(k);
+      // O lado da sombra não fecha em preto: guarda um resto da luz do céu.
+      fachada.emissive.set('#363246');
+      fachada.emissiveMap = fachada.map;
+    }
     m('cartaz').specular.set('#101010');
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');
@@ -126,7 +142,7 @@ export class Rua {
     for (const nome of ['vitrine', 'letreiro_luz']) {
       const { map, side } = m(nome);
       m(nome).dispose();
-      const aceso = new MeshBasicMaterial({ map, side, vertexColors: true, color: nome === 'vitrine' ? '#e8e0ec' : '#ded8d4' });
+      const aceso = new MeshBasicMaterial({ map, side, vertexColors: true, color: nome === 'vitrine' ? '#dcd4e2' : '#d6d0ce' });
       aceso.name = nome;
       this.#materiais.set(nome, aceso);
     }

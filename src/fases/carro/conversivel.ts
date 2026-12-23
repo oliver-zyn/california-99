@@ -30,6 +30,8 @@ export class Conversivel extends Group {
   /** O volante e os m/s no instante desenhado, para o corpo e a câmera. */
   volante = 0;
   rapidez = 0;
+  /** O mínimo de luz da lataria: sobe nos trechos de sombra fechada. */
+  readonly claro = { value: 0 };
 
   async montar(reflexo: Texture): Promise<void> {
     this.name = 'conversivel';
@@ -64,7 +66,7 @@ export class Conversivel extends Group {
       const m = (o as Mesh<never, MeshPhongMaterial>).material;
       if (m?.name === 'pintura') mapa = m.map;
     });
-    const materiais = materiaisDoCarro(reflexo, mapa);
+    const materiais = materiaisDoCarro(reflexo, mapa, this.claro);
     const parte = (nome: string) => enxugar(modelo.getObjectByName(nome)!, materiais);
     return { corpo: parte('corpo'), roda: parte('roda'), volante: parte('volante') };
   }
