@@ -1,4 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import enderecoDoWasm from '../../node_modules/@dimforge/rapier3d-compat/dist/rapier_wasm3d_bg.wasm?url';
+import { aquecerFisica } from './aquecerFisica';
+import { iniciarRapier } from './iniciarRapier';
 import { PASSO } from './laco';
 
 export type { RAPIER };
@@ -6,23 +9,34 @@ export type { RAPIER };
 let modulo: typeof RAPIER;
 let pronto: Promise<void> | null = null;
 
-/** O navegador só compila o passo da física ao usá-lo, e leva 50 ms: que seja aqui, no carregamento. */
-function aquecer(rapier: typeof RAPIER): void {
-  const mundo = new rapier.World({ x: 0, y: -9.81, z: 0 });
-  mundo.createCollider(rapier.ColliderDesc.cuboid(5, 0.1, 5));
-  const corpo = mundo.createRigidBody(rapier.RigidBodyDesc.dynamic().setTranslation(0, 0.55, 0));
-  mundo.createCollider(rapier.ColliderDesc.ball(0.5), corpo);
-  for (let i = 0; i < 3; i++) mundo.step();
-  mundo.free();
+/** O módulo compilado fora da linha principal, que segue desenhando. */
+async function compilar(): Promise<WebAssembly.Module | undefined> {
+  if (typeof Worker === 'undefined') return undefined;
+  const endereco = new URL(enderecoDoWasm, location.href).href;
+  let operario: Worker | undefined;
+  try {
+    const w = (operario = new Worker(new URL('./compilarFisica.ts', import.meta.url), { type: 'module' }));
+    return await new Promise<WebAssembly.Module>((resolver, rejeitar) => {
+      const falhar = () => rejeitar(new Error('O worker da física falhou.'));
+      w.onmessage = ({ data }: MessageEvent<WebAssembly.Module | null>) => (data ? resolver(data) : falhar());
+      w.onerror = w.onmessageerror = falhar;
+      w.postMessage(endereco);
+    });
+  } catch {
+    // Sem worker a página trava um instante, mas a fase abre. Sem internet, falha aqui, e quem chamou tenta de novo.
+    return WebAssembly.compile(await (await fetch(endereco)).arrayBuffer());
+  } finally {
+    operario?.terminate();
+  }
 }
 
-/** O Rapier é WebAssembly e pesa 2 MB: vem uma vez só, antes da primeira fase e fora da abertura. */
+/** O Rapier é WebAssembly e pesa 3 MB: vem uma vez só, antes da primeira fase e fora da abertura. */
 export const prepararFisica = (): Promise<void> =>
-  (pronto ??= import('@dimforge/rapier3d-compat')
-    .then(async ({ default: rapier }) => {
-      await rapier.init();
+  (pronto ??= Promise.all([import('@dimforge/rapier3d-compat'), compilar()])
+    .then(async ([{ default: rapier }, compilado]) => {
+      await iniciarRapier(rapier, compilado);
       modulo = rapier;
-      aquecer(rapier);
+      aquecerFisica(rapier);
     })
     .catch((erro: unknown) => {
       pronto = null;

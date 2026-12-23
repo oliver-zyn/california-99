@@ -1,7 +1,7 @@
 import { Scene } from 'three';
 import { gravarAjustes, lerAjustes } from './ajustes';
 import { CameraJogo } from './camera';
-import { TAU, limitar } from './contas';
+import { limitar } from './contas';
 import { descartar } from './descarte';
 import { EntradaJogo } from './entrada';
 import { acharFase, carregarCodigo, faseDepoisDe, primeiraFase } from './fases';
@@ -11,7 +11,7 @@ import { carregarMiniaturas, desenharCarregando, desenharProxima, NAO, SIM } fro
 import { Pausa } from './menus/pausa';
 import { Selecao } from './menus/selecao';
 import { Subida } from './menus/subida';
-import { Titulo } from './menus/titulo';
+import { CONTINUAR, NOVO, Titulo } from './menus/titulo';
 import { Elenco } from './modelos';
 import { Musica } from './musica';
 import { Cubo } from './painel/cubo';
@@ -38,10 +38,6 @@ export interface Parametros {
   /** Sem música, efeitos nem abertura. */
   quieto: boolean;
 }
-
-/** Botões do título, no quadro de 1440 × 1080, quando há uma partida guardada. */
-const CONTINUAR = { x: 250, y: 953, l: 420, a: 96 };
-const NOVO = { x: 770, y: 953, l: 420, a: 96 };
 
 const espera = () => new Promise<void>(resolver => setTimeout(resolver, 0));
 
@@ -139,6 +135,7 @@ export class Jogo {
     const etapas: (() => unknown)[] = [
       () => carregarMiniaturas(),
       () => this.#musica.lembrar(),
+      () => this.#som.preparar(),
       () => this.#elenco.carregar(),
       () => Mapa.preparar(),
       () => (this.#cubo = new Cubo(this.#elenco)),
@@ -151,6 +148,7 @@ export class Jogo {
         async () => (this.#subida = await Subida.criar()),
         () => this.#subida!.preparar(renderer),
         () => (this.#titulo = new Titulo()),
+        () => this.#titulo.preparar(renderer, this.#tela.g.canvas),
         () => (this.#selecao = new Selecao(this.#elenco)),
         () => this.#selecao.preparar(renderer, this.#tela.g.canvas),
       );
@@ -288,8 +286,9 @@ export class Jogo {
 
   /** Quem abriu a fase pelo endereço não carregou os menus. */
   #criarMenus(): void {
-    this.#titulo ??= new Titulo();
     if (this.#selecao) return;
+    this.#titulo = new Titulo();
+    this.#titulo.preparar(this.#tela.renderer, this.#tela.g.canvas);
     this.#selecao = new Selecao(this.#elenco);
     this.#selecao.preparar(this.#tela.renderer, this.#tela.g.canvas);
   }
@@ -530,9 +529,8 @@ export class Jogo {
         this.#limparMenu();
         break;
       case 'titulo':
-        this.#titulo.desenhar(renderer, aspecto, dt);
         this.#limparMenu();
-        this.#chamada();
+        this.#titulo.desenhar(renderer, this.#noQuadro(), aspecto, dt, { ...this.#memoria, sim: this.#sim });
         break;
       case 'selecao': {
         const player = this.#musica.lugarDoPlayer;
@@ -586,32 +584,6 @@ export class Jogo {
     const u = a / 1080;
     g.setTransform(u, 0, 0, u, l / 2 - 720 * u, 0);
     return g;
-  }
-
-  #chamada(): void {
-    const g = this.#noQuadro();
-    const { partida, recorde } = this.#memoria;
-    const chegou = limitar((this.#tempoDaTela - 1) * 2, 0, 1);
-    const pulsa = 0.62 + 0.38 * Math.sin(this.#tempoDaTela * TAU * 0.8);
-    const letra = { cor: '#f4f6ff', tipo: 'vazada', alinhar: 'centro', peso: 1.45, relevo: 'rgba(20,24,110,.6)' } as const;
-    const opcao = (texto: string, lugar: { x: number; y: number; l: number }, acesa: boolean) => {
-      // A escolhida brilha sempre: piscando até sumir, pareceria a apagada.
-      g.globalAlpha = chegou * (acesa ? 0.75 + pulsa * 0.25 : 0.5);
-      const luz = acesa ? { tipo: 'cheia', cor: '#fbffe0', brilho: 'rgba(214,240,60,.95)' } as const : {};
-      escrever(g, texto, lugar.x + lugar.l / 2, lugar.y + 22, { ...letra, ...luz, altura: 46 });
-    };
-    if (partida) {
-      opcao('CONTINUE', CONTINUAR, this.#sim);
-      opcao('NEW GAME', NOVO, !this.#sim);
-    } else {
-      g.globalAlpha = chegou * pulsa;
-      escrever(g, 'PRESS START', 724, 975, { ...letra, altura: 46 });
-    }
-    g.globalAlpha = chegou;
-    if (recorde) {
-      escrever(g, `HI-SCORE ${String(recorde).padStart(5, '0')}`, 1372, 54, { ...letra, altura: 30, alinhar: 'direita', peso: 1.3 });
-    }
-    g.globalAlpha = 1;
   }
 
   #letreiroDoFim(): void {
