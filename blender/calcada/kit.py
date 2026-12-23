@@ -227,7 +227,9 @@ def loja(nome, letreiro, tema, moldura_, recheios, porta=0, toldo_=None, rodape=
         s = -1 if z > 0 else 1
         o.caixa((-.10, alto / 2, z + s * .22), (.22, alto / 2, .22), pilar, mat, escala=e, sem="xy")
     o.caixa((-.22, (alto + vao + .1) / 2, 0), (.22, (alto - vao - .1) / 2, 3.56), parede, mat, escala=e, sem="xzZ")
-    o.caixa((.0, vao + .06, 0), (.12, .06, 3.56), moldura_, "metal", sem="x")
+    # Duas faces no mesmo plano piscam em listras: moldura, rodapé e forro da vitrine passam um centímetro da parede.
+    passa = .01
+    o.caixa((.0, vao + .055, 0), (.12, .065, 3.56), moldura_, "metal", sem="x")
     o.caixa((.05, alto + .06, 0), (.25, .08, 4), pilar, sem="xy")
     o.placa((.075, (alto + vao + .1) / 2 + .02, 0), 6.6, .93, letreiro, mat="cartaz")
     o.caixa((.03, (alto + vao + .1) / 2 + .02, 0), (.04, .5, 3.36), moldura_, sem="x")
@@ -245,13 +247,14 @@ def loja(nome, letreiro, tema, moldura_, recheios, porta=0, toldo_=None, rodape=
             u0, v0, u1, v1 = vitrines.lugar(foto)
             ua, ub = u0, u0 + (u1 - u0) * (a - b) / 3.1
             o.face([(fundo, .5, a), (fundo, .5, b), (fundo, vao, b), (fundo, vao, a)], "#ffffff", "vitrine", [(ua, v0), (ub, v0), (ub, v1), (ua, v1)])
+        e0, e1 = z0 + passa, z1 - passa
         for q in ([(fundo, .5, z0), (fundo, .5, z1), (0, .5, z1), (0, .5, z0)], [(0, vao, z0), (0, vao, z1), (fundo, vao, z1), (fundo, vao, z0)],
-                  [(fundo, .5, z0), (0, .5, z0), (0, vao, z0), (fundo, vao, z0)], [(0, .5, z1), (fundo, .5, z1), (fundo, vao, z1), (0, vao, z1)]):
+                  [(fundo, .5, e0), (0, .5, e0), (0, vao, e0), (fundo, vao, e0)], [(0, .5, e1), (fundo, .5, e1), (fundo, vao, e1), (0, vao, e1)]):
             o.face(q, "#2c2630")
-        o.caixa((-.06, .25, c), (.14, .25, m), rodape, "liso", sem="xy")
-        o.caixa((.02, .52, c), (.10, .03, m), moldura_, "metal", sem="x")
-        for z in (z0 + .035, z1 - .035):
-            o.caixa((0, (vao + .5) / 2, z), (.05, (vao - .5) / 2, .035), moldura_, "metal", sem="yY")
+        o.caixa((-.06, .245, c), (.14, .245, m + passa), rodape, "liso", sem="xy")
+        o.caixa((.02, .52, c), (.10, .03, m + 2 * passa), moldura_, "metal", sem="x")
+        for z in (z0 + .03, z1 - .03):
+            o.caixa((0, (vao + .5) / 2, z), (.05, (vao - .5) / 2, .045), moldura_, "metal", sem="yY")
         if m > 1.3:
             o.caixa((0, (vao + .5) / 2, c), (.035, (vao - .5) / 2, .025), moldura_, "metal", sem="yY")
         o.face([(.0, .5, z1), (.0, .5, z0), (.0, vao, z0), (.0, vao, z1)], "#ffffff", "vidro", uv=[(0, 0), (1, 0), (1, 1), (0, 1)])
