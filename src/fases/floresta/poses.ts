@@ -33,7 +33,7 @@ export class Poses {
   }
 
   braco(lado: 'E' | 'D'): void {
-    this.guardar(`braco_${lado}`, `antebraco_${lado}`, `mao_${lado}`);
+    this.guardar(...['braco', 'antebraco', 'mao', 'falange', 'ponta', 'polegar'].map(osso => `${osso}_${lado}`));
   }
 
   /** Leva o tornozelo a um ponto do mundo. `sola` inclina o pé: negativo ergue a ponta. */

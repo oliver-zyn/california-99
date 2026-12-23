@@ -36,14 +36,15 @@ export class Perseguidora {
     if (vista) Object.assign(this.vista, vista);
   }
 
+  /** `base`: de onde conta a altura da câmera, quando não é dos pés do alvo. */
   mirar(
     camera: CameraJogo,
     alvo: Vector3,
     rumo: number,
     vista: Vista,
     {
-      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto,
-    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number },
+      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto, base,
+    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number; base?: number },
     dt: number,
   ): void {
     const v = this.vista;
@@ -55,7 +56,7 @@ export class Perseguidora {
     this.#y = limitar(this.#y, alvo.y - 0.7, alvo.y + 0.7);
 
     const a = this.rumo + Math.PI + v.volta;
-    const p = this.posicao.set(alvo.x + Math.sin(a) * v.distancia, this.#y + v.altura, alvo.z + Math.cos(a) * v.distancia);
+    const p = this.posicao.set(alvo.x + Math.sin(a) * v.distancia, (base ?? this.#y) + v.altura, alvo.z + Math.cos(a) * v.distancia);
     this.#olhar.set(alvo.x, this.#y + v.mira, alvo.z);
     const [dx, dz] = [alvo.x - p.x, alvo.z - p.z];
     const d = Math.hypot(dx, dz) || 1;

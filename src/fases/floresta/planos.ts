@@ -4,6 +4,7 @@ import { VAO } from './trilho';
 
 /** Planos que seguem as costas de quem joga. `volta` positiva põe a câmera à direita dele, e o que está à frente vai para a direita da tela. */
 export const VISTA = {
+  // Nos planos da mina (`mina`, `entrada` e `curva`) a altura conta do trilho embaixo da câmera, não dos pés: ver `filmarMina`.
   trilha: { volta: 0.1, distancia: 2.7, altura: 1.62, mira: 1.24, desvio: 0.42, campo: 52 },
   lado: { volta: 1.05, distancia: 2.5, altura: 0.75, mira: 1.02, desvio: 0.25, campo: 52 },
   urso: { volta: 0.34, distancia: 2.5, altura: 1.35, mira: 1.55, desvio: -0.5, campo: 50 },
@@ -11,9 +12,9 @@ export const VISTA = {
   cacador: { volta: 0.34, distancia: 2.4, altura: 1.6, mira: 1.36, desvio: -0.4, campo: 50 },
   chute: { volta: 0.5, distancia: 3.3, altura: 1.35, mira: 1.25, desvio: 0, campo: 54 },
   roda: { volta: 0.18, distancia: 3, altura: 1.75, mira: 1.2, desvio: 0.3, campo: 56 },
-  mina: { volta: 0, distancia: 3.7, altura: 2.05, mira: 1.3, desvio: 0.25, campo: 62 },
-  entrada: { volta: 0.42, distancia: 3.3, altura: 1.75, mira: 1.25, desvio: 0.2, campo: 56 },
-  curva: { volta: -0.3, distancia: 3.1, altura: 2.45, mira: 1.2, desvio: 0.2, campo: 64 },
+  mina: { volta: 0, distancia: 4.2, altura: 1.92, mira: 1.2, desvio: 0.25, campo: 54 },
+  entrada: { volta: 0.42, distancia: 3.9, altura: 2, mira: 1.2, desvio: 0.2, campo: 54 },
+  curva: { volta: -0.3, distancia: 3.7, altura: 2, mira: 1.15, desvio: 0.2, campo: 58 },
   voo: { volta: 0.25, distancia: 4.6, altura: 1.4, mira: 1.5, desvio: 0.7, campo: 60 },
 } satisfies Record<string, Vista>;
 

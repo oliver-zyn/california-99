@@ -63,6 +63,8 @@ export const comum = {
   acimaDaCopa: { value: 1e6 },
   /** Lâmpada mais perto de quem anda: direção × força, no mundo. */
   lampada: { value: new Vector3() },
+  /** Quanto do preenchimento e do sol chega a quem tem `preenche`: na mina e no alto da árvore ele já se vê demais. */
+  noCorpo: { value: new Vector2(1, 1) },
   corDaLampada: { value: new Color('#ff6f1e') },
 } satisfies Record<string, IUniform>;
 
@@ -174,9 +176,10 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto
       varying vec3 vNormalDoMundo;
       varying vec3 vLampada;
       uniform vec3 corDaLampada;
+      uniform vec2 noCorpo;
       ${FILTRO}`,
     );
-    f = f.replace('#include <lights_fragment_begin>', SOL_FILTRADO);
+    f = f.replace('#include <lights_fragment_begin>', preenche ? SOL_FILTRADO.replace('solFiltrado(vMundo)', 'solFiltrado(vMundo) * noCorpo.y') : SOL_FILTRADO);
     if (triplanar) {
       const k = (1 / triplanar).toFixed(4);
       f = f
@@ -217,7 +220,7 @@ export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto
       f = f.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * ${preenche.toFixed(3)} * vec3(0.92, 0.96, 1.12) * (0.45 + 0.55 * max(normal.z, 0.0));`,
+        totalEmissiveRadiance += diffuseColor.rgb * ${preenche.toFixed(3)} * noCorpo.x * vec3(0.92, 0.96, 1.12) * (0.45 + 0.55 * max(normal.z, 0.0));`,
       );
     }
     if (perto) {
