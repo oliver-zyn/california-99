@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { MeshPhongMaterial, Vector3 } from 'three';
 import { molhar, molharVivo } from '../src/fases/mar/agua';
 import { ANUNCIO, Cacador } from '../src/fases/mar/cacador';
-import { Mergulhadora, PLANOS } from '../src/fases/mar/camera';
+import { Mergulhadora, OLHAR_NO_NADO } from '../src/fases/mar/camera';
 import { BAIA, COMECO, FIM, Fundo } from '../src/fases/mar/fundo';
 import { type ComandosDoNado, Nadador } from '../src/fases/mar/nado';
 import { linhaDaEspuma } from '../src/fases/mar/onda';
 import { COMODO, Surfista } from '../src/fases/mar/surfe';
 import { CameraJogo } from '../src/motor/camera';
 import { giroCurto, limitar } from '../src/motor/contas';
+import { Olhar } from '../src/motor/olhar';
 import type { Oxigenio } from '../src/motor/painel/instrumentos';
 import { PAINEL_NULO } from '../src/motor/painel/painel';
 import { Sorteio } from '../src/motor/sorteio';
@@ -82,7 +83,9 @@ describe('nado', () => {
     for (const z of [4, 22, 44, 57, 89, 128, 175, 196]) {
       for (const lado of [-1, 1]) {
         const s = new Sorteio(semente * 100 + z + lado);
-        const tela = new Mergulhadora(fundo);
+        const olhar = new Olhar();
+        olhar.limites = OLHAR_NO_NADO;
+        const tela = new Mergulhadora(fundo, olhar);
         n.por(fundo.caminho(z) + lado * 9, fundo.piso(fundo.caminho(z), z) + 8, z, s.entre(-3, 3), 3);
         for (let i = 0; i < 5; i++) fundo.empurrar(n.posicao, 0.55);
         tela.cortar(n.rumo);
@@ -90,9 +93,10 @@ describe('nado', () => {
         for (let i = 0; i < 240; i++) {
           if (i % 20 === 0) c = { x: s.escolher([-1, 0, 1]), y: s.escolher([-1, 0, 1]), arrancar: s.chance(0.4), forte: s.chance(0.4) };
           n.passo(1 / 60, c);
-          const perto = { volta: Math.sin(i / 90), distancia: 1.15, altura: 0.74, desvio: 0.26, campo: 60, adiante: 0.62 };
-          // Metade do tempo num plano do diretor, e às vezes com o tubarão roçando a lente e um quadro perdido.
-          const vista = i % 80 < 40 ? perto : PLANOS[Math.floor(i / 80 + z) % PLANOS.length]!;
+          // A do nado e a da carona, com o olhar indo de um limite ao outro, às vezes com o tubarão roçando a lente e um quadro perdido.
+          const vista = i % 80 < 40 ? { volta: 0.3 * Math.sin(i / 90), distancia: 2.4, altura: 0.95, desvio: 0.2, campo: 60, adiante: 0.62 } : { volta: 0, distancia: 5.6, altura: 1.3, desvio: 0, campo: 62 };
+          olhar.mexer(i % 120 < 60 ? 60 : -60, i % 50 < 25 ? 40 : -40);
+          olhar.atualizar(1 / 60);
           if (i % 40 === 0) tela.cortar(n.rumo, n.subida, vista);
           tubarao.posicao.copy(camera.three.position).add(tubarao.frente.set(s.entre(-1, 1), s.entre(-0.4, 0.4), s.entre(-1, 1)).normalize());
           tela.mirar(camera, n.posicao, n.rumo, n.subida * 0.75, 0, vista, i % 30 === 7 ? 0.25 : 1 / 60, i % 60 < 30 ? tubarao : undefined);

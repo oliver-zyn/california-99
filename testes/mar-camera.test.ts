@@ -1,10 +1,9 @@
 import { type BufferAttribute, type InstancedMesh, Matrix4, type Mesh, MeshLambertMaterial, MeshPhongMaterial, ShaderLib, UniformsUtils, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { molharVivo } from '../src/fases/mar/agua';
-import { Diretor } from '../src/fases/mar/camera';
 import { CorpoDeTubarao } from '../src/fases/mar/bicho';
 import { criarFundo, materialDoFundo } from '../src/fases/mar/cenario';
-import { BAIA, Fundo } from '../src/fases/mar/fundo';
+import { Fundo } from '../src/fases/mar/fundo';
 import { criarAlgas, criarFiapos } from '../src/fases/mar/plantas';
 import { FRAGMENTO_DE_RESPINGO, Onda } from '../src/fases/mar/onda';
 import { ALCANCE, APROXIMACAO, COMODO, DURACAO, Surfista } from '../src/fases/mar/surfe';
@@ -142,30 +141,6 @@ describe('câmera do mar', () => {
       }
     }
     expect(olhados).toBeGreaterThan(60);
-  });
-
-  it('de frente para a lente, direita continua sendo a direita da tela; quem já vinha virando não é jogado para o outro lado', () => {
-    const d = new Diretor();
-    expect(d.lateral(1)).toBe(1);
-    // O plano de frente, já na água aberta.
-    d.passo(1 / 60, BAIA + 28, true);
-    expect(Math.cos(d.plano!.volta)).toBeLessThan(-0.3);
-    expect(d.lateral(1)).toBe(1);
-    d.lateral(0);
-    expect(d.lateral(1)).toBe(-1);
-    d.parar();
-    expect(d.lateral(1)).toBe(-1);
-    d.lateral(0);
-    expect(d.lateral(1)).toBe(1);
-  });
-
-  it('o plano acaba na hora em que há perigo', () => {
-    const d = new Diretor();
-    expect(d.passo(1 / 60, BAIA + 28, false)).toBe(false);
-    expect(d.passo(1 / 60, BAIA + 28, true)).toBe(true);
-    expect(d.passo(1 / 60, BAIA + 29, true)).toBe(false);
-    expect(d.passo(1 / 60, BAIA + 30, false)).toBe(true);
-    expect(d.plano).toBeNull();
   });
 });
 
