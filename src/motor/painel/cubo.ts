@@ -101,7 +101,7 @@ function bateria(): Group {
   return g;
 }
 
-/** Vão do punho em `tocar_bateria`, a partir do encaixe da mão direita: um ponto do eixo e o rumo da ponta. */
+/** Vão do punho em `tocar_bateria` e `girar_baquetas`, a partir do encaixe da mão direita: um ponto do eixo e o rumo da ponta. */
 const VAO = { ponto: [0.0403, 0.0031, 0], rumo: [0.1435, -0.4171, 0.8975] } as const;
 
 function baqueta(lado: 'E' | 'D'): Mesh {
@@ -124,8 +124,8 @@ function microfone(): Group {
   return g;
 }
 
-/** Põe o instrumento na mão ou no peito. `attach` guarda a posição em relação ao osso. */
-export function darInstrumento(personagem: Personagem): void {
+/** Põe o instrumento na mão ou no peito. `attach` guarda a posição em relação ao osso. `emPe` deixa a bateria de fora: só as baquetas. */
+export function darInstrumento(personagem: Personagem, { emPe = false } = {}): void {
   const { raiz, id } = personagem;
   raiz.updateMatrixWorld(true);
   const prender = (osso: string, coisa: Group | Mesh, posicao?: Vector3, giro?: [number, number, number]) => {
@@ -143,7 +143,7 @@ export function darInstrumento(personagem: Personagem): void {
     prender('mao_D', microfone(), mao.add(new Vector3(0.016, 0.004, -0.012)), [0.8, 0, -0.3]);
   }
   if (id === 'buck') {
-    raiz.add(bateria());
+    if (!emPe) raiz.add(bateria());
     for (const lado of ['E', 'D'] as const) {
       const mao = personagem.posicaoDoOsso(`encaixe_mao_${lado}`).sub(raiz.position);
       const b = baqueta(lado);

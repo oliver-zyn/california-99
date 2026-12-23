@@ -35,8 +35,8 @@ export function pedra(semente: number, detalhe = 2): IcosahedronGeometry {
 export function erguerParque(pista: Percurso, m: Materiais, semente: number, plantas: Planta[]): Group {
   const g = new Group();
   const s = new Sorteio(semente * 11 + 7);
-  // O asfalto estreita até a beira; dos lados, grama com ondas.
-  g.add(asfaltar(pista, m.travessa, { de: PARQUE + 26, ate: RIO + 34, passo: 2, colunas: z => vaos(-7.4 + 1.6 * degrau(PARQUE + 26, RIO, z), 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z), 2) }));
+  // O asfalto estreita até a beira; dos lados, grama com ondas. Quatro vãos, como na rua antes dele: com outra conta a emenda abre uma fresta.
+  g.add(asfaltar(pista, m.travessa, { de: PARQUE + 26, ate: RIO + 34, passo: 2, colunas: z => vaos(-7.4 + 1.6 * degrau(PARQUE + 26, RIO, z), 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z), 4) }));
   const grama = (lado: number) => (z: number) => {
     const b = 7.4 - 1.6 * degrau(PARQUE + 26, RIO, z);
     const beira = -pista.chao(z) * degrau(RIO - 6, RIO + 10, z);

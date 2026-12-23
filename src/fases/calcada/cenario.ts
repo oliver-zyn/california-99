@@ -59,6 +59,22 @@ export function nevoaDoMorro(material: Material): void {
   material.customProgramCacheKey = () => 'morro-da-calcada';
 }
 
+/**
+ * Parede clara no sol passa do teto do contraste e vira uma chapa lisa. Aqui quem dobra perto do teto é a luz, e não a cor
+ * pronta: as manchas do reboco continuam lá.
+ */
+export function segurarOClaro(material: Material): void {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `#include <opaque_fragment>
+      #ifdef USE_MAP
+        vec3 semTextura = gl_FragColor.rgb / max(sampledDiffuseColor.rgb, 0.1);
+        float claro = max(semTextura.r, max(semTextura.g, semTextura.b));
+        if (claro > 0.46) gl_FragColor.rgb *= (0.46 + 0.2 * (1.0 - exp((0.46 - claro) / 0.2))) / claro;
+      #endif`);
+  };
+  material.customProgramCacheKey = () => 'claro-da-calcada';
+}
+
 /** Tudo o que se vê na rua, fora a gente: prédios, chão, mobiliário e o trânsito da avenida. */
 export class Rua {
   readonly raiz = new Group();
@@ -126,6 +142,7 @@ export class Rua {
       fachada.emissive.set('#363246');
       fachada.emissiveMap = fachada.map;
     }
+    segurarOClaro(m('reboco'));
     m('cartaz').specular.set('#101010');
     m('folha').color.set('#c8c8b8');
     m('folha').specular.set('#1c2410');

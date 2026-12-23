@@ -2,7 +2,7 @@ import type { IdPersonagem } from '../tipos';
 import { PERSONAGENS } from '../tipos';
 import { TAU, aproximar, entradaSaida, limitar, saidaCubica } from '../contas';
 import { relogio, type Placar } from '../placar';
-import { escrever, escreverNumero, larguraDoTexto, larguraInclinada } from './fonte';
+import { escrever, escreverNumero, larguraDoTexto, larguraInclinada, SOMBRA, SOMBRA_LEVE } from './fonte';
 import { ALTURA, LARGURA, type Instrumento, Mapa } from './instrumentos';
 
 export type Linha = readonly [valor: string, rotulo: string];
@@ -49,11 +49,11 @@ const DURACAO_DO_BONUS = 1.05;
 const CONTAGEM = { taxa: 7.4, minimo: 60 };
 /** Um quadro só pode ser descartado sem ir para a tela: dois garantem. */
 const ENSAIOS = 2;
-const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', peso: 1.4 } as const;
-const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,0,.7)', peso: 1.4 } as const;
-const VALOR = { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, peso: 1.35 } as const;
-const ROTULO = { altura: 26, cor: '#c3c9d5', fio: FIO, peso: 1.2 } as const;
-const TITULO = { altura: 46, cor: '#ffffff', alinhar: 'centro', peso: 1.25, fio: FIO } as const;
+const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', sombra: SOMBRA_LEVE, peso: 1.4 } as const;
+const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,0,.7)', sombra: SOMBRA_LEVE, peso: 1.4 } as const;
+const VALOR = { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, sombra: SOMBRA, peso: 1.35 } as const;
+const ROTULO = { altura: 26, cor: '#c3c9d5', fio: FIO, sombra: SOMBRA, peso: 1.2 } as const;
+const TITULO = { altura: 46, cor: '#ffffff', alinhar: 'centro', peso: 1.25, fio: FIO, sombra: SOMBRA_LEVE } as const;
 /** Meia largura do meio da tela, onde fica quem joga. */
 const CORREDOR = 150;
 
@@ -369,18 +369,21 @@ export class PainelJogo implements Painel {
       cor: acabando ? '#ff6a55' : RELOGIO.cor,
     });
     const rx = x - 253;
-    g.strokeStyle = 'rgba(228,234,246,.9)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.roundRect(rx, 141, 46, 50, 6);
-    g.stroke();
     const volta = (placar.tempo % 60) / 60;
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(rx + 23 - Math.sin(volta * TAU) * 17, 166 - Math.cos(volta * TAU) * 17);
-    g.lineTo(rx + 23, 166);
-    g.lineTo(rx + 31, 177);
-    g.stroke();
+    // Os mesmos traços duas vezes: por baixo, mais grossos, em fio escuro.
+    for (const [cor, engorda] of [[FIO, 4], ['rgba(228,234,246,.9)', 0]] as const) {
+      g.strokeStyle = cor;
+      g.lineWidth = 3 + engorda;
+      g.beginPath();
+      g.roundRect(rx, 141, 46, 50, 6);
+      g.stroke();
+      g.lineWidth = 4 + engorda;
+      g.beginPath();
+      g.moveTo(rx + 23 - Math.sin(volta * TAU) * 17, 166 - Math.cos(volta * TAU) * 17);
+      g.lineTo(rx + 23, 166);
+      g.lineTo(rx + 31, 177);
+      g.stroke();
+    }
 
     if (this.#vida) this.#cunha(g, x, dt);
     this.#cabecas(g, x, dt);

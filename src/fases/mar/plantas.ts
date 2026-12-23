@@ -155,6 +155,15 @@ function criarRamo(semente: number, folhas: number): BufferGeometry {
     tiras.tira(nos.map(y => ({ em: talo(y), abre, meia: 0.05 * (1 - y * 0.75) })), new Vector3(0, 0.8, 0), y => 0.45 + 0.4 * y);
   }
   const [dir, abre, em] = [new Vector3(), new Vector3(), new Vector3()];
+  // Garras que agarram o fundo em volta do pé: sem elas o talo acaba reto no chão, como se tivesse sido cortado.
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + s.entre(-0.3, 0.3);
+    const longe = s.entre(0.3, 0.55);
+    dir.set(Math.sin(a), 0, Math.cos(a));
+    abre.set(Math.cos(a), 0, -Math.sin(a));
+    const garra = [[0.02, 0.085, 0.045], [0.35, 0.062, 0.075], [0.7, 0.045, 0.06], [1, 0.018, 0]] as const;
+    tiras.tira(garra.map(([t, y, meia]) => ({ em: new Vector3().copy(dir).multiplyScalar(longe * t).setY(y), abre: abre.clone(), meia })), new Vector3(dir.x * 0.4, 0.8, dir.z * 0.4), t => 0.5 + 0.35 * t);
+  }
   for (let i = 0; i < folhas; i++) {
     const y = misturar(0.05, 0.96, (i + s.entre(0, 0.7)) / folhas);
     // Folhas alternadas em volta do talo, menores na ponta.

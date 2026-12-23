@@ -55,13 +55,23 @@ export function materialDoFundo(): MeshLambertMaterial {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          vNormalMundo = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
+          // Pedra esticada para cima: sem desfazer a escala, a normal do lado apontaria para o alto e ele seria lido como chão.
+          mat3 naPedra = mat3(instanceMatrix);
+          vNormalMundo = mat3(modelMatrix) * naPedra * (normal / vec3(dot(naPedra[0], naPedra[0]), dot(naPedra[1], naPedra[1]), dot(naPedra[2], naPedra[2])));
         #else
           vNormalMundo = mat3(modelMatrix) * normal;
         #endif`,
       );
     p.fragmentShader = p.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D pedra, areia, lasca;\nvarying vec3 vNormalMundo;')
+      // Caída de cima numa parede em pé, a rede de luz esticaria em riscos de metros: ali ela é lida de frente para a parede.
+      .replace('void main() {', `float redeNaPedra(vec3 p, vec3 peso) {
+        float r = redeDeLuz(p) * peso.y;
+        if (peso.x > 0.01) r += redeDeLuz(vec3(p.y, 0.0, p.z)) * peso.x * 0.7;
+        if (peso.z > 0.01) r += redeDeLuz(vec3(p.x, 0.0, p.y)) * peso.z * 0.7;
+        return r;
+      }
+      void main() {`)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `
@@ -92,10 +102,17 @@ export function materialDoFundo(): MeshLambertMaterial {
         // Na parede, o mesmo papel é dos veios finos.
         vec4 fX = texture2D(pedra, noMundo.yz / vec2(1.5, 1.9) + 0.2);
         vec4 fZ = texture2D(pedra, noMundo.yx / vec2(1.5, 1.9) + 0.2);
+        // E de perto quebram-se em lascas, como o chão: só com os veios compridos a pedra rente à lente vira um borrão riscado.
+        vec4 lX = texture2D(lasca, noMundo.zy / vec2(2.3, 2.7) + 0.13);
+        vec4 lZ = texture2D(lasca, noMundo.xy / vec2(2.3, 2.7) + 0.13);
+        vec4 mX = texture2D(lasca, noMundo.yz / vec2(0.8, 0.9) + 0.41);
+        vec4 mZ = texture2D(lasca, noMundo.yx / vec2(0.8, 0.9) + 0.41);
         float ehAreia = smoothstep(0.72, 0.93, nM.y + (duna.b - 0.5) * 0.5 - (largo - 0.5) * 0.7);
         vec3 rocha = mix(vec3(0.07, 0.12, 0.13), vec3(0.38, 0.49, 0.49), smoothstep(0.22, 0.86, veio * 0.75 + largo * 0.4 - 0.08));
         rocha = mix(rocha, vec3(0.16, 0.27, 0.15), 0.55 * smoothstep(0.52, 0.72, largo));
         rocha *= mix(1.0, 0.5 + (fX.b * peso.x + fZ.b * peso.z + c1.b * peso.y), 0.8);
+        float naParede = peso.x + peso.z;
+        rocha *= mix(1.0, (0.45 + 1.1 * (lX.b * peso.x + lZ.b * peso.z) / max(naParede, 0.01)) * mix(1.0, 0.55 + 0.9 * (mX.b * peso.x + mZ.b * peso.z) / max(naParede, 0.01), dePerto), naParede);
         vec3 chao = mix(vec3(0.15, 0.25, 0.28), vec3(0.46, 0.60, 0.61), smoothstep(0.24, 0.80, fibra * 0.8 + duna.b * 0.25));
         chao *= 0.86 + 0.28 * mix(0.5, grao.b, deLonge) + 0.3 * (pY.b - 0.5);
         chao *= 0.42 + 1.1 * c1.b;
@@ -112,11 +129,13 @@ export function materialDoFundo(): MeshLambertMaterial {
         vec3 grumo = vec3(grao.r - 0.5, 0.0, grao.g - 0.5) * 0.35 * deLonge + vec3(duna.r - 0.5, 0.0, duna.g - 0.5) * 0.4 + ruga * 0.35 + vec3(relevoDaFibra.x, 0.0, relevoDaFibra.y) * 0.9
           + vec3(c1.r - 0.5, 0.0, c1.g - 0.5) * 1.5 + vec3(c2.g - 0.5, 0.0, c2.r - 0.5) * 1.1 * dePerto;
         ruga += (vec3(0.0, fX.r - 0.5, fX.g - 0.5) * peso.x + vec3(fZ.g - 0.5, fZ.r - 0.5, 0.0) * peso.z) * 0.8;
+        ruga += vec3(0.0, lX.g - 0.5, lX.r - 0.5) * peso.x * 0.8 + vec3(lZ.r - 0.5, lZ.g - 0.5, 0.0) * peso.z * 0.8;
+        ruga += (vec3(0.0, mX.r - 0.5, mX.g - 0.5) * peso.x + vec3(mZ.g - 0.5, mZ.r - 0.5, 0.0) * peso.z) * 0.6 * dePerto;
         nM = normalize(nM + mix(ruga * 1.7, grumo, ehAreia));
         normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz);`,
       )
       // A rede de luz sobre pedra clara estoura em manchas brancas: aqui ela satura antes.
-      .replace('mix(1.0, 0.74 + redeDeLuz(noMundo) * rede, imerso)', 'mix(1.0, 0.74 + 1.0 - exp(-0.95 * redeDeLuz(noMundo) * rede), imerso)')
+      .replace('mix(1.0, 0.74 + redeDeLuz(noMundo) * rede, imerso)', 'mix(1.0, 0.74 + 1.0 - exp(-0.95 * redeNaPedra(noMundo, peso) * rede), imerso)')
       .replace(/(gl_FragColor\.rgb = turvar\(gl_FragColor\.rgb, daCamera\);)/, `$1${SOME_NO_AZUL}`);
   }, '', 0.2);
 }

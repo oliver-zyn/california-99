@@ -1,6 +1,6 @@
 import { noMapa, relevoDaCalifornia } from '../california';
 import { TAU, entradaSaida, giroCurto, limitar, misturar } from '../contas';
-import { escrever } from './fonte';
+import { escrever, SOMBRA, SOMBRA_LEVE } from './fonte';
 
 /** Tamanho do quadro vertical, em unidades do painel (a tela tem 1080 de altura). */
 export const LARGURA = 262;
@@ -68,7 +68,7 @@ function casaDeNumero(
   rotulo: string,
   valor: string,
 ): void {
-  escrever(g, rotulo, x + l / 2, y - 26, { altura: 17, cor: CLARO, alinhar: 'centro', peso: 1.1 });
+  escrever(g, rotulo, x + l / 2, y - 26, { altura: 17, cor: CLARO, alinhar: 'centro', peso: 1.1, sombra: SOMBRA });
   g.strokeStyle = CLARO;
   g.lineWidth = 2.5;
   caixa(g, x, y, l, 84, 13);
@@ -79,6 +79,7 @@ function casaDeNumero(
     alinhar: 'centro',
     relevo: 'rgba(0,0,0,.65)',
     brilho: 'rgba(230,240,140,.45)',
+    sombra: SOMBRA,
   });
 }
 
@@ -481,7 +482,7 @@ export class Radar implements Instrumento {
       g.fillRect(x - 1, 40, 2.5, longo ? 24 : 14);
       if (!longo) continue;
       const nome = pontosCardeais[(((absoluto / 45) % 8) + 8) % 8]!;
-      escrever(g, nome, x, 72, { altura: 27, cor: CLARO, alinhar: 'centro', relevo: '#000' });
+      escrever(g, nome, x, 72, { altura: 27, cor: CLARO, alinhar: 'centro', relevo: '#000', sombra: SOMBRA });
     }
     g.restore();
     g.fillStyle = '#e0301e';
@@ -559,11 +560,12 @@ export class Oxigenio extends Medidor {
 
   desenhar(g: CanvasRenderingContext2D, dt: number): void {
     this.#tempo += dt;
-    escrever(g, 'OXYGEN', 36, 16, { altura: 21, cor: CLARO, relevo: 'rgba(0,0,0,.6)' });
+    escrever(g, 'OXYGEN', 36, 16, { altura: 21, cor: CLARO, relevo: 'rgba(0,0,0,.6)', sombra: SOMBRA });
     escrever(g, 'DEPTH', LARGURA - 34, ALTURA - 36, {
       altura: 21,
       cor: CLARO,
       relevo: 'rgba(0,0,0,.6)',
+      sombra: SOMBRA,
       alinhar: 'direita',
     });
     const topo = 50;
@@ -841,6 +843,7 @@ export class Sismografo implements Instrumento {
       cor: VALOR,
       alinhar: 'direita',
       relevo: 'rgba(0,0,0,.7)',
+      sombra: SOMBRA_LEVE,
     });
   }
 }
@@ -918,6 +921,7 @@ export class CorteDaTerra extends Medidor {
       cor: VALOR,
       alinhar: 'centro',
       relevo: 'rgba(0,0,0,.6)',
+      sombra: SOMBRA,
     });
   }
 }

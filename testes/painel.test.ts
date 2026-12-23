@@ -16,14 +16,14 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
-import { escrever, larguraDoTexto, larguraInclinada } from '../src/motor/painel/fonte';
+import { escrever, escreverNumero, larguraDoTexto, larguraInclinada } from '../src/motor/painel/fonte';
 import { CUBO, medirLinhas, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 
 // O desenho segue o mesmo; dá para saber o que foi escrito, onde e com que letra.
 vi.mock('../src/motor/painel/fonte', async original => {
   const fonte = await original<typeof import('../src/motor/painel/fonte')>();
-  return { ...fonte, escrever: vi.fn(fonte.escrever) };
+  return { ...fonte, escrever: vi.fn(fonte.escrever), escreverNumero: vi.fn(fonte.escreverNumero) };
 });
 
 /** Pincel de mentira: conta os riscos, sabe quanto está esticado e recusa número que não existe. */
@@ -165,6 +165,24 @@ it('os algarismos ficam lado a lado, no lugar que o texto inteiro ocuparia', () 
     const parte = { esquerda: 0, centro: 0.5, direita: 1 }[lado];
     expect(numero! - palavra!).toBeCloseTo((larguraDoTexto('MAX', 60) - larguraDoTexto('4071.5', 60)) * parte, 5);
   }
+});
+
+it.each([['escrever', escrever], ['escreverNumero', escreverNumero]] as const)('com %s, a mancha escura fica atrás de todas as letras e não as muda de lugar', (_, funcao) => {
+  const desenhos = (sombra?: string) => {
+    const { g } = criarPincel();
+    const lista: { meio: number; alto: number }[] = [];
+    Object.assign(g, { drawImage: (...[, x, , l, a]: [unknown, number, number, number, number]) => lista.push({ meio: x + l / 2, alto: a }) });
+    funcao(g, '40:13', 300, 0, { altura: 60, sombra });
+    return lista;
+  };
+  const [sem, com] = [desenhos(), desenhos('#000')];
+  expect(com).toHaveLength(sem.length * 2);
+  expect(com.slice(sem.length)).toEqual(sem);
+  com.slice(0, sem.length).forEach((mancha, i) => {
+    expect(mancha.meio).toBeCloseTo(sem[i]!.meio, 5);
+    // Sobra para ela se desfazer antes da beira da imagem, senão vira caixa.
+    expect(mancha.alto).toBeGreaterThanOrEqual(sem[i]!.alto + 60 * 0.9);
+  });
 });
 
 describe('painel num monitor de 240 Hz', () => {
@@ -436,7 +454,29 @@ describe('letreiros do painel', () => {
   });
 });
 
+/** Opacidade de uma cor `rgba(...)`; sem cor, zero. */
+const opacidade = (cor = 'rgba(0,0,0,0)') => Number(/,([\d.]+)\)$/.exec(cor)![1]);
+
 describe('texto do painel', () => {
+  it('tudo o que se lê tem uma mancha escura atrás: pontos, relógio e os textos de cada quadro', () => {
+    const painel = new PainelJogo({ width: 1440, height: 1080, getContext: () => criarPincel().g } as unknown as HTMLCanvasElement, new Placar());
+    painel.visivel = true;
+    vi.mocked(escreverNumero).mockClear();
+    painel.desenhar(1);
+    const numeros = vi.mocked(escreverNumero).mock.calls;
+    expect(numeros.map(c => c[1])).toEqual(expect.arrayContaining([expect.stringMatching(/^\d{5}$/), expect.stringMatching(/^\d+:\d\d$/)]));
+    vi.mocked(escrever).mockClear();
+    for (const quadro of [new Malha(() => 0), new Radar(), new Oxigenio(), new Sismografo(), new CorteDaTerra()]) quadro.desenhar(criarPincel().g, 1 / 60);
+    const velocimetro = new Velocimetro();
+    velocimetro.desenhar(criarPincel().g);
+    const textos = vi.mocked(escrever).mock.calls;
+    for (const texto of ['ANGLE', 'SPEED', 'MPH', 'RPM', 'OXYGEN', 'DEPTH']) expect(textos.map(c => c[1])).toContain(texto);
+    for (const [, texto, , , estilo] of [...numeros, ...textos]) {
+      // Os traços do velocímetro têm o mostrador atrás.
+      if (estilo.altura > 11) expect(opacidade(estilo.sombra), `${texto} some no fundo claro`).toBeGreaterThanOrEqual(0.5);
+    }
+  });
+
   it('o prejuízo cabe na largura do cubo e não muda de tamanho ao passar de 10 bilhões', () => {
     const linhas = (prejuizo: string) => [['HLWOOD', 'EPICNTR'], [prejuizo, 'DAMAGE'], ['110.0', 'THRUST']] as const;
     const m = medirLinhas(linhas('$10.02BIL'));
@@ -459,6 +499,7 @@ describe('texto do painel', () => {
       return { y, ...estilo };
     };
     const titulo = escrito('RICHTER');
+    for (const texto of ['RICHTER', ...linhas.flat()]) expect(opacidade(escrito(texto).sombra), `${texto} some no fundo claro`).toBeGreaterThanOrEqual(0.5);
     expect(titulo).toMatchObject({ cor: '#ffffff' });
     expect(titulo.tipo ?? 'cheia').toBe('cheia');
     for (const [valor, rotulo] of linhas) {

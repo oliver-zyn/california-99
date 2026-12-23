@@ -1,8 +1,9 @@
-import { MeshPhongMaterial, ShaderLib } from 'three';
+import { type Mesh, MeshPhongMaterial, ShaderLib, Triangle, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error: o leitor dos scripts do Blender não tem tipos.
 import { Glb, posar } from '../blender/personagens/leitor.mjs';
-import { nevoaDoMorro } from '../src/fases/calcada/cenario';
+import { nevoaDoMorro, segurarOClaro } from '../src/fases/calcada/cenario';
+import { pecaDoGlb } from './glb';
 
 type V3 = [number, number, number];
 const ponto = (v: ArrayLike<number>, i: number): V3 => [v[i * 3]!, v[i * 3 + 1]!, v[i * 3 + 2]!];
@@ -143,5 +144,43 @@ describe('calçada: morro', () => {
     material.onBeforeCompile(shader as never, undefined as never);
     expect(shader.fragmentShader).toContain('0.34 * smoothstep(60.0, 420.0, vFogDepth)');
     expect(shader.fragmentShader).not.toContain('#include <fog_fragment>');
+  });
+});
+
+describe('calçada: paredes das lojas', () => {
+  const LOJAS = ['roupa', 'rosquinha', 'perucas', 'discos', 'penhor', 'mapas', 'cafe', 'jeans', 'hotel', 'livros', 'fotos', 'vestidos', 'moda', 'bebidas'];
+
+  it.each(LOJAS)('nenhuma face divide o plano com a de outro material: %s', nome => {
+    const faces = pecaDoGlb('public/modelos/calcada/kit.glb', `loja_${nome}`).children.flatMap(o => {
+      const { geometry: g } = o as Mesh;
+      const v = (i: number) => new Vector3().fromBufferAttribute(g.attributes['position']!, g.index!.getX(i));
+      return Array.from({ length: g.index!.count / 3 }, (_, i) => {
+        const t = new Triangle(v(i * 3), v(i * 3 + 1), v(i * 3 + 2));
+        const n = t.getNormal(new Vector3());
+        return { de: o.name, t, n, d: n.dot(t.a), area: t.getArea() };
+      });
+      // A divisa com a loja vizinha fica tapada por ela.
+    }).filter(f => f.area > 1e-4 && !(Math.abs(f.n.z) > 0.99 && Math.abs(f.d) > 3.99));
+    const p = new Vector3();
+    const dentro = (a: Triangle, b: Triangle) => [[0.34, 0.33], [0.6, 0.2], [0.2, 0.6], [0.2, 0.2], [0.9, 0.05], [0.05, 0.9], [0.05, 0.05]].some(([s, t]) => {
+      p.set(0, 0, 0).addScaledVector(a.a, s!).addScaledVector(a.b, t!).addScaledVector(a.c, 1 - s! - t!);
+      return b.containsPoint(p);
+    });
+    const brigas = new Set<string>();
+    faces.forEach((a, i) => {
+      for (const b of faces.slice(i + 1)) {
+        if (a.de === b.de || a.n.dot(b.n) < 0.9999 || Math.abs(a.d - b.d) > 0.002) continue;
+        if (dentro(a.t, b.t) || dentro(b.t, a.t)) brigas.add(`${a.de} x ${b.de} em ${a.d.toFixed(2)}`);
+      }
+    });
+    expect([...brigas]).toEqual([]);
+  });
+
+  it('o claro do reboco é seguro antes do teto do contraste', () => {
+    const m = new MeshPhongMaterial();
+    segurarOClaro(m);
+    const shader = { fragmentShader: ShaderLib.phong.fragmentShader };
+    m.onBeforeCompile(shader as never, null as never);
+    expect(shader.fragmentShader).toMatch(/opaque_fragment>\s+#ifdef USE_MAP\s+vec3 semTextura/);
   });
 });
