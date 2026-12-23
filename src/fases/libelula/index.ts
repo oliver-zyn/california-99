@@ -10,6 +10,7 @@ import { ALTURA, Esfera, LARGURA } from '../../motor/painel/instrumentos';
 import { PASSO } from '../../motor/laco';
 import type { Personagem } from '../../motor/personagem';
 import type { Contexto, Fase } from '../../motor/tipos';
+import { desfazer, levarMao } from '../centro/poses';
 import { criarCavalo } from '../flores/cavalo';
 import { criarDesfiladeiro, criarNuvens, Ruas } from './ambiente';
 import { CameraDeVoo, DE_COSTAS, type Vista } from './camera';
@@ -24,7 +25,7 @@ import { levantar } from './predios';
 import { distancia, type Solido } from './solidos';
 import { SombraDaCidade } from './sombra';
 import { CEU, Trajeto } from './trajeto';
-import { altoDoVoador, ASSENTO_DA_MAQUINA, criarPranchaAmarela, Esquadrilha, Helicoptero, ParafusoAereo, Passaros, Voadores } from './voadores';
+import { altoDoVoador, ASSENTO_DA_MAQUINA, criarPranchaAmarela, Esquadrilha, Helicoptero, ParafusoAereo, Passaros, PUNHO_NA_CADEIRA, Voadores } from './voadores';
 import { CORPO, type Vao, Voo } from './voo';
 
 type Momento = 'abertura' | 'voo' | 'rodopio' | 'despedida';
@@ -55,9 +56,9 @@ export default function libelula(ctx: Contexto): Fase {
   const tela = new CameraDeVoo();
   const esfera = new Esfera();
   const sol = new Sol({ direcao: SOL, sombra: 150, resolucao: 3072, forca: 1, cor: '#fff4e0' });
-  const ambiente = new HemisphereLight('#b4c2f4', '#4a4f78', 0.5 * Math.PI);
+  const ambiente = new HemisphereLight('#c6d6f6', '#76809a', 0.72 * Math.PI);
   const lanterna = new PointLight('#fff0e0', 0, 13, 1.1);
-  const nevoa = new Fog('#8fb0fb', 90, 1700);
+  const nevoa = new Fog('#9dbcf9', 60, 1500);
   const lente = new Lente(SOL);
   const fiapos = new Discos(260, '#ffffff');
   const montaria = new Group();
@@ -102,7 +103,7 @@ export default function libelula(ctx: Contexto): Fase {
   let forcaDasAsas = 1;
   const vista: Vista = { ...DE_COSTAS };
   const bracos = new Mola(60, 11);
-  /** Poses soltas de RAY: olhar para trás e acenar. */
+  /** Poses soltas de RAY: olhar para trás no voo e acenar na despedida. */
   const paraTras = new Mola(34, 10);
   const aceno = new Mola(48, 11);
   const gestos = new Gestos();
@@ -596,6 +597,8 @@ export default function libelula(ctx: Contexto): Fase {
         ray.tocar('queda_livre', { transicao: 0.35 });
       }
     }
+    // Na ordem contrária à em que foram postos: primeiro as mãos, depois os giros.
+    desfazer();
     gestos.desfazer();
     for (const quem of new Set([dutch, ray, milo, buck])) quem.atualizar(dt);
 
@@ -603,9 +606,10 @@ export default function libelula(ctx: Contexto): Fase {
     // Uma pose solta de cada vez, com folga entre elas.
     const roda = (visto.relogio + 1.5) % 9.6;
     const livre = momento === 'voo' && deLado < 0.2;
-    const abrir = momento === 'voo' ? Math.max(deLado, voo.acelerando * 0.6, livre && roda < 3 ? 1 : 0) : 0;
+    // Os braços só se abrem na curva e no arranco; no resto as mãos descansam nas coxas.
+    const abrir = momento === 'voo' ? Math.max(deLado, voo.acelerando * 0.6, degrau(0.45, 0.8, Math.abs(voo.vu) / 21)) : 0;
     const vira = livre && roda > 3.8 && roda < 5.6 ? 1 : 0;
-    const acena = (livre && roda > 6.4 && roda < 8.8) || (momento === 'despedida' && t > 0.5 && t < 2.6) ? 1 : 0;
+    const acena = momento === 'despedida' && t > 0.5 && t < 2.6 ? 1 : 0;
     for (let i = 0; i < passos; i++) {
       bracos.passo(abrir, dt / passos);
       paraTras.passo(vira, dt / passos);
@@ -632,8 +636,24 @@ export default function libelula(ctx: Contexto): Fase {
       gestos.girar(quem, 'coluna', FRENTE, -inclina * 0.16 - voo.tombo * 0.12);
       gestos.girar(quem, 'pescoco', CIMA, -inclina * 0.3);
     }
+    if (naGarupa && !(momento === 'despedida' && t > 2.7)) {
+      const abre = degrau(0, 0.5, bracos.valor);
+      descansarMao('E', 1 - abre);
+      descansarMao('D', 1 - Math.max(abre, degrau(0, 0.4, aceno.valor)));
+    }
     gestos.girar(dutch, 'cabeca', FRENTE, -visto.rolagem * 0.28);
     gestos.girar(dutch, 'cabeca', ESQUERDA, -0.22);
+  }
+
+  /** Pousa a mão de RAY na coxa do mesmo lado, onde ela estiver neste quadro. */
+  function descansarMao(lado: 'E' | 'D', quanto: number): void {
+    const [coxa, canela] = [ray.osso(`coxa_${lado}`), ray.osso(`canela_${lado}`)];
+    if (quanto <= 0.01 || !coxa || !canela) return;
+    coxa.getWorldPosition(v).lerp(canela.getWorldPosition(w), 0.62);
+    const fora = lado === 'E' ? 1 : -1;
+    // Por cima da coxa, na grossura dela, com o cotovelo para fora e para trás.
+    v.add(w.set(fora * 0.035, 0.12, 0).applyQuaternion(ray.raiz.quaternion));
+    levarMao(ray, lado, v, quanto, w.set(fora * 0.7, -0.35, -0.75).applyQuaternion(ray.raiz.quaternion));
   }
 
   function moverCoadjuvantes(dt: number): void {
@@ -642,6 +662,11 @@ export default function libelula(ctx: Contexto): Fase {
     maquina.updateMatrixWorld();
     milo.raiz.position.copy(ASSENTO_DA_MAQUINA).setY(ASSENTO_DA_MAQUINA.y - 0.44).applyMatrix4(maquina.matrixWorld);
     milo.raiz.quaternion.copy(maquina.quaternion);
+    for (const lado of ['E', 'D'] as const) {
+      const fora = lado === 'E' ? 1 : -1;
+      v.copy(PUNHO_NA_CADEIRA).setX(PUNHO_NA_CADEIRA.x * fora).applyMatrix4(maquina.matrixWorld);
+      levarMao(milo, lado, v, 1, w.set(fora * 0.35, -0.6, -0.7).applyQuaternion(maquina.quaternion));
+    }
 
     const caiu = quedaDeBuck < 0 ? -1 : visto.relogio - quedaDeBuck;
     buck.raiz.visible = caiu >= 0 && caiu < QUEDA_DE_BUCK + 1.4;
@@ -875,7 +900,7 @@ export default function libelula(ctx: Contexto): Fase {
       bicho.ordenarAsas(camera.three);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0006;
       const noCeu = degrau(CEU - 40, CEU + 260, visto.s);
-      ambiente.intensity = Math.PI * misturar(0.5, 0.6, noCeu);
+      ambiente.intensity = Math.PI * misturar(0.72, 0.68, noCeu);
       const rumo = trajeto.rumo(visto.s);
       const olhaParaTras = Math.abs(giroCurto(Math.atan2(visto.posicao.x - c.x, visto.posicao.z - c.z), rumo)) > 1.6 ? -1 : 1;
       v.set(visto.posicao.x + Math.sin(rumo) * 48 * olhaParaTras, visto.posicao.y, visto.posicao.z + Math.cos(rumo) * 48 * olhaParaTras);
@@ -893,6 +918,7 @@ export default function libelula(ctx: Contexto): Fase {
     },
 
     encerrar() {
+      desfazer();
       for (const s of Object.values(sons ?? {})) s.parar();
       for (const desfazer of desfazerSombra) desfazer();
     },

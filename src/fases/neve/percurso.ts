@@ -206,7 +206,10 @@ export function pontosDoArco(relevo: Relevo, n: number): number[] {
     for (let j = 0; j <= ARCO.lados; j++) {
       const b = (j / ARCO.lados) * TAU;
       const fundo = Math.sin(b);
-      const raio = grosso * (1 + 0.5 * fractal(a * 2.2 + n * 5, Math.cos(b) * 1.4 + fundo * 1.9, 4, 90 + n));
+      const largo = fractal(a * 2.2 + n * 5, Math.cos(b) * 1.4 + fundo * 1.9, 4, 90 + n);
+      // Lascas de um a dois metros: contra o céu, a beira do arco é rocha quebrada, não um recorte.
+      const lasca = fractal(a * 11 + fundo * 1.3, Math.cos(b) * 3.7 + n * 3, 3, 94 + n);
+      const raio = grosso * (1 + 0.5 * largo + 0.13 * lasca);
       const r = Math.cos(b) * raio;
       pontos.push(
         centro + Math.cos(a) * (ARCO.meiaLargura + r),
@@ -252,7 +255,7 @@ export function criarColisores(mundo: RAPIER.World, R: typeof RAPIER, relevo: Re
     );
   }
   // Cada fatia do arco é quase reta: a casca convexa dela acompanha a rocha.
-  const fatia = 2;
+  const fatia = ARCO.voltas / 20;
   const anel = (ARCO.lados + 1) * 3;
   for (const n of ARCOS.keys()) {
     const pontos = new Float32Array(pontosDoArco(relevo, n));

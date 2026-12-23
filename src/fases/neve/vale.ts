@@ -1,9 +1,9 @@
 import {
-  BackSide,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
+  DoubleSide,
   ExtrudeGeometry,
   Group,
   Mesh,
@@ -15,15 +15,22 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { degrau, limitar, misturar } from '../../motor/contas';
+import { degrau, misturar } from '../../motor/contas';
 import { pintarTextura, repetir } from '../../motor/efeitos/texturas';
 import { fractal, ruido } from '../../motor/sorteio';
 import { covinhas } from './materiais';
 import { PENHASCO, type Relevo, TUNEL } from './relevo';
 
 const RAIO_DO_TUNEL = 8;
+/** A abóbada é um arco alto: quem pula no teto do tanque não alcança o tijolo. */
+const ALTO_DO_TUNEL = 1.22;
 const COMPRIMENTO_DO_TUNEL = 260;
 const VAO = 9;
+/** Onde começa o concreto da boca. */
+export const BOCA = TUNEL - 3;
+
+/** Altura do tijolo acima da estrada, a `x` metros do meio do túnel. */
+export const alturaDaAbobada = (x: number) => ALTO_DO_TUNEL * Math.sqrt(Math.max(0, RAIO_DO_TUNEL ** 2 - x * x));
 
 /** Estrada, paredão e túnel. O chão do vale é o do relevo. */
 export function criarVale(relevo: Relevo, montanha: MeshLambertMaterial): Group {
@@ -65,7 +72,7 @@ function criarParedao(chao: number, material: MeshLambertMaterial): Mesh {
   const linhas = 44;
   const posicoes: number[] = [];
   const indices: number[] = [];
-  const dentro = (x: number, y: number) => Math.hypot(x, y) < RAIO_DO_TUNEL + 1.5;
+  const dentro = (x: number, y: number) => Math.hypot(x, y / ALTO_DO_TUNEL) < RAIO_DO_TUNEL + 1.5;
   for (let j = 0; j <= linhas; j++) {
     for (let i = 0; i <= colunas; i++) {
       const x = (i / colunas - 0.5) * 124;
@@ -91,17 +98,22 @@ function criarParedao(chao: number, material: MeshLambertMaterial): Mesh {
   const rocha = new Float32Array(n.count);
   for (let i = 0; i < n.count; i++) rocha[i] = 1 - degrau(0.45, 0.8, n.getY(i)) * 0.9;
   g.setAttribute('rocha', new BufferAttribute(rocha, 1));
-  g.setAttribute('sol', new BufferAttribute(new Float32Array(n.count).fill(1), 1));
-  return new Mesh(g, material);
+  // Parede do fundo na penumbra, mais escura à direita: quem aparece é o tubo e a prancha.
+  const p = g.attributes['position']!;
+  const sol = Float32Array.from({ length: n.count }, (_, i) => misturar(0.1, 0.5, degrau(-26, 12, p.getX(i))));
+  g.setAttribute('sol', new BufferAttribute(sol, 1));
+  const paredao = new Mesh(g, material);
+  paredao.name = 'paredao';
+  return paredao;
 }
 
 function criarBoca(chao: number): Mesh {
   const fora = new Shape();
   fora.moveTo(RAIO_DO_TUNEL + 3.4, -3);
-  fora.absarc(0, 0, RAIO_DO_TUNEL + 3.4, 0, Math.PI, false);
+  fora.absellipse(0, 0, RAIO_DO_TUNEL + 3.4, RAIO_DO_TUNEL * ALTO_DO_TUNEL + 3.4, 0, Math.PI, false);
   fora.lineTo(-RAIO_DO_TUNEL - 3.4, -3);
   fora.lineTo(-RAIO_DO_TUNEL, -3);
-  fora.absarc(0, 0, RAIO_DO_TUNEL, Math.PI, 0, true);
+  fora.absellipse(0, 0, RAIO_DO_TUNEL, RAIO_DO_TUNEL * ALTO_DO_TUNEL, Math.PI, 0, true);
   fora.lineTo(RAIO_DO_TUNEL, -3);
   // Concreto velho: manchado, com buraquinhos.
   const furos = covinhas(46, 0.4);
@@ -111,7 +123,7 @@ function criarBoca(chao: number): Mesh {
   });
   const g = new ExtrudeGeometry(fora, { depth: 5, bevelEnabled: false, curveSegments: 40 });
   const boca = new Mesh(g, new MeshLambertMaterial({ map: repetir(pedra, 0.16) }));
-  boca.position.set(0, chao, TUNEL - 3);
+  boca.position.set(0, chao, BOCA);
   return boca;
 }
 
@@ -131,8 +143,9 @@ function criarTunel(chao: number): Group {
   });
   const voltas = COMPRIMENTO_DO_TUNEL / VAO;
   const casca = new CylinderGeometry(RAIO_DO_TUNEL, RAIO_DO_TUNEL, COMPRIMENTO_DO_TUNEL, 40, 1, true, -Math.PI / 2, Math.PI);
-  casca.rotateX(-Math.PI / 2);
-  const parede = new Mesh(casca, new MeshBasicMaterial({ map: repetir(tijolo, 1, voltas), side: BackSide }));
+  casca.rotateX(-Math.PI / 2).scale(1, ALTO_DO_TUNEL, 1);
+  const parede = new Mesh(casca, new MeshBasicMaterial({ map: repetir(tijolo, 1, voltas), side: DoubleSide }));
+  parede.name = 'abobada';
   parede.position.set(0, chao, TUNEL + COMPRIMENTO_DO_TUNEL / 2);
   const caixas: BufferGeometry[] = [];
   for (let i = 0; i <= voltas; i++) {
@@ -140,7 +153,7 @@ function criarTunel(chao: number): Group {
       caixas.push(
         new BoxGeometry(0.3, 0.8, 2)
           .rotateZ(lado * 0.42)
-          .translate(lado * (RAIO_DO_TUNEL * 0.9 - 0.12), RAIO_DO_TUNEL * 0.4, TUNEL + i * VAO),
+          .translate(lado * (RAIO_DO_TUNEL * 0.9 - 0.12), RAIO_DO_TUNEL * 0.4 * ALTO_DO_TUNEL, TUNEL + i * VAO),
       );
     }
   }
@@ -158,6 +171,8 @@ function criarTunel(chao: number): Group {
 }
 
 export const TANQUE = { raio: 2.35, eixo: 3.1, modulo: 21, modulos: 4, comprimento: 84 };
+const ANEIS = [0.06, 0.5, 0.94];
+const GROSSURA_DO_ANEL = 0.05;
 /** Escotilhas do teto, em metros a partir da traseira. */
 export const ESCOTILHAS = Array.from({ length: 6 }, (_, i) => 19 + i * 11.5);
 export const RAIO_DA_ESCOTILHA = 0.75;
@@ -180,8 +195,8 @@ export function criarCarreta(): Group {
     const z0 = m * modulo;
     claras.push(new CylinderGeometry(raio, raio, modulo - 0.7, 40).rotateX(Math.PI / 2).translate(0, eixo, z0 + modulo / 2));
     escuras.push(new CylinderGeometry(raio * 0.9, raio * 0.9, 1, 32).rotateX(Math.PI / 2).translate(0, eixo, z0 + modulo));
-    for (const f of [0.06, 0.5, 0.94]) {
-      claras.push(new TorusGeometry(raio, 0.05, 6, 40).translate(0, eixo, z0 + modulo * f));
+    for (const f of ANEIS) {
+      claras.push(new TorusGeometry(raio, GROSSURA_DO_ANEL, 6, 40).translate(0, eixo, z0 + modulo * f));
     }
     escuras.push(new BoxGeometry(2.2, 0.35, modulo - 2).translate(0, 0.95, z0 + modulo / 2));
     for (const z of [3, 4.4, modulo - 4.4, modulo - 3]) {
@@ -212,53 +227,14 @@ export function pontoDoTeto(carretaZ: number, chao: number, s: number, a: number
   return alvo.set(Math.sin(a) * TANQUE.raio, chao + TANQUE.eixo + Math.cos(a) * TANQUE.raio, carretaZ + s);
 }
 
-/** Prancha amarela de 1,56 m: comprimento em Z, topo em Y = 0, pontas viradas para cima. */
-export function criarPrancha(): Mesh<BufferGeometry, MeshLambertMaterial> {
-  const seg = 34;
-  const fatias = 8;
-  const meio = 0.82;
-  const posicoes: number[] = [];
-  const cores: number[] = [];
-  const indices: number[] = [];
-  const largura = (t: number) => {
-    const ponta = limitar((Math.abs(t) - 0.74) / 0.26, 0, 1);
-    return (0.165 - 0.02 * (1 - t * t)) * Math.sqrt(Math.max(0, 1 - ponta ** 2.6)) + 0.002;
-  };
-  for (const lado of [0, 1]) {
-    for (let i = 0; i <= seg; i++) {
-      const t = (i / seg) * 2 - 1;
-      const sobe = 0.105 * limitar((Math.abs(t) - 0.68) / 0.32, 0, 1) ** 1.8;
-      for (let j = 0; j <= fatias; j++) {
-        const x = ((j / fatias) * 2 - 1) * largura(t);
-        posicoes.push(x, sobe - lado * 0.026, t * meio);
-        cores.push(...(lado ? [0.72, 0.68, 0.03] : [0.93, 0.87, 0.04]));
-      }
-    }
-  }
-  const metade = (seg + 1) * (fatias + 1);
-  for (let i = 0; i < seg; i++) {
-    for (let j = 0; j < fatias; j++) {
-      const k = i * (fatias + 1) + j;
-      const l = k + fatias + 1;
-      indices.push(k, l, k + 1, k + 1, l, l + 1);
-      indices.push(metade + k, metade + k + 1, metade + l, metade + k + 1, metade + l + 1, metade + l);
-    }
-    for (const j of [0, fatias]) {
-      const k = i * (fatias + 1) + j;
-      const l = k + fatias + 1;
-      if (j) indices.push(k, l, metade + k, l, metade + l, metade + k);
-      else indices.push(k, metade + k, l, l, metade + k, metade + l);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(posicoes), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(cores), 3));
-  g.setIndex(indices);
-  const solta = g.toNonIndexed();
-  solta.computeVertexNormals();
-  const prancha = new Mesh(solta, new MeshLambertMaterial({ vertexColors: true }));
-  prancha.castShadow = prancha.receiveShadow = true;
-  return prancha;
+/** Altura da chapa acima da estrada, com os anéis: `s` metros da traseira e `x` para o lado. */
+export function chapaDoTanque(s: number, x: number): number {
+  const { raio, eixo, modulo } = TANQUE;
+  const noModulo = ((s % modulo) + modulo) % modulo;
+  const doAnel = Math.min(...ANEIS.map(f => Math.abs(noModulo - modulo * f)));
+  // A prancha sobe e desce no anel em rampa, não num degrau.
+  const r = raio + GROSSURA_DO_ANEL * (1 - degrau(0.06, 0.55, doAnel));
+  return eixo + Math.sqrt(Math.max(0, r * r - x * x));
 }
 
 /** Sulco que a prancha deixa na neve: fundo na sombra e uma beira clara. */

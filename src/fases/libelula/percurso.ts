@@ -179,6 +179,7 @@ export function sortearPercurso(t: Trajeto, semente: number): Percurso {
     estruturas.push({ tipo: 'passarela', s: 1436, y: t.altura(1436) + 10, giro: s.entre(-0.15, 0.15), arco: true });
     passar(1436, s.entre(-4, 4), -4.5);
   }
+  passar(1492, 0, 1);
 
   // No céu, o caminho serpenteia e os voadores nascem em volta dele.
   const onda = s.entre(0, 6);

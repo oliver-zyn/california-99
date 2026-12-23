@@ -45,8 +45,8 @@ const PINTURAS: Record<Estilo, Pintura> = {
   vidro(u, v) {
     const { x, y, i, j } = celula(u, v, 8, 4);
     const dentro = borda(x, y, 0.012, 0.007);
-    const cor = vidro([0.17, 0.22, 0.42], i, j, y, 0.35);
-    return [...mescla([0.6, 0.66, 0.86], mescla(cor, [0.1, 0.13, 0.27], degrau(0.16, 0.14, y)), dentro), misturar(0.15, 0.95, dentro)];
+    const cor = vidro([0.25, 0.35, 0.56], i, j, y, 0.35);
+    return [...mescla([0.6, 0.66, 0.86], mescla(cor, [0.17, 0.23, 0.38], degrau(0.16, 0.14, y)), dentro), misturar(0.15, 0.95, dentro)];
   },
   /** Aletas brancas deitadas, finas, cada uma com luz em cima e fresta preta embaixo. */
   faixas(u, v) {
@@ -110,7 +110,7 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const { x, y, i, j } = celula(u, v, 10, 8);
     const pilar = degrau(0.36, 0.33, Math.min(x, 1 - x) * 1.6);
     const quina = degrau(0.05, 0.02, Math.abs(Math.min(x, 1 - x) * 1.6 - 0.36));
-    const cor = mescla(vidro([0.09, 0.13, 0.27], i, j, y, 0.5), [0.2, 0.23, 0.36], degrau(0.2, 0.17, y));
+    const cor = mescla(vidro([0.14, 0.20, 0.36], i, j, y, 0.5), [0.26, 0.31, 0.44], degrau(0.2, 0.17, y));
     return [...mescla(cor, vezes([0.86, 0.87, 0.95], 1 - quina * 0.5 + ruido(u * 40, v * 6, 19, 40) * 0.06), pilar), 0.85 * (1 - pilar)];
   },
   /** Parede azul-escura com uma fita de janela corrida por andar. */
@@ -118,14 +118,14 @@ const PINTURAS: Record<Estilo, Pintura> = {
     const { x, y, i, j } = celula(u, v, 10, 8);
     const fita = Math.min(degrau(0.3, 0.33, y), degrau(0.8, 0.77, y));
     const fio = degrau(0.05, 0.03, Math.min(x, 1 - x));
-    const cor = mescla(vidro([0.46, 0.55, 0.78], i, j, y, 0.7), [0.16, 0.19, 0.33], fio);
-    return [...mescla(vezes([0.2, 0.23, 0.4], 0.95 + ruido(u * 30, v * 30, 23, 30) * 0.1), cor, fita), misturar(0.2, 0.8, fita)];
+    const cor = mescla(vidro([0.46, 0.55, 0.78], i, j, y, 0.7), [0.24, 0.30, 0.44], fio);
+    return [...mescla(vezes([0.33, 0.40, 0.56], 0.95 + ruido(u * 30, v * 30, 23, 30) * 0.1), cor, fita), misturar(0.2, 0.8, fita)];
   },
   /** Vidro fumê quase preto, com fios que mal se veem. */
   preto(u, v) {
     const { x, y, i, j } = celula(u, v, 6, 8);
     const dentro = borda(x, y, 0.015, 0.03);
-    return [...mescla([0.13, 0.15, 0.24], vidro([0.035, 0.042, 0.085], i, j, y, 0.6), dentro), misturar(0.2, 0.8, dentro)];
+    return [...mescla([0.24, 0.28, 0.38], vidro([0.085, 0.11, 0.18], i, j, y, 0.6), dentro), misturar(0.2, 0.8, dentro)];
   },
   /** Concreto claro, para telhados, pilares e lajes. */
   liso(u, v) {
@@ -203,7 +203,7 @@ export function comSombraDaCidade(p: Programa, sombra: SombraDaCidade): void {
 }
 
 /** Cor de quem olha a cidade do alto ou de muito longe. */
-const AO_LONGE = 'vec3(0.42, 0.58, 0.96)';
+const AO_LONGE = 'vec3(0.53, 0.70, 0.97)';
 
 /** Fachada: a transparência da textura diz onde é vidro, e cada vidro reflete um pouco torto. */
 export function materialDaFachada(estilo: Estilo, panorama: DataTexture, sombra: SombraDaCidade): MeshLambertMaterial {
@@ -231,9 +231,9 @@ export function materialDaFachada(estilo: Estilo, panorama: DataTexture, sombra:
         vec3 nM = normalize(vNormalDoMundo);
         float claro = solNaCidade(vMundo, nM);
         // Na sombra a parede só recebe o azul do céu, e cada vez menos perto da rua. A virada para a câmera do jogo é a mais escura.
-        float fundo = 0.5 + 0.5 * smoothstep(0.0, 95.0, vMundo.y);
+        float fundo = 0.6 + 0.4 * smoothstep(0.0, 95.0, vMundo.y);
         float virada = 0.96 + 0.3 * nM.x - 0.12 * nM.z + 0.1 * nM.y;
-        vec3 naSombra = diffuseColor.rgb * vec3(0.4, 0.46, 0.76) * fundo * virada;
+        vec3 naSombra = diffuseColor.rgb * vec3(1.0, 1.05, 1.16) * fundo * virada;
         outgoingLight = reflectedLight.directDiffuse * claro * mix(2.15, 0.8, clamp(nM.y, 0.0, 1.0)) + naSombra;
         vec2 pedaco = floor(vMapUv * ${CELULAS.toFixed(1)});
         vec2 torto = fract(sin(vec2(dot(pedaco, vec2(12.99, 78.23)), dot(pedaco, vec2(39.35, 11.14)))) * 43758.55) - 0.5;
@@ -243,14 +243,14 @@ export function materialDaFachada(estilo: Estilo, panorama: DataTexture, sombra:
         r = normalize(r + vec3(sin(vMundo.z * 0.021), 0.5 * sin(vMundo.y * 0.017 + vMundo.x * 0.01), sin(vMundo.x * 0.023)) * 0.2);
         float rasante = pow(1.0 - clamp(-dot(olhar, nV), 0.0, 1.0), 3.0);
         // Vidro no sol espelha o céu; na sombra, o que está em volta também está escuro.
-        vec3 espelho = refletir(r, 1.6) * mix(0.62, 1.0, claro);
+        vec3 espelho = refletir(r, 1.6) * mix(0.82, 1.0, claro);
         outgoingLight = mix(outgoingLight, espelho * mix(diffuseColor.rgb * 1.7 + 0.1, vec3(1.0), 0.35 + 0.65 * rasante), vidro * (0.42 + 0.5 * rasante));
 ${cano ? /* glsl */ `
         float volta = atan(r.x, r.z);
         vec3 longeDaLuz = abs(mod(vec3(volta) - vec3(1.0, -1.75, 2.9) + 3.14159265, 6.2831853) - 3.14159265) / vec3(0.42, 0.3, 0.16);
         float faixa = dot(exp(-longeDaLuz * longeDaLuz), vec3(1.0, 0.75, 0.6)) * mix(0.5, 1.0, claro) * fundo;
         outgoingLight = outgoingLight * mix(0.45, 1.0, clamp(-dot(olhar, nM) * 1.4, 0.0, 1.0)) + mix(vec3(0.42, 0.62, 1.0), vec3(1.0), faixa) * faixa * (0.12 + 0.85 * vidro) * 0.8;` : ''}
-        float longe = max(0.8 * smoothstep(110.0, 300.0, cameraPosition.y - vMundo.y), 0.62 * smoothstep(180.0, 900.0, distance(cameraPosition, vMundo)));
+        float longe = max(0.8 * smoothstep(110.0, 300.0, cameraPosition.y - vMundo.y), 0.66 * smoothstep(60.0, 620.0, distance(cameraPosition, vMundo)));
         outgoingLight = mix(outgoingLight, ${AO_LONGE}, longe);
         #include <opaque_fragment>`,
       );
@@ -272,7 +272,7 @@ export function materialDoAco(sombra: SombraDaCidade): MeshPhongMaterial {
       `float claro = solNaCidade(vMundo, vec3(0.0));
       outgoingLight = (reflectedLight.directDiffuse * 1.2 + reflectedLight.directSpecular) * mix(0.12, 1.0, claro) + reflectedLight.indirectDiffuse
         // Tinta viva: de dentro da sombra e contra o sol, verde e laranja ainda são verde e laranja.
-        + diffuseColor.rgb * 0.3;
+        + diffuseColor.rgb * 0.42;
       #include <opaque_fragment>`,
     );
   };

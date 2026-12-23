@@ -45,6 +45,7 @@ export interface Partida {
   fase: Fase;
   cena: Scene;
   fisica: Fisica;
+  camera: CameraJogo;
   personagem: Personagem;
   placar: Placar;
   /** O radar ou medidor que a fase pôs no painel. */
@@ -93,7 +94,7 @@ export async function correr(
   const trilha: Corrida['trilha'] = [];
   let passos = 0;
   for (; passos < 60 * 240 && fim === 'tempo'; passos++) {
-    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, personagem, placar, instrumento }) : fase.piloto());
+    entrada.ler(mandar ? mandar(passos, { fase, cena: contexto.cena, fisica, camera, personagem, placar, instrumento }) : fase.piloto());
     fisica.passo();
     fase.passo(PASSO);
     if (placar.passo(PASSO)) fim = 'falhar';

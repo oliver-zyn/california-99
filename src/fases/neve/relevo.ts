@@ -51,7 +51,7 @@ export interface Rampa {
 /** Trechos em que a pista muda de cara. */
 export const ARCOS = [122, 688];
 /** Do meio da pista até o meio da pedra do arco. */
-export const ARCO = { meiaLargura: 21, altura: 16, voltas: 44, lados: 22 };
+export const ARCO = { meiaLargura: 21, altura: 16, voltas: 140, lados: 56 };
 export const CRISTA = 765;
 /** Aqui o sol passa de lado para a frente: é a sombra do segundo arco, que esconde a troca. */
 export const TROCA_DO_SOL = ARCOS[1]! - 30;

@@ -43,6 +43,30 @@ export function eixo(z: number): number {
 /** Quanto o cabo sobe por metro. */
 export const ladeira = (z: number) => eixo(z + 0.5) - eixo(z - 0.5);
 
+/** Metros entre os pares de pendurais, cada um com a sua braçadeira. */
+export const PASSO_DO_PENDURAL = 12.5;
+/** Quanto a braçadeira engrossa o cabo. */
+export const BRACADEIRA = { grossura: 0.045, meia: 0.36 };
+
+/** Raio do que está por baixo da prancha. A braçadeira entra em rampa: a prancha a galga, não salta. */
+export function raioEm(z: number): number {
+  const daBracadeira = Math.abs(z - Math.round(z / PASSO_DO_PENDURAL) * PASSO_DO_PENDURAL);
+  return RAIO + BRACADEIRA.grossura * (1 - degrau(BRACADEIRA.meia, BRACADEIRA.meia + 0.6, daBracadeira));
+}
+
+/** Metros de um ponto até o aço do cabo mais perto, na perpendicular dele. Negativo é dentro. */
+export function alturaSobreOCabo({ x, y, z }: { x: number; y: number; z: number }): number {
+  const lado = Math.min(Math.abs(x), Math.abs(x - LARGURA));
+  const raio = raioEm(z);
+  return (y - eixo(z)) / Math.hypot(1, ladeira(z)) - (lado < raio ? Math.sqrt(raio ** 2 - lado ** 2) : -Infinity);
+}
+
+/** Altura do aço em cima do cabo mais perto, com a braçadeira. Fora da largura dele, a do meio. */
+export function cascaEm(x: number, z: number): number {
+  const lado = Math.min(Math.abs(x), Math.abs(x - LARGURA));
+  return eixo(z) + Math.sqrt(Math.max(0, raioEm(z) ** 2 - lado ** 2)) * Math.hypot(1, ladeira(z));
+}
+
 /** O cabo visto como o chão que a prancha da neve conhece. O equilíbrio de lado é da fase. */
 export const chaoDoCabo = {
   // O cabo é inclinado: na vertical, a casca fica um pouco mais longe do meio que o raio.

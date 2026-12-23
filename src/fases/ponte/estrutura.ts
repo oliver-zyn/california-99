@@ -23,13 +23,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TAU, limitar } from '../../motor/contas';
 import { pintarTextura, repetir } from '../../motor/efeitos/texturas';
 import { fractal, ruido } from '../../motor/sorteio';
-import { eixo, FIM, ladeira, LARGURA, MAR, type Obstaculo, RAIO, TORRES, xDoCabo } from './cabo';
+import { BRACADEIRA, eixo, FIM, ladeira, LARGURA, MAR, type Obstaculo, PASSO_DO_PENDURAL, RAIO, TORRES, xDoCabo } from './cabo';
 
 /** Onde a pista começa e acaba, já dentro das colinas. */
 export const PISTA = { de: -900, ate: FIM + 1100 };
 /** Faixas de carro, da direita do jogador para a esquerda. As três primeiras vão para +Z. */
 export const FAIXAS = [4.9, 8.3, 11.7, 15.3, 18.7, 22.1] as const;
-const PASSO_DO_PENDURAL = 12.5;
 /** Capa de aço que cobre o cabo no alto da torre: é o que o jogador salta. Metros a partir da torre. */
 export const SELA = { meia: 2.6, altura: 0.5 };
 
@@ -65,7 +64,9 @@ function pintarAco() {
 }
 
 export function materialDaPonte(): MeshLambertMaterial {
-  return new MeshLambertMaterial({ color: '#e84a20', map: pintarAco() });
+  const aco = new MeshLambertMaterial({ color: '#e84a20', map: pintarAco() });
+  Object.assign(aco.userData, { ar: true, rebote: true });
+  return aco;
 }
 
 /** Tubo que segue a parábola do cabo. `v` da textura corre ao longo dele. */
@@ -104,7 +105,7 @@ function criarTubo(x: number, lados: number, passo: number, material: MeshPhongM
 
 /** Braçadeira que segura os pendurais: duas meias-canas, com aba e parafusos dos lados. */
 function criarBracadeira(): BufferGeometry {
-  const fora = RAIO + 0.045;
+  const fora = RAIO + BRACADEIRA.grossura;
   const perfil = [[RAIO - 0.02, -0.36], [RAIO + 0.02, -0.355], [fora, -0.32], [fora, 0.32], [RAIO + 0.02, 0.355], [RAIO - 0.02, 0.36]] as const;
   const partes: BufferGeometry[] = [new LatheGeometry(perfil.map(([r, z]) => new Vector2(r, z)), 32).rotateX(Math.PI / 2)];
   for (const lado of [-1, 1]) {
@@ -124,19 +125,20 @@ export function criarCabos(): Group {
     return [g, g * 0.985, g * 0.96];
   });
   const material = new MeshPhongMaterial({ color: '#dc5320', map: repetir(mapa, 1), specular: '#3c2012', shininess: 12 });
+  material.userData['ar'] = true;
   cabos.add(criarTubo(0, 32, 2.5, material), criarTubo(LARGURA, 32, 2.5, material));
 
   const zs: number[] = [];
   for (let z = -237.5; z < FIM - 20; z += PASSO_DO_PENDURAL) if (TORRES.every(t => Math.abs(z - t) > 8)) zs.push(z);
-  const escuro = new MeshLambertMaterial({ color: '#5e2322' });
-  const pendurais = new InstancedMesh(new CylinderGeometry(0.055, 0.055, 1, 6).translate(0, 0.5, 0), escuro, zs.length * 4);
+  const escuro = new MeshLambertMaterial({ color: '#2c1216' });
+  const pendurais = new InstancedMesh(new CylinderGeometry(0.125, 0.125, 1, 8).translate(0, 0.5, 0), escuro, zs.length * 4);
   const bracadeiras = new InstancedMesh(criarBracadeira(), new MeshPhongMaterial({ color: '#c2401a', specular: '#7a3a18', shininess: 20 }), zs.length * 2);
   const m = new Matrix4();
   const q = new Quaternion();
   const um = new Vector3(1, 1, 1);
   zs.forEach((z, i) => {
     [0, LARGURA].forEach((x, lado) => {
-      for (const [k, dz] of [-0.22, 0.22].entries()) {
+      for (const [k, dz] of [-0.3, 0.3].entries()) {
         m.compose(new Vector3(x, 0.3, z + dz), q.identity(), new Vector3(1, eixo(z) - 0.6, 1));
         pendurais.setMatrixAt(i * 4 + lado * 2 + k, m);
       }
