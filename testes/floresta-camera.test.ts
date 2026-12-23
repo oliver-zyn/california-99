@@ -89,12 +89,14 @@ describe('câmera de quem joga na floresta', () => {
     const visto = espiar();
     const antes = new Vector3();
     const [medidos, olhou] = [new Map<string, number>(), new Map<string, number>()];
-    let [seguidos, x] = [0, 1];
+    let [seguidos, x, naMina] = [0, 1, 0];
     const mapa = new Mapa(5);
     await filmar('floresta', 5, q => {
       const p = q.personagem.raiz.position;
       const { momento } = visto;
-      olhou.set(momento, Math.max(olhou.get(momento) ?? 0, Math.abs(q.olhar.volta) / GRAU));
+      // Ele chega ao carrinho com o giro de quem está a pé: vale depois do primeiro segundo.
+      if (momento === 'mina') naMina++;
+      if (momento !== 'mina' || naMina > 60) olhou.set(momento, Math.max(olhou.get(momento) ?? 0, Math.abs(q.olhar.volta) / GRAU));
       // Só o quanto ele andou para o lado do caminho, já embalado e longe da beirada.
       const frente = momento === 'escalada' ? visto.subindo : mapa.rumo(p.z + 3);
       const deLado = -(p.x - antes.x) * Math.cos(frente) + (p.z - antes.z) * Math.sin(frente);
@@ -118,10 +120,28 @@ describe('câmera de quem joga na floresta', () => {
       segundos: 120, volta: 3,
     });
     expect(olhou.get('mata')).toBeCloseTo(lado ? 70 : 0, 0);
-    expect(olhou.get('mina')).toBeCloseTo(lado ? OLHAR_NA_MINA.lado / GRAU : 0, -1.7);
+    expect(olhou.get('mina')).toBeCloseTo(lado ? OLHAR_NA_MINA.lado / GRAU : 0, 0);
     expect(olhou.get('escalada')).toBeCloseTo(lado ? OLHAR_NA_ARVORE.lado / GRAU : 0, 0);
     expect(medidos.get('mata')).toBeGreaterThan(150);
     expect(medidos.get('escalada')).toBeGreaterThan(60);
+  });
+
+  it.each([60, -60])('na mina e na saída dela, com a câmera girada (%i), ela chega e se abre aos poucos', async mexe => {
+    const visto = espiar();
+    const { saida } = new Mapa(1);
+    const [antes, agora] = [new Vector3(), new Vector3()];
+    let [salta, medidos] = [0, 0];
+    await filmar('floresta', 1, q => {
+      const p = q.personagem.raiz.position;
+      agora.copy(q.camera.three.position).sub(p);
+      if (!q.cortou && (visto.momento === 'mina' || (p.z > saida.z - 20 && p.z < saida.z + 15))) {
+        salta = Math.max(salta, agora.distanceTo(antes));
+        medidos++;
+      }
+      antes.copy(agora);
+    }, { volta: 3, segundos: 54, mexer: olhar => olhar.mexer(mexe, 0) });
+    expect(medidos).toBeGreaterThan(1200);
+    expect(salta).toBeLessThan(0.45);
   });
 
   it.each([[1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1]])('girada até o fim (%i, %i) não entra em tronco, pedra da mina nem chão, e ele continua no quadro', async (x, y) => {

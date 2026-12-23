@@ -9,7 +9,7 @@ import type { Comandos } from '../../motor/entrada';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Andarilho, type ComandosAPe } from './andar';
 import { Cacador } from './cacador';
-import { type Livre, Perseguidora } from './camera';
+import { type Livre, Perseguidora, sairDoTronco } from './camera';
 import { CAIXA, type Batida, Carrinho } from './carrinho';
 import { Cenario } from './cenario';
 import { Escalada, TOPO, VOLTA, raioDaGigante } from './escalada';
@@ -107,6 +107,11 @@ export default function floresta(ctx: Contexto): Fase {
       }
     }
     return perto;
+  };
+
+  /** O corpo para rente à casca: a câmera colada nele ainda pode cair dentro dela. */
+  const livrar = (p: Vector3): void => {
+    for (const c of mapa.perto(p.x, p.z)) if (!ehTora(c) && !ehMuro(c) && c.topo >= 1.5) sairDoTronco(p, c.x, c.z, c.raio * 1.12 + 0.1);
   };
 
   /** Parede e escoras da mina. Na boca, a encosta dos dois lados. */
@@ -729,7 +734,7 @@ export default function floresta(ctx: Contexto): Fase {
     // Só recua com o urso perto: longe, ele ficaria pequeno na tela à toa.
     const vista = segunda && turma.ativa ? VISTA.roda : persegue && Math.hypot(urso.x - visto.x, urso.z - visto.z) < 6.5 ? VISTA.fuga : VISTA.trilha;
     const abre = vista === VISTA.trilha ? degrau(5, 8, andar.rapidez) * 3 : 0;
-    tela.mirar(camera, visto, rumoDaTela(), { ...vista, campo: vista.campo + abre }, { chao, livre, rolagem: andar.inclina * 0.12, taxa: 2.8, taxaDoRumo: 3 }, dt);
+    tela.mirar(camera, visto, rumoDaTela(), { ...vista, campo: vista.campo + abre }, { chao, livre, livrar, rolagem: andar.inclina * 0.12, taxa: 2.8, taxaDoRumo: 3 }, dt);
   }
 
   const lugarDoCarro = new Vector3();
@@ -739,6 +744,11 @@ export default function floresta(ctx: Contexto): Fase {
   /** Num salto a câmera não sobe pela pedra: o teto é o do trecho em que ela está. No salão do vão há folga. */
   const tetoEm = (s: number): number =>
     trilho.em(s, carrinho.ramo).posicao.y + 2.95 + 5 * Math.exp(-(((s - trilho.vao - 8.5) / 14) ** 4));
+
+  /** Trechos do trilho em que a pedra fecha de repente: girada, a câmera teria de chegar mais de um metro num quadro. */
+  const APERTOS = [[1, 10], [193, 214], [269, 278], [328, 337]] as const;
+  const giroNaMina = (s: number): number =>
+    1 - 0.75 * Math.max(...APERTOS.map(([de, ate]) => degrau(de - 10, de, s) * degrau(ate + 7, ate, s)));
 
   function filmarMina(alfa: number, dt: number): void {
     const c = carrinhoNoDesenho(alfa);
@@ -758,7 +768,7 @@ export default function floresta(ctx: Contexto): Fase {
     // No ar o carrinho embica, e a traseira taparia ele inteiro: a câmera sobe o que o teto deixa.
     noSalto = aproximar(noSalto, momento === 'mina' ? Math.min(1.5, carrinho.altura) : 0, 6, dt);
     const noTrilho = limitar(lugarDoCarro.y - 0.1 + noSalto, embaixo, tetoEm(c.s - vista.distancia) - 2.4);
-    tela.mirar(camera, visto, adiante, vista, { base: noTrilho, livre: livreNaMina, gira: momento === 'mina' ? 1 : 0, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
+    tela.mirar(camera, visto, adiante, vista, { base: noTrilho, livre: livreNaMina, gira: momento === 'mina' ? giroNaMina(c.s) : 0, rolagem: -c.curva * 3.2 - c.tombo * 0.25, taxa: 4, taxaDoRumo: 6, taxaDaAltura: 14 }, dt);
   }
 
   /** O salto para a árvore, visto de cima: o rosto dele e a roda de lenhadores lá embaixo. */

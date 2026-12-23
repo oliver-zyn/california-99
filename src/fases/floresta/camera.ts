@@ -24,6 +24,15 @@ const COLADA = 0.3;
 /** Metros à frente em que ela já conta com o que vai encontrar, para desfazer o giro antes. */
 const ADIANTE = [0, 0.9, 1.8];
 
+/** Empurra `p` para fora de um tronco redondo, o caminho mais curto. */
+export function sairDoTronco(p: Vector3, x: number, z: number, raio: number): void {
+  const [dx, dz] = [p.x - x, p.z - z];
+  const d = Math.hypot(dx, dz);
+  if (d >= raio || d < 0.01) return;
+  p.x = x + (dx / d) * raio;
+  p.z = z + (dz / d) * raio;
+}
+
 /** Persegue pelas costas, desvia de tronco e nunca entra no chão. */
 export class Perseguidora {
   readonly posicao = new Vector3();
@@ -75,7 +84,8 @@ export class Perseguidora {
 
   /**
    * `base`: de onde conta a altura da câmera, quando não é dos pés do alvo. `encolhe`: que parte da distância ela perde
-   * por segundo, no máximo. `gira`: de 0 a 1, quanto do giro do jogador cabe ali.
+   * por segundo, no máximo. `gira`: de 0 a 1, quanto do giro do jogador cabe ali. `livrar`: tira o ponto de dentro da peça
+   * em que ele está encostado, quando nem colada nele a câmera cabe.
    */
   mirar(
     camera: CameraJogo,
@@ -83,8 +93,8 @@ export class Perseguidora {
     rumo: number,
     vista: Vista,
     {
-      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto, base, encolhe = 1e6, gira = 1,
-    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number; base?: number; encolhe?: number; gira?: number },
+      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto, base, encolhe = 1e6, gira = 1, livrar,
+    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number; base?: number; encolhe?: number; gira?: number; livrar?: (p: Vector3) => void },
     dt: number,
   ): void {
     const v = this.vista;
@@ -112,23 +122,25 @@ export class Perseguidora {
     this.#peito.copy(alvo).setY(this.#y + 1.3);
     const girada = this.olhar !== null && (this.olhar.volta !== 0 || this.olhar.altura !== 0);
     if (girada) this.#girar(this.olhar!, livre, gira, dt);
-    if (livre) {
-      const sobra = livre(this.#peito, p);
+    // Sem nada que a segure ela também se abre aos poucos: solta de uma vez, daria um salto.
+    if (livre || this.#perto < 0.999) {
+      const sobra = livre ? livre(this.#peito, p) : 1;
       const solta = Math.max(sobra, this.#perto - encolhe * dt);
       this.#perto = this.#cortou ? sobra : aproximar(this.#perto, solta, solta < this.#perto ? 11 : 2.5, dt);
       // Num giro rápido não dá para chegar aos poucos: a câmera atravessaria a parede.
       const aqui = this.#ponto.lerpVectors(this.#peito, p, this.#perto);
-      if (girada && sobra < this.#perto && livre(aqui, aqui) < 1) this.#perto = sobra;
+      if (girada && sobra < this.#perto && livre && livre(aqui, aqui) < 1) this.#perto = sobra;
       if (this.#perto < 0.999) {
         this.#antesDeEncolher.copy(p);
         p.lerpVectors(this.#peito, p, Math.max(COLADA, this.#perto));
+        livrar?.(p);
         manterRumo(p, this.#olhar, this.#antesDeEncolher);
       }
     }
     this.#cortou = false;
     if (teto !== undefined) p.y = Math.min(p.y, teto);
     if (chao) p.y = Math.max(p.y, chao(p.x, p.z) + 0.55);
-    if (girada) manterMirado(p, this.#olhar, alvo, v.campo);
+    if (girada || this.#perto < 0.999) manterMirado(p, this.#olhar, alvo, v.campo);
     camera.mirar({ posicao: p, olhar: this.#olhar, campo: v.campo, rolagem: this.#rolagem, taxa: Infinity }, dt);
   }
 
