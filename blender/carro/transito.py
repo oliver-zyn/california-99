@@ -71,7 +71,7 @@ def frente_e_traseira(f, y_farol=.62, y_lanterna=.68, meia=.62, grade=True, redo
     return pecas
 
 
-def carro(nome, forma, eixos, raio=.33, bitola=1.54, pecas=(), vao=None, cortes=(), estacoes=30, divide=(1, 1, 2, 2, 2, 1, 2, 1, 1, 1, 1)):
+def carro(nome, forma, eixos, raio=.33, bitola=1.54, pecas=(), vao=None, cortes=(), estacoes=30, divide=(1, 1, 2, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1)):
     casca = forma.casca(estacoes, divide, 2)
     vao = vao or raio + .065
     rodas = [cilindro_do_eixo(z, raio + .02, vao, l * (bitola / 2 - .22), l * 1.6, 20) for z in eixos for l in (1, -1)]

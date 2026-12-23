@@ -24,11 +24,29 @@ function doLetreiro(s: number, u: number): { fundo: number; aoLongo: number } {
 /** Contra a luz, o morro do letreiro fica azul quase preto e o vale da cidade, verde-azulado. */
 const MORRO = [0.13, 0.2, 0.95] as const;
 const VALE = [0.34, 0.5, 0.85] as const;
+const PEDRA = [1.9, 1.6, 1.75] as const;
 
 /** 1 no morro escuro atrás e em volta do letreiro. */
 function noMorro(s: number, u: number): number {
   const { fundo, aoLongo } = doLetreiro(s, u);
   return degrau(-85, -8, fundo) * (1 - degrau(210, 330, fundo)) * (1 - degrau(150, 250, Math.abs(aoLongo)));
+}
+
+/** Paredões de pedra à direita do salto; à esquerda é o morro do letreiro. */
+const ROCHEDOS = [
+  { s: MIRANTE + 118, u: 78, comprido: 44, largo: 32, alto: 12 },
+  { s: MIRANTE + 84, u: 104, comprido: 40, largo: 40, alto: 26 },
+] as const;
+
+/** De 0 a 1: o quanto o ponto está em cima de um paredão, e a altura do topo dele acima do mirante. */
+function noRochedo(s: number, u: number): { peso: number; alto: number } {
+  let [peso, alto] = [0, 0];
+  for (const r of ROCHEDOS) {
+    const d = Math.hypot((s - r.s) / r.comprido, (u - r.u) / r.largo) + 0.22 * fractal(s / 24, u / 24, 3, 214);
+    const k = 1 - degrau(0.62, 1, d);
+    if (k > peso) [peso, alto] = [k, r.alto * (1 - 0.35 * limitar(d, 0, 1))];
+  }
+  return { peso, alto };
 }
 
 /** De que lado está o barranco: 1 é pedra à esquerda e queda à direita; -1, o contrário. */
@@ -62,20 +80,29 @@ export function terreno(pista: Percurso, s: number, u: number): number {
     if (a > 9.2) y = misturar(y, vale, degrau(-14, 30, corte - Math.max(0, 9 - a)));
     else if (depois > 0) y = misturar(base - 0.12, vale, degrau(0.4, 17, depois));
   }
+  const { peso, alto } = noRochedo(s, u);
+  if (peso) y = misturar(y, base + alto + 5 * solto + 2 * miudo, peso);
   // O morro sobe até o pé das letras e continua atrás delas até passar do topo.
   const morro = noMorro(s, u);
-  if (morro) y = misturar(y, LETREIRO.alto - 7 + 62 * degrau(10, 92, doLetreiro(s, u).fundo) + 6 * solto, morro);
+  const { fundo, aoLongo } = doLetreiro(s, u);
+  if (morro) y = misturar(y, LETREIRO.alto - 7 + 0.3 * Math.min(0, fundo) + 62 * degrau(26, 104, fundo) + 6 * solto * degrau(24, 50, fundo), morro);
+  // Entre a estrada e as letras o chão fica abaixo da linha do olhar.
+  const frente = degrau(-130, -95, fundo) * (1 - degrau(20, 26, fundo)) * (1 - degrau(150, 175, Math.abs(aoLongo)));
+  if (frente) y = misturar(y, Math.min(y, LETREIRO.alto - 7 + 0.3 * Math.min(0, fundo)), frente);
   return Math.max(y, BAIXO - 1.4 + solto * 0.6);
 }
 
 const COLUNAS = [-900, -560, -360, -250, -185, -140, -108, -84, -66, -52, -41, -32, -25, -20, -16, -13, -10.6, -8.8, -7.5, -6.6];
+
+/** Do lado do letreiro a malha é fina: com vãos largos, um triângulo só passa por cima do pé das letras. */
+const COLUNAS_DO_LETREIRO = [-900, -560, -400, -360, -336, -318, -302, -287, -273, -260, -248, -237, -226, -215, -204, -193, -182, -170, -157, -144, -132, -120, ...COLUNAS.filter(u => u >= -108)];
 
 export function erguerColina(pista: Percurso, m: Materiais, semente: number, plantas: Planta[]): Group {
   const g = new Group();
   const s = new Sorteio(semente * 23 + 11);
   const { meia } = pista;
   g.add(asfaltar(pista, m.estrada, { de: COLINA - 12, ate: MIRANTE + 1.2, passo: 2, colunas: z => vaos(-Math.min(meia(z), 6.4) - 0.3, Math.min(meia(z), 6.4) + 0.3, 4) }));
-  g.add(terra(pista, m, COLINA - 40, MIRANTE + 60, 5), terra(pista, m, MIRANTE + 60, MIRANTE + 900, 16));
+  g.add(terra(pista, m, COLINA - 40, MIRANTE + 60, 5), terra(pista, m, MIRANTE + 60, MIRANTE + 240, 6), terra(pista, m, MIRANTE + 240, MIRANTE + 900, 16));
   // Largo do mirante, de terra batida.
   const largo = (z: number) => [[6, 0.02], [9.4, 0.03]].map(([u, h]) => [Math.min(u!, meia(z) + 0.4), h!] as const);
   for (const p of [largo, espelhar(largo)]) g.add(perfil(pista, m.mato, { de: MIRANTE - 42, ate: MIRANTE + 1.2, passo: 3, pontos: p, cores: ['#c9a878'], uv: 9 }));
@@ -117,12 +144,12 @@ export function erguerColina(pista: Percurso, m: Materiais, semente: number, pla
 
 /** Malha do terreno: rocha onde é íngreme, mato onde é plano. */
 function terra(pista: Percurso, m: Materiais, de: number, ate: number, passo: number): Mesh {
-  const us = [...COLUNAS, ...COLUNAS.map(u => -u).reverse()];
-  const meio = COLUNAS.length;
+  const us = [...COLUNAS_DO_LETREIRO, ...COLUNAS.map(u => -u).reverse()];
+  const meio = COLUNAS_DO_LETREIRO.length;
   if (de >= MIRANTE) us.splice(meio, 0, -3.5, 0, 3.5);
   else us.splice(meio, 0, -5.6, 5.6);
   const n = Math.ceil((ate - de) / passo);
-  const [pos, idx, morros, vales] = [[] as number[], [] as number[], [] as number[], [] as number[]];
+  const [pos, idx, morros, vales, pedras] = [[], [], [], [], []] as [number[], number[], number[], number[], number[]];
   const p = new Vector3();
   for (let i = 0; i <= n; i++) {
     const z = de + ((ate - de) * i) / n;
@@ -131,6 +158,7 @@ function terra(pista: Percurso, m: Materiais, de: number, ate: number, passo: nu
       const dentro = de < MIRANTE && Math.abs(u) < 6 && z < MIRANTE + 1;
       pos.push(p.x, dentro ? pista.chao(z, u) - 0.25 : terreno(pista, z, u), p.z);
       morros.push(noMorro(z, u));
+      pedras.push(noRochedo(z, u).peso);
       vales.push(degrau(MIRANTE + 6, MIRANTE + 50, z));
     }
   }
@@ -147,14 +175,16 @@ function terra(pista: Percurso, m: Materiais, de: number, ate: number, passo: nu
     const [x, z] = [pos[i * 3]!, pos[i * 3 + 2]!];
     const k = 0.86 + 0.5 * fractal(x / 30, z / 30, 3, 221);
     const [morro, vale] = [morros[i]!, vales[i]!];
-    cores.set([0, 1, 2].map(j => k * misturar(misturar(1, VALE[j]!, vale), MORRO[j]!, morro)), i * 3);
+    cores.set([0, 1, 2].map(j => k * misturar(misturar(misturar(1, VALE[j]!, vale), PEDRA[j]!, pedras[i]!), MORRO[j]!, morro)), i * 3);
     uv.set([x / 9, z / 9], i * 2);
     peso[i] = 1 - degrau(0.62, 0.84, normais.getY(i) + 0.12 * fractal(x / 9, z / 9, 2, 222));
   }
   bruta.setAttribute('uv', new BufferAttribute(uv, 2));
   bruta.setAttribute('color', new BufferAttribute(cores, 3));
   bruta.setAttribute('rocha', new BufferAttribute(peso, 1));
-  return fixar(new Mesh(bruta, materialDaTerra(m)), true);
+  const malha = fixar(new Mesh(bruta, materialDaTerra(m)), true);
+  malha.name = 'terra';
+  return malha;
 }
 
 const doTerreno = new WeakMap<Materiais, Materiais['mato']>();
@@ -193,7 +223,7 @@ function materialDaTerra(m: Materiais): Materiais['mato'] {
 
 const naFrenteDasLetras = (s: number, u: number) => {
   const { fundo, aoLongo } = doLetreiro(s, u);
-  return fundo > -40 && fundo < 12 && Math.abs(aoLongo) < 130;
+  return fundo > -130 && fundo < 30 && Math.abs(aoLongo) < 165;
 };
 
 /** Pinheiros, moitas e pedras soltas, longe do asfalto. */
@@ -231,10 +261,20 @@ function semear(pista: Percurso, s: Sorteio, m: Materiais, g: Group, plantas: Pl
       rochas.malha(formas[i % 3]!, s.escolher(['#ffffff', '#d8cfc4', '#c4b8ac']), mat.compose(p.setY(y + t * 0.1), q, new Vector3(t * 1.2, t, t)));
     }
   }
+  for (const r of ROCHEDOS) {
+    for (let i = 0; i < 46; i++) {
+      const [z, u] = [r.s + s.entre(-1, 1) * r.comprido, r.u + s.entre(-1, 1) * r.largo];
+      // Só onde dá pé: na parede a árvore ficaria pendurada.
+      const y = terreno(pista, z, u);
+      if (noRochedo(z, u).peso < 0.15 || Math.abs(terreno(pista, z, u + 3) - y) + Math.abs(terreno(pista, z + 3, u) - y) > 5) continue;
+      pontoLargo(pista, z, u, p);
+      plantas.push({ especie: 'pinheiro', x: p.x, y: y - 1.2, z: p.z, altura: s.entre(7, 13) });
+    }
+  }
   // Mata fechada no morro do letreiro.
   const [c, k] = [Math.cos(LETREIRO.giro), Math.sin(LETREIRO.giro)];
   for (let i = 0; i < 760; i++) {
-    const fundo = s.entre(9, 105);
+    const fundo = s.entre(30, 118);
     const aoLongo = s.entre(-190, 190);
     const z = LETREIRO.s + fundo * c - aoLongo * k;
     const u = LETREIRO.u + fundo * k + aoLongo * c;
@@ -262,11 +302,16 @@ function letreiro(pista: Percurso): Mesh {
   const [q, mat, e] = [new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rumo), new Matrix4(), new Vector3()];
   let x = -total / 2;
   const s = new Sorteio(9);
+  const pes: Vector3[] = [];
   for (const { geometria, largura } of letras) {
     const l = largura * altura;
     p.copy(centro).addScaledVector(direita, x + l / 2);
-    p.y = LETREIRO.alto + s.entre(-1.2, 1.2) + 3 * Math.sin((x / total) * 3) * 0.8;
-    b.malha(geometria, '#8a93a8', mat.compose(p, q, e.set(altura, altura, 5)));
+    p.y = LETREIRO.alto + s.entre(-0.8, 0.8);
+    // A letra nasce com o centro no zero.
+    b.malha(geometria, '#a3abbd', mat.compose(e.copy(p).setY(p.y + altura / 2), q, new Vector3(altura, altura, 5)));
+    geometria.computeBoundingBox();
+    const { min, max } = geometria.boundingBox!;
+    for (const d of [min.x, (min.x + max.x) / 2, max.x]) pes.push(new Vector3(d, min.y, 0).applyMatrix4(mat));
     b.noMundo(p.x, p.y, p.z, rumo);
     // Postes, travessas e escoras: aparecem embaixo das letras e pelos vãos delas.
     for (const d of [-l * 0.36, l * 0.36]) b.tubo([d, altura * 0.92, -1.6], [d, -12, -1.6], 0.34, FERRO, { lados: 5 }).tubo([d, altura * 0.72, -1.6], [d, -9, -13], 0.28, FERRO, { lados: 5 });
@@ -275,37 +320,77 @@ function letreiro(pista: Percurso): Mesh {
     x += l + espaco;
     geometria.dispose();
   }
-  const malha = b.pronto(new MeshPhongMaterial({ vertexColors: true, emissive: '#566078', specular: '#222222' }), { projeta: false, recebe: false });
+  const malha = b.pronto(new MeshPhongMaterial({ vertexColors: true, emissive: '#6a7490', specular: '#222222' }), { projeta: false, recebe: false });
   malha.name = 'letreiro';
+  malha.userData['pes'] = pes;
   return malha;
 }
 
-/** A cidade ao pé do mirante: torres, uma delas redonda, e guindastes verdes. */
+/** Uma torre da cidade do fim: parede, vãos e andares em metros. */
+interface Estilo {
+  material: 'fachadaClara' | 'fachadaDeObra' | 'fachadaDeVidro';
+  cores: readonly string[];
+  vao: readonly [number, number];
+}
+const ESTILOS: readonly Estilo[] = [
+  { material: 'fachadaClara', cores: ['#b4b8dc', '#a4acd6', '#c4c2de', '#989fcc'], vao: [32, 32] },
+  { material: 'fachadaClara', cores: ['#c8c4d8', '#aab0d0'], vao: [26, 30] },
+  { material: 'fachadaDeObra', cores: ['#ffffff', '#ecd6cc'], vao: [34, 32] },
+  { material: 'fachadaDeVidro', cores: ['#8fa8ee', '#a2b6f2', '#7f96e0'], vao: [24, 30] },
+];
+/** Torres redondas com o vão da cidade no meio, na mira de quem salta. */
+const REDONDAS = [[MIRANTE + 290, 6, 168, 19], [MIRANTE + 470, 150, 140, 17]] as const;
+
+/** A cidade ao pé do mirante: torres com janela, uma delas redonda, e guindastes verdes. */
 function metropole(pista: Percurso, m: Materiais, s: Sorteio): Group {
   const g = new Group();
-  const torres = new Bloco(pista);
+  const torres = { fachadaClara: new Bloco(pista), fachadaDeObra: new Bloco(pista), fachadaDeVidro: new Bloco(pista) };
+  const topos = new Bloco(pista);
   const ferro = new Bloco(pista);
   const p = new Vector3();
-  const vao = { uv: [14, 14] as const, partes: [8, 4] as const, uvTopo: 40, topo: '#8d9ad6' };
-  for (let i = 0; i < 120; i++) {
-    const longe = s.valor();
-    const z = MIRANTE + 230 + longe * 560;
-    const u = s.entre(-90, 420) + longe * 30;
+  const erguer = (z: number, u: number, l: number, f: number, h: number, estilo: Estilo, giro: number) => {
     pontoLargo(pista, z, u, p);
-    const [l, f] = [s.entre(18, 36), s.entre(18, 36)];
-    const cor = s.escolher(['#5a6cb0', '#6a7cc0', '#7f8fce', '#5f6aa6', '#8c86ae']);
-    const h = s.entre(28, 70) + 95 * Math.max(0, 1 - Math.abs(u - 60) / 220) * s.valor();
-    const b = torres.noMundo(p.x, BAIXO - 4, p.z, pista.rumo(MIRANTE) + s.entre(-0.3, 0.3));
-    b.caixa({ d: [-l / 2, l / 2], y: [0, h], f: [-f / 2, f / 2], cor, ...vao });
-    if (s.chance(0.4)) b.caixa({ d: [-l * 0.3, l * 0.3], y: [h, h * 1.15], f: [-f * 0.3, f * 0.3], cor, ...vao });
-  }
-  for (const [z, u, h] of [[MIRANTE + 300, 4, 148], [MIRANTE + 420, 130, 124]] as const) {
-    pontoLargo(pista, z, u, p);
-    torres.noMundo(p.x, 0, p.z, 0);
-    for (let y = 0; y < h; y += 7) {
-      torres.tubo([0, y, 0], [0, y + 5.4, 0], 15, '#7484b8', { lados: 24 });
-      ferro.noMundo(p.x, 0, p.z, 0).tubo([0, y + 5.3, 0], [0, y + 7.1, 0], 15.7, '#d3dcf6', { lados: 24, tampa: true });
+    const cor = s.escolher(estilo.cores);
+    const caixa = { cor, uv: estilo.vao, partes: [8, 8] as const, semTopo: true };
+    const rumo = pista.rumo(MIRANTE) + giro;
+    const [b, t] = [torres[estilo.material].noMundo(p.x, BAIXO - 4, p.z, rumo), topos.noMundo(p.x, BAIXO - 4, p.z, rumo)];
+    b.caixa({ d: [-l / 2, l / 2], y: [0, h], f: [-f / 2, f / 2], ...caixa });
+    const beiral = estilo.material === 'fachadaDeObra' ? '#8a5c4a' : '#c9cce4';
+    t.caixa({ d: [-l / 2 - 0.5, l / 2 + 0.5], y: [h, h + 1.8], f: [-f / 2 - 0.5, f / 2 + 0.5], cor: beiral, topo: '#7f86ac', fundo: true });
+    if (estilo.material === 'fachadaDeObra') {
+      // Pilares do andar que ainda não fechou.
+      for (let d = -l / 2 + 1; d < l / 2; d += 5) for (const a of [-f / 2 + 1, f / 2 - 1]) t.caixa({ d: [d - 0.4, d + 0.4], y: [h + 1.8, h + 5.5], f: [a - 0.4, a + 0.4], cor: '#94634e' });
+    } else if (s.chance(0.55)) {
+      const alto = h + s.entre(8, 22);
+      b.caixa({ d: [-l * 0.32, l * 0.32], y: [h + 1.8, alto], f: [-f * 0.32, f * 0.32], ...caixa });
+      t.caixa({ d: [-l * 0.32, l * 0.32], y: [alto, alto + 1.2], f: [-f * 0.32, f * 0.32], cor: beiral, topo: '#7f86ac' });
+      if (s.chance(0.4)) t.tubo([0, alto, 0], [0, alto + s.entre(12, 26), 0], 0.5, '#8088b0', { ponta: 0.12, lados: 5 });
+    } else {
+      // Casa de máquinas e caixas de ar no topo.
+      t.caixa({ d: [-l * 0.3, l * 0.1], y: [h + 1.8, h + 6], f: [-f * 0.25, f * 0.2], cor: '#a5a9c8' }).caixa({ d: [l * 0.18, l * 0.36], y: [h + 1.8, h + 4], f: [-f * 0.2, f * 0.1], cor: '#8b90b4' });
     }
+  };
+  // As da frente têm lugar certo: moldam o que se vê do salto.
+  const [clara, , obra, espelhada] = ESTILOS as [Estilo, Estilo, Estilo, Estilo];
+  erguer(MIRANTE + 250, 78, 58, 30, 74, obra, 0.18);
+  erguer(MIRANTE + 262, -56, 34, 34, 104, clara, -0.12);
+  erguer(MIRANTE + 340, -28, 30, 30, 146, espelhada, 0.1);
+  erguer(MIRANTE + 356, 58, 30, 34, 128, clara, 0.3);
+  const longeDas = (z: number, u: number) => [...REDONDAS, [MIRANTE + 250, 78, 0, 32], [MIRANTE + 262, -56, 0, 22], [MIRANTE + 340, -28, 0, 20], [MIRANTE + 356, 58, 0, 21]].every(([a, b, , r]) => Math.hypot(z - a!, u - b!) > r! + 22);
+  for (let i = 0; i < 130; i++) {
+    const longe = s.valor();
+    const z = MIRANTE + 255 + longe * 560;
+    const u = s.entre(-100, 420) + longe * 30;
+    const [l, f] = [s.entre(20, 38), s.entre(20, 36)];
+    const h = s.entre(28, 70) + 95 * Math.max(0, 1 - Math.abs(u - 60) / 220) * s.valor();
+    const estilo = s.escolher(ESTILOS);
+    if (longeDas(z, u)) erguer(z, u, l, f, h, estilo, s.entre(-0.3, 0.3));
+  }
+  const redondas = new Bloco(pista);
+  for (const [z, u, h, r] of REDONDAS) {
+    pontoLargo(pista, z, u, p);
+    redondas.noMundo(p.x, 0, p.z, 0).tubo([0, 0, 0], [0, h, 0], r, '#ffffff', { lados: 40, voltas: [4, h / 32] });
+    topos.noMundo(p.x, 0, p.z, 0).tubo([0, h, 0], [0, h + 2.4, 0], r + 0.7, '#dfe2f0', { lados: 40, tampa: true }).tubo([0, h + 2.4, 0], [0, h + 9, 0], r * 0.62, '#b9bfdc', { lados: 28, tampa: true });
   }
   for (const [z, u, h, giro] of [[MIRANTE + 205, 46, 112, -1.2], [MIRANTE + 260, -58, 126, 1.3], [MIRANTE + 330, 120, 150, 1.9]] as const) {
     pontoLargo(pista, z, u, p);
@@ -318,7 +403,8 @@ function metropole(pista: Percurso, m: Materiais, s: Sorteio): Group {
     for (let f = -14; f < 44; f += 3) ferro.tubo([-0.8, h + 2, f], [0, h + 4, f + 1.5], 0.1, cor, { lados: 4 }).tubo([0.8, h + 2, f + 3], [0, h + 4, f + 1.5], 0.1, cor, { lados: 4 });
     ferro.tubo([0, h + 11, 0], [0, h + 4, 36], 0.09, cor, { lados: 4 }).tubo([0, h + 11, 0], [0, h + 4, -13], 0.09, cor, { lados: 4 }).caixa({ d: [-1.2, 1.2], y: [h - 0.4, h + 1.8], f: [-14, -10], cor: '#8b8f9a' });
   }
-  // Contra a luz e na bruma: tons chapados, sem sombra.
-  g.add(torres.pronto(m.silhueta, { projeta: false, recebe: false }), ferro.pronto(m.aceso, { projeta: false, recebe: false }));
+  const longe = { projeta: false, recebe: false };
+  for (const [nome, b] of Object.entries(torres)) g.add(b.pronto(m[nome as Estilo['material']], longe));
+  g.add(redondas.pronto(m.fachadaRedonda, longe), topos.pronto(m.liso, longe), ferro.pronto(m.aceso, { projeta: false, recebe: false }));
   return g;
 }

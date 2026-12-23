@@ -50,7 +50,7 @@ export default function fase(ctx: Contexto): Fase {
   const estrelas: ReturnType<typeof criarEstrela>[] = [];
   const faiscas = new Discos(260, '#ffd890', true);
   const poeira = new Discos(420, '#b9b6c4');
-  const espuma = new Discos(700, '#e8efff');
+  const espuma = new Discos(1100, '#e8efff');
   /** O sol vem de trás: sem um rebatedor, o rosto some nas cenas de frente. */
   const rebatedor = new PointLight('#ffe9d6', 0, 5, 1);
   let cenario: Cenario;
@@ -74,7 +74,7 @@ export default function fase(ctx: Contexto): Fase {
   const agora = { posicao: new Vector3(), giro: new Quaternion(), rumo: 0 };
   const visto = new Vector3();
   /** Giro que o clipe deu aos ossos que a fase vira por conta própria. */
-  const soltos = new Map(['coluna', 'cabeca'].map(nome => [nome, personagem.osso(nome)?.quaternion.clone() ?? new Quaternion()]));
+  const soltos = new Map(['coluna', 'cabeca', 'coxa_E', 'coxa_D', 'braco_E', 'braco_D'].map(nome => [nome, personagem.osso(nome)?.quaternion.clone() ?? new Quaternion()]));
   const v = new Vector3();
   const w = new Vector3();
   const rosto = new Vector3();
@@ -129,7 +129,8 @@ export default function fase(ctx: Contexto): Fase {
     som.tocar('mergulho', { volume: limitar(velocidade / 30, 0.4, 1) });
     camera.tremer(0.45);
     entrada.vibrar(0.9, 0.3);
-    espirrar(230, 11);
+    espirrar(480, 10);
+    cenario.espumar(carro.posicao);
   };
 
   transito.aoBuzinar = quem => som.tocar('buzina', { volume: 0.5, tom: quem.tipo === 'caminhao' || quem.tipo === 'onibus' ? 0.55 : 0.9 + quem.cor * 0.35 });
@@ -221,12 +222,18 @@ export default function fase(ctx: Contexto): Fase {
 
   function espirrar(quantos: number, forca: number): void {
     for (let i = 0; i < quantos; i++) {
-      v.copy(carro.posicao).setY(NIVEL_DO_RIO + 0.1);
-      v.x += sorteio.entre(-1.6, 1.6);
-      v.z += sorteio.entre(-2.2, 2.2);
-      w.copy(carro.velocidade).multiplyScalar(0.3);
-      w.y = sorteio.entre(0.25, 1) * forca;
-      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.4, vida: 1, tamanho: sorteio.entre(0.12, 0.62), alfa: 0.8 });
+      // Uma coroa em volta do carro: gota miúda sobe alto, névoa larga e rala fica embaixo.
+      const nevoa = i % 6 === 0;
+      const a = sorteio.entre(0, Math.PI * 2);
+      const [lado, frente] = [Math.cos(a) * 1.15, Math.sin(a) * 2.4];
+      const [s, c] = [Math.sin(carro.rumo), Math.cos(carro.rumo)];
+      const tamanho = nevoa ? sorteio.entre(0.5, 1.1) : sorteio.entre(0.03, 0.15);
+      v.set(carro.posicao.x + c * lado + s * frente, NIVEL_DO_RIO + tamanho * 0.6, carro.posicao.z - s * lado + c * frente);
+      w.copy(carro.velocidade).multiplyScalar(nevoa ? 0.15 : 0.3);
+      w.x += (v.x - carro.posicao.x) * forca * 0.22;
+      w.z += (v.z - carro.posicao.z) * forca * 0.22;
+      w.y = sorteio.valor() ** 1.6 * forca * (nevoa ? 0.4 : 1);
+      espuma.emitir({ posicao: v, velocidade: w, espalhar: forca * 0.12, vida: 1, tamanho, alfa: nevoa ? 0.2 : 0.85 });
     }
   }
 
@@ -291,7 +298,8 @@ export default function fase(ctx: Contexto): Fase {
     if (carro.submerso) mergulhou = true;
     if (mergulhou && !saiuDaAgua && lugar.s > SAIDA - 30 && carro.posicao.y > NIVEL_DO_RIO) {
       saiuDaAgua = true;
-      espirrar(160, 8);
+      espirrar(300, 8);
+      cenario.espumar(carro.posicao);
       som.tocar('mergulho', { volume: 0.8, tom: 1.3 });
       camera.empurrar(7);
       camera.tremer(0.3);
@@ -480,7 +488,7 @@ export default function fase(ctx: Contexto): Fase {
     if (momento === 'abertura') return filmarAbertura(alfa, dt);
     if (momento === 'voo') {
       // A câmera vai junto por cima do vale, com a cidade na frente.
-      const vista = { volta: 0.2, distancia: 4.7, altura: 1.6, mira: 1.55, adiante: 0, desvio: 0.3, campo: 54 };
+      const vista = { volta: 0.2, distancia: 4.7, altura: 1.75, mira: 1.55, adiante: 0, desvio: 0.25, campo: 54 };
       return tela.mirar(camera, visto, carro, vista, 2.4, dt, -Infinity, conversivel.rapidez);
     }
     const { vista, taxa, corte, piso } = planos.escolher(carro, dt);
@@ -493,11 +501,15 @@ export default function fase(ctx: Contexto): Fase {
   }
 
   /** Põe o motorista no banco, com o corpo acompanhando a curva. */
-  function sentar(dt: number): void {
+  function sentar(dt: number, t: number): void {
     const { raiz } = personagem;
     conversivel.updateWorldMatrix(true, true);
     raiz.scale.setScalar(ESCALA);
     raiz.position.copy(BANCO);
+    // No voo ele sobe em pé no banco.
+    const emPe = momento === 'voo' ? degrau(0.1, 0.75, t) : 0;
+    raiz.position.y += 0.44 * emPe;
+    raiz.position.z -= 0.1 * emPe;
     conversivel.corpo.localToWorld(raiz.position);
     conversivel.corpo.getWorldQuaternion(raiz.quaternion);
     // Osso parado no clipe não é reescrito a cada quadro: sem devolver, os giros se somariam.
@@ -510,6 +522,13 @@ export default function fase(ctx: Contexto): Fase {
     const vira = conversivel.volante;
     personagem.girarOsso('coluna', v.set(0, 0, 1), vira * 0.09);
     personagem.girarOsso('cabeca', v.set(0, 1, 0), -vira * 0.32);
+    // Pés afastados e braços abertos, para se equilibrar.
+    if (emPe) {
+      for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
+        personagem.girarOsso(`coxa_${lado}`, v.set(0, 0, 1), sinal * 0.16 * emPe);
+        personagem.girarOsso(`braco_${lado}`, v.set(0, 0, 1), sinal * 0.42 * emPe);
+      }
+    }
     if (carro.noAr) personagem.girarOsso('coluna', v.set(1, 0, 0), -0.06);
   }
 
@@ -597,20 +616,21 @@ export default function fase(ctx: Contexto): Fase {
       const pisca = momento === 'corrida' && protegido > 0.5 && tempo > 0.1 && Math.floor(protegido * 11) % 3 === 2;
       conversivel.visible = personagem.raiz.visible = !pisca;
       visto.copy(conversivel.position);
-      sentar(dt);
+      sentar(dt, noDesenho(tempo, alfa));
       // Fora do carro: se piscasse com ele, mudaria o número de luzes e todos os materiais recompilariam.
       // No fim a câmera está atrás: a luz passa para as costas de quem levantou.
-      conversivel.corpo.localToWorld(momento === 'voo' ? rebatedor.position.set(0.9, 2, -1.5) : rebatedor.position.set(0.1, 1.75, 1.2));
+      conversivel.corpo.localToWorld(momento === 'voo' ? rebatedor.position.set(0.9, 2.6, -1.9) : rebatedor.position.set(0.1, 1.75, 1.2));
       faiscas.atualizar(dt);
       poeira.atualizar(dt);
       espuma.atualizar(dt);
       filmar(alfa, dt);
       // Na abertura só acende no rosto depois que o capô saiu do quadro: antes ela estoura na pintura.
       const t = noDesenho(tempo, alfa);
-      rebatedor.intensity = momento === 'abertura' && t < MERGULHO.sai ? misturar(0.3, 3.4, degrau(3.2, 3.8, t)) : momento === 'voo' ? 2.6 : 0.8;
+      rebatedor.intensity = momento === 'abertura' && t < MERGULHO.sai ? misturar(0.3, 3.4, degrau(3.2, 3.8, t)) : momento === 'voo' ? 3.6 : 0.8;
       const atraso = (1 - alfa) / 60;
       frota.desenhar(alfa, { s: carro.lugar.s - carro.rapidez * atraso, u: carro.lugar.u, rumo: carro.rumo, alto: Math.max(0, visto.y - pista.chao(carro.lugar.s, carro.lugar.u)) });
       cenario.desenhar(carro, visto, alfa, dt);
+      conversivel.claro.value = cenario.claroDoCarro;
     },
 
     encerrar() {
