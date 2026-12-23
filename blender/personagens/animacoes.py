@@ -1,4 +1,4 @@
-"""As 34 animações do contrato. Rodar com gerar.py."""
+"""As 35 animações do contrato. Rodar com gerar.py."""
 import numpy as np
 
 from controles import afastar, alinhar_bracos, animar, assentar, curva, encostar, firmar, girar, misturar
@@ -630,6 +630,26 @@ def tocar_bateria():
 
 
 @clipe(True)
+def girar_baquetas():
+    """Em pé, sem bateria: os braços abertos sobem e descem um de cada vez, com as baquetas marcando no ar."""
+    fixo = dict(q=[0, -.035, 0], qr=[2, 0, 0], co=[-2, 0, 0], pt=[-2, 0, 0], ca=[-4, 0, 0], pE=[.02, 0, .03], pD=[.02, 0, .02],
+                fE=[0, 16, 0], fD=[0, 16, 0], jE=[.2, 0, 1], jD=[.2, 0, 1], cE=[1, -.7, -.35], cD=[1, -.7, -.35])
+
+    def toca(c, f):
+        b = _batida(f)
+        c["q"] += [.030 * seno(f, 2), -.022 * b, 0]
+        c["qr"] += [0, 5 * seno(f, 2), 3 * seno(f, 2)]
+        c["pt"] += [2 * b, 6 * seno(f, 2, .5), -4 * seno(f, 2)]
+        c["ca"] += [5 * b, 7 * seno(f, 1, .4), 4 * seno(f, 2, .6)]
+        for l, s, fase in (("E", 1, 0), ("D", -1, np.pi)):
+            alto = .5 + .5 * seno(f, 2, fase)
+            punho = seno(f, 2, fase + .9)  # a ponta chega depois da mão
+            c["m" + l] = np.array([s * (.47 - .05 * alto), 1.10 + .36 * alto, .20 + .05 * seno(f, 2, fase + 1.4)])
+            c["v" + l] = np.concatenate([np.array([s * .35, .25 + .55 * punho, .8]), [-s * .75, -.65, -.1]])
+    return assentar(animar(COMPASSO, [], True, fixo, toca, maos="mundo"))
+
+
+@clipe(True)
 def cantar():
     """Cotovelos dobrados e mãos soltas no alto, marcando o tempo com o corpo todo."""
     def canta(c, f):
@@ -688,7 +708,7 @@ MAOS = {
     "levantar": espalmar(.05, .75, SOLTA), "tropecar": ABERTA, "empurrar": PUNHO,
     "prancha_ar": SOLTA, "prancha_pegada": (SOLTA, BORDA), "nadar": APOIO, "nadar_rapido": APOIO, "nadar_parado": APOIO,
     "surfar": APOIO, "dirigir": CABO, "montar": CABO, "montar_garupa": MEIA, "escalar": CABO, "queda_livre": ABERTA,
-    "vitoria": PUNHO, "tocar_guitarra": (dedilhar, PALHETA), "tocar_baixo": (dedilhar, PALHETA), "tocar_bateria": BAQUETA,
+    "vitoria": PUNHO, "tocar_guitarra": (dedilhar, PALHETA), "tocar_baixo": (dedilhar, PALHETA), "tocar_bateria": BAQUETA, "girar_baquetas": BAQUETA,
     "cantar": (SOLTA, MICROFONE),
 }
 
@@ -723,7 +743,7 @@ ORDEM = ["parado", "andar", "correr", "correr_rapido", "pular", "ar", "cair_no_c
          "prancha_base", "prancha_esquerda", "prancha_direita", "prancha_agachar", "prancha_ar", "prancha_giro",
          "prancha_pegada", "nadar", "nadar_rapido", "nadar_parado", "surfar", "dirigir", "montar", "montar_garupa",
          "escalar", "queda_livre", "caido", "levantar", "olhar_em_volta", "vitoria", "tocar_guitarra", "tocar_baixo",
-         "tocar_bateria", "cantar"]
+         "tocar_bateria", "cantar", "girar_baquetas"]
 
 
 def gravar(caminho):

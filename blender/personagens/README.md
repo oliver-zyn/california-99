@@ -1,6 +1,6 @@
 # Personagens
 
-RAY, DUTCH, MILO, BUCK e as 34 animações, feitos por script no Blender 5.3 (sem abrir a janela). Um comando gera tudo em
+RAY, DUTCH, MILO, BUCK e as 35 animações, feitos por script no Blender 5.3 (sem abrir a janela). Um comando gera tudo em
 `public/modelos/personagens/`, em cerca de um minuto:
 
 ```sh
@@ -33,7 +33,7 @@ blender --background --factory-startup --python blender/personagens/ver.py -- <p
 | `elenco.py` | quem é cada um: medidas, cores, cabelo, tatuagens, roupa. **É aqui que se muda a aparência** |
 | `corpo.py`, `roupa.py` | pele, rosto, cabelo, chapéu; calça, elástico e calçados |
 | `malha.py`, `esqueleto.py` | contas de malha e pintura; nomes e hierarquia dos ossos |
-| `animacoes.py` | os 34 clipes. **É aqui que se muda um movimento**; dedos e boca de cada clipe ficam nas tabelas `MAOS` e `BOCAS`, no fim |
+| `animacoes.py` | os 35 clipes. **É aqui que se muda um movimento**; dedos e boca de cada clipe ficam nas tabelas `MAOS` e `BOCAS`, no fim |
 | `controles.py`, `pose.py` | poses-chave, apoio no chão, IK e gravação do GLB |
 | `base/` | malha e movimentos de terceiros já reduzidos; `importar.py` refaz a partir dos pacotes originais |
 | `conferir.mjs`, `leitor.mjs` | teste do contrato |

@@ -486,6 +486,7 @@ export function animacoesDoBoneco(): AnimationClip[] {
     vaivem('tocar_guitarra', 0.28, guitarra, { ...guitarra, antebraco_D: [-88, 30, 0], cabeca: [24, 14, 0], coluna: [-2, 0, 0] }, 0, -0.02),
     vaivem('tocar_baixo', 0.32, { ...guitarra, coluna: [14, 0, 0], cabeca: [4, -18, 0], coxa_E: [-38, 0, 16], canela_E: [52, 0, 0], coxa_D: [-34, 0, -16], canela_D: [50, 0, 0], pe_E: [-14, 0, 0], pe_D: [-14, 0, 0] }, { ...guitarra, coluna: [22, 0, 0], cabeca: [14, 18, 0], antebraco_D: [-88, 30, 0], coxa_E: [-46, 0, 16], canela_E: [66, 0, 0], coxa_D: [-42, 0, -16], canela_D: [64, 0, 0], pe_E: [-20, 0, 0], pe_D: [-20, 0, 0] }, -0.1, -0.16),
     vaivem('tocar_bateria', 0.22, bateria, { ...bateria, braco_E: [-86, 0, 26], antebraco_E: [-88, 0, 0], braco_D: [-46, 0, -22], antebraco_D: [-62, 0, 0], cabeca: [14, -8, 0] }, 0, -0.01),
+    vaivem('girar_baquetas', 0.32, { braco_E: [-20, 0, 60], antebraco_E: [-90, 0, 0], braco_D: [-20, 0, -40], antebraco_D: [-50, 0, 0] }, { braco_E: [-20, 0, 40], antebraco_E: [-50, 0, 0], braco_D: [-20, 0, -60], antebraco_D: [-90, 0, 0] }, 0, -0.02),
     vaivem('cantar', 0.42, canto, { ...canto, coluna: [6, -10, -4], cabeca: [4, -12, 0], braco_E: [-96, 0, 56], braco_D: [-40, 0, -52], coxa_E: [-10, 0, 12], canela_E: [14, 0, 0] }, 0, -0.02),
   ];
   return clipes;

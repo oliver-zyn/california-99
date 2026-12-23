@@ -17,6 +17,7 @@ import { degrau, entradaSaida, limitar, misturar, saidaCubica } from '../contas'
 import { pintarTextura } from '../efeitos/texturas';
 import { luzAmbiente } from '../luz';
 import type { Elenco } from '../modelos';
+import { darInstrumento } from '../painel/cubo';
 import { escrever, escreverNumero, larguraInclinada } from '../painel/fonte';
 import type { Personagem } from '../personagem';
 import { fractal } from '../sorteio';
@@ -27,7 +28,7 @@ const GENTE: IdPersonagem[] = ['ray', 'buck', 'dutch', 'milo'];
 export const ORDEM: readonly Escolha[] = ['elenco', ...GENTE];
 const FACES = 4;
 /** Os quatro juntos: lado, frente e quem é. RAY na frente, como na abertura do clipe. */
-const JUNTOS: [number, number, IdPersonagem][] = [[-0.93, 0, 'dutch'], [-0.3, 0.2, 'ray'], [0.33, 0, 'buck'], [0.95, 0.12, 'milo']];
+const JUNTOS: [number, number, IdPersonagem][] = [[-0.93, 0, 'dutch'], [-0.3, 0.34, 'ray'], [0.3, 0.04, 'buck'], [0.94, -0.16, 'milo']];
 const L = 3.05;
 const A = 2.39;
 /** Distância do eixo até a face da frente. */
@@ -35,6 +36,8 @@ const R = 2.2;
 const GIRO = 0.5;
 /** Segundos de cada um na passagem da abertura: o primeiro ainda espera o prisma chegar. */
 const VEZ = { primeiro: 2.2, outros: 1.8 };
+/** Aqui não há bateria: sentado para tocar, BUCK ficaria no ar. Em pé, com as baquetas, como no clipe. */
+export const gestoNaSelecao = (id: IdPersonagem): string => (id === 'buck' ? 'girar_baquetas' : PERSONAGENS[id].toca);
 const TITULO = 'PLAYER SELECT';
 const ALTURA_DO_TITULO = 72;
 
@@ -141,9 +144,10 @@ export class Selecao {
       const grupo = new Group();
       const por = (id: IdPersonagem, x: number, z: number, tamanho: number) => {
         const p = elenco.criar(id);
+        if (id === 'buck') darInstrumento(p, { emPe: true });
         p.raiz.position.set(x, -0.9, R + 0.36 + z);
         p.raiz.scale.setScalar(tamanho);
-        p.tocar(PERSONAGENS[id].toca, { transicao: 0 });
+        p.tocar(gestoNaSelecao(id), { transicao: 0 });
         grupo.add(p.raiz);
         return p;
       };
@@ -230,7 +234,7 @@ export class Selecao {
   }
 
   soltar(): void {
-    for (const p of this.#opcoes[this.indice]!.gente) p.tocar(PERSONAGENS[p.id].toca, { transicao: 0 });
+    for (const p of this.#opcoes[this.indice]!.gente) p.tocar(gestoNaSelecao(p.id), { transicao: 0 });
   }
 
   /** `coberto` é o que tapa o canto de cima, se houver. */
