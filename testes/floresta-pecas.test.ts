@@ -1,3 +1,4 @@
+import { Mesh, Raycaster, Texture, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Andarilho } from '../src/fases/floresta/andar';
 import { Cacador, MIRA } from '../src/fases/floresta/cacador';
@@ -5,6 +6,8 @@ import { type Batida, CAIXA, Carrinho, type ComandosDoCarrinho } from '../src/fa
 import { CORTE, Escalada, TOPO, VOLTA, raioDaGigante } from '../src/fases/floresta/escalada';
 import { AVISO, Turma } from '../src/fases/floresta/lenhadores';
 import { BOCA, CACADOR, LONGE, MATA, Mapa, URSO, maisPerto } from '../src/fases/floresta/mapa';
+import type { Texturas } from '../src/fases/floresta/materiais';
+import { criarMina, foraDoTunel } from '../src/fases/floresta/mina';
 import { NO_CARRINHO, type PlanoDaMina, planoDaMina, seguirNaMina } from '../src/fases/floresta/planos';
 import { AVISO_DO_BOTE, ERGUER, Urso } from '../src/fases/floresta/urso';
 import { giroCurto } from '../src/motor/contas';
@@ -473,4 +476,58 @@ describe('escalada', () => {
       }
     }
   });
+});
+
+describe('encontro dos dois túneis da mina', () => {
+  const abrir = (semente: number) => {
+    const mapa = new Mapa(semente);
+    const { raiz } = criarMina(mapa, new Proxy({}, { get: () => new Texture() }) as Texturas);
+    raiz.updateMatrixWorld(true);
+    return { trilho: mapa.trilho, raiz };
+  };
+
+  it.each([1, 3, 6])('nenhum pedaço de parede de um sobra no meio do outro, na semente %i', semente => {
+    const { trilho, raiz } = abrir(semente);
+    let pior = 0;
+    for (const ramo of [1, -1] as const) {
+      const g = (raiz.getObjectByName(`galeria_${ramo}`) as Mesh).geometry;
+      const p = g.attributes['position']!;
+      const usados = new Set(g.index!.array);
+      const v = new Vector3();
+      let s = trilho.bifurca;
+      for (const i of usados) {
+        v.fromBufferAttribute(p, i);
+        // O ponto da linha mais perto, para saber se ele é do piso.
+        s = trilho.bifurca;
+        for (let k = trilho.bifurca; k <= trilho.junta; k += 1) if (trilho.em(k, ramo).posicao.distanceToSquared(v) < trilho.em(s, ramo).posicao.distanceToSquared(v)) s = k;
+        if (v.y - trilho.em(s, ramo).posicao.y < 0.5) continue;
+        pior = Math.min(pior, foraDoTunel(trilho, ramo === 1 ? -1 : 1, v, s));
+      }
+    }
+    expect(pior).toBeGreaterThan(-0.1);
+  }, 30_000);
+
+  it('por nenhuma fresta se vê o vazio atrás da pedra', () => {
+    const { trilho, raiz } = abrir(1);
+    const malhas = raiz.children.filter(o => o instanceof Mesh && o.material === (raiz.getObjectByName('galeria_1') as Mesh).material);
+    const raio = new Raycaster();
+    const furos: string[] = [];
+    for (const ramo of [1, -1] as const) {
+      // De onde a câmera olha as duas bocas, na ida e na volta.
+      for (const [s, vai] of [[trilho.bifurca + 5, 1], [trilho.junta - 5, -1]] as const) {
+        const [p, q] = [trilho.em(s, ramo).posicao, trilho.em(s + 8 * vai, ramo).posicao];
+        const olho = p.clone().setY(p.y + 1.7);
+        const frente = q.clone().setY(q.y + 1.9).sub(olho).normalize();
+        const lado = new Vector3(0, 1, 0).cross(frente).normalize();
+        const cima = frente.clone().cross(lado);
+        for (let x = -0.9; x <= 0.9; x += 0.045) {
+          for (let y = -0.42; y <= 0.3; y += 0.06) {
+            raio.set(olho, frente.clone().addScaledVector(lado, x).addScaledVector(cima, y).normalize());
+            if (!raio.intersectObjects(malhas, false).length) furos.push(`s ${s.toFixed(0)} ramo ${ramo} ${x.toFixed(2)}/${y.toFixed(2)}`);
+          }
+        }
+      }
+    }
+    expect(furos).toEqual([]);
+  }, 60_000);
 });
