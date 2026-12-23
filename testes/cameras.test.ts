@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Comandos } from '../src/motor/entrada';
+import { Personagem } from '../src/motor/personagem';
 import type { Fase } from '../src/motor/tipos';
 import { montarFase } from './taxa';
 
@@ -67,5 +68,38 @@ describe('câmera da mina da floresta num monitor de 240 Hz', () => {
     // Com o piloto, o carrinho anda no trilho deste segundo até o outro.
     // Cada troca de plano arranca ou freia num quadro só; a câmera aos pulos passaria de cem.
     expect(trancos(await andar('floresta', 30, 46, fase => fase.piloto()))).toBeLessThanOrEqual(30);
+  }, 60_000);
+});
+
+/** Os giros que a fase pede para um osso em volta de um eixo, um por quadro de 240 Hz, depois que ele começa a se mexer. */
+async function girosDoOsso(id: string, osso: string, comandos: (fase: Fase, passo: number) => Partial<Comandos>, segundos: number): Promise<number[]> {
+  const girar = vi.spyOn(Personagem.prototype, 'girarOsso');
+  let passo = 0;
+  const { laco, encerrar } = await montarFase(id, 3, fase => comandos(fase, passo++));
+  const pediu = () => girar.mock.calls.find(([nome]) => nome === osso)?.[2];
+  const giros: number[] = [];
+  for (let quadro = 0; quadro < 60 * 240 && giros.length < segundos * HZ; quadro++) {
+    girar.mockClear();
+    // Até lá basta um desenho por passo.
+    laco.quadro(1 / (giros.length ? HZ : 60));
+    const giro = pediu();
+    if (giro !== undefined) giros.push(giro);
+    else giros.length = 0;
+  }
+  encerrar();
+  girar.mockRestore();
+  return giros;
+}
+
+describe('corpo num monitor de 240 Hz', () => {
+  it.each([
+    // Largado no cabo, ele tomba e roda os braços.
+    ['ponte', 'braco_E', (fase: Fase, passo: number) => (passo < 200 ? fase.piloto() : { x: 0.4 }), 0.5],
+    ['estudio', 'coluna', (fase: Fase) => fase.piloto(), 0.9],
+  ] as const)('na fase %s, %s gira em todo quadro', async (id, osso, comandos, segundos) => {
+    const giros = await girosDoOsso(id, osso, comandos, segundos);
+    expect(giros.length).toBe(segundos * HZ);
+    const parados = giros.filter((g, i) => i > 0 && g === giros[i - 1]).length;
+    expect(parados).toBeLessThan(giros.length * 0.05);
   }, 60_000);
 });

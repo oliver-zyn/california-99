@@ -1,7 +1,7 @@
 import { type BufferAttribute, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CameraJogo } from '../src/motor/camera';
-import { giroCurto, Mola } from '../src/motor/contas';
+import { aproximar, Deslize, giroCurto, Mola } from '../src/motor/contas';
 import { texturaDeNuvens } from '../src/motor/efeitos/ceu';
 import { Discos } from '../src/motor/efeitos/particulas';
 import { semZonaMorta } from '../src/motor/entrada';
@@ -167,6 +167,22 @@ describe('contas', () => {
   it('gira pelo lado mais curto', () => {
     expect(giroCurto(3, -3)).toBeCloseTo(2 * Math.PI - 6);
     expect(giroCurto(0, 7)).toBeCloseTo(7 - 2 * Math.PI);
+  });
+
+  it('o deslize sai devagar, chega no tempo de aproximar e não muda com a taxa de quadros', () => {
+    const chegar = (hz: number, segundos: number) => {
+      const d = new Deslize(0);
+      for (let i = 0; i < hz * segundos; i++) d.passo(1, 4, 1 / hz);
+      return d.valor;
+    };
+    expect(chegar(240, 1 / 240)).toBeLessThan(aproximar(0, 1, 4, 1 / 240) / 20);
+    for (const t of [0.25, 0.5, 1]) {
+      expect(Math.abs(chegar(240, t) - aproximar(0, 1, 4, t))).toBeLessThan(0.08);
+      expect(chegar(60, t)).toBeCloseTo(chegar(240, t), 9);
+    }
+    const volta = new Deslize(3);
+    for (let i = 0; i < 240; i++) volta.girar(-3, 6, PASSO);
+    expect(volta.valor).toBeCloseTo(2 * Math.PI - 3, 5);
   });
 
   it('a mola assenta no alvo', () => {

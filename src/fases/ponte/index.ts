@@ -1,5 +1,5 @@
 import { Fog, type Mesh, type Object3D, PointLight, Quaternion, Vector3 } from 'three';
-import { TAU, aproximar, degrau, giroCurto, limitar } from '../../motor/contas';
+import { TAU, aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
@@ -111,7 +111,7 @@ export default function ponte(ctx: Contexto): Fase {
   const teto = { s: 0, vs: 0 };
   const normalVista = new Vector3(0, 1, 0);
   // `pes` é o ponto sem a cambalhota: é ele que a câmera segue.
-  const antes = { posicao: new Vector3(), giro: new Quaternion(), pes: new Vector3() };
+  const antes = { posicao: new Vector3(), giro: new Quaternion(), pes: new Vector3(), a: 0 };
   const agora = { posicao: new Vector3(), giro: new Quaternion(), pes: new Vector3() };
   const visto = new Vector3();
   const q = new Quaternion();
@@ -261,6 +261,7 @@ export default function ponte(ctx: Contexto): Fase {
     antes.posicao.copy(agora.posicao);
     antes.giro.copy(agora.giro);
     antes.pes.copy(agora.pes);
+    antes.a = a;
   }
 
   function posar(dt: number): void {
@@ -782,9 +783,9 @@ export default function ponte(ctx: Contexto): Fase {
       visto.lerpVectors(antes.pes, agora.pes, alfa);
       personagem.atualizar(dt);
       // Perto de cair, os braços rodam para achar o equilíbrio.
-      const aperto = momento === 'cabo' && !prancha.noAr ? degrau(0.2, LIMITE, Math.abs(a)) : 0;
+      const aperto = momento === 'cabo' && !prancha.noAr ? degrau(0.2, LIMITE, Math.abs(misturar(antes.a, a, alfa))) : 0;
       if (aperto > 0) {
-        const t = tempo * 13;
+        const t = noDesenho(tempo, alfa) * 13;
         personagem.girarOsso('braco_E', FRENTE, aperto * (0.5 + 0.7 * Math.sin(t)));
         personagem.girarOsso('braco_E', ESQUERDA, aperto * 0.8 * Math.cos(t));
         personagem.girarOsso('braco_D', FRENTE, -aperto * (0.5 + 0.7 * Math.sin(t + 1.9)));
