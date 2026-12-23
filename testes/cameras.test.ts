@@ -51,6 +51,13 @@ describe('câmera de abertura num monitor de 240 Hz', () => {
   }, 60_000);
 });
 
+it('a câmera da abertura da floresta emenda os trechos e entra na trilha sem saltar', async () => {
+  // Parado: só ela anda, e até a trilha começar.
+  const passos = await andar('floresta', 0.1, 4.2);
+  const saltos = passos.map((d, i) => d - Math.max(passos[i - 1] ?? d, passos[i + 1] ?? d));
+  expect(Math.max(...saltos)).toBeLessThan(0.01);
+}, 60_000);
+
 describe('câmera da queda das flores num monitor de 240 Hz', () => {
   it('anda sem tranco com o jogador desviando, freando e mergulhando', async () => {
     let passo = 0;

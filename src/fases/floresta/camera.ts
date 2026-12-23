@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
-import { aproximar, giroCurto, limitar } from '../../motor/contas';
+import { aproximar, Deslize, limitar } from '../../motor/contas';
 
 export interface Vista {
   /** Ângulo em volta do alvo, a partir das costas. */
@@ -21,7 +21,8 @@ export type Livre = (de: Vector3, ate: Vector3) => number;
 export class Perseguidora {
   readonly posicao = new Vector3();
   readonly vista: Vista = { volta: 0, distancia: 4, altura: 1.9, mira: 1.1, desvio: 0.4, campo: 54 };
-  rumo = 0;
+  readonly #indo = Object.fromEntries(Object.entries(this.vista).map(([k, v]) => [k, new Deslize(v)])) as Record<keyof Vista, Deslize>;
+  readonly #rumo = new Deslize();
   #rolagem = 0;
   #perto = 1;
   #y = 0;
@@ -31,14 +32,18 @@ export class Perseguidora {
   readonly #olhar = new Vector3();
   readonly #peito = new Vector3();
 
+  get rumo(): number {
+    return this.#rumo.valor;
+  }
+
   cortar(alvo: Vector3, rumo: number, vista?: Vista): void {
-    this.rumo = rumo;
+    this.#rumo.parar(rumo);
     this.#rolagem = 0;
     this.#perto = 1;
     this.#y = alvo.y;
     this.#antes = null;
     this.#resto = 0;
-    if (vista) Object.assign(this.vista, vista);
+    if (vista) for (const k of Object.keys(this.#indo) as (keyof Vista)[]) this.#indo[k].parar(this.vista[k] = vista[k]);
   }
 
   /** `base`: de onde conta a altura da câmera, quando não é dos pés do alvo. */
@@ -53,8 +58,8 @@ export class Perseguidora {
     dt: number,
   ): void {
     const v = this.vista;
-    for (const k of Object.keys(v) as (keyof Vista)[]) v[k] = aproximar(v[k], vista[k], taxa, dt);
-    this.rumo += giroCurto(this.rumo, rumo) * (1 - Math.exp(-taxaDoRumo * dt));
+    for (const k of Object.keys(v) as (keyof Vista)[]) v[k] = this.#indo[k].passo(vista[k], taxa, dt);
+    this.#rumo.girar(rumo, taxaDoRumo, dt);
     this.#rolagem = aproximar(this.#rolagem, rolagem, 6, dt);
     // Lombada pequena não sacode a imagem.
     this.#y = taxaDaAltura === Infinity ? alvo.y : aproximar(this.#y, alvo.y, taxaDaAltura, dt);
