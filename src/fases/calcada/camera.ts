@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
-import { aproximar, Deslize, giroCurto, limitar } from '../../motor/contas';
+import { aproximar, Deslize, limitar } from '../../motor/contas';
+import { BORDA, manterMirado, manterRumo, meioQuadro } from '../../motor/enquadrar';
 import type { Olhar } from '../../motor/olhar';
 import type { Mundo } from './mundo';
 
@@ -26,11 +27,8 @@ const PONTO = 0.2;
 const PONTOS = 32;
 /** Vão entre a câmera e a peça contornada. */
 const VAO = 0.2;
-/** Quanto do meio quadro em 4:3 ele pode andar para o lado. A câmera contorna até `FOLGADO` e nunca o deixa passar de `BORDA`. */
+/** Contornando uma peça ela o deixa andar até aqui no quadro, e nunca passar de `BORDA`. */
 const FOLGADO = 0.68;
-const BORDA = 0.85;
-/** Metros de lado por metro de distância até a borda do quadro em 4:3. */
-const meioQuadro = (campo: number) => Math.tan((campo * Math.PI) / 360) * (4 / 3);
 /** Peça até esta altura a câmera olha por cima. */
 const BAIXA = 2.05;
 const ADIANTE = 0.6;
@@ -111,7 +109,8 @@ export class AtrasDoOmbro {
     if (girada && livre < this.#livre && mundo.dentro(this.#ponto.lerpVectors(this.#peito, this.#olho, this.#livre), 0.1)) this.#livre = livre;
     this.#ponto.copy(this.#olho);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
-    this.#manterRumo(this.#ponto);
+    // Chegar perto do peito leva a câmera também de lado.
+    manterRumo(this.#olho, this.#mira, this.#ponto);
     // Colada nele, por cima da cabeça: atrás das costas não se veria a rua.
     if (daCosta) this.#olho.y += 0.6 * limitar((0.5 - this.#livre) / 0.3, 0, 1);
     // Desvia na hora em que a quina pede e volta devagar.
@@ -123,7 +122,7 @@ export class AtrasDoOmbro {
     this.#olho.x += desvia;
     this.#mira.x += desvia;
     if (daCosta) this.#manterNoQuadro(alvo, p.campo);
-    if (girada) this.#manterMirado(alvo, p.campo);
+    if (girada) manterMirado(this.#olho, this.#mira, alvo, p.campo);
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
   }
 
@@ -179,23 +178,6 @@ export class AtrasDoOmbro {
     mira.x += anda;
   }
 
-  /** Girada e bem perto, um salto ou uma quina o tirariam do quadro: ela vira só o que falta. */
-  #manterMirado(alvo: Vector3, campo: number): void {
-    const [olho, mira] = [this.#olho, this.#mira];
-    const [mx, mz, ax, az] = [mira.x - olho.x, mira.z - olho.z, alvo.x - olho.x, alvo.z - olho.z];
-    const longe = Math.hypot(mx, mz);
-    const lado = Math.atan(meioQuadro(campo) * BORDA);
-    const falta = giroCurto(Math.atan2(mx, mz), Math.atan2(ax, az));
-    const rumo = Math.atan2(mx, mz) + falta - limitar(falta, -lado, lado);
-    mira.x = olho.x + Math.sin(rumo) * longe;
-    mira.z = olho.z + Math.cos(rumo) * longe;
-    const inclina = Math.atan2(mira.y - olho.y, longe);
-    const ate = Math.atan2(alvo.y + 1.2 - olho.y, Math.hypot(ax, az));
-    const cabe = (campo * Math.PI * 0.6) / 360;
-    const quer = limitar(inclina, ate - cabe, ate + cabe);
-    if (quer !== inclina) mira.y = olho.y + Math.tan(quer) * longe;
-  }
-
   /** O que não deu para contornar e é baixo, ela olha por cima. `x` é onde a câmera vai ficar. */
   #subir(alvo: Vector3, x: number, mundo: Mundo, dt: number): void {
     const olho = this.#olho;
@@ -212,16 +194,6 @@ export class AtrasDoOmbro {
     const sobe = this.#sobe.passo(topo ? 1 : 0, topo ? 8 : 2, dt);
     olho.y += Math.max(0, this.#topo + 0.3 - olho.y) * sobe;
     this.#peito.y += 0.4 * sobe;
-  }
-
-  /** Chegar perto do peito leva a câmera também de lado: a mira vai junto, senão ela viraria. */
-  #manterRumo(antes: Vector3): void {
-    const [x, z] = [this.#mira.x - antes.x, this.#mira.z - antes.z];
-    const comprimento = Math.hypot(x, z) || 1;
-    const [lx, lz] = [-z / comprimento, x / comprimento];
-    const lado = (this.#olho.x - antes.x) * lx + (this.#olho.z - antes.z) * lz;
-    this.#mira.x += lx * lado;
-    this.#mira.z += lz * lado;
   }
 
   /** De 0 a 1, quanto do giro deixa a câmera longe do peito dele, já contando com o próximo meio metro da corrida. */
