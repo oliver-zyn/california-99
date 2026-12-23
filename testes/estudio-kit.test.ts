@@ -44,6 +44,21 @@ describe('peças do estúdio', () => {
     expect(soltos).toEqual([]);
   });
 
+  it('pelo tijolo do arco do ateliê não se vê a noite', () => {
+    const arco = pecaDoGlb(KIT, 'arco_do_atelie');
+    arco.updateMatrixWorld(true);
+    const raio = new Raycaster();
+    const furos: string[] = [];
+    for (let x = -2.95; x <= 2.95; x += 0.05) {
+      for (let y = 4.5; y < 9; y += 0.05) {
+        if (Math.hypot(x, y - 4.4) < 2.2) continue;
+        raio.set(new Vector3(x, y, -5), new Vector3(0, 0, 1));
+        if (!raio.intersectObject(arco).length) furos.push(`x ${x.toFixed(2)} y ${y.toFixed(2)}`);
+      }
+    }
+    expect(furos).toEqual([]);
+  });
+
   it('os cabos no chão fazem curva, sem trecho reto que apareça', () => {
     const cabos = pecaDoGlb(KIT, 'cabos').children.find(m => m.name === 'cabos_liso') as Mesh;
     const p = cabos.geometry.attributes['position']!;

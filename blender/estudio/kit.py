@@ -852,7 +852,8 @@ def atelie():
     larg, r, base = 3.0, 2.15, 4.4
     for s in (1, -1):
         o.torno([(.52, 0), (.52, .24), (.40, .32), (.44, .42), (.36, .50), (.34, 3.7), (.40, 3.76), (.36, 3.86), (.52, 4.15), (.56, 4.18), (.56, 4.4)], (s * larg, 0, 0), "#7c7884", "pedra", n=16, uv=lambda i, j: (j / 16 * .8, i * .16))
-    a = np.linspace(0, np.pi, 19)
+    # Com um ponto em cada quina: sem ele a face corta o canto e o céu aparece no furo.
+    a = np.sort(np.append(np.linspace(0, np.pi, 19), (np.pi / 4, 3 * np.pi / 4)))
     for t0, t1 in zip(a, a[1:]):  # face do arco até o alto
         p0, p1 = (r * np.cos(t0), base + r * np.sin(t0)), (r * np.cos(t1), base + r * np.sin(t1))
         f0, f1 = (larg * np.cos(t0) / max(abs(np.cos(t0)), abs(np.sin(t0))), 0), (larg * np.cos(t1) / max(abs(np.cos(t1)), abs(np.sin(t1))), 0)
