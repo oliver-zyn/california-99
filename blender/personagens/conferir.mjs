@@ -793,23 +793,43 @@ test('na seleção, os quatro juntos não encostam um no outro', () => {
   const lugares = [.../const JUNTOS.*= \[(.*)\];/.exec(selecao)[1].matchAll(/\[(-?[\d.]+), (-?[\d.]+), '(\w+)'\]/g)]
   assert.equal(lugares.length, 4)
   const tamanho = Number(/por\(id, x, z, ([\d.]+)\)/.exec(selecao)[1])
-  const gesto = { ray: 'cantar', dutch: 'tocar_baixo', milo: 'tocar_guitarra', buck: 'girar_baquetas' }
+  const noMenu = /gestoNaSelecao = .*? === 'buck' \? '(\w+)'/.exec(selecao)[1]
+  const gesto = { ray: 'cantar', dutch: 'tocar_baixo', milo: 'tocar_guitarra', buck: noMenu }
+  assert.match(selecao, /id === 'buck'\) darInstrumento\(p, \{ emPe: true \}\)/, 'BUCK sem as baquetas, ou com a bateria')
+  const cubo = readFileSync(new URL('../../src/motor/painel/cubo.ts', import.meta.url), 'utf8')
+  const [ponto, rumo] = /const VAO = \{ ponto: \[(.*?)\], rumo: \[(.*?)\]/.exec(cubo).slice(1).map((x) => x.split(',').map(Number))
+  const repouso = elenco.buck.mundo()
+  const baquetas = (m) => ['D', 'E'].flatMap((l) => {
+    const s = l === 'D' ? 1 : -1
+    const o = m(`mao_${l}`)
+    const r = rumo.map((x, k) => (x * (k ? 1 : s)) / Math.hypot(...rumo))
+    const punho = [3, 7, 11].map((k, i) => repouso(`encaixe_mao_${l}`)[k] - repouso(`mao_${l}`)[k] + ponto[i] * (i ? 1 : s))
+    // O cabo de 40 cm, com o meio 12,5 cm à frente do punho.
+    return Array.from({ length: 81 }, (_, q) => {
+      const a = punho.map((x, k) => x + r[k] * (q * 0.005 - 0.075))
+      return [0, 1, 2].map((k) => o[k * 4] * a[0] + o[k * 4 + 1] * a[1] + o[k * 4 + 2] * a[2] + o[k * 4 + 3])
+    })
+  })
   const CASA = 0.02
   const casa = (p, a = 0, b = 0, c = 0) => `${Math.floor(p[0] / CASA) + a},${Math.floor(p[1] / CASA) + b},${Math.floor(p[2] / CASA) + c}`
   const corpos = lugares.map(([, x, z, nome]) => {
     const pele = pecas[nome].find((p) => p.nome === 'pele')
     return { nome, em: (t) => {
-      const v = posar(pele, animacoes.mundo(clipes[gesto[nome]], t))
-      return Array.from({ length: v.length / 3 }, (_, i) => [v[i * 3] * tamanho + Number(x), v[i * 3 + 1] * tamanho, v[i * 3 + 2] * tamanho + Number(z)])
+      const m = animacoes.mundo(clipes[gesto[nome]], t)
+      const v = posar(pele, m)
+      const pontos = Array.from({ length: v.length / 3 }, (_, i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]])
+      if (nome === 'buck') pontos.push(...baquetas(m))
+      return pontos.map((p) => [p[0] * tamanho + Number(x), p[1] * tamanho, p[2] * tamanho + Number(z)])
     } }
   })
-  for (let t = 0; t < 2.5; t += 0.1) {
+  for (let q = 0; q < 75; q++) {
+    const t = q / 30
     const agora = corpos.map((c) => c.em(t))
     for (let i = 0; i < 3; i++) {
       const cheias = new Set(agora[i].map((p) => casa(p)))
       const toque = agora[i + 1].find((p) => [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => [-1, 0, 1].some((c) => cheias.has(casa(p, a, b, c))
         && agora[i].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.01)))))
-      assert.ok(!toque, `${corpos[i].nome} encosta em ${corpos[i + 1].nome} aos ${t.toFixed(1)} s`)
+      assert.ok(!toque, `${corpos[i].nome} encosta em ${corpos[i + 1].nome} aos ${t.toFixed(2)} s`)
     }
   }
 })

@@ -28,7 +28,7 @@ const GENTE: IdPersonagem[] = ['ray', 'buck', 'dutch', 'milo'];
 export const ORDEM: readonly Escolha[] = ['elenco', ...GENTE];
 const FACES = 4;
 /** Os quatro juntos: lado, frente e quem é. RAY na frente, como na abertura do clipe. */
-const JUNTOS: [number, number, IdPersonagem][] = [[-0.93, 0, 'dutch'], [-0.3, 0.34, 'ray'], [0.3, 0.04, 'buck'], [0.94, -0.16, 'milo']];
+const JUNTOS: [number, number, IdPersonagem][] = [[-0.93, 0.08, 'dutch'], [-0.3, 0.48, 'ray'], [0.3, 0, 'buck'], [0.94, -0.18, 'milo']];
 const L = 3.05;
 const A = 2.39;
 /** Distância do eixo até a face da frente. */
