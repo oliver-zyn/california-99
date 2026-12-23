@@ -23,6 +23,27 @@ describe('peças do estúdio', () => {
     expect(furos).toEqual([]);
   });
 
+  it('as pedras do arco da grade são coladas: nenhum lado de pedra fica solto diante da parede', () => {
+    const arco = pecaDoGlb(KIT, 'arco_da_grade').children.find(m => m.name.endsWith('pedra')) as Mesh;
+    const p = arco.geometry.attributes['position']!;
+    const i = arco.geometry.index!;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    const soltos: string[] = [];
+    for (let k = 0; k < i.count; k += 3) {
+      [a, b, c].forEach((v, n) => v.fromBufferAttribute(p, i.getX(k + n)));
+      const meio = a.clone().add(b).add(c).divideScalar(3);
+      const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      // Fora da parede (0,6 m), só valem a frente das pedras e o contorno, de dentro e de fora do vão.
+      if (Math.max(...[a, b, c].map(v => Math.abs(v.x))) < 0.62 || Math.abs(normal.x) > 0.5) continue;
+      // A pedra do topo fecha o arco e aparece inteira.
+      if (meio.y > 5.2 && Math.abs(meio.z) < 0.45) continue;
+      const paraOVao = new Vector3(0, Math.max(2.4, Math.min(meio.y, 2.9)) - meio.y, -meio.z);
+      if (meio.y < 2.9) paraOVao.y = 0;
+      if (Math.abs(normal.dot(paraOVao.normalize())) < 0.7) soltos.push(`y ${meio.y.toFixed(2)} z ${meio.z.toFixed(2)}`);
+    }
+    expect(soltos).toEqual([]);
+  });
+
   it('os cabos no chão fazem curva, sem trecho reto que apareça', () => {
     const cabos = pecaDoGlb(KIT, 'cabos').children.find(m => m.name === 'cabos_liso') as Mesh;
     const p = cabos.geometry.attributes['position']!;
