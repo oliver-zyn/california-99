@@ -74,12 +74,12 @@ describe('calçada: carros', () => {
     for (const lado of [-1, 1]) {
       const eixo = noChao.filter(z => Math.sign(z) === lado);
       const z = (Math.min(...eixo) + Math.max(...eixo)) / 2;
-      for (let a = 0; a < 24; a++) {
-        const p: V3 = [1.5, 0.335 + 0.32 * Math.sin(a * Math.PI / 12), z + 0.32 * Math.cos(a * Math.PI / 12)];
-        for (const parte of ['pintura', 'metal']) {
-          const { v: casca, triangulos } = malha(`${nome}_${parte}`);
+      for (const parte of ['pintura', 'metal']) {
+        const { v: casca, triangulos } = malha(`${nome}_${parte}`);
+        for (const x of [-1.5, 1.5]) for (const r of [0, 0.18, 0.32]) for (let a = 0; a < (r ? 24 : 1); a++) {
+          const p: V3 = [x, 0.335 + r * Math.sin(a * Math.PI / 12), z + r * Math.cos(a * Math.PI / 12)];
           // Até a face de fora do pneu.
-          if (encontra(casca, triangulos, p, [-1, 0, 0], 0.72)) cobertos.push(`${parte} ${lado} ${a * 15}`);
+          if (encontra(casca, triangulos, p, [-Math.sign(x), 0, 0], 0.72)) cobertos.push(`${parte} ${lado} ${x} ${r} ${a * 15}`);
         }
       }
     }
