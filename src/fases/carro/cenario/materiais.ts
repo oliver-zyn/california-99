@@ -1,6 +1,6 @@
 import { DoubleSide, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, type Texture } from 'three';
 import {
-  pintarAsfalto, pintarCalcada, pintarConcreto, pintarListras, pintarLoja, pintarMato, pintarPedra, pintarRocha, pintarSacada, pintarTijolo, pintarTorre,
+  pintarAsfalto, pintarCalcada, pintarConcreto, pintarGrade, pintarListras, pintarLoja, pintarMato, pintarPedra, pintarRocha, pintarSacada, pintarTijolo, pintarTorre,
 } from './tintas';
 
 /** Risca as faixas no próprio asfalto: a linha não treme de longe e gasta junto com o piso. */
@@ -76,6 +76,8 @@ export function criarMateriais() {
   const asfalto = pintarAsfalto();
   const embalo = { value: 0 };
   const pintado = (map: Texture) => new MeshLambertMaterial({ map, vertexColors: true });
+  /** Torre da cidade do fim: o céu claro ilumina também o lado da sombra. */
+  const naBruma = (map: Texture) => new MeshLambertMaterial({ map, vertexColors: true, emissiveMap: map, emissive: '#6d749e' });
   return {
     embalo,
     ponte: criarAsfalto(asfalto, 'ponte', '#86848a', embalo),
@@ -99,6 +101,10 @@ export function criarMateriais() {
     aceso: new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }),
     /** Prédio visto de longe: um tom só, sem luz nem sombra, com as janelas quase apagadas. */
     silhueta: new MeshBasicMaterial({ map: pintarTorre('#ffffff', '#f4f6ff', '#dfe4ff'), vertexColors: true }),
+    fachadaClara: naBruma(pintarGrade('#c9cbe0', '#7686bc', '#38447a')),
+    fachadaDeObra: naBruma(pintarGrade('#c07a5c', '#8088b4', '#3a3a5e', { vidros: [0.14, 0.86, 0.14, 0.82], laje: 1.2 })),
+    fachadaDeVidro: naBruma(pintarGrade('#b4c4ee', '#9cb8f4', '#4c68b4', { vidros: [0.06, 0.94, 0.3, 0.96], laje: 1 })),
+    fachadaRedonda: naBruma(pintarGrade('#e8e8f2', '#7c86ac', '#39406a', { vidros: [0.18, 0.82, 0.3, 0.86], laje: 1.05 })),
     ponteAcima: aoLonge(new MeshPhongMaterial({ vertexColors: true, specular: '#5a4c58', shininess: 40 })),
   };
 }

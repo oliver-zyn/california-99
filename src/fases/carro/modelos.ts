@@ -53,12 +53,28 @@ export interface Lataria {
   cores: MeshPhongMaterial;
 }
 
-export function materiaisDoCarro(reflexo: Texture, mapa: Texture | null): Lataria {
+/** `claro`: o mínimo de luz que a peça recebe. Na sombra dos prédios o carro continua legível, e no sol nada muda. */
+export function materiaisDoCarro(reflexo: Texture, mapa: Texture | null, claro = { value: 0 }): Lataria {
+  const naSombra = (m: MeshPhongMaterial) => {
+    m.onBeforeCompile = shader => {
+      shader.uniforms['claro'] = claro;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float claro;')
+        // Mais forte no que olha para cima e para a lente, como a luz do céu aberto no fim da rua.
+        .replace('#include <opaque_fragment>', `{
+          vec3 cima = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          outgoingLight = max(outgoingLight, diffuseColor.rgb * claro * (0.45 + 0.35 * max(normal.z, 0.0) + 0.4 * max(dot(normal, cima), 0.0)));
+        }
+        #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'carro-na-sombra';
+    return m;
+  };
   return {
-    pintura: new MeshPhongMaterial({ map: mapa, color: mapa ? '#ffffff' : '#0a0b60', specular: '#7c84c0', shininess: 120, envMap: reflexo, combine: MixOperation, reflectivity: 0.07 }),
-    cromo: new MeshPhongMaterial({ vertexColors: true, specular: '#ffffff', shininess: 120, envMap: reflexo, combine: MixOperation, reflectivity: 0.42, emissive: '#1c1e26' }),
+    pintura: naSombra(new MeshPhongMaterial({ map: mapa, color: mapa ? '#ffffff' : '#0a0b60', specular: '#7c84c0', shininess: 120, envMap: reflexo, combine: MixOperation, reflectivity: 0.07 })),
+    cromo: naSombra(new MeshPhongMaterial({ vertexColors: true, specular: '#ffffff', shininess: 120, envMap: reflexo, combine: MixOperation, reflectivity: 0.42, emissive: '#1c1e26' })),
     vidro: new MeshPhongMaterial({ color: '#8fa0d8', specular: '#ffffff', shininess: 160, envMap: reflexo, combine: MultiplyOperation, reflectivity: 0.4, transparent: true, opacity: 0.17, side: DoubleSide, depthWrite: false }),
-    cores: new MeshPhongMaterial({ vertexColors: true, specular: '#5a5c68', shininess: 45 }),
+    cores: naSombra(new MeshPhongMaterial({ vertexColors: true, specular: '#5a5c68', shininess: 45 })),
   };
 }
 

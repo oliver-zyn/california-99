@@ -259,12 +259,13 @@ def por_dentro(c, cos, folga):
     return lambda v: .004 + (folga - .004) * rampa(v[:, 1], cos, cos + .07)
 
 
-def solta_no_corpo(c, nome, campo, barra, folga, pintar, abre=.012, res=512, **k):
-    """Camisa por fora da calça: a casca até a cintura e, dali para baixo, um pano que cai por cima das duas pernas."""
+def solta_no_corpo(c, calca, nome, campo, barra, folga, pintar, abre=.012, res=512, **k):
+    """Camisa por fora da calça: a casca até a cintura e, dali para baixo, um pano que cai por cima da `calca`
+    e dobra junto com ela: com pesos próprios, a coxa que sobe furaria a camisa."""
     emenda = quadril_de(c) + .075
     cima = casca(c, nome, np.minimum(campo, c.v[:, 1] - emenda + .02), folga, pintar, res=res, bainha=.004, **k)
     marca, dobra = k.get("marca", CIMA), k.get("dobra", .006)
-    baixo = saia(c, emenda + .012, barra, None, pintar, folga=.0015, marca=marca, sobre=m.arvore(cima.v, cima.faces), abre=abre, linhas=6, presa=.55, dobra=dobra)
+    baixo = saia(c, emenda + .012, barra, None, pintar, folga=.0015, marca=marca, sobre=m.arvore(cima.v, cima.faces), abre=abre, linhas=8, dobra=dobra, calca=calca)
     return [cima, baixo]
 
 
@@ -273,13 +274,15 @@ def quadril_de(c):
 
 
 def saia(c, cintura, barra, raio, pintar, folga=.012, marca=BAIXO, res=(512, 256), pregas=0, n=36, linhas=9, presa=.35, dura=False,
-         sobre=None, abre=0, dobra=0):
+         sobre=None, abre=0, dobra=0, calca=None):
     """Pano em volta das duas pernas, da cintura à barra. `raio`: (largura, fundo) na barra; sem ele, o pano só cai.
-    `sobre`: malha em que a primeira linha se apoia (a camisa que ele continua)."""
+    `sobre`: malha em que a primeira linha se apoia (a camisa que ele continua). `calca`: peça
+    que o pano cobre e acompanha."""
     ang = np.arange(n) * 2 * np.pi / n
     zc = c.jt["l-upper-leg"][2]
     roda = np.array([(i, (i + s) % n) for i in range(n) for s in (1, -1)])
     ys = cintura - (cintura - barra) * np.linspace(0, 1, linhas)
+    perna = m.arvore(calca.v, calca.faces) if calca is not None else None
     v, ant = [], None
     for k, y in enumerate(ys):
         t = k / (linhas - 1)
@@ -288,6 +291,9 @@ def saia(c, cintura, barra, raio, pintar, folga=.012, marca=BAIXO, res=(512, 256
             r = np.maximum([ro._raio(sobre, (0, y, zc), a, .29) for a in ang], r) + folga
         else:
             r = m.suavizar(r, roda, 3) + (.012 if sobre is not None else folga)
+        if calca is not None:
+            por_baixo = np.array([ro._raio(perna, (0, y, zc), a, .29) for a in ang])
+            r = np.maximum(r, m.suavizar(np.maximum(por_baixo, por_baixo[roda[:, 1]].reshape(n, 2).max(1)), roda, 1) + .010)
         if raio:
             cone = np.hypot(raio[0] * np.sin(ang), raio[1] * np.cos(ang))
             r = np.maximum(r, cone * rampa(t, -.25, 1.05) if dura else cone * (.45 + .55 * t))
@@ -308,6 +314,10 @@ def saia(c, cintura, barra, raio, pintar, folga=.012, marca=BAIXO, res=(512, 256
     w[:, INDICE["coxa_E"]] = desce * (1 - presa) * esq
     w[:, INDICE["coxa_D"]] = desce * (1 - presa) * (1 - esq)
     alto = rampa(v[:, 1], cintura - .07, cintura - .02)[:, None]
+    if calca is not None:
+        w = m.suavizar(m.transferir(v, perna, calca.v, calca.faces, calca.w), m.vizinhos(len(v), f), 2)
+        topo = calca.v[:, 1].max()
+        alto = rampa(v[:, 1], topo - .04, topo - .01)[:, None]
     w = w * (1 - alto) + ro._pesos_cos(c, v, f) * alto
     p = Peca("saia", v, f, uv, m.limitar(w), aspereza=.8, dupla=True)
     p.n = m.normais(v, f)

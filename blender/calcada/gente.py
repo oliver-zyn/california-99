@@ -212,9 +212,10 @@ def turista():
     faixa = pc.cano([pc.no_corpo(c, s * .085, c.jt["l-shoulder"][1] + .04 - k * .11, folga=.035) * [1 - k * .28, 1, 1] for s, k in ((1, 0), (1, 1), (1, 2), (-1, 2), (-1, 1), (-1, 0))], .005, 5)
     y = c.jt["l-shoulder"][1] - .21
     maq = pc.no_corpo(c, 0, y, folga=.05)
+    pano = pc.calca(c, q + .06, .44, lambda y: np.interp(y, [.4, .85], [.112, .112]), .020, dobra=.010)
     return [pc.pele(c, pc.mostra(c, .72, perna=.47), pc.rosto("#d99a7a", "#5a4632", .08, .2, "#5a4632")), pc.olhos(c, "#4d6a7a"),
-            pc.solta_no_corpo(c, "camisa", pc.tronco(c, .82, 0, .02, (.07, .05)), q - .10, .022, florida, dobra=.012, liso=14, abre=.02),
-            pc.calca(c, q + .06, .44, lambda y: np.interp(y, [.4, .85], [.112, .112]), .020, dobra=.010),
+            pc.solta_no_corpo(c, pano, "camisa", pc.tronco(c, .82, 0, .02, (.07, .05)), q - .10, .022, florida, dobra=.012, liso=14, abre=.02),
+            pano,
             pc.calcados(c, "#e9e6dc", faixa="#8f979f"), pc.cabelo(c, "careca"),
             pc.solta("alca", [faixa], pc.pesos_da_pele(c), "#1a1a1e"),
             pc.solta("maquina", [pc.bloco(maq, (.055, .036, .024)), pc.torno([(.022, 0), (.026, .004), (.026, .034), (.019, .036), (.017, .026)], 14, maq + [0, 0, .022], giro=rx(90))],
@@ -232,9 +233,10 @@ def rapaz():
         faixa = rampa(np.abs(y), .030, .027)
         img = misturar(img, [1, 1, 1], faixa * frente * (np.abs(x) < .15) * .9)
         return misturar(img, [.12, .12, .14], rampa(np.abs(np.abs(y) - .036), .004, .002) * .7)
+    pano = pc.calca(c, q + .06, .036, lambda y: np.interp(y, [.03, .5, .85], [.096, .088, .096]), .014, dobra=.012)
     return [pc.pele(c, pc.mostra(c, .55), pc.rosto("#bf8a66", "#2b1d14", .12, .3)), pc.olhos(c, "#4a3322"),
-            pc.solta_no_corpo(c, "camiseta", pc.tronco(c, .66, 0, .015), q - .075, .017, estampa, dobra=.010),
-            pc.calca(c, q + .06, .036, lambda y: np.interp(y, [.03, .5, .85], [.096, .088, .096]), .014, dobra=.012),
+            pc.solta_no_corpo(c, pano, "camiseta", pc.tronco(c, .66, 0, .015), q - .075, .017, estampa, dobra=.010),
+            pano,
             pc.calcados(c, "#c8c4ba", faixa="#a3282c"), pc.cabelo(c, "topete")]
 
 
@@ -253,9 +255,10 @@ def skatista():
     r = [np.interp(-y, -(k := co._perfil(c, a))[:, 1], k[:, 0]) + .012 for a in (0, 90, 180)]
     zc = c.centro[2] + (r[0] - r[2]) / 2
     gorro = pc.torno([(.97, -.016), (1.03, -.018), (1.05, .0), (1.04, .028), (1.0, .030), (.99, .06), (.88, .098), (.55, .122), (.02, .130)], 24, (0, y, zc), (r[1], (r[0] + r[2]) / 2))
+    pano = pc.calca(c, q + .03, .38, lambda y: np.interp(y, [.35, .85], [.128, .118]), .024, dobra=.014, queda=.05)
     return [pc.pele(c, pc.mostra(c, 1.80, perna=.42), pc.rosto("#d2a07e", "#5b3a20", .1, .2)), pc.olhos(c, "#5b7f8c"),
-            pc.solta_no_corpo(c, "moletom", pc.tronco(c, 1.9, 0, -.005), q - .06, .027, moletom, dobra=.016, liso=16, abre=-.01),
-            pc.calca(c, q + .03, .38, lambda y: np.interp(y, [.35, .85], [.128, .118]), .024, dobra=.014, queda=.05),
+            pc.solta_no_corpo(c, pano, "moletom", pc.tronco(c, 1.9, 0, -.005), q - .06, .027, moletom, dobra=.016, liso=16, abre=-.01),
+            pano,
             pc.calcados(c, "#23242a", faixa="#e8e4da"), pc.solta("gorro", [gorro], "cabeca", np.clip(np.ones((32, 64, 3)) * (.78 + .22 * (np.arange(64) % 4 < 2))[None, :, None], 0, 1), CABELO, aspereza=.9),
             pc.cabelo(c, "curto", FIXO, "#4a3018")]
 
@@ -276,10 +279,11 @@ def executivo():
         for by in (ombro - .27, ombro - .37):
             img = misturar(img, [.12, .12, .14], rampa(np.hypot(mp["p"][..., 0] - .018, y - by), .010, .008) * frente)
         return img
+    pano = pc.calca(c, q + .05, .040, reta(.092, .082), .013, dobra=.008)
     return [pc.pele(c, pc.mostra(c, 1.94), pc.rosto("#c8957a", "#3a2a20", .1, .3)), pc.olhos(c, "#4a4a42"),
             pc.casca(c, "camisa", pc.tronco(c, -1, q + .1, -.02), .012, branca, 256, marca=FIXO, finura=.12), pc.gola(c), pc.gravata(c, "#9c1f2a", .016),
-            pc.solta_no_corpo(c, "paleto", pc.tronco(c, 2.0, 0, .02, (.245, .095)), q - .13, .024, paleto, dobra=.008, liso=16, abre=.03),
-            pc.calca(c, q + .05, .040, reta(.092, .082), .013, dobra=.008), pc.calcados(c, "#2a1812", liso=True), pc.cabelo(c, "curto"),
+            pc.solta_no_corpo(c, pano, "paleto", pc.tronco(c, 2.0, 0, .02, (.245, .095)), q - .13, .024, paleto, dobra=.008, liso=16, abre=.03),
+            pano, pc.calcados(c, "#2a1812", liso=True), pc.cabelo(c, "curto"),
             pc.solta("pasta", [pc.bloco(c.jt["r-hand"] + [-.03, -.36, .02], (.045, .15, .21), macio=.2), pc.cano([c.jt["r-hand"] + x for x in ([-.03, -.21, -.05], [-.03, -.16, -.04], [-.03, -.16, .08], [-.03, -.21, .09])], .009, 6)],
                      "mao_D", "#3b2114", aspereza=.35)]
 
@@ -519,9 +523,10 @@ def tecnico():
     fone = [pc.torno([(.012, -.012), (.034, -.010), (.036, .010), (.012, .014)], 14, (s * .088, y - .012, c.centro[2] - .012), giro=rz(90)) for s in (1, -1)]
     fone.append(pc.cano([(np.cos(a) * .096, y - .01 + np.sin(a) * .148, c.centro[2] - .012) for a in np.linspace(.1, np.pi - .1, 11)], .008, 6))
     fone.append(pc.cano([(.088, y - .02, c.centro[2]), (.080, y - .058, c.centro[2] + .055), (.045, y - .074, c.centro[2] + .100)], .004, 5))
+    pano = pc.calca(c, q + .065, .038, lambda y: np.interp(y, [.03, .5, .85], [.094, .088, .096]), .014, dobra=.012)
     return [pc.pele(c, pc.mostra(c, .60), pc.rosto("#cf9c7c", "#3a2618", .25, .3)), pc.olhos(c, "#4d6a7a"),
-            pc.solta_no_corpo(c, "camiseta", pc.tronco(c, .70, 0, .015), q - .07, .017, equipe, dobra=.010),
-            pc.calca(c, q + .065, .038, lambda y: np.interp(y, [.03, .5, .85], [.094, .088, .096]), .014, dobra=.012), pc.calcados(c, "#8a7a5a", faixa="#d8d0b8"), pc.cabelo(c, "curto"),
+            pc.solta_no_corpo(c, pano, "camiseta", pc.tronco(c, .70, 0, .015), q - .07, .017, equipe, dobra=.010),
+            pano, pc.calcados(c, "#8a7a5a", faixa="#d8d0b8"), pc.cabelo(c, "curto"),
             pc.solta("fone", fone, "cabeca", "#15151a", aspereza=.4), pc.solta("radio", [pc.bloco((.17, q + .03, -.06), (.022, .055, .018)), pc.cano([(.17, q + .08, -.06), (.17, q + .16, -.06)], .004, 5)], "quadril", "#101014")]
 
 
@@ -550,8 +555,9 @@ def cozinheiro():
     def bigode(img, c, p, frente):
         x, yy = np.abs(p[..., 0]), p[..., 1] - c.olho[1]
         return misturar(img, cor("#241510"), rampa(np.abs(yy + .054 - x * .10), .0095 * 1, .006) * (x < .042) * frente)
+    pano = pc.calca(c, q + .06, .042, reta(.108, .102), .018, marca=FIXO, pintar=xadrez)
     return [pc.pele(c, pc.mostra(c, 1.80), pc.rosto("#d9a284", "#241510", .06, .3, extras=[bigode])), pc.olhos(c, "#3a2618"),
-            pc.solta_no_corpo(c, "dolma", pc.tronco(c, 1.88, 0, -.005), q - .12, .024, dolma, marca=FIXO, dobra=.011, liso=14), pc.calca(c, q + .06, .042, reta(.108, .102), .018, marca=FIXO, pintar=xadrez),
+            pc.solta_no_corpo(c, pano, "dolma", pc.tronco(c, 1.88, 0, -.005), q - .12, .024, dolma, marca=FIXO, dobra=.011, liso=14), pano,
             pc.calcados(c, "#17161a", liso=True), pc.cabelo(c, "raspado", FIXO, "#241510"), pc.solta("toque", [toque], "cabeca", "#f6f5f1", aspereza=.9),
             pc.saia(c, q + .10, q - .34, (.26, .25), lambda c, mp: pc.tecido(mp, .05, "#ecebe6"), marca=FIXO, folga=.03, res=(256, 128)),
             pc.solta("lenco", [pc.torno([(.066, -.02), (.088, -.012), (.090, .012), (.070, .022)], 18, (0, ombro + .062, c.jt["neck"][2] + .006))], "pescoco", "#c2262a", aspereza=.8)]

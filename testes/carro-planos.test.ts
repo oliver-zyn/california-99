@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { DoubleSide, type Material, type Mesh, MeshPhongMaterial, type Object3D, Quaternion, Raycaster, ShaderLib, Vector3 } from 'three';
+import { DoubleSide, type Material, type Mesh, MeshPhongMaterial, type Object3D, Quaternion, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sortearEstrelas } from '../src/fases/carro/alvos';
 import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
+import { erguerColina } from '../src/fases/carro/cenario/colina';
 import { criarMateriais } from '../src/fases/carro/cenario/materiais';
 import { erguerRio } from '../src/fases/carro/cenario/rio';
+import { materiaisDoCarro } from '../src/fases/carro/modelos';
 import { ALTURA_DA_VIGA, ESQUINA, LADEIRAS, MIRANTE, naAgua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, Percurso, RIO, SAIDA, SALTO, SEM_SAIDA, VIGA_DA_RUA } from '../src/fases/carro/percurso';
 import { Piloto } from '../src/fases/carro/piloto';
 import { Transito } from '../src/fases/carro/transito';
@@ -306,6 +308,12 @@ describe('carro: materiais', () => {
       expect(fragmentShader).toContain('embalo * 0.75');
       expect(fragmentShader).toContain('amarelo * (');
     }
+    const lataria = materiaisDoCarro(new Texture(), null, { value: 0.5 });
+    for (const nome of ['pintura', 'cromo', 'cores'] as const) {
+      const { fragmentShader } = remendar(lataria[nome]);
+      expect(fragmentShader).toContain('uniform float claro;');
+      expect(fragmentShader).toContain('max(outgoingLight, diffuseColor.rgb * claro');
+    }
     expect(remendar(m.ponteAcima).fragmentShader).toContain('smoothstep(18.0, 150.0, vFogDepth)');
   });
 
@@ -357,6 +365,26 @@ describe('carro: materiais', () => {
     expect(dentro / fora).toBeLessThan(0.02);
   });
 
+  it('a beirada de baixo da lataria não dobra para cima, onde pegaria o brilho do céu', () => {
+    const { json, ler } = abrir('public/modelos/carro/conversivel.glb');
+    const corpo = json.nodes.find(n => n.name === 'corpo')!;
+    let [certa, dobrada] = [0, 0];
+    for (const p of json.meshes[corpo.mesh!]!.primitives) {
+      if (json.materials[p.material]!.name !== 'pintura') continue;
+      const pontos = ler(p.attributes['POSITION']!).map(q => new Vector3(...q));
+      const indices = ler(p.indices).flat();
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => pontos[indices[i + k]!]!) as [Vector3, Vector3, Vector3];
+        if (Math.max(a.y, b.y, c.y) > 0.42) continue;
+        const n = b.clone().sub(a).cross(c.clone().sub(a));
+        if (n.y > n.length() * 0.3) dobrada += n.length();
+        else certa += n.length();
+      }
+    }
+    expect(certa).toBeGreaterThan(0);
+    expect(dobrada / certa).toBeLessThan(0.002);
+  });
+
   it('o vidro do trânsito é quase preto e reflete', () => {
     const { json, ler } = abrir('public/modelos/carro/transito.glb');
     for (const no of json.nodes.filter(n => n.name.endsWith('_detalhe') && n.name !== 'roda_detalhe')) {
@@ -366,5 +394,29 @@ describe('carro: materiais', () => {
       // O erro antigo: cor que faltava na lista saía cinza médio.
       expect(cores.filter(([r, g, b]) => [r!, g!, b!].every(x => Math.abs(x - 0.5) < 0.004)), no.name).toEqual([]);
     }
+  });
+});
+
+describe('carro: colina', () => {
+  it('da última curva até o salto, nada do chão tapa o pé das letras', () => {
+    const colina = erguerColina(pista, criarMateriais(), 1, []);
+    colina.updateMatrixWorld(true);
+    const pes = colina.getObjectByName('letreiro')!.userData['pes'] as Vector3[];
+    expect(pes).toHaveLength(30);
+    const chao = colina.children.filter(o => o.name === 'terra');
+    expect(chao.length).toBeGreaterThan(1);
+    const raio = new Raycaster();
+    const [olho, alvo] = [new Vector3(), new Vector3()];
+    const tapados: string[] = [];
+    for (let s = MIRANTE - 140; s <= MIRANTE; s += 10) {
+      pista.ponto(s, 2.7, olho).y += 2.6;
+      pes.forEach((pe, i) => {
+        alvo.copy(pe).setY(pe.y + 1).sub(olho);
+        raio.far = alvo.length() - 0.5;
+        raio.set(olho, alvo.normalize());
+        if (raio.intersectObjects(chao, false).length) tapados.push(`${s - MIRANTE}:${i}`);
+      });
+    }
+    expect(tapados).toEqual([]);
   });
 });
