@@ -142,6 +142,31 @@ describe('carona no tubarão', () => {
   });
 });
 
+it.each([1, 3, 6, 8])('na carona ele monta atrás da barbatana, do lado da câmera, e segura até o fim, na semente %i', async semente => {
+  const mao = vi.mocked(carona.agarrarBarbatana);
+  mao.mockClear();
+  const [quadril, lente] = [new Vector3(), new Vector3()];
+  let vistos = 0;
+  await filmar(semente, ({ partida, camera }) => {
+    const { calls } = mao.mock;
+    if (!calls.length) return;
+    const [, onde, giro, lado, tempo, quanto] = calls.at(-1)!;
+    calls.length = 0;
+    if (tempo < 0.5) return;
+    vistos++;
+    expect(quanto, `a mão solta aos ${tempo.toFixed(2)} s`).toBe(1);
+    const volta = giro.clone().invert();
+    const { raiz } = partida.personagem;
+    quadril.set(0, 0.97, 0).applyQuaternion(raiz.quaternion).add(raiz.position).sub(onde).applyQuaternion(volta);
+    lente.copy(camera.three.position).sub(onde).applyQuaternion(volta);
+    expect(lado, 'montado do lado oposto ao da câmera').toBe(Math.sign(lente.x));
+    const { x, y, z } = carona.GARUPA;
+    expect(quadril.distanceTo(new Vector3(x * lado, y, z)), `o corpo sai do lombo aos ${tempo.toFixed(2)} s`).toBeLessThan(0.02);
+    expect(raiz.quaternion.angleTo(giro)).toBeLessThan(0.01);
+  });
+  expect(vistos).toBeGreaterThan(90);
+});
+
 describe('comando e corpo no mar', () => {
   it('o lado que chega ao nado é o que o diretor de câmera traduziu', async () => {
     const lados = new Set<number>();
