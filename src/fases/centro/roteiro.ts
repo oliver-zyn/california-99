@@ -11,17 +11,17 @@ export const RAIO_DA_BOCA = 14.5;
 /** Alturas em que a rocha fria vira gruta de cristais, e a gruta vira garganta de lava. */
 export const CRISTAIS = 440;
 export const GARGANTA = 235;
-/**
- * Trechos sem perigo, onde a câmera pode sair de cima dele: de `de` a `corte` ela filma de lado;
- * de `corte` a `ate` já voltou, e ainda falta mais de um segundo para o próximo perigo.
- */
-export const VAOS = [
-  { de: ALTO, corte: ALTO - 27, ate: ALTO - 74 },
-  { de: CRISTAIS + 32, corte: CRISTAIS + 2, ate: CRISTAIS - 42 },
-  { de: GARGANTA + 32, corte: GARGANTA + 2, ate: GARGANTA - 42 },
+/** Trechos sem perigo: onde a abertura acaba, e onde a cinemática da garganta passa. Nos dois sobra tempo de reagir depois do corte. */
+export const RESPIROS = [
+  { de: ALTO, ate: ALTO - 74 },
+  { de: GARGANTA + 32, ate: GARGANTA - 42 },
 ] as const;
-/** Metros abaixo do corte em que já pode vir uma estrela. */
-export const DEPOIS_DO_CORTE = 34;
+/** Entrada na gruta: aqui as peças vêm de outro sorteio, sem mexer no resto da descida. */
+const ENTRADA_DA_GRUTA = { de: CRISTAIS + 40, ate: CRISTAIS - 42 };
+/** Metros entre duas peças dali. */
+const ENTRE_PECAS = 36;
+/** Metros do fim do respiro em que fica a estrela que cairia dentro da cinemática. */
+const ESTRELA_NO_FIM = 6;
 /** Meia largura em que o jogador se move dentro do poço. */
 export const RAIO_LIVRE = 6.6;
 export const LAVA = -0.75;
@@ -59,7 +59,9 @@ export interface Descida {
 }
 
 export function sortearDescida(semente: number): Descida {
-  const r = new Sorteio(semente * 11 + 5);
+  const doPoco = new Sorteio(semente * 11 + 5);
+  const daGruta = new Sorteio(semente * 17 + 3);
+  let r = doPoco;
   const perigos: Perigo[] = [];
   const noPoco = (max: number) => {
     const [a, d] = [r.entre(0, TAU), Math.sqrt(r.valor()) * max];
@@ -85,12 +87,29 @@ export function sortearDescida(semente: number): Descida {
     for (const c of pega(melhor)) c.desde = y;
     return melhor;
   };
-  let y: number = VAOS[0].ate;
+  /** Preenche a entrada da gruta, a passos iguais entre a última peça do poço e a primeira dela. */
+  const encherAGruta = (ultima: number): void => {
+    const [vao, desde] = [ultima - ENTRADA_DA_GRUTA.ate, cantos.map(c => c.desde)];
+    const pecas = Math.floor(vao / ENTRE_PECAS) - 1;
+    r = daGruta;
+    for (let i = 1; i <= pecas; i++) {
+      const y = ultima - (vao * i) / (pecas + 1);
+      const tipos = noTrecho(y).filter(t => t !== perigos.at(-1)!.tipo);
+      perigos.push(...pontaria(r.escolher(tipos), y, 1 - y / ALTO));
+    }
+    r = doPoco;
+    cantos.forEach((c, i) => void (c.desde = desde[i]!));
+  };
+  let y: number = RESPIROS[0].ate;
   let antes: Tipo | null = null;
   for (let i = 0; y > BOCA + 42; i++) {
-    const vao = VAOS.find(v => y < v.de + 8 && y > v.ate);
-    if (vao) {
-      y = vao.ate;
+    if (y < ENTRADA_DA_GRUTA.de && y > ENTRADA_DA_GRUTA.ate) {
+      encherAGruta(perigos.at(-1)!.y);
+      y = ENTRADA_DA_GRUTA.ate;
+      continue;
+    }
+    if (y < RESPIROS[1].de + 8 && y > RESPIROS[1].ate) {
+      y = RESPIROS[1].ate;
       continue;
     }
     // Cada vez mais perto um do outro, nunca a menos de um segundo na queda normal.
@@ -110,9 +129,9 @@ export function sortearDescida(semente: number): Descida {
     const a = antes.y;
     const b = perigos.find(p => p.y < alvo)?.y ?? a - 36;
     const y = (a + b) / 2;
-    // Onde a câmera filma de lado não se vê o que vem: a estrela espera mais de um segundo depois do corte.
-    const vao = VAOS.find(v => y < v.de && y > v.corte - DEPOIS_DO_CORTE);
-    return { ...noPoco(4.5), y: vao ? vao.corte - DEPOIS_DO_CORTE : y };
+    // Na cinemática ninguém guia: a estrela espera o fim do respiro, a mais de um segundo do corte.
+    const respiro = RESPIROS.find(v => y < v.de && y > v.ate);
+    return { ...noPoco(4.5), y: respiro ? respiro.ate + ESTRELA_NO_FIM : y };
   });
   return { perigos, estrelas };
 }
