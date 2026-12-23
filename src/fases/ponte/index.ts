@@ -10,15 +10,15 @@ import type { Contexto, Fase } from '../../motor/tipos';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from '../neve/prancha';
 import type { Relevo } from '../neve/relevo';
 import { criarPrancha, enterrada, TABUA } from '../neve/tabua';
-import { ALTO, alturaSobreOCabo, calcularSalto, cascaEm, chaoDoCabo, DESVIO, eixo, FIM, ladeira, MAR, RAIO, RAMPA, SALTO, type Salto, sortearPercurso, TORRES, xDoCabo, xNoSalto } from './cabo';
+import { ALTO, alturaSobreOCabo, calcularSalto, cascaEm, chaoDoCabo, DESVIO, eixo, FIM, ladeira, LARGURA, MAR, RAIO, RAMPA, SALTO, type Salto, sortearPercurso, TORRES, xDoCabo, xNoSalto } from './cabo';
 import { CarroDaChegada } from './chegada';
 import { criarCabos, criarObstaculos, criarPista, criarTorres, FAIXAS, materialDaPonte, SELA } from './estrutura';
 import { Faiscas } from './faiscas';
 import { Gaivotas } from './gaivotas';
 import { MalhaDaPonte } from './instrumento';
 import { criarBarcos, criarCosta, criarMar, enevoar, LONGE } from './mar';
-import { Filmadora, type Vista } from './planos';
-import { abaixo, DE_CIMA, depoisDaTorre, NA_CARRETA, PARA_A_CARRETA, RESPIROS, SUBINDO } from './roteiro';
+import { Filmadora, OLHAR_NO_CABO, type Vista } from './planos';
+import { abaixo, DE_CIMA, DO_POUSO, NA_CARRETA, PARA_A_CARRETA, POUSANDO } from './roteiro';
 import { BAU, criarCaminhao, Transito } from './transito';
 import { Nevoa } from './vento';
 
@@ -30,7 +30,8 @@ const LATITUDE = 37.82;
 const SOL = new Vector3(-0.62, 0.45, -0.58).normalize();
 /** Inclinação, em radianos a partir do alto do cabo, em que o equilíbrio acaba. */
 const LIMITE = 0.62;
-const ABERTURA = 2.7;
+/** A queda até o cabo e a câmera descendo de cima até as costas dele. */
+const ABERTURA = 3.4;
 /** Quando ele despenca do alto do quadro. */
 const QUEDA = 0.6;
 /** Metros antes da rajada em que ela é anunciada. */
@@ -40,10 +41,9 @@ const DURA_O_VENTO = 1.15;
 const VELOCIDADE_DO_CAMINHAO = 24;
 const TEMPO_DO_SALTO = 1.5;
 const DURA_O_TETO = 3.2;
+const NO_CAMINHAO = 1000;
 /** Quando a câmera larga o rosto dele pelo conversível. */
 const CORTE_DO_TETO = 1.4;
-/** Segundos de câmera de frente depois de um pouso de torre. */
-const CLOSE = 1.35;
 
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
@@ -51,11 +51,11 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Descida de prancha pelo cabo da ponte, de torre em torre, até o teto de um caminhão. */
 export default function ponte(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, cinema, olhar, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const percurso = sortearPercurso(semente);
   // Da montanha a prancha só usa estas contas: o cabo entra no lugar dela.
   const prancha = new Prancha(chaoDoCabo as unknown as Relevo);
-  const tela = new Filmadora();
+  const tela = new Filmadora(olhar);
   const malha = new MalhaDaPonte();
   const sol = new Sol({ direcao: SOL, sombra: 60, resolucao: 4096, forca: 1.22, cor: '#fff0d8' });
   /** Clareia o corpo quando a câmera olha contra o sol. */
@@ -88,8 +88,8 @@ export default function ponte(ctx: Contexto): Fase {
   let salto: Salto | null = null;
   let desdeATorre = 9;
   let pousado = 9;
-  /** Sem perigo por perto: a câmera sai de trás dele e o equilíbrio se segura sozinho. */
-  let folga = false;
+  /** A cinemática do pouso é uma só. */
+  let jaPousou = false;
   /** Radianos de cambalhota que o salto limpo dá sozinho. */
   let pirueta = 0;
   let piruetaLimpa = false;
@@ -99,7 +99,6 @@ export default function ponte(ctx: Contexto): Fase {
   let deslize = 0;
   let cabecas = false;
   const licoes = new Set<number>();
-  let comecando = false;
   let caminhaoV = 0;
   let caminhaoZ = -Infinity;
   /** Metros à frente do caminhão. */
@@ -141,8 +140,6 @@ export default function ponte(ctx: Contexto): Fase {
     const vel = prancha.velocidade;
     salto = calcularSalto(prancha.posicao.z, limpo ? limitar(vel.z, SALTO.devagar, SALTO.depressa) : SALTO.devagar);
     vel.set(0, salto.vy, salto.vz);
-    folga = true;
-    tela.percorrer(depoisDaTorre(n, salto.segundos));
     prancha.noAr = true;
     prancha.tempoNoAr = 0;
     torre = n;
@@ -155,12 +152,31 @@ export default function ponte(ctx: Contexto): Fase {
     }
   }
 
+  /** O instante depois do pouso filmado de frente. */
+  const noClose = () => cinema.ativa && momento === 'cabo' && pousado < DO_POUSO.depois;
+
+  /** O fim do salto da segunda torre, de frente: ele acerta o corpo e o equilíbrio sozinho. */
+  function filmarPouso(): void {
+    jaPousou = true;
+    tela.percorrer(POUSANDO, true);
+    camera.cortar();
+    cinema.comecar({
+      duracao: DO_POUSO.antes + DO_POUSO.depois,
+      aoAcabar() {
+        protegido = Math.max(protegido, 0.4);
+        tela.cortar(vista());
+        camera.cortar();
+      },
+    });
+  }
+
   function faiscar(quantas: number, forca: number, lado = 0): void {
     // Nascem atrás da última borda da prancha, esteja ela reta ou atravessada, rentes ao cabo.
     // `agora` ainda é o passo anterior: o quadro seguinte começa a desenhar a prancha dali.
-    const cauda = TABUA.meio * Math.abs(Math.cos(rumoVisto)) + TABUA.meia * Math.abs(Math.sin(rumoVisto));
+    // Subindo, o cabo ainda empurra a prancha um pouco para trás no pouso.
+    const cauda = TABUA.meio * Math.abs(Math.cos(rumoVisto)) + TABUA.meia * Math.abs(Math.sin(rumoVisto)) + 0.2 * Math.max(0, ladeira(agora.posicao.z));
     // No close, de frente, o corpo tapa a cauda: elas sobem mais e se espalham para aparecer em volta dele.
-    const close = pousado < CLOSE;
+    const close = noClose();
     for (let i = 0; i < quantas * (close ? 3 : 2.6); i++) {
       v.copy(agora.posicao);
       v.x += lado * 0.1 + sorteio.entre(-0.13, 0.13);
@@ -191,7 +207,7 @@ export default function ponte(ctx: Contexto): Fase {
     prancha.velocidade.x = 0;
     prancha.rumo = 0;
     if (momento === 'abertura') return;
-    if (p.tombo) return cair(sorteio.chance(0.5) ? 1 : -1);
+    if (p.tombo && !cinema.ativa) return cair(sorteio.chance(0.5) ? 1 : -1);
     // Pouso torto ou de giro empurra para um lado; o de torre, nem isso.
     if (p.torto) va += (sorteio.chance(0.5) ? 1 : -1) * 0.75;
     else if (!daTorre) va += sorteio.entre(-0.22, 0.22);
@@ -209,8 +225,6 @@ export default function ponte(ctx: Contexto): Fase {
     torre = -1;
     pirueta = 0;
     pousado = 9;
-    comecando = folga = false;
-    tela.largar();
     queda.lado = lado;
     queda.giro = 0;
     queda.velocidade.copy(prancha.velocidade).multiplyScalar(0.62);
@@ -253,6 +267,7 @@ export default function ponte(ctx: Contexto): Fase {
     posar(1);
     guardar();
     guardar();
+    olhar.zerar();
     tela.cortar(vista());
     camera.cortar();
   }
@@ -307,7 +322,7 @@ export default function ponte(ctx: Contexto): Fase {
       return personagem.misturar({ prancha_pegada: pega + 0.01, prancha_ar: abre + 0.01, prancha_agachar: Math.max(0.01, 1 - pega - abre) }, 0.2);
     }
     // De frente para a lente ele abre os braços.
-    if (pousado < CLOSE && pousado > 0.25) return personagem.misturar({ prancha_base: 0.45, prancha_agachar: 0.2, prancha_ar: 0.35 }, 0.4);
+    if (noClose() && pousado > 0.25) return personagem.misturar({ prancha_base: 0.45, prancha_agachar: 0.2, prancha_ar: 0.35 }, 0.4);
     if (momento === 'salto') return personagem.misturar({ prancha_ar: 0.6, prancha_agachar: 0.4 }, 0.15);
     if (momento === 'teto') {
       const baixo = limitar(1 - tempo * 1.6, 0, 1);
@@ -354,16 +369,14 @@ export default function ponte(ctx: Contexto): Fase {
     vel.set(0, seno, Math.sqrt(1 - seno * seno)).multiplyScalar(rapidez);
   }
 
-  const deFrente = () => (folga && Math.cos(tela.vista.volta) < 0 ? -1 : 1);
-
   function equilibrar(dt: number): void {
     const longe = Math.abs(a);
     const rapidez = prancha.rapidez;
     // No meio o cabo segura sozinho; passando de um tanto, o peso puxa cada vez mais.
     const puxa = degrau(0.05, 0.2, longe) * (1.5 + limitar((rapidez - 18) / 14, 0, 1) * 0.7) - 1.1 * (1 - degrau(0.05, 0.2, longe));
     let forca = a * puxa + entrada.mover.x * 4.6;
-    // De frente, direita e esquerda trocam: o comando segue a tela.
-    if (folga) forca = -a * 8 + entrada.mover.x * 2.2 * deFrente();
+    // Na cinemática ele se segura sozinho.
+    if (cinema.ativa) forca = -a * 8;
     else if (protegido <= 0) forca += ruido(tempo * 1.1, 3.3, semente) * 0.85;
     if (rajada) {
       rajada.tempo += dt;
@@ -426,7 +439,7 @@ export default function ponte(ctx: Contexto): Fase {
       const quantas = raspa * limitar(rapidez / 24, 0.3, 1.2);
       faiscar(Math.floor(quantas + sorteio.valor()), 0.7 + Math.abs(a) + freando * 0.5, -Math.sign(a) * Math.min(1, Math.abs(a) * 3));
       if (Math.floor(p.z / 12.5) !== Math.floor(zAntes / 12.5)) som.tocar('braçadeira', { volume: 0.35, tom: 0.8 + rapidez / 80 });
-      if (Math.floor(tempo * 3) !== Math.floor((tempo - dt) * 3)) placar.somar(Math.round(rapidez / 2.4));
+      if (!cinema.ativa && Math.floor(tempo * 3) !== Math.floor((tempo - dt) * 3)) placar.somar(Math.round(rapidez / 2.4));
     }
 
     const cruzou = (z: number) => zAntes < z && p.z >= z;
@@ -446,10 +459,6 @@ export default function ponte(ctx: Contexto): Fase {
         }
         saltarTorre(n, false);
       }
-      if (n && cruzou(t - 64)) {
-        folga = true;
-        tela.percorrer(SUBINDO[n]!);
-      }
       if (n && cruzou(t - 48)) painel.aviso('JUMP!', 1.7);
     });
     for (const r of percurso.rajadas) {
@@ -460,42 +469,20 @@ export default function ponte(ctx: Contexto): Fase {
     }
     const placa = placaPerto();
     if (placa) ensinar(-placa.lado);
-    percurso.respiros.forEach(({ de, ate }, i) => {
-      if (cruzou(de) && !prancha.noAr) {
-        folga = true;
-        const plano = RESPIROS[i % RESPIROS.length]!;
-        tela.percorrer(plano, plano[0]![0] === 0);
-      }
-      if (cruzou(ate) && torre < 0) voltarParaTras();
-    });
-    if (pousado > CLOSE && pousado - dt <= CLOSE) voltarParaTras();
+    if (torre === 2 && !jaPousou && salto && salto.segundos - desdeATorre < DO_POUSO.antes) filmarPouso();
     gaivotas.espantar(p.z);
     if (p.z > TORRES[3] + 40) chamarCaminhao(dt);
     if (p.z > FIM - 20) saltar();
   }
 
-  /** Com a câmera de frente os lados se invertem: a placa só é anunciada depois da volta. */
   const placaPerto = () =>
-    folga ? undefined : percurso.obstaculos.find(o => o.tipo === 'placa' && o.z > prancha.posicao.z && o.z < prancha.posicao.z + AVISO_DA_PLACA);
+    percurso.obstaculos.find(o => o.tipo === 'placa' && o.z > prancha.posicao.z && o.z < prancha.posicao.z + AVISO_DA_PLACA);
 
   /** O texto só aparece nas primeiras vezes; depois bastam a placa, a névoa e as setas do nível. */
   function ensinar(lado: number): void {
     if (licoes.has(lado)) return;
     licoes.add(lado);
     painel.aviso(lado < 0 ? 'LEAN LEFT!' : 'LEAN RIGHT!', 1.5);
-  }
-
-  /** Corta para as costas dele, com um instante para se achar antes do próximo perigo. */
-  function voltarParaTras(): void {
-    if (!folga) return;
-    folga = false;
-    protegido = Math.max(protegido, 0.4);
-    // Já atrás dele, a câmera só desliza de volta.
-    if (Math.cos(tela.vista.volta) > 0.8) return tela.largar();
-    // O corte esconde a troca: ele volta a andar de frente, já virado.
-    if (prancha.trocada) rumoVisto += Math.PI;
-    prancha.trocada = false;
-    tela.cortar(vista());
   }
 
   /** O caminhão da chegada acompanha o jogador lá embaixo até a hora do salto. */
@@ -517,8 +504,15 @@ export default function ponte(ctx: Contexto): Fase {
     caminhaoV = VELOCIDADE_DO_CAMINHAO;
     transito.abrirVaga(1, prancha.posicao.z - 90, prancha.posicao.z + 130);
     transito.abrirVaga(2, prancha.posicao.z - 60, prancha.posicao.z + 130, true);
-    folga = true;
     tela.percorrer(PARA_A_CARRETA);
+    cinema.comecar({
+      duracao: TEMPO_DO_SALTO + DURA_O_TETO,
+      aoAcabar() {
+        if (momento === 'salto') placar.somar(NO_CAMINHAO);
+        placar.devolverTempo(20);
+        ctx.concluir();
+      },
+    });
     const T = TEMPO_DO_SALTO;
     teto.s = -1.4;
     const p = prancha.posicao;
@@ -553,8 +547,10 @@ export default function ponte(ctx: Contexto): Fase {
     camera.tremer(0.6);
     entrada.vibrar(1, 0.25);
     ctx.congelar(0.06);
-    placar.somar(1000);
-    painel.bonus('TRUCK +1000');
+    // Pulada no ar, a cena já deu os pontos.
+    if (!cinema.ativa) return;
+    placar.somar(NO_CAMINHAO);
+    painel.bonus(`TRUCK +${NO_CAMINHAO}`);
   }
 
   function passoDoTeto(dt: number): void {
@@ -572,10 +568,6 @@ export default function ponte(ctx: Contexto): Fase {
     if (!cabecas && tempo > 1.9) {
       cabecas = true;
       painel.cabecas(personagem.id);
-    }
-    if (tempo > DURA_O_TETO) {
-      placar.devolverTempo(20);
-      ctx.concluir();
     }
   }
 
@@ -623,6 +615,32 @@ export default function ponte(ctx: Contexto): Fase {
     };
   }
 
+  /** O aço embaixo de um ponto: o alto da torre, com a sela, ou o cabo. */
+  function acoEm(x: number, z: number): number {
+    const lado = Math.min(Math.abs(x), Math.abs(x - LARGURA));
+    const torre = TORRES.find(t => Math.abs(z - t) < SELA.meia + 1);
+    if (torre !== undefined && lado < 2.4) return eixo(torre) + RAIO + SELA.altura;
+    return lado < 1 ? cascaEm(x, z) : -Infinity;
+  }
+
+  /** Acabou a abertura. Pulada, ele já está no cabo e a câmera corta para as costas. */
+  function largar(pulou: boolean): void {
+    if (prancha.noAr) {
+      prancha.por(0, prancha.posicao.z, 0, 14);
+      posar(1);
+      guardar();
+    }
+    momento = 'cabo';
+    tempo = 0;
+    protegido = 2;
+    painel.aviso('GO!');
+    painel.cabecas(null);
+    tela.largar();
+    if (!pulou) return;
+    tela.cortar(vista());
+    camera.cortar();
+  }
+
   function filmar(alfa: number, dt: number): void {
     const relogioDoPlano = noDesenho(tempo, alfa);
     if (momento === 'abertura') {
@@ -651,7 +669,7 @@ export default function ponte(ctx: Contexto): Fase {
     }
     const treme = degrau(0.34, LIMITE, Math.abs(a)) * 0.05 + limitar((prancha.rapidez - 24) / 12, 0, 1) * 0.03;
     if (!prancha.noAr && momento === 'cabo') camera.tremer(treme * dt * 14);
-    tela.filmar(camera, visto, vista(), 3, folga ? 0 : prancha.velocidade.y * 0.5, dt);
+    tela.filmar(camera, visto, vista(), prancha.velocidade.y * 0.5, acoEm, dt);
   }
 
   return {
@@ -707,7 +725,11 @@ export default function ponte(ctx: Contexto): Fase {
       momento = ctx.quieto ? 'cabo' : 'abertura';
       if (momento === 'cabo') tela.cortar(vista());
       painel.localizar(LONGITUDE, LATITUDE, malha);
-      if (!ctx.quieto) painel.cabecas(personagem.id);
+      olhar.limites = OLHAR_NO_CABO;
+      if (!ctx.quieto) {
+        painel.cabecas(personagem.id);
+        cinema.comecar({ duracao: ABERTURA, aoAcabar: largar });
+      }
       malha.camera = camera.three;
       personagem.misturar({ prancha_ar: 1 }, 0);
     },
@@ -715,37 +737,21 @@ export default function ponte(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
-      controles.modo(momento !== 'cabo' || comecando ? null : torre >= 0 && prancha.noAr ? 'no ar' : 'no cabo');
+      controles.modo(momento !== 'cabo' || cinema.ativa ? null : torre >= 0 && prancha.noAr ? 'no ar' : 'no cabo');
       pousado += dt;
       if (momento === 'abertura') {
-        const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
         // O salto só começa quando a câmera já mostrou o mar.
-        if (tempo > QUEDA || pular) {
+        if (tempo > QUEDA) {
           prancha.passo(dt, { x: 0, y: 0, pular: false, pegada: false, encolher: false });
           prancha.posicao.x = 0;
         }
-        if (!prancha.noAr || tempo > ABERTURA || pular) {
-          if (prancha.noAr) {
-            prancha.por(0, prancha.posicao.z, 0, 14);
-            posar(1);
-            guardar();
-          }
+        if (!prancha.noAr) {
+          // A câmera desce sem corte até as costas dele.
           momento = 'cabo';
           tempo = 0;
-          protegido = 2;
-          painel.aviso('GO!');
-          painel.cabecas(null);
           tela.percorrer(DE_CIMA, true);
-          comecando = folga = true;
         }
-      } else if (momento === 'cabo') {
-        // O primeiro plano desce sem corte até as costas dele.
-        if (comecando && tempo > 1.5) {
-          comecando = folga = false;
-          tela.largar();
-        }
-        passoDoCabo(dt);
-      }
+      } else if (momento === 'cabo') passoDoCabo(dt);
       else if (momento === 'salto') passoDoSalto(dt);
       else if (momento === 'teto') passoDoTeto(dt);
       else passoDoTombo(dt);
@@ -794,7 +800,7 @@ export default function ponte(ctx: Contexto): Fase {
       }
       assentarPrancha(raiz);
       // E levanta o rosto, que a aba do chapéu esconderia.
-      const olha = momento === 'cabo' && torre < 0 && pousado <= CLOSE ? degrau(0.1, 0.5, pousado) : 0;
+      const olha = noClose() ? degrau(0.1, 0.5, pousado) : 0;
       if (olha > 0) personagem.girarOsso('pescoco', ESQUERDA, -0.4 * olha);
       const resto = (1 - alfa) / 60;
       caminhao.position.set(FAIXAS[0], 0, caminhaoZ - caminhaoV * resto);
@@ -813,7 +819,7 @@ export default function ponte(ctx: Contexto): Fase {
       const contraOSol = degrau(0.1, 0.8, camera.three.getWorldDirection(v).setY(0).normalize().dot(w.copy(SOL).setY(0).normalize()));
       rebatedor.position.copy(c);
       rebatedor.position.y += 0.6;
-      rebatedor.intensity = (7 + (pousado < CLOSE ? 4 * degrau(0, 0.5, pousado) : 0)) * contraOSol;
+      rebatedor.intensity = (7 + (noClose() ? 4 * degrau(0, 0.5, pousado) : 0)) * contraOSol;
       const passa = momento === 'teto' ? noDesenho(tempo, alfa) - CORTE_DO_TETO : -1;
       if (passa > 0) {
         // O conversível passa na sombra do baú: a luz entra na cabine por cima, até ele sair para o sol.
@@ -824,7 +830,7 @@ export default function ponte(ctx: Contexto): Fase {
       mar.position.set(c.x, MAR, c.z);
       const agua = mar.material.uniforms;
       agua['tempo']!.value += dt;
-      espuma = aproximar(espuma, pousado < CLOSE + 0.1 ? 1 : 0, 5, dt);
+      espuma = aproximar(espuma, noClose() ? 1 : 0, 5, dt);
       agua['riscos']!.value = espuma;
       agua['corrida']!.value = (agua['corrida']!.value + espuma * dt * 130) % 14_000;
       ceu.material.uniforms['deslocar']!.value += dt * 0.0008;
@@ -838,7 +844,7 @@ export default function ponte(ctx: Contexto): Fase {
     },
 
     piloto() {
-      if (momento !== 'cabo') return {};
+      if (momento !== 'cabo' || cinema.ativa) return {};
       const p = prancha.posicao;
       if (prancha.noAr) {
         const gira = prancha.tempoAteOChao() > 0.8 && torre >= 0;
@@ -850,7 +856,7 @@ export default function ponte(ctx: Contexto): Fase {
       const solta = prancha.rapidez * 0.24;
       const alvos = [...percurso.obstaculos.filter(o => o.tipo !== 'placa').map(o => o.z), ...TORRES.slice(1).map(t => t - 5)];
       const falta = Math.min(...alvos.filter(z => z > p.z).map(z => z - p.z), Infinity);
-      return { x: x * deFrente(), pular: falta > solta && falta < solta + 12 };
+      return { x, pular: falta > solta && falta < solta + 12 };
     },
   };
 }
