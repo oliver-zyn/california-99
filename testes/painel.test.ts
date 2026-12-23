@@ -16,7 +16,7 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
-import { escrever, larguraDoTexto, larguraInclinada } from '../src/motor/painel/fonte';
+import { escrever, escreverNumero, larguraDoTexto, larguraInclinada } from '../src/motor/painel/fonte';
 import { CUBO, medirLinhas, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
 
@@ -165,6 +165,24 @@ it('os algarismos ficam lado a lado, no lugar que o texto inteiro ocuparia', () 
     const parte = { esquerda: 0, centro: 0.5, direita: 1 }[lado];
     expect(numero! - palavra!).toBeCloseTo((larguraDoTexto('MAX', 60) - larguraDoTexto('4071.5', 60)) * parte, 5);
   }
+});
+
+it.each([['escrever', escrever], ['escreverNumero', escreverNumero]] as const)('com %s, a mancha escura fica atrás de todas as letras e não as muda de lugar', (_, funcao) => {
+  const desenhos = (sombra?: string) => {
+    const { g } = criarPincel();
+    const lista: { meio: number; alto: number }[] = [];
+    Object.assign(g, { drawImage: (...[, x, , l, a]: [unknown, number, number, number, number]) => lista.push({ meio: x + l / 2, alto: a }) });
+    funcao(g, '40:13', 300, 0, { altura: 60, sombra });
+    return lista;
+  };
+  const [sem, com] = [desenhos(), desenhos('#000')];
+  expect(com).toHaveLength(sem.length * 2);
+  expect(com.slice(sem.length)).toEqual(sem);
+  com.slice(0, sem.length).forEach((mancha, i) => {
+    expect(mancha.meio).toBeCloseTo(sem[i]!.meio, 5);
+    // Sobra para ela se desfazer antes da beira da imagem, senão vira caixa.
+    expect(mancha.alto).toBeGreaterThanOrEqual(sem[i]!.alto + 60 * 0.9);
+  });
 });
 
 describe('painel num monitor de 240 Hz', () => {
@@ -459,6 +477,7 @@ describe('texto do painel', () => {
       return { y, ...estilo };
     };
     const titulo = escrito('RICHTER');
+    for (const texto of ['RICHTER', ...linhas.flat()]) expect(escrito(texto).sombra, `${texto} some no fundo claro`).toBeTruthy();
     expect(titulo).toMatchObject({ cor: '#ffffff' });
     expect(titulo.tipo ?? 'cheia').toBe('cheia');
     for (const [valor, rotulo] of linhas) {

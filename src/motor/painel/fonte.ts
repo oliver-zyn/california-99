@@ -87,6 +87,8 @@ export interface Estilo {
   relevo?: string;
   /** Fio escuro em volta da letra, para ela se ler também sobre neve, espuma e nuvem. */
   fio?: string;
+  /** Mancha escura e macia atrás das letras: some no fundo escuro e segura o texto no claro. */
+  sombra?: string;
   alinhar?: 'esquerda' | 'centro' | 'direita';
   /**
    * Quantas vezes maior que o normal a letra está neste instante, se ela cresce ou encolhe. A imagem
@@ -138,6 +140,8 @@ function riscar(g: CanvasRenderingContext2D, traco: Traco, x0: number, e: number
 }
 
 const MARGEM = 0.5;
+/** Até onde a mancha da sombra se espalha, em alturas de letra. Com menos, ela acabaria cortada em caixa. */
+const MARGEM_DA_SOMBRA = 1;
 /** Miolo das letras de contorno: some no escuro e segura a letra no claro, como no clipe. */
 const MIOLO = 'rgba(26,30,48,.62)';
 const guardados = new Map<string, HTMLCanvasElement>();
@@ -148,10 +152,11 @@ const NUMERO = /^[-+\d.,:° ]{2,}$/;
 
 type Pintura = Required<Omit<Estilo, 'alinhar' | 'ampliado'>>;
 
+/** Com `sombra`, só a mancha; sem ela, só as letras. São imagens separadas: a mancha de um algarismo sujaria o vizinho. */
 function pintar(texto: string, estilo: Pintura): HTMLCanvasElement {
-  const { altura, cor, tipo, peso, brilho, relevo, fio } = estilo;
+  const { altura, cor, tipo, peso, brilho, relevo, fio, sombra } = estilo;
   const e = altura / 6;
-  const borda = Math.ceil(altura * MARGEM);
+  const borda = Math.ceil(altura * (sombra ? MARGEM_DA_SOMBRA : MARGEM));
   const folha = (tela = document.createElement('canvas')) => {
     tela.width = Math.ceil(larguraDoTexto(texto, altura) + altura * INCLINACAO + borda * 2);
     tela.height = Math.ceil(altura + borda * 2);
@@ -169,6 +174,21 @@ function pintar(texto: string, estilo: Pintura): HTMLCanvasElement {
       x += largura + ESPACO;
     }
   };
+  if (sombra) {
+    const { tela, g } = folha();
+    // As letras ficam fora da folha e só a sombra delas cai aqui dentro.
+    const fora = tela.width + borda * 2;
+    g.translate(-fora, 0);
+    tracar(g, e * 0.2);
+    g.shadowOffsetX = fora;
+    g.strokeStyle = g.shadowColor = sombra;
+    g.lineWidth = (peso + 2.2) * e;
+    for (const espalha of [0.8, 0.4]) {
+      g.shadowBlur = altura * espalha;
+      g.stroke();
+    }
+    return tela;
+  }
   const enfeitado = !!(brilho || relevo || fio);
   // O rascunho é um só: jogado fora a cada texto, ele pesa na coleta de lixo do navegador.
   const { tela, g } = folha(enfeitado ? (rascunho ??= document.createElement('canvas')) : undefined);
@@ -232,6 +252,11 @@ export const larguraInclinada = (texto: string, altura: number): number =>
  */
 export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, y: number, estilo: Estilo): void {
   if (!texto) return;
+  if (estilo.sombra) por(g, texto, x, y, estilo, true);
+  por(g, texto, x, y, estilo, false);
+}
+
+function por(g: CanvasRenderingContext2D, texto: string, x: number, y: number, estilo: Estilo, sombra: boolean): void {
   // Pela altura: na troca de instrumento o quadro só estreita, e medir a largura refaria cada letra em todo quadro.
   const { c, d } = g.getTransform();
   const escala = (Math.hypot(c, d) || 1) / (estilo.ampliado ?? 1);
@@ -239,7 +264,10 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
   const pixels = Math.max(4, Math.round(estilo.altura * escala + 1e-6));
   const largura = larguraInclinada(texto, pixels) / escala;
   const recuo = estilo.alinhar === 'direita' ? largura : estilo.alinhar === 'centro' ? largura / 2 : 0;
-  const completo = {
+  // A mancha é a mesma para toda cor e todo enfeite: só o tamanho e o traço contam.
+  const completo = sombra ? {
+    altura: pixels, cor: '', tipo: 'cheia' as const, peso: estilo.peso ?? 1.25, brilho: '', relevo: '', fio: '', sombra: estilo.sombra!,
+  } : {
     altura: pixels,
     cor: estilo.cor ?? '#ffffff',
     tipo: estilo.tipo ?? ('cheia' as const),
@@ -247,8 +275,9 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
     brilho: estilo.brilho ?? '',
     relevo: estilo.relevo ?? '',
     fio: estilo.fio ?? '',
+    sombra: '',
   };
-  const borda = Math.ceil(pixels * MARGEM) / escala;
+  const borda = Math.ceil(pixels * (sombra ? MARGEM_DA_SOMBRA : MARGEM)) / escala;
   let onde = x - recuo - borda;
   for (const pedaco of NUMERO.test(texto) ? texto : [texto]) {
     const imagem = imagemDe(pedaco, completo);
@@ -279,12 +308,15 @@ export function escreverNumero(
   estilo: Omit<Estilo, 'alinhar'>,
 ): void {
   const casa = (6 * estilo.altura) / 6;
-  let x = direita;
-  for (const c of [...texto].reverse()) {
-    const estreito = c === '.' || c === ':' || c === '°' || c === ' ';
-    const passo = estreito ? casa * 0.5 : casa;
-    // O 1 é fino: no meio da casa, não abre um buraco antes dele.
-    escrever(g, c, c === '1' ? x - casa * 0.2 : x, y, { ...estilo, alinhar: 'direita' });
-    x -= passo;
+  // Primeiro a mancha de todos, depois os algarismos.
+  for (const sombra of estilo.sombra ? [true, false] : [false]) {
+    let x = direita;
+    for (const c of [...texto].reverse()) {
+      const estreito = c === '.' || c === ':' || c === '°' || c === ' ';
+      const passo = estreito ? casa * 0.5 : casa;
+      // O 1 é fino: no meio da casa, não abre um buraco antes dele.
+      por(g, c, c === '1' ? x - casa * 0.2 : x, y, { ...estilo, alinhar: 'direita' }, sombra);
+      x -= passo;
+    }
   }
 }
