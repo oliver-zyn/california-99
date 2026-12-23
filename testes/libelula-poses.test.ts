@@ -1,8 +1,6 @@
 import { Color, type Object3D, Raycaster, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as poses from '../src/fases/centro/poses';
-import { CENAS } from '../src/fases/libelula/cenas';
-import { CEU } from '../src/fases/libelula/trajeto';
 import { geometriaDoDisco, ParafusoAereo, PUNHO_NA_CADEIRA } from '../src/fases/libelula/voadores';
 import { espiarVoo } from './libelula-apoio';
 import { correr } from './robo';
@@ -82,31 +80,12 @@ describe('volta dos ossos', () => {
   });
 });
 
-describe('disco e câmera', () => {
+describe('disco', () => {
   it('o fundo do disco é cinza, não um buraco preto', () => {
     const g = geometriaDoDisco();
     const [p, c] = [g.getAttribute('position'), g.getAttribute('color')];
     let menor = 1;
     for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.01) menor = Math.min(menor, new Color(c.getX(i), c.getY(i), c.getZ(i)).getHSL({ h: 0, s: 0, l: 0 }).l);
     expect(menor).toBeGreaterThan(0.15);
-  });
-
-  it('nas retas da cidade a câmera vem pela frente, com o horizonte inclinado de 18 a 30 graus', () => {
-    let deFrente = 0;
-    for (const { s0, s1, planos } of CENAS.filter(c => c.s0 < CEU)) {
-      let comeco = 0;
-      for (const { ate, de, para } of planos) {
-        // Do lado a câmera não tomba tanto: ali é o corpo inteiro que se lê.
-        if ([de, para].every(v => Math.abs(v.volta) > 2.2)) {
-          deFrente += (ate - comeco) * (s1 - s0);
-          for (const v of [de, para]) {
-            expect(Math.abs(v.torta) * (180 / Math.PI)).toBeGreaterThan(18);
-            expect(Math.abs(v.torta) * (180 / Math.PI)).toBeLessThan(30);
-          }
-        }
-        comeco = ate;
-      }
-    }
-    expect(deFrente / CEU).toBeGreaterThan(0.3);
   });
 });

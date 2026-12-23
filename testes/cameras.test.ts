@@ -6,7 +6,7 @@ import type { Fase } from '../src/motor/tipos';
 import { montarFase } from './taxa';
 
 /** Quantos segundos dura a abertura de cada fase em que a câmera anda com o tempo. */
-const ABERTURAS = { flores: 3.1, carro: 5.2, calcada: 3.4, estudio: 3, ponte: 2.7, neve: 3.6, floresta: 4.2 };
+const ABERTURAS = { flores: 3.1, carro: 5.2, calcada: 3.4, estudio: 3, ponte: 3.4, neve: 3.6, floresta: 4.2 };
 const HZ = 240;
 
 /**

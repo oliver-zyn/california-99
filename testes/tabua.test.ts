@@ -168,7 +168,7 @@ it('no túnel há sempre tijolo em cima da câmera e do jogador, mesmo pulando s
   let cabeca = -Infinity;
   const semTeto: number[] = [];
   const deFora = new Set<string>();
-  await correr('neve', 3, (passo, { fase, cena, personagem }) => {
+  await correr('neve', 3, (passo, { fase, cena, cinema, personagem }) => {
     fase.desenhar(1, PASSO);
     const { position: lente } = (mirar.mock.contexts.at(-1) as CameraJogo).three;
     mirar.mockClear();
@@ -187,7 +187,7 @@ it('no túnel há sempre tijolo em cima da câmera e do jogador, mesmo pulando s
     }
     const c = fase.piloto();
     // Aperta e solta: um pulo atrás do outro, com a carga cheia.
-    return lente.z > PENHASCO + 125 ? { ...c, pular: passo % 60 < 30 } : c;
+    return lente.z > PENHASCO + 125 && !cinema.ativa ? { ...c, pular: passo % 60 < 30 } : c;
   });
   vi.restoreAllMocks();
   expect(quadros).toBeGreaterThan(100);

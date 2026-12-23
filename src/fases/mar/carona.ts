@@ -3,13 +3,13 @@ import type { Personagem } from '../../motor/personagem';
 import { guardar, type Pose, vestir } from '../centro/poses';
 import { fecharDedos, giroDoPunho, segurar, type Dedos } from '../floresta/gente';
 
-/** Quadril de quem vai montado, no espaço do tubarão: em cima do lombo, logo atrás da barbatana. `x` é para o lado da câmera. */
+/** Quadril de quem vai montado, no espaço do tubarão: em cima do lombo, logo atrás da barbatana e um dedo para a esquerda dela. */
 export const GARUPA = { x: 0.06, y: 0.43, z: -1.4 };
 
-/** Deitado sobre o lombo, peito erguido, uma perna de cada lado do rabo. `lado` é o da câmera: +1 é a esquerda dele. */
-const corpo = (lado: number, onda: number, outra: number): Pose => ({
+/** Deitado sobre o lombo, peito erguido, uma perna de cada lado do rabo e a cabeça à esquerda da barbatana. */
+const corpo = (onda: number, outra: number): Pose => ({
   quadril: [62 + onda, 0, 0], coluna: [-10, 0, 0], peito: [-12 - onda, 0, 0],
-  pescoco: [-10, 10 * lado, -21 * lado], cabeca: [-14, 8 * lado, -10 * lado],
+  pescoco: [-10, 10, -21], cabeca: [-14, 8, -10],
   ombro_E: [0, -22, 30], ombro_D: [0, 22, -30],
   coxa_E: [2 + outra * 3, 0, 27], canela_E: [26 - outra * 5, 0, 0], pe_E: [46, 0, 0],
   coxa_D: [-5 - outra * 3, 0, -27], canela_D: [36 + outra * 5, 0, 0], pe_D: [46, 0, 0],
@@ -38,9 +38,9 @@ const polo = new Vector3();
  * Agarra a barbatana: um braço passa por cada lado dela e as mãos se fecham na borda da frente. Chame depois de
  * `personagem.atualizar`, com `personagem.raiz` já no lugar. `quanto` vai de 0 (a animação) a 1.
  */
-export function agarrarBarbatana(p: Personagem, onde: Vector3, giroDoTubarao: Quaternion, lado: number, tempo: number, quanto: number): void {
+export function agarrarBarbatana(p: Personagem, onde: Vector3, giroDoTubarao: Quaternion, tempo: number, quanto: number): void {
   if (quanto <= 0.001) return;
-  vestir(p, corpo(lado, Math.sin(tempo * 3.4) * 2, Math.sin(tempo * 7)), undefined, 0, quanto);
+  vestir(p, corpo(Math.sin(tempo * 3.4) * 2, Math.sin(tempo * 7)), undefined, 0, quanto);
   p.raiz.updateWorldMatrix(true, true);
   for (const [mao, s] of [['E', 1], ['D', -1]] as const) {
     for (const osso of ['braco', 'antebraco', 'mao', 'falange', 'ponta', 'polegar']) guardar(p.osso(`${osso}_${mao}`));

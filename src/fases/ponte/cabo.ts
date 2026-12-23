@@ -138,29 +138,44 @@ export interface Percurso {
   rajadas: Rajada[];
   estrelas: { z: number; x: number; y: number }[];
   gaivotas: number[];
-  /** Trechos sem perigo, em que a câmera pode sair de trás do jogador. */
-  respiros: { de: number; ate: number }[];
 }
 
 /** Trecho depois da torre em que o jogador ainda está no ar ou acabou de pousar. */
 export const LIVRE_DEPOIS = 142;
-/** Trecho antes da torre em que a câmera já sai de trás dele. */
+/** Trecho antes da torre só para armar o salto. */
 const LIVRE_ANTES = 70;
 /** Onde o salto da torre ganha impulso. */
 export const RAMPA = 17;
-/** Metros sem perigo, uma vez por vão, e o que sobra depois deles para se achar de novo. */
-const RESPIRO = 42;
-const VOLTA = 32;
+/** Metros, uma vez por vão, que ficam para o fim do sorteio, e onde neles entra o perigo. */
+const RESERVA = 74;
+const NA_RESERVA = 34;
+/** Metros antes da torre do último perigo da subida. */
+const NA_SUBIDA = 58;
+/** O menor vão entre um perigo e o seguinte, em metros. */
+export const ENTRE_PERIGOS = 39;
 /** Metros que cada perigo ainda ocupa depois de passar. A rajada sopra por mais de um segundo. */
 const RASTRO = { vento: 32, pulo: 8, placa: 5 };
 /** Inclinação que livra o corpo da placa, em radianos. */
 export const DESVIO = 0.12;
 
+type Problema = 'vento' | 'pulo' | 'placa';
+
 export function sortearPercurso(semente: number): Percurso {
   const s = new Sorteio(semente * 13 + 7);
-  const p: Percurso = { obstaculos: [], rajadas: [], estrelas: [], gaivotas: [], respiros: [] };
+  const p: Percurso = { obstaculos: [], rajadas: [], estrelas: [], gaivotas: [] };
+  const perigos: { z: number; qual: Problema }[] = [];
+  const por = (dado: Sorteio, qual: Problema, z: number, comGaivotas: boolean) => {
+    perigos.push({ z, qual });
+    const lado = dado.chance(0.5) ? 1 : -1;
+    if (qual === 'vento') p.rajadas.push({ z, lado });
+    else if (qual === 'placa') p.obstaculos.push({ z, tipo: 'placa', altura: 2.4, lado });
+    else {
+      const tipo = dado.chance(0.5) ? 'lampada' : 'barreira';
+      p.obstaculos.push({ z, tipo, altura: tipo === 'lampada' ? 0.5 : 0.62, lado: 0 });
+      if (comGaivotas && dado.chance(0.7)) p.gaivotas.push(z - dado.entre(18, 23));
+    }
+  };
   // Um problema de cada vez: os três passam, fora de ordem, antes de algum voltar.
-  type Problema = 'vento' | 'pulo' | 'placa';
   const fila: Problema[] = [];
   let ultimo: Problema | null = null;
   const proximo = (): Problema => {
@@ -173,6 +188,7 @@ export function sortearPercurso(semente: number): Percurso {
     }
     return (ultimo = fila.shift()!);
   };
+  const reservas: number[] = [];
   for (let n = 0; n < 4; n++) {
     const de = TORRES[n]! + (n ? LIVRE_DEPOIS : 112);
     const ate = n < 3 ? TORRES[n + 1]! - LIVRE_ANTES : FIM - 62;
@@ -180,20 +196,13 @@ export function sortearPercurso(semente: number): Percurso {
     let passou = 0;
     for (let z = de + s.entre(0, 8); z < ate; z += 47 - n * 2 + s.entre(0, 11)) {
       if (++quantos === 3) {
-        p.respiros.push({ de: passou, ate: passou + RESPIRO });
-        z = passou + RESPIRO + VOLTA;
+        reservas.push(passou + NA_RESERVA);
+        z = passou + RESERVA;
         if (z >= ate) break;
       }
       const qual = proximo();
       passou = z + RASTRO[qual];
-      const lado = s.chance(0.5) ? 1 : -1;
-      if (qual === 'vento') p.rajadas.push({ z, lado });
-      else if (qual === 'placa') p.obstaculos.push({ z, tipo: 'placa', altura: 2.4, lado });
-      else {
-        const tipo = s.chance(0.5) ? 'lampada' : 'barreira';
-        p.obstaculos.push({ z, tipo, altura: tipo === 'lampada' ? 0.5 : 0.62, lado: 0 });
-        if (n && s.chance(0.7)) p.gaivotas.push(z - s.entre(18, 23));
-      }
+      por(s, qual, z, n > 0);
     }
   }
   // Estrelas: por cima de um obstáculo de pular em cada vão e no caminho do salto de duas torres.
@@ -208,5 +217,18 @@ export function sortearPercurso(semente: number): Percurso {
     p.estrelas.push({ z, x: xNoSalto(salto, z), y: alturaNoSalto(salto, z) + 0.9 });
   }
   p.estrelas.sort((a, b) => a.z - b.z);
+
+  // Por último e com outro dado, para o resto da descida continuar igual: a reserva de cada vão e a subida das torres.
+  const outro = new Sorteio(semente * 13 + 8);
+  const encaixar = (z: number, servem: Problema[]) => {
+    const antes = perigos.filter(o => o.z < z).sort((a, b) => b.z - a.z)[0];
+    const depois = perigos.filter(o => o.z > z).sort((a, b) => a.z - b.z)[0];
+    if (antes && z - antes.z < ENTRE_PERIGOS) return;
+    por(outro, outro.escolher(servem.filter(q => q !== antes?.qual && (q !== depois?.qual || servem.length < 3))), z, false);
+  };
+  for (const z of reservas) encaixar(z, ['vento', 'pulo', 'placa']);
+  for (const t of TORRES.slice(1)) encaixar(t - NA_SUBIDA, ['pulo', 'placa']);
+  p.obstaculos.sort((a, b) => a.z - b.z);
+  p.rajadas.sort((a, b) => a.z - b.z);
   return p;
 }

@@ -9,11 +9,11 @@ const [lombo, barbatana] = [new Solido(TUBARAO, 'pele'), new Solido(TUBARAO, 'na
 
 afterEach(desfazer);
 
-it.each([1, -1])('na carona as duas mãos se fecham na borda da barbatana e o corpo encosta no lombo, com a câmera do lado %i', lado => {
+it('na carona as duas mãos se fecham na borda da barbatana e o corpo encosta no lombo', () => {
   const corpo = new CorpoDeVerdade('ray');
   const { personagem } = corpo;
-  personagem.raiz.position.set(GARUPA.x * lado, GARUPA.y - 0.97, GARUPA.z);
-  agarrarBarbatana(personagem, new Vector3(), new Quaternion(), lado, 0.4, 1);
+  personagem.raiz.position.set(GARUPA.x, GARUPA.y - 0.97, GARUPA.z);
+  agarrarBarbatana(personagem, new Vector3(), new Quaternion(), 0.4, 1);
   for (const [mao, s] of [['E', 1], ['D', -1]] as const) {
     const pele = corpo.pontos('pele', new RegExp(`^(mao|falange|ponta|polegar)_${mao}$`)).filter((_, i) => i % 2 === 0);
     const longe = pele.map(p => barbatana.distancia(p));

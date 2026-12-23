@@ -1,9 +1,12 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
 import { aproximar, degrau, giroCurto, limitar, misturar } from '../../motor/contas';
+import type { LimitesDoOlhar, Olhar } from '../../motor/olhar';
 import { ruido } from '../../motor/sorteio';
+import { ALTURA_DA_ROSQUINHA, FURO, GOMO } from './alvos';
 import type { Carro } from './carro';
-import { COLINA, CRUZAMENTO, CRUZAMENTOS, LADEIRAS, NIVEL_DO_RIO, PARQUE, type Percurso, RIO, SAIDA, SALTO, SEM_SAIDA } from './percurso';
+import { COLINA, LADEIRAS, type Lugar, MEIO_FIO, naAgua, naRua, NIVEL_DO_RIO, PEDRAS_DO_LEITO, type Percurso, PILARES, RIO, ROSQUINHA, SAIDA, SALTO, SEM_SAIDA } from './percurso';
+import { TIPOS, type Transito } from './transito';
 
 export interface Vista {
   /** Ângulo em volta do carro, a partir de trás. Positivo mostra o lado direito dele. */
@@ -21,6 +24,11 @@ export interface Vista {
 
 const CEM_MPH = 44.7;
 
+const GRAU = Math.PI / 180;
+export const OLHAR_AO_VOLANTE: LimitesDoOlhar = { lado: 60 * GRAU, cima: 8 * GRAU, baixo: 20 * GRAU };
+/** Somado à curva e à derrapagem: abaixo de 90°, direita é sempre a direita da tela. */
+const MAIOR_GIRO = 74 * GRAU;
+
 /** Colada na traseira, como no clipe: o carro enche metade de uma tela 4:3. Abre a lente com a velocidade. */
 export function vistaDeCorrida(carro: Carro): Vista {
   const v = limitar((carro.rapidez - 12) / 38, 0, 1.25);
@@ -35,141 +43,51 @@ export function vistaDeCorrida(carro: Carro): Vista {
   };
 }
 
-/**
- * Logo atrás do carro e abaixo dele: a traseira inteira voa no alto do quadro, com a rua lá embaixo. Mais à frente que isto a
- * lente fica debaixo do assoalho, e só aparecem os pneus no preto.
- */
-const POR_BAIXO: Vista = { volta: 0, distancia: 4.2, altura: -0.6, mira: 0.35, adiante: 1, desvio: 0.5, campo: 64 };
+/** Um pouco alta: as pedras do leito aparecem antes de chegar nelas. */
+const NO_FUNDO: Vista = { volta: 0, distancia: 5.3, altura: 1.95, mira: 1.35, adiante: 0, desvio: 0.75, campo: 58 };
+/** Recua para o furo inteiro caber na tela por cima do carro. */
+const NA_ROSQUINHA: Vista = { volta: 0, distancia: 6.4, altura: 1.6, mira: 1.7, adiante: 0, desvio: 0.3, campo: 62 };
+
+/** Sempre atrás do carro. Só desliza: recua no salto e, na queda, sobe para mostrar o pouso. */
+export function vistaDoJogo(carro: Carro): { vista: Vista; taxa: number } {
+  const { noAr, submerso, tempoNoAr, velocidade, posicao, lugar: { s } } = carro;
+  const corrida = vistaDeCorrida(carro);
+  // Enquanto o carro está raso a lente fica mais baixa, para a superfície não cortar o quadro.
+  if (submerso) return { vista: { ...NO_FUNDO, altura: limitar(NIVEL_DO_RIO - 0.75 - posicao.y, 0.7, NO_FUNDO.altura) }, taxa: 4 };
+  if (noAr && s >= SAIDA - 4 && s < COLINA) return { vista: NA_ROSQUINHA, taxa: 4 };
+  if (noAr && tempoNoAr > 0.12) {
+    const cai = degrau(1, -9, velocidade.y);
+    return { vista: { ...corrida, distancia: corrida.distancia + 0.5, altura: misturar(corrida.altura, 2.7, cai), mira: misturar(corrida.mira, 0.35, cai) }, taxa: 4 };
+  }
+  return { vista: corrida, taxa: s > SALTO && s < LADEIRAS + 600 ? 4.6 : 3.4 };
+}
+
+/** A cena do mergulho: segundos antes da beira do rio em que ela começa, e quanto dura. */
+export const CENA_DO_RIO = { antes: 1.2, dura: 2.6 };
+/** Passados os cavaletes, a rua do parque não tem mais nada no caminho. */
+export const comecaACena = ({ lugar: { s }, rapidez }: Carro): boolean => s > SEM_SAIDA + 9 && s > RIO - rapidez * CENA_DO_RIO.antes && s < RIO;
 /** Rente ao asfalto, ao lado da roda de trás. */
-const RODA: Vista = { volta: 0.44, distancia: 3.9, altura: 0.66, mira: 0.74, adiante: 1, desvio: 0, campo: 58 };
-/** De lado e na altura da água: o carro cai, espirra e some até a borda das portas. */
-const NA_AGUA: Vista = { volta: 0.8, distancia: 5, altura: 0.75, mira: 0.7, adiante: 0.8, desvio: 0, campo: 54 };
-/** Quase de trás e um pouco alta: as pedras do leito aparecem antes de chegar nelas. */
-const NO_FUNDO: Vista = { volta: 0.3, distancia: 5.3, altura: 1.95, mira: 1.35, adiante: 0, desvio: 0.75, campo: 58 };
-/** Enquanto o carro está raso a lente fica mais baixa, para a superfície não cortar o quadro. */
-const noFundo = (carro: Carro): Vista => ({ ...NO_FUNDO, altura: limitar(NIVEL_DO_RIO - 0.75 - carro.posicao.y, 0.7, NO_FUNDO.altura) });
-/** De baixo, contra o céu, com a rosquinha na frente. */
-const NA_ROSQUINHA: Vista = { volta: 0, distancia: 7.6, altura: 0.7, mira: 1.7, adiante: 0, desvio: 0.2, campo: 62 };
+export const RODA: Vista = { volta: 0.44, distancia: 3.9, altura: 0.66, mira: 0.74, adiante: 1, desvio: 0, campo: 58 };
+/** De lado e na altura da água, sem afundar: o carro cai, espirra e some até a borda das portas. */
+export const NA_AGUA: Vista = { volta: 0.8, distancia: 5, altura: 0.75, mira: 0.7, adiante: 0.8, desvio: 0, campo: 54 };
+export const SECA = NIVEL_DO_RIO + 0.5;
 
-export type Plano = 'corrida' | 'salto' | 'roda' | 'agua' | 'fundo';
-/** Do cruzamento de onde o carro salta por cima da câmera. */
-const SALTO_DA_LADEIRA = CRUZAMENTOS[3]! + CRUZAMENTO;
-/** Folga embaixo do carro para a câmera caber ali. */
-const CABE = 1.75;
-
-/** Escolhe de onde filmar. Só corta com a pista livre adiante, sempre olhando para onde o carro vai. */
-export class Planos {
-  atual: Plano = 'corrida';
-  /** Segundos desde o último corte. */
-  tempo = 9;
-  readonly #feitos = new Set<string>();
-  /** Pressa do plano do salto: num voo curto a câmera recua antes. */
-  #pressa = 1;
-
-  constructor(private readonly pista: Percurso) {}
-
-  /** O jogador voltou para a pista ou a corrida começou: câmera de corrida. */
-  voltar(): void {
-    this.atual = 'corrida';
-    this.tempo = 9;
-  }
-
-  /** Devolve a vista de agora e se este quadro começa um plano novo. */
-  escolher(carro: Carro, dt: number): { vista: Vista; taxa: number; corte: Vista | null; piso: number } {
-    this.tempo += dt;
-    const antes = this.atual;
-    const corte = this.#decidir(carro);
-    if (this.atual !== antes) this.tempo = 0;
-    const { vista, taxa } = this.#vista(carro);
-    // A água só engole a lente no corte para o fundo.
-    return { vista, taxa, corte, piso: this.atual === 'agua' ? NIVEL_DO_RIO + 0.5 : -Infinity };
-  }
-
-  #uma(nome: string): boolean {
-    if (this.#feitos.has(nome)) return false;
-    this.#feitos.add(nome);
-    return true;
-  }
-
-  #decidir(carro: Carro): Vista | null {
-    const { noAr, submerso, rapidez, lugar: { s } } = carro;
-    const por = (plano: Plano, vista: Vista): Vista => {
-      this.atual = plano;
-      return vista;
-    };
-    switch (this.atual) {
-      case 'corrida': {
-        if (submerso) return por('fundo', noFundo(carro));
-        if (noAr && s > RIO - 6 && s < RIO + 12) return por('agua', NA_AGUA);
-        // Logo atrás do carro o chão já tem de ter acabado; mais para trás, onde fica a lente, `#caber` a levanta.
-        const folga = carro.posicao.y - Math.max(this.pista.chao(s - 1, carro.lugar.u), this.pista.chao(s - 2.6, carro.lugar.u));
-        const reto = Math.abs(giroCurto(this.pista.rumo(s), carro.rumo)) < 0.3;
-        // O voo precisa durar o bastante para a câmera recuar e subir.
-        if (noAr && folga > CABE && rapidez > 24 && reto && carro.faltaParaPousar > 0.95) {
-          const onde = s > SALTO && s < SALTO + 16 ? 'viaduto' : s > SALTO_DA_LADEIRA && s < SALTO_DA_LADEIRA + 18 ? 'ladeira' : null;
-          if (onde && this.#uma(onde)) {
-            this.#pressa = Math.max(1, 1.75 / carro.faltaParaPousar);
-            return por('salto', POR_BAIXO);
-          }
-        }
-        // Passados os cavaletes, a rua do parque não tem mais nada no caminho.
-        if (!noAr && s > SEM_SAIDA + 9 && s < SEM_SAIDA + 27 && rapidez > 20 && reto && this.#uma('roda')) return por('roda', RODA);
-        return null;
-      }
-      case 'salto':
-        // Emenda na câmera de corrida deslizando, sem outro corte.
-        if (!noAr) this.atual = 'corrida';
-        return null;
-      case 'roda':
-        if (noAr && s > RIO - 6) return por('agua', NA_AGUA);
-        if (submerso) return por('fundo', noFundo(carro));
-        // Quem freia ou bate ali volta a ver a rua de cima.
-        if (this.tempo > 0.8 && rapidez < 14) this.atual = 'corrida';
-        return null;
-      case 'agua':
-        // O carro some na água antes de a lente ir atrás dele.
-        if (this.tempo > 0.75 && submerso && carro.posicao.y < NIVEL_DO_RIO - 1.9) return por('fundo', noFundo(carro));
-        if (this.tempo > 0.75 && !noAr && !submerso) this.atual = 'corrida';
-        return null;
-      case 'fundo':
-        if (!submerso) this.atual = 'corrida';
-        return null;
-    }
-  }
-
-  #vista(carro: Carro): { vista: Vista; taxa: number } {
-    const { noAr, tempoNoAr, velocidade, lugar: { s } } = carro;
-    const corrida = vistaDeCorrida(carro);
-    switch (this.atual) {
-      case 'fundo': return { vista: noFundo(carro), taxa: 4 };
-      case 'agua': return { vista: NA_AGUA, taxa: 4 };
-      case 'roda': return { vista: RODA, taxa: 4 };
-      case 'salto': {
-        // Primeiro recua por baixo, depois sobe: a lente nunca atravessa a carroceria.
-        const t = this.tempo * this.#pressa;
-        const [recua, sobe] = [degrau(0.3, 0.85, t), degrau(0.68, 1.3, t)];
-        const { distancia, altura, mira, adiante, desvio, campo } = POR_BAIXO;
-        return {
-          vista: {
-            volta: 0, distancia: misturar(distancia, 4.8, recua), altura: misturar(altura, 2.3, sobe), mira: misturar(mira, 0.4, sobe),
-            adiante: misturar(adiante, 0, sobe), desvio: misturar(desvio, corrida.desvio, sobe), campo: misturar(campo, corrida.campo, sobe),
-          },
-          taxa: 60,
-        };
-      }
-      case 'corrida':
-    }
-    if (noAr && s >= SAIDA - 4 && s < COLINA) return { vista: NA_ROSQUINHA, taxa: 7 };
-    if (noAr && tempoNoAr > 0.12) {
-      // Sobe rente ao chão; na queda, a câmera sobe e mostra onde o carro vai pousar.
-      const cai = degrau(1, -9, velocidade.y);
-      return { vista: { ...corrida, distancia: corrida.distancia + 0.4, altura: misturar(0.55, 2.7, cai), mira: misturar(1, 0.35, cai) }, taxa: 5 };
-    }
-    if (s > PARQUE + 20 && s < RIO) corrida.volta = 0.3;
-    // Na subida ela balança para os lados e mostra a lateral.
-    else if (s > COLINA + 40) corrida.volta = 0.2 * Math.sin((s - COLINA) / 70);
-    return { vista: corrida, taxa: s > SALTO && s < LADEIRAS + 600 ? 4.6 : 3.4 };
-  }
+/** Se a lente girada cabe ali: na pista, longe da calçada, dos pilares, da massa da rosquinha e dos outros carros, contando os que vêm vindo. */
+export function cabeNoTransito(pista: Percurso, transito: Pick<Transito, 'perto'>) {
+  return ({ s, u }: Lugar, y: number, carro: Carro): boolean => {
+    if (Math.abs(u) > (naRua(s) ? MEIO_FIO - 0.3 : pista.meia(s) - 0.45)) return false;
+    const daqui = ROSQUINHA - s;
+    if (daqui > -GOMO - 1 && daqui < 6 + carro.rapidez * 0.45 && Math.hypot(u, y - ALTURA_DA_ROSQUINHA) > FURO - 0.7) return false;
+    if (PILARES.some(p => Math.abs(p.u - u) < 1.4 && p.s > s - 2 && p.s < s + 2 + carro.rapidez * 0.35)) return false;
+    return !transito.perto.some(o => {
+      const { comprimento, largura, altura } = TIPOS[o.tipo];
+      if (y > o.y + altura + 0.35) return false;
+      const [seno, cosseno] = [Math.sin(o.rumo), Math.cos(o.rumo)];
+      const [ds, du] = [s - o.s, u - o.u];
+      const chega = Math.abs(o.v * cosseno - carro.rapidez) * 0.35;
+      return Math.abs(ds * cosseno + du * seno) < comprimento / 2 + 0.8 + chega && Math.abs(du * cosseno - ds * seno) < largura / 2 + 0.6;
+    });
+  };
 }
 
 /** Persegue por ângulos, então não fica para trás por mais rápido que o carro ande. */
@@ -186,12 +104,22 @@ export class Perseguidora {
   readonly #posicao = new Vector3();
   readonly #olhar = new Vector3();
 
-  constructor(private readonly pista: Percurso) {}
+  /** Quanto do giro do jogador passaria do limite. */
+  #sobra = 0;
+  /** Quanto do giro do jogador cabe entre os carros e a mureta, de 0 a 1. */
+  #cabe = 1;
+
+  constructor(
+    private readonly pista: Percurso,
+    private readonly olhar?: Olhar,
+    private readonly livre: (lugar: Lugar, y: number, carro: Carro) => boolean = () => true,
+  ) {}
 
   cortar(carro: Carro, vista?: Vista): void {
     this.#rumo = carro.rumo;
     this.#y = carro.posicao.y;
-    this.#rola = this.#puxa = this.#livre = 0;
+    this.#rola = this.#puxa = this.#livre = this.#sobra = 0;
+    this.#cabe = 1;
     this.#antes = carro.rapidez;
     this.#s = carro.lugar.s;
     if (vista) Object.assign(this.#vista, vista);
@@ -217,9 +145,12 @@ export class Perseguidora {
       this.#puxa = aproximar(this.#puxa, empurra * 0.45, 3.2, dt);
     }
 
-    const a = this.#rumo + Math.PI + v.volta;
     const d = v.distancia + this.#puxa * limitar(v.distancia / 4, 0, 1);
-    const p = this.#posicao.set(alvo.x + Math.sin(a) * d, this.#y + v.altura, alvo.z + Math.cos(a) * d);
+    const a = this.#rumo + Math.PI + v.volta;
+    const p = this.#posicao;
+    const por = (giro: number) => p.set(alvo.x + Math.sin(a + giro) * d, this.#y + v.altura, alvo.z + Math.cos(a + giro) * d);
+    por(this.#pedido(carro, d, por, dt));
+    this.olhar?.aplicar(p, this.#olhar.copy(alvo).setY(this.#y + v.mira), alvo, 0);
     this.#caber(p, carro, dt);
     p.y = Math.max(p.y, piso);
     const o = this.#olhar.copy(alvo);
@@ -238,7 +169,25 @@ export class Perseguidora {
     camera.mirar({ posicao: p, olhar: o, campo: v.campo, rolagem: this.#rola, taxa: Infinity }, dt);
   }
 
-  /** Dentro das muretas e acima do chão. */
+  /** Quanto o jogador gira a câmera, até onde a direita dele ainda é a da tela e não há nada no lugar da lente. */
+  #pedido(carro: Carro, distancia: number, por: (giro: number) => Vector3, dt: number): number {
+    const volta = this.olhar?.volta ?? 0;
+    // O desvio também vira a lente: a conta é até para onde ela olha.
+    const ja = giroCurto(carro.rumo, this.#rumo) + this.#vista.volta + this.#vista.desvio / distancia;
+    const sobra = volta - limitar(volta, Math.min(0, -MAIOR_GIRO - ja), Math.max(0, MAIOR_GIRO - ja));
+    // Aos poucos: a batida vira o carro de uma vez, e a lente não pode ir junto.
+    this.#sobra = limitar(aproximar(this.#sobra, sobra, 9, dt), Math.min(0, volta), Math.max(0, volta));
+    const pedido = volta - this.#sobra;
+    let cabe = 1;
+    for (; cabe > 0 && pedido; cabe -= 0.25) {
+      const p = por(pedido * cabe);
+      if (this.livre(this.pista.achar(p.x, p.z, carro.lugar.s), p.y, carro)) break;
+    }
+    this.#cabe = aproximar(this.#cabe, cabe, cabe < this.#cabe ? 7 : 1.5, dt);
+    return pedido * this.#cabe;
+  }
+
+  /** Dentro das muretas e acima do chão e das pedras do rio. */
   #caber(p: Vector3, carro: Carro, dt: number): void {
     const { pista } = this;
     const lugar = pista.achar(p.x, p.z, Math.abs(this.#s - carro.lugar.s) > 40 ? carro.lugar.s : this.#s);
@@ -252,7 +201,14 @@ export class Perseguidora {
     }
     // Lombada entre a câmera e o carro também conta, para o chão não tampar.
     const noMeio = (lugar.s + carro.lugar.s) / 2;
-    const chao = Math.max(pista.chao(lugar.s, lugar.u) + 0.55, pista.chao(noMeio, carro.lugar.u) + 0.45);
+    let chao = Math.max(pista.chao(lugar.s, lugar.u) + 0.55, pista.chao(noMeio, carro.lugar.u) + 0.45);
+    if (naAgua(lugar.s)) {
+      for (const { s, u, raio, alto } of PEDRAS_DO_LEITO) {
+        // Em rampa, começando antes da pedra: a prumo, a lente daria um pulo.
+        const perto = degrau(raio + 3.2, raio + 1, Math.hypot(lugar.s - s, lugar.u - u));
+        chao = Math.max(chao, pista.chao(s, u) + (alto + 0.2) * perto);
+      }
+    }
     const falta = Math.max(0, chao - p.y);
     this.#livre = falta > this.#livre ? falta : aproximar(this.#livre, falta, 5, dt);
     p.y += this.#livre;

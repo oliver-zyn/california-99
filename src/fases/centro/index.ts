@@ -15,7 +15,7 @@ import { criarFachadas } from '../terremoto/fachadas';
 import { carregarTextura, comum, pintarGrao, semTela, SOL } from '../terremoto/materiais';
 import { criarMobiliario, criarSinal } from '../terremoto/mobiliario';
 import { FASE_DA_FENDA, FENDA, TRECHOS } from '../terremoto/trajeto';
-import { filmarPouso, filmarQueda, filmarRoda, filmarRua, planoEm } from './camera';
+import { filmarEntrada, filmarGarganta, filmarPouso, filmarQueda, filmarRoda, filmarRua, OLHAR_NA_QUEDA } from './camera';
 import { Caverna } from './caverna';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from './creditos';
 import { CuboNoMundo } from './cubo';
@@ -26,7 +26,7 @@ import { desfazer, ESTRELA, FLECHA, QUEDAS, vestir } from './poses';
 import { type Retrato, retratar } from './retrato';
 import { apagarClima, clima } from './rocha';
 import { CUBO, LADO_DO_CUBO, Roda, RODA, TODOS } from './roda';
-import { alturaDe, ALTO, ateALava, ateBater, BOCA, CRISTAIS, FREADA, GARGANTA, livre, MERGULHO, type Perigo, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from './roteiro';
+import { alturaDe, ALTO, ateALava, ateBater, BOCA, CRISTAIS, FREADA, GARGANTA, livre, MERGULHO, type Perigo, QUEDA, RAIO_LIVRE, RESPIROS, sortearDescida } from './roteiro';
 
 type Momento = 'rua' | 'queda' | 'pouso' | 'roda' | 'fim' | 'desmaio';
 
@@ -42,8 +42,12 @@ const QUADRIL = 0.97;
 const RUA = ALTO + 60;
 const MEIA_FENDA = 8.6;
 const BEIRA = -9.2;
-/** Segundos da abertura: corrida, salto e a passagem pela beira. */
-const ABERTURA = { beira: 1.78, salto: 1.95, fim: 2.95 };
+/** Segundos da abertura: corrida, salto, a passagem pela beira e o começo da queda. */
+const ABERTURA = { beira: 1.78, salto: 1.95, poco: 2.95, fim: 4.1 };
+/** A cinemática do meio: onde começa, segundos e metros que ele cai nela, de braços abertos. */
+const GARGANTA_DE_LAVA = { de: RESPIROS[1].de, dura: 2.2, cai: 38 };
+/** Segundos antes do estouro para onde vai quem pula a roda. */
+const ANTES_DO_ESTOURO = 0.75;
 const POUSO = 2;
 /** Altura do quadril em que o pouso corta para a plataforma, com ele ainda no ar. */
 const CORTE_DO_POUSO = 6;
@@ -86,7 +90,7 @@ function transito(s: number): Group {
 
 /** A queda pela fenda até o centro da Terra, a roda em volta do cubo e o fim do jogo. */
 export default function centro(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, semente, sorteio } = ctx;
+  const { cena, camera, entrada, olhar, cinema, controles, painel, placar, som, semente, sorteio } = ctx;
   const descida = sortearDescida(semente);
   const corte = new CorteDaTerra();
   const creditos = new Creditos();
@@ -127,6 +131,10 @@ export default function centro(ctx: Contexto): Fase {
   let acabou = false;
   /** De 0 a 1 depois dos créditos. */
   let saiu = 0;
+  let viuAGarganta = false;
+  let pousou = false;
+  /** O que o jogador girava ao chegar à boca: a câmera do pouso desfaz aos poucos. */
+  const girava = { volta: 0, altura: 0 };
   let trocou = false;
   /** Quadros já desenhados: nos dois primeiros o que só aparece no fim passa pela placa de vídeo. */
   let quadros = 0;
@@ -186,16 +194,21 @@ export default function centro(ctx: Contexto): Fase {
     girado = 0;
     quatro.ray.misturar({ ar: 1 }, 0.1);
     painel.cabecas(null);
-    painel.aviso('DODGE!', 1.6);
     camera.cortar();
     posar();
     antes.posicao.copy(agora.posicao);
     antes.giro.copy(agora.giro);
   }
 
+  /** A abertura acabou: daqui em diante quem manda é o jogador. */
+  function assumir(): void {
+    if (momento === 'rua') cairNoPoco();
+    painel.aviso('DODGE!', 1.6);
+    camera.cortar();
+  }
+
   function passoDaRua(dt: number): void {
     const { ray } = quatro;
-    if (tempo > 0.3 && (entrada.apertou('pular') || entrada.apertou('acao'))) return cairNoPoco();
     if (tempo < ABERTURA.salto) {
       posicao.z = BEIRA + 0.3 - (ABERTURA.salto - tempo) * 7.6;
       if (Math.floor(tempo * 4.7) !== Math.floor((tempo - dt) * 4.7)) som.tocar('passo', { volume: 0.4 });
@@ -207,7 +220,7 @@ export default function centro(ctx: Contexto): Fase {
     } else {
       vel.y -= 13 * dt;
       posicao.addScaledVector(vel, dt);
-      if (tempo > ABERTURA.fim) cairNoPoco();
+      if (tempo > ABERTURA.poco) cairNoPoco();
     }
   }
 
@@ -227,11 +240,18 @@ export default function centro(ctx: Contexto): Fase {
 
   function passoDaQueda(dt: number): void {
     protegido -= dt;
+    if (!viuAGarganta && posicao.y <= GARGANTA_DE_LAVA.de) {
+      viuAGarganta = true;
+      camera.cortar();
+      cinema.comecar({ duracao: GARGANTA_DE_LAVA.dura, aoAcabar: () => camera.cortar() });
+    }
+    const filmando = cinema.ativa;
     const { x, y } = entrada.mover;
     const solta = protegido > 0.95 ? 0.2 : 1;
-    vel.x = aproximar(vel.x, -x * PARA_O_LADO, 4.6 * solta, dt);
-    vel.z = aproximar(vel.z, y * PARA_O_LADO, 4.6 * solta, dt);
-    const alvo = entrada.segurando('especial') ? MERGULHO : entrada.segurando('pular') ? FREADA : QUEDA;
+    // Na cinemática ele volta sozinho para o meio do poço.
+    vel.x = aproximar(vel.x, filmando ? -posicao.x : -x * PARA_O_LADO, 4.6 * solta, dt);
+    vel.z = aproximar(vel.z, filmando ? -posicao.z : y * PARA_O_LADO, 4.6 * solta, dt);
+    const alvo = viuAGarganta && filmando ? FREADA : entrada.segurando('especial') ? MERGULHO : entrada.segurando('pular') ? FREADA : QUEDA;
     desce = aproximar(desce, alvo, 1.7, dt);
     posicao.x += vel.x * dt;
     posicao.z += vel.z * dt;
@@ -282,6 +302,9 @@ export default function centro(ctx: Contexto): Fase {
     }
     if (posicao.y < BOCA + 6) {
       irPara('pouso');
+      girava.volta = olhar.volta;
+      girava.altura = olhar.altura;
+      cinema.comecar({ aoAcabar: pulou => pulou && irParaOEstouro() });
       chegada.copy(posicao);
       som.tocar('ronco');
       painel.aviso('LAND ON THE PLATFORM!', 1.6);
@@ -295,9 +318,8 @@ export default function centro(ctx: Contexto): Fase {
     if (Math.abs(rodopio) < 1.5) girado += giroCurto(girado, 0) * (1 - Math.exp(-2.5 * dt));
   }
 
-  /** O fim da queda: ele ainda empurra para os lados, e o vento o leva até a plataforma. */
+  /** O fim da queda, já na cinemática: o vento o leva até a plataforma. */
   function passoDoPouso(dt: number): void {
-    placar.devolverTempo(dt);
     const k = tempo / POUSO;
     desfazerOGiro(dt);
     // O embalo que ele trazia se gasta aos poucos.
@@ -316,6 +338,7 @@ export default function centro(ctx: Contexto): Fase {
   }
 
   function pousar(): void {
+    pousou = true;
     placar.somar(500);
     painel.bonus('LANDING +500');
     som.tocar('pouso', { volume: 0.9 });
@@ -330,15 +353,19 @@ export default function centro(ctx: Contexto): Fase {
     painel.vida(false);
   }
 
+  /** Quem pula o pouso ou a roda ainda vê o estouro. O que ficaria para trás acontece agora. */
+  function irParaOEstouro(): void {
+    const chegou = momento === 'roda' ? tempo : 0;
+    if (!pousou) pousar();
+    if (chegou < RODA.apaga) apagarPainel();
+    for (const id of ['buck', 'dutch'] as const) quatro[id].misturar({ parado: 1 }, 0);
+    irPara('roda');
+    tempo = Math.max(chegou, RODA.estouro - ANTES_DO_ESTOURO);
+    camera.cortar();
+    cinema.comecar({ pulavel: false });
+  }
+
   function passoDaRoda(dt: number): void {
-    // O relógio só corre enquanto há o que fazer.
-    placar.devolverTempo(dt);
-    const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
-    if (pular && tempo < RODA.estouro - 0.75) {
-      // O que ficaria para trás acontece agora: o painel apagado e todos no lugar.
-      if (tempo < RODA.apaga) apagarPainel();
-      tempo = RODA.estouro - 0.75;
-    }
     const passou = (t: number) => tempo - dt < t && tempo >= t;
     if (passou(RODA.pousa)) pousar();
     for (const id of ['buck', 'dutch'] as const) if (passou(RODA.chegam + (id === 'dutch' ? 0.25 : 0))) quatro[id].misturar({ parado: 1 }, 0.3);
@@ -352,6 +379,7 @@ export default function centro(ctx: Contexto): Fase {
     }
     if (tempo < RODA.estouro) return;
     irPara('fim');
+    cinema.terminar();
     // Quem estoura é o cubo do painel: ele some no clarão.
     painel.cubo(false);
     for (const p of Object.values(quatro)) p.misturar({ parado: 1 }, 0);
@@ -392,7 +420,7 @@ export default function centro(ctx: Contexto): Fase {
     agora.tempo = tempo;
     if (momento === 'rua') {
       agora.posicao.copy(posicao);
-      agora.giro.setFromAxisAngle(ESQUERDA, -0.35 * degrau(ABERTURA.salto, ABERTURA.fim, tempo));
+      agora.giro.setFromAxisAngle(ESQUERDA, -0.35 * degrau(ABERTURA.salto, ABERTURA.poco, tempo));
       return;
     }
     if (momento === 'roda' || momento === 'fim') {
@@ -400,7 +428,7 @@ export default function centro(ctx: Contexto): Fase {
       return;
     }
     // Uma volta inteira em cada trecho sem perigo; fora deles, só um vaivém.
-    const voltas = VAOS.reduce((soma, p) => soma + degrau(p.de, p.ate, posicao.y), 0) * TAU;
+    const voltas = RESPIROS.reduce((soma, p) => soma + degrau(p.de, p.ate, posicao.y), 0) * TAU;
     agora.giro
       .setFromAxisAngle(CIMA, girado)
       .multiply(q.setFromAxisAngle(FRENTE, inclina.lado))
@@ -471,6 +499,11 @@ export default function centro(ctx: Contexto): Fase {
     // Do lado da câmera, que olha de cima. A parede fica fora do alcance.
     beira.position.set(visto.x + 1.9, y + 0.7, visto.z + 0.2);
     beira.intensity = naRua || naRoda ? 0 : 12 * garganta * degrau(8, 26, y);
+    if (momento === 'queda' && viuAGarganta && cinema.ativa) {
+      // Filmado de baixo, onde a lava ainda mal chega: sem isto a cena começa no escuro.
+      beira.position.set(visto.x + 1.2, y - 1.5, visto.z - 1.1);
+      beira.intensity = 14;
+    }
     lanterna.color.lerpColors(LILAS, BRASA, naRoda ? 1 : garganta);
     if (naRoda) {
       // Atrás da roda, rente à lava: acende a beira dos corpos vistos de frente.
@@ -487,11 +520,14 @@ export default function centro(ctx: Contexto): Fase {
 
   function filmar(dt: number): void {
     if (momento === 'rua') return filmarRua(camera, visto, agora.tempo, BEIRA, RUA, ABERTURA.beira, dt);
+    if (momento === 'queda' && cinema.ativa) {
+      return viuAGarganta ? filmarGarganta(camera, visto, limitar((GARGANTA_DE_LAVA.de - visto.y) / GARGANTA_DE_LAVA.cai, 0, 1), dt) : filmarEntrada(camera, visto, limitar((ALTO - visto.y) / ((ABERTURA.fim - ABERTURA.poco) * QUEDA), 0, 1), dt);
+    }
     if (momento === 'queda' || momento === 'desmaio') {
       noAlto.mergulho = degrau(QUEDA, MERGULHO, desce);
-      return filmarQueda(camera, noAlto, desdeOComeco, dt);
+      return filmarQueda(camera, noAlto, desdeOComeco, dt, olhar);
     }
-    if (momento === 'pouso') return filmarPouso(camera, visto, vel, desdeOComeco, tempo / POUSO, dt);
+    if (momento === 'pouso') return filmarPouso(camera, visto, vel, desdeOComeco, tempo / POUSO, dt, girava);
     filmarRoda(camera, agora.tempo, depois, saiu, dt);
   }
 
@@ -518,7 +554,7 @@ export default function centro(ctx: Contexto): Fase {
     for (const id of TODOS) {
       const p = quatro[id];
       if (id === 'ray') {
-        p.raiz.visible = !(protegido > 0 && momento === 'queda' && Math.floor(protegido * 12) % 3 === 2);
+        p.raiz.visible = !(protegido > 0 && momento === 'queda' && !cinema.ativa && Math.floor(protegido * 12) % 3 === 2);
       } else if (naRoda) {
         p.raiz.visible = roda.aparece(id, t, depois);
         p.raiz.rotation.y = roda.lugar(id, t, depois, p.raiz.position);
@@ -602,8 +638,10 @@ export default function centro(ctx: Contexto): Fase {
         quatro[id].misturar({ correr: 1 }, 0);
         quatro[id].acompanhar(3.4);
       }
-      if (ctx.quieto) cairNoPoco();
+      olhar.limites = OLHAR_NA_QUEDA;
+      if (ctx.quieto) assumir();
       else {
+        cinema.comecar({ duracao: ABERTURA.fim, aoAcabar: assumir });
         debaixo.visible = false;
         posicao.set(-0.2, RUA, BEIRA + 0.3 - ABERTURA.salto * 7.6);
         quatro.ray.misturar({ correr: 1 }, 0);
@@ -635,7 +673,8 @@ export default function centro(ctx: Contexto): Fase {
       }
       const mergulha = degrau(QUEDA + 2, MERGULHO, desce);
       const abre = degrau(QUEDA - 2, FREADA, desce);
-      const deLado = planoEm(posicao.y) >= 0 ? 0.45 : 0;
+      // Visto de lado ou de baixo, fica quase deitado.
+      const deLado = momento === 'queda' && cinema.ativa ? 0.45 : 0;
       inclina.lado = aproximar(inclina.lado, limitar(-vel.x / PARA_O_LADO, -1, 1) * 0.55, 6, dt);
       // Negativo é de costas para o fundo, com os pés na frente.
       inclina.frente = aproximar(inclina.frente, -0.74 + mergulha * 0.34 - abre * 0.5 + deLado - limitar(vel.z / PARA_O_LADO, -1, 1) * 0.28, 5, dt);
@@ -716,6 +755,7 @@ export default function centro(ctx: Contexto): Fase {
     },
 
     piloto() {
+      if (cinema.ativa) return {};
       if (momento === 'queda') {
         const { x, y, z } = posicao;
         const estrela = estrelas.find(e => e.malha.visible && y > e.y && y - e.y < 34);
@@ -723,8 +763,8 @@ export default function centro(ctx: Contexto): Fase {
         const [dx, dz] = [alvo.x - x, alvo.z - z];
         return { x: limitar(-(dx * 0.7 - vel.x * 0.08), -1, 1), y: limitar(dz * 0.7 - vel.z * 0.08, -1, 1) };
       }
-      // Pula a abertura, a roda e os créditos, como quem já viu.
-      return { pular: momento !== 'pouso' && Math.floor(desdeOComeco * 4) % 2 === 0 };
+      // Pula os créditos, como quem já viu.
+      return { pular: momento === 'fim' && Math.floor(desdeOComeco * 4) % 2 === 0 };
     },
   };
 }

@@ -1,11 +1,13 @@
 import { Vector3 } from 'three';
 import { aproximar, degrau, limitar, misturar } from '../../motor/contas';
 import type { CameraJogo } from '../../motor/camera';
+import type { LimitesDoOlhar, Olhar } from '../../motor/olhar';
 import { RODA } from './roda';
-import { alturaDe, ateBater, CORPO, type Perigo, VAOS } from './roteiro';
+import { alturaDe, ateBater, CORPO, type Perigo } from './roteiro';
 
 const v = new Vector3();
 const w = new Vector3();
+const u = new Vector3();
 const nada = { x: 0, y: 0 };
 /** Raio em que a câmera cabe sem encostar na parede. */
 const CABE = 7.7;
@@ -14,8 +16,11 @@ const CABE = 7.7;
  * nesse eixo: tão perto da vertical, um desvio para o lado giraria a imagem.
  */
 const TOMBO = 0.11;
-/** De cima, a lente vai de cabeça para baixo: os pés e o fundo ficam no alto, e a direita segue à direita. */
-const DE_PONTA = Math.PI;
+const A_PRUMO = { volta: 0, altura: 0 };
+
+const GRAU = Math.PI / 180;
+/** De cima, girar muito mostraria a parede em vez do que vem: o poço tem de seguir no meio da tela. */
+export const OLHAR_NA_QUEDA: LimitesDoOlhar = { lado: 20 * GRAU, cima: 14 * GRAU, baixo: 14 * GRAU };
 
 export interface Queda {
   /** Quadril de quem cai. */
@@ -26,9 +31,6 @@ export interface Queda {
   perigos: readonly Perigo[];
 }
 
-/** Trecho sem perigo em que a câmera filma de lado: 0, 1 ou 2; -1 fora deles. */
-export const planoEm = (y: number) => VAOS.findIndex(p => y <= p.de && y > p.corte);
-
 /** Até onde a lente pode ficar do corpo, em metros, para ele continuar no quadro. */
 const PERTO = { x: 1.7, zMenos: -1, zMais: 1.05 };
 /** Metros por segundo que a lente anda, no máximo, para sair da frente de uma pedra. */
@@ -37,6 +39,48 @@ const PRESSA = 7;
 const desvio = { x: 0, z: 0 };
 /** A velocidade dele para os lados, sem o tranco da batida. */
 const embalo = { x: 0, z: 0 };
+
+/** Quanto a câmera inteira tomba em volta dele, para o jogador olhar em volta: seno e cosseno para o lado e para cima. */
+const giro = { ladoS: 0, ladoC: 1, altoS: 0, altoC: 1 };
+/** Quanto do giro pedido cabe entre ele e a parede, de 0 a 1. */
+let cabeOGiro = 1;
+
+function tombar(volta: number, altura: number): void {
+  Object.assign(giro, { ladoS: Math.sin(volta), ladoC: Math.cos(volta), altoS: Math.sin(altura), altoC: Math.cos(altura) });
+}
+
+/** Leva um vetor da câmera a prumo para a câmera tombada. À direita da tela é -X; no alto dela, +Z. */
+function tombado(p: Vector3): Vector3 {
+  const { ladoS, ladoC, altoS, altoC } = giro;
+  const alto = p.x * ladoS + p.y * ladoC;
+  return p.set(p.x * ladoC - p.y * ladoS, alto * altoC + p.z * altoS, p.z * altoC - alto * altoS);
+}
+
+/** Tomba o quanto o jogador pede, ou o quanto cabe sem a lente entrar na parede. */
+function olharEmVolta(p: Vector3, lugar: Vector3, olhar: Pick<Olhar, 'volta' | 'altura'>, dt: number): void {
+  let cabe = 1;
+  for (; cabe > 0; cabe -= 0.25) {
+    tombar(olhar.volta * cabe, olhar.altura * cabe);
+    tombado(w.copy(p).sub(lugar)).add(lugar);
+    if (Math.hypot(w.x, w.z) < CABE) break;
+  }
+  cabeOGiro = aproximar(cabeOGiro, cabe, cabe < cabeOGiro ? 7 : 2, dt);
+  tombar(olhar.volta * cabeOGiro, olhar.altura * cabeOGiro);
+}
+
+/** Põe a câmera tombada: `p` é o lugar da lente a prumo, `tombo` o quanto ela já olha para trás. */
+function mirarDoAlto(camera: CameraJogo, p: Vector3, lugar: Vector3, tombo: number, campo: number, rolagem: number, dt: number): void {
+  tombado(p.sub(lugar)).add(lugar);
+  caber(p);
+  w.copy(p).add(tombado(u.set(0, -1, -tombo)));
+  // Perto da vertical `lookAt` escolhe o lado sozinho, e ele daria meia-volta: a conta devolve a direita ao lugar.
+  const direita = tombado(u.set(-1, 0, 0));
+  const [dx, dy, dz] = [w.x - p.x, w.y - p.y, w.z - p.z];
+  const [nx, nz, n] = [-dz, dx, Math.hypot(dx, dz) || 1];
+  const seno = (direita.x * -dx * dy + direita.y * (dx * dx + dz * dz) + direita.z * -dz * dy) / (n * Math.hypot(dx, dy, dz));
+  const cosseno = (direita.x * nx + direita.z * nz) / n;
+  camera.mirar({ posicao: p, olhar: w, campo, rolagem: Math.atan2(seno, cosseno) + rolagem, taxa: Infinity }, dt);
+}
 
 /** Metros da lente até o perigo quando os dois se cruzam. Negativo: ela passaria por dentro. */
 const ateALente = (o: Perigo, x: number, z: number, alto: number) => ateBater(o, x, alto, z, nada, alto) + CORPO;
@@ -61,17 +105,21 @@ function desviar(p: Vector3, { lugar, perigos }: Queda, dt: number): void {
   });
   let [alvoX, alvoZ, menor] = [0, 0, Infinity];
   const [dx0, dz0] = [p.x - lugar.x, p.z - lugar.z];
+  /** Onde a lente fica mesmo, já tombada, com esse desvio. */
+  const naTela = (dx: number, dz: number) => tombado(u.set(dx0 + dx, p.y - lugar.y, dz0 + dz)).add(lugar);
   for (let i = -5; perto.length && i <= 5; i++) {
     for (let k = 0; k <= 8; k++) {
       const dx = (i / 5) * PERTO.x - dx0;
       const dz = misturar(PERTO.zMenos, PERTO.zMais, k / 8) - dz0;
       let custo = (dx * dx + dz * dz) * 0.25 + ((dx - desvio.x) ** 2 + (dz - desvio.z) ** 2) * 0.25;
-      for (const { o, alto, peso } of perto) custo += peso * Math.max(0, 0.75 - ateALente(o, p.x + dx, p.z + dz, alto)) ** 2 * 8;
+      const lente = naTela(dx, dz);
+      for (const { o, alto, peso } of perto) custo += peso * Math.max(0, 0.75 - ateALente(o, lente.x, lente.z, alto)) ** 2 * 8;
       if (custo < menor) [menor, alvoX, alvoZ] = [custo, dx, dz];
     }
   }
   // Só sai do lugar de sempre se ali ela estorva.
-  if (perto.every(({ o, alto }) => ateALente(o, p.x, p.z, alto) > 0.75)) alvoX = alvoZ = 0;
+  const semDesvio = naTela(0, 0);
+  if (perto.every(({ o, alto }) => ateALente(o, semDesvio.x, semDesvio.z, alto) > 0.75)) alvoX = alvoZ = 0;
   const [andaX, andaZ] = [aproximar(desvio.x, alvoX, 9, dt) - desvio.x, aproximar(desvio.z, alvoZ, 9, dt) - desvio.z];
   const freio = Math.min(1, (PRESSA * dt) / (Math.hypot(andaX, andaZ) || 1));
   desvio.x += andaX * freio;
@@ -100,48 +148,51 @@ export function filmarRua(camera: CameraJogo, { x, y, z }: Vector3, tempo: numbe
   camera.mirar({ posicao: v, olhar: w, campo: 58, rolagem: -0.05, taxa: Infinity }, dt);
 }
 
-export function filmarQueda(camera: CameraJogo, q: Queda, tempo: number, dt: number): void {
-  const { lugar: { x, y, z }, vel, mergulho } = q;
-  const plano = planoEm(y);
-  embalo.x = aproximar(embalo.x, vel.x, 9, dt);
-  embalo.z = aproximar(embalo.z, vel.z, 9, dt);
-  if (plano >= 0) {
-    desvio.x = desvio.z = 0;
-    const { de, corte } = VAOS[plano]!;
-    const k = (de - y) / (de - corte);
-    // Por trás dele, olhando para +Z: a direita da tela continua sendo a direita do comando.
-    const longe = [3.1, 3.4, 3.0][plano]!;
-    const dz = Math.min(longe, Math.max(0.5, z + CABE));
-    const sobra = Math.sqrt(Math.max(0, longe ** 2 - dz ** 2));
-    if (plano === 0) {
-      v.set(x + misturar(1.5, 0.5, k), y + 1.3 + sobra, z - dz);
-      w.set(x + 0.25, y + 0.15, z + 0.6);
-    } else if (plano === 1) {
-      v.set(x + misturar(-1.4, 1.2, k), y + 0.3 + sobra, z - dz);
-      w.set(x, y + 0.1, z + 0.8);
-    } else {
-      // De baixo para cima, com a lava acendendo o corpo por baixo.
-      v.set(x + misturar(1.0, -0.6, k), y - 2.6, z - Math.min(1.9, dz));
-      w.set(x, y + 0.4, z + 0.4);
-    }
-    caber(v);
-    return camera.mirar({ posicao: v, olhar: w, campo: 56, rolagem: misturar(-0.1, 0.1, k), taxa: Infinity }, dt);
-  }
-  v.set(x * 0.9 - embalo.x * 0.025, y + 2.75 + mergulho * 0.35, z * 0.9 + 0.62 - embalo.z * 0.02);
-  desviar(v, q, dt);
-  caber(v);
-  w.set(v.x, v.y - 1, v.z - TOMBO);
-  camera.mirar({ posicao: v, olhar: w, campo: 64 + mergulho * 12, rolagem: DE_PONTA + embalo.x * 0.012 + Math.sin(tempo * 0.7) * 0.07, taxa: Infinity }, dt);
+/** Fim da abertura: já dentro do poço, por trás dele e subindo para cima. `k` de 0 a 1. */
+export function filmarEntrada(camera: CameraJogo, { x, y, z }: Vector3, k: number, dt: number): void {
+  const longe = 3.1;
+  const dz = Math.min(longe, Math.max(0.5, z + CABE));
+  v.set(x + misturar(1.5, 0.5, k), y + 1.3 + Math.sqrt(Math.max(0, longe ** 2 - dz ** 2)), z - dz);
+  w.set(x + 0.25, y + 0.15, z + 0.6);
+  deLado(camera, k, dt);
 }
 
-/** `k` de 0 a 1: a lente recua um pouco e gira, e a plataforma vem crescendo. */
-export function filmarPouso(camera: CameraJogo, { x, y, z }: Vector3, vel: Vector3, tempo: number, k: number, dt: number): void {
+/** Cinemática do meio: de baixo para cima, com a lava acendendo o corpo por baixo. `k` de 0 a 1. */
+export function filmarGarganta(camera: CameraJogo, { x, y, z }: Vector3, k: number, dt: number): void {
+  v.set(x + misturar(1.0, -0.6, k), y - 2.6, z - Math.min(1.9, Math.max(0.5, z + CABE)));
+  w.set(x, y + 0.4, z + 0.4);
+  deLado(camera, k, dt);
+}
+
+function deLado(camera: CameraJogo, k: number, dt: number): void {
+  // Depois dela a câmera recomeça a prumo.
+  desvio.x = desvio.z = embalo.x = embalo.z = 0;
+  cabeOGiro = 1;
+  caber(v);
+  camera.mirar({ posicao: v, olhar: w, campo: 56, rolagem: misturar(-0.1, 0.1, k), taxa: Infinity }, dt);
+}
+
+/** Com o jogador no comando: sempre de cima, com o fundo do poço à frente. */
+export function filmarQueda(camera: CameraJogo, q: Queda, tempo: number, dt: number, olhar: Pick<Olhar, 'volta' | 'altura'> = A_PRUMO): void {
+  const { lugar, lugar: { x, y, z }, vel, mergulho } = q;
+  embalo.x = aproximar(embalo.x, vel.x, 9, dt);
+  embalo.z = aproximar(embalo.z, vel.z, 9, dt);
+  v.set(x * 0.9 - embalo.x * 0.025, y + 2.75 + mergulho * 0.35, z * 0.9 + 0.62 - embalo.z * 0.02);
+  olharEmVolta(v, lugar, olhar, dt);
+  desviar(v, q, dt);
+  mirarDoAlto(camera, v, lugar, TOMBO, 64 + mergulho * 12, embalo.x * 0.012 + Math.sin(tempo * 0.7) * 0.07, dt);
+}
+
+/** `k` de 0 a 1: a lente recua um pouco e gira, e a plataforma vem crescendo. `olhar` é o que o jogador girava ao chegar. */
+export function filmarPouso(camera: CameraJogo, lugar: Vector3, vel: Vector3, tempo: number, k: number, dt: number, olhar: Pick<Olhar, 'volta' | 'altura'>): void {
+  const { x, y, z } = lugar;
   embalo.x = aproximar(embalo.x, vel.x, 9, dt);
   embalo.z = aproximar(embalo.z, vel.z, 9, dt);
   const solta = degrau(0, 0.7, k);
   v.set(x * misturar(0.9, 0.55, solta) - embalo.x * 0.025, y + misturar(2.75, 3.3, solta), z * misturar(0.9, 0.7, solta) + misturar(0.62, 1.1, solta) - embalo.z * 0.02);
-  w.set(v.x, v.y - 1, v.z - misturar(TOMBO, 0.14, solta));
-  camera.mirar({ posicao: v, olhar: w, campo: 64, rolagem: DE_PONTA + embalo.x * 0.012 + Math.sin(tempo * 0.7) * 0.07 * (1 - solta) + 0.5 * degrau(0, 1, k), taxa: Infinity }, dt);
+  const resta = cabeOGiro * (1 - degrau(0, 0.5, k));
+  tombar(olhar.volta * resta, olhar.altura * resta);
+  mirarDoAlto(camera, v, lugar, misturar(TOMBO, 0.14, solta), 64, embalo.x * 0.012 + Math.sin(tempo * 0.7) * 0.07 * (1 - solta) + 0.5 * degrau(0, 1, k), dt);
 }
 
 /** `t`: segundos da roda. `depois`: segundos desde o estouro. `centro`: de 0 (lado dos créditos) a 1. */

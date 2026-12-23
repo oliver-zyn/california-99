@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DoubleSide, type Material, type Mesh, MeshPhongMaterial, type Object3D, Quaternion, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sortearEstrelas } from '../src/fases/carro/alvos';
-import { type Plano, Perseguidora, Planos, vistaDeCorrida } from '../src/fases/carro/camera';
+import { CENA_DO_RIO, comecaACena, Perseguidora, vistaDeCorrida, vistaDoJogo } from '../src/fases/carro/camera';
 import { Carro, CARRO } from '../src/fases/carro/carro';
 import { erguerCidade } from '../src/fases/carro/cenario/cidade';
 import { BAIRRO, RUA_DA_CIDADE } from '../src/fases/carro/cenario/bairro';
@@ -20,8 +20,6 @@ const pista = new Percurso();
 interface Quadro {
   t: number;
   s: number;
-  plano: Plano;
-  corte: boolean;
   /** Câmera vista do carro: esquerda, cima e frente dele, em metros. */
   onde: Vector3;
   /** A mesma distância sem girar com o carro. */
@@ -29,8 +27,6 @@ interface Quadro {
   /** Quanto a câmera olha para onde o carro aponta, de -1 a 1. */
   aFavor: number;
   olha: Vector3;
-  /** Altura da lente no mundo. */
-  alto: number;
 }
 
 /** A corrida do piloto como a fase a filma, sem abertura nem fim. */
@@ -38,7 +34,6 @@ function filmar(semente: number): Quadro[] {
   const transito = new Transito(pista, semente);
   const carro = new Carro(pista);
   const piloto = new Piloto(pista, transito);
-  const planos = new Planos(pista);
   const tela = new Perseguidora(pista);
   const camera = new CameraJogo();
   transito.abrir(8, 5.65);
@@ -49,15 +44,11 @@ function filmar(semente: number): Quadro[] {
   for (let i = 0; i < 60 * 150 && carro.lugar.s < MIRANTE; i++) {
     carro.passo(1 / 60, piloto.guiar(carro));
     transito.passo(1 / 60, carro);
-    const { vista, taxa, corte, piso } = planos.escolher(carro, 1 / 60);
-    if (corte) {
-      tela.cortar(carro, corte);
-      camera.cortar();
-    }
-    tela.mirar(camera, carro.posicao, carro, vista, taxa, 1 / 60, piso);
+    const { vista, taxa } = vistaDoJogo(carro);
+    tela.mirar(camera, carro.posicao, carro, vista, taxa, 1 / 60);
     const olha = camera.three.getWorldDirection(new Vector3());
     quadros.push({
-      t: i / 60, s: carro.lugar.s, plano: planos.atual, corte: !!corte, olha, alto: camera.three.position.y,
+      t: i / 60, s: carro.lugar.s, olha,
       onde: camera.three.position.clone().sub(carro.posicao).applyQuaternion(q.copy(carro.giro).invert()),
       solta: camera.three.position.clone().sub(carro.posicao),
       aFavor: (olha.x * Math.sin(carro.rumo) + olha.z * Math.cos(carro.rumo)) / Math.hypot(olha.x, olha.z),
@@ -66,62 +57,21 @@ function filmar(semente: number): Quadro[] {
   return quadros;
 }
 
-describe('carro: planos de câmera', () => {
-  it.each([1, 2, 3, 7, 11, 19])('na semente %i, cada corte dura, olha a favor do volante e não atravessa o carro', semente => {
+describe('carro: câmera do jogo', () => {
+  it.each([1, 2, 3, 7, 11, 19])('na semente %i, desliza sem tranco, olha a favor do volante e não atravessa o carro', semente => {
     const quadros = filmar(semente);
-    const cortes = quadros.filter(q => q.corte);
-    expect(cortes.map(q => q.plano)).toEqual(expect.arrayContaining(['salto', 'roda', 'agua', 'fundo']));
-    for (let i = 1; i < cortes.length; i++) expect(cortes[i]!.t - cortes[i - 1]!.t, `corte em s=${cortes[i]!.s.toFixed(0)}`).toBeGreaterThan(0.7);
     quadros.forEach((q, i) => {
-      const onde = `${q.plano} em s=${q.s.toFixed(0)}`;
+      const onde = `s=${q.s.toFixed(0)}`;
       // Contra o rumo, a direita do volante viraria a esquerda da tela.
-      expect(q.aFavor, onde).toBeGreaterThan(0.3);
+      expect(q.aFavor, onde).toBeGreaterThan(0.75);
       const dentro = Math.abs(q.onde.x) < CARRO.meiaLargura + 0.1 && Math.abs(q.onde.z) < CARRO.meioComprimento + 0.1 && q.onde.y > -0.2 && q.onde.y < 1.4;
       expect(dentro, `lente dentro do carro: ${onde}`).toBe(false);
-      if (!i || q.corte) return;
+      if (!i) return;
       // Batida empurra o carro de uma vez; fora isso a câmera desliza.
       const antes = quadros[i - 1]!;
       expect(q.solta.distanceTo(antes.solta), `tranco: ${onde}`).toBeLessThan(0.45);
       expect(q.olha.angleTo(antes.olha), `giro: ${onde}`).toBeLessThan(0.09);
     });
-  });
-
-  it.each([1, 3, 7, 11])('no salto por baixo, a traseira do carro nunca sai do quadro, na semente %i', semente => {
-    const salto = filmar(semente).filter(q => q.plano === 'salto');
-    expect(salto.length).toBeGreaterThan(40);
-    for (const q of salto) {
-      // Da lente até a altura das lanternas; a tela abre 32 graus para cima e para baixo.
-      const lanternas = q.solta.clone().negate().setY(0.55 - q.solta.y);
-      lanternas.addScaledVector(lanternas.clone().setY(0).normalize(), -CARRO.meioComprimento);
-      const sobe = (v: Vector3) => Math.atan2(v.y, Math.hypot(v.x, v.z));
-      expect(Math.abs(sobe(lanternas) - sobe(q.olha)), `s=${q.s.toFixed(0)}`).toBeLessThan(0.56);
-    }
-  });
-
-  it('no plano rente à roda, nada que quebra passa pela lente', () => {
-    // Os cavaletes ficam para trás antes do corte.
-    for (const semente of [1, 7]) for (const q of filmar(semente)) if (q.plano === 'roda') expect(q.s).toBeGreaterThan(SEM_SAIDA + 5);
-  });
-
-  it('a água só engole a lente no corte para o fundo', () => {
-    const quadros = filmar(7);
-    const cai = quadros.filter(q => q.plano === 'agua');
-    expect(cai.length).toBeGreaterThan(50);
-    for (const q of cai) expect(q.alto).toBeGreaterThan(NIVEL_DO_RIO + 0.2);
-    // E lá embaixo ela não volta a encostar na superfície até o carro subir a rampa.
-    for (const q of quadros.filter(({ plano, s }) => plano === 'fundo' && s < SAIDA - 45)) expect(q.alto, `s=${q.s.toFixed(0)}`).toBeLessThan(NIVEL_DO_RIO - 0.4);
-  });
-
-  it('volta à câmera de corrida quando o jogador volta para a pista', () => {
-    const carro = new Carro(pista);
-    const planos = new Planos(pista);
-    carro.por(RIO + 60, 0, 10);
-    expect(planos.escolher(carro, 1 / 60).corte).not.toBeNull();
-    expect(planos.atual).toBe('fundo');
-    planos.voltar();
-    carro.por(RIO - 60, 0, 10);
-    expect(planos.escolher(carro, 1 / 60).corte).toBeNull();
-    expect(planos.atual).toBe('corrida');
   });
 });
 
@@ -141,20 +91,28 @@ describe('carro: do paredão ao rio', () => {
 
   const ritmos = [['devagar', 0.35, false], ['de pé embaixo', 1, false], ['com turbo', 1, true]] as const;
   it.each(ritmos.flatMap(r => [-11, -6, -3.4, -3, -2.6, -2.2, 0, 2.4, 3.4, 5, 8, 11].map(faixa => [...r, faixa] as const)))('%s (gás %f, turbo %s), pela faixa %f: vê a pedra a tempo e a câmera não entra em nada', (_, gas, turbo, faixa) => {
-    const [carro, planos, tela, camera] = [new Carro(pista), new Planos(pista), new Perseguidora(pista), new CameraJogo()];
+    const [carro, tela, camera] = [new Carro(pista), new Perseguidora(pista), new CameraJogo()];
     const piloto = new Piloto(pista, { perto: [] } as unknown as Transito);
     carro.por(ESQUINA.de - 60, 2, 34);
     tela.cortar(carro, vistaDeCorrida(carro));
     const [lente, corpo, agora, pedra] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-    let noFundo = -1;
+    // A cena do mergulho: quem guia é o piloto, e a câmera só volta ao jogo no fundo.
+    let [cena, noFundo] = [-1, -1];
     for (let i = 0; i < 60 * 40 && carro.lugar.s < SAIDA - 45; i++) {
       const { s, u } = carro.lugar;
       const falta = (faixa - u) * 0.25;
-      carro.passo(1 / 60, s < SEM_SAIDA ? piloto.guiar(carro) : { x: Math.abs(falta) < 0.06 ? 0 : Math.max(-0.5, Math.min(0.5, falta)), y: gas, freioDeMao: false, turbo });
-      const { vista, taxa, corte, piso } = planos.escolher(carro, 1 / 60);
-      if (corte) tela.cortar(carro, corte);
-      if (corte && planos.atual === 'fundo') noFundo = i;
-      tela.mirar(camera, carro.posicao, carro, vista, taxa, 1 / 60, piso);
+      if (cena < 0 && comecaACena(carro)) cena = i;
+      const filmando = cena >= 0 && i - cena < CENA_DO_RIO.dura * 60;
+      carro.passo(1 / 60, s < SEM_SAIDA || filmando ? piloto.guiar(carro) : { x: Math.abs(falta) < 0.06 ? 0 : Math.max(-0.5, Math.min(0.5, falta)), y: gas, freioDeMao: false, turbo });
+      if (filmando) continue;
+      const { vista, taxa } = vistaDoJogo(carro);
+      const corte = cena >= 0 && noFundo < 0;
+      if (corte) {
+        tela.cortar(carro, vista);
+        noFundo = i;
+        expect(carro.submerso, 'a cena acaba com o carro embaixo da água').toBe(true);
+      }
+      tela.mirar(camera, carro.posicao, carro, vista, taxa, 1 / 60);
       agora.copy(carro.posicao).setY(carro.posicao.y + 0.8);
       const onde = `s=RIO+${(carro.lugar.s - RIO).toFixed(0)} u=${carro.lugar.u.toFixed(1)}`;
       if (s > RIO) {
@@ -165,7 +123,7 @@ describe('carro: do paredão ao rio', () => {
       corpo.copy(agora);
       // Do corte até 8 m dela, o topo da primeira pedra está no quadro de quem vai bater nela.
       const [primeira] = PEDRAS_DO_LEITO;
-      if (planos.atual === 'fundo' && Math.abs(carro.lugar.u - primeira.u) < primeira.raio + CARRO.meiaLargura && i > noFundo + 20 && carro.lugar.s < primeira.s - 8) {
+      if (noFundo > 0 && Math.abs(carro.lugar.u - primeira.u) < primeira.raio + CARRO.meiaLargura && i > noFundo + 20 && carro.lugar.s < primeira.s - 8) {
         camera.three.updateMatrixWorld();
         pista.ponto(primeira.s, primeira.u, pedra);
         pedra.setY(pedra.y + primeira.alto).project(camera.three);
