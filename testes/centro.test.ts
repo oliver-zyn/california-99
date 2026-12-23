@@ -1,8 +1,8 @@
 import { type Material, type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { filmarQueda, tapaALente } from '../src/fases/centro/camera';
+import { filmarQueda, OLHAR_NA_QUEDA, tapaALente } from '../src/fases/centro/camera';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from '../src/fases/centro/creditos';
-import { alturaDe, ALTO, ateALava, ateBater, BOCA, CORPO, livre, MERGULHO, QUEDA, RAIO_LIVRE, sortearDescida, VAOS } from '../src/fases/centro/roteiro';
+import { alturaDe, ALTO, ateALava, ateBater, BOCA, CORPO, livre, QUEDA, RAIO_LIVRE, RESPIROS, sortearDescida } from '../src/fases/centro/roteiro';
 import { retratar } from '../src/fases/centro/retrato';
 import { clima } from '../src/fases/centro/rocha';
 import { CameraJogo } from '../src/motor/camera';
@@ -18,6 +18,7 @@ const sementes = Array.from({ length: 40 }, (_, i) => i + 1);
 /** Segundos do alto até a plataforma, sem mergulhar. */
 const QUEDA_INTEIRA = ALTO / QUEDA;
 const fora = { x: 0, y: 0 };
+const { lado: LADO, cima: CIMA, baixo: BAIXO } = OLHAR_NA_QUEDA;
 describe('queda pelo poço', () => {
   it('sempre há por onde passar em cada altura', () => {
     for (const semente of sementes) {
@@ -89,22 +90,21 @@ it('o retrato solta os dois acabamentos, o que está na cena e o que saiu', () =
   expect(soltos.size).toBe(vistos.size);
 });
 
-it('a câmera só sai de cima dele onde não há perigo, e volta a tempo', () => {
+it('nos respiros não há perigo, e a gruta, antes vazia para a câmera sair de cima, agora tem peças até a entrada', () => {
   for (const semente of sementes) {
     const { perigos } = sortearDescida(semente);
-    for (const { de, corte, ate } of VAOS) {
-      for (const o of perigos) {
-        const raio = 'raio' in o ? o.raio : 2.1;
-        expect(o.y - raio > de || o.y + raio < corte, `${semente} ${o.tipo} em ${o.y}`).toBe(true);
-        // Mesmo mergulhando, sobra um segundo entre o corte e o primeiro perigo.
-        if (o.y < corte) expect((corte - o.y) / MERGULHO).toBeGreaterThan(1);
-      }
-      expect(ate).toBeLessThan(corte);
-    }
+    for (const { de, ate } of RESPIROS) for (const o of perigos) expect(o.y > de + 4 || o.y <= ate, `${semente} ${o.tipo} em ${o.y}`).toBe(true);
+    const alturas = perigos.map(o => o.y);
+    expect(alturas).toEqual([...alturas].sort((a, b) => b - a));
+    // Fora dos respiros, nunca mais que dois segundos e meio sem nada.
+    for (let i = 1; i < alturas.length; i++) if (alturas[i]! !== RESPIROS[1].ate) expect((alturas[i - 1]! - alturas[i]!) / QUEDA, `${semente} em ${alturas[i]}`).toBeLessThan(2.5);
   }
 });
 
-it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
+it.each([
+  ['a prumo', { volta: 0, altura: 0 }], ['olhando para a direita', { volta: -LADO, altura: 0 }], ['olhando para a esquerda', { volta: LADO, altura: 0 }],
+  ['olhando para cima', { volta: 0, altura: CIMA }], ['olhando para baixo', { volta: 0, altura: -BAIXO }],
+])('%s, a câmera nunca passa por dentro do que ele acabou de desviar', (_, olhar) => {
   const vel = new Vector3();
   const lugar = new Vector3();
   let pior = Infinity;
@@ -130,7 +130,7 @@ it('a câmera nunca passa por dentro do que ele acabou de desviar', () => {
         [x, z, encostou] = [x - fora.x * d, z - fora.y * d, true];
       }
       lugar.set(x, y, z);
-      filmarQueda(camera, { lugar, vel, mergulho: 0, perigos }, t, PASSO);
+      filmarQueda(camera, { lugar, vel, mergulho: 0, perigos }, t, PASSO, olhar);
       const c = camera.three.position;
       expect(Math.hypot(c.x, c.z)).toBeLessThan(8);
       if (encostou) continue;

@@ -75,7 +75,7 @@ interface Costas extends Filmagem {
  * Quanto a câmera sai das costas, em graus, e quanto anda e vira de um quadro para o outro, em volta de quem joga.
  * `rumo` nulo: neste quadro não há costas para medir, só o corte.
  */
-export async function medirCostas(id: string, semente: number, rumo: (p: Montada) => number | null, { corpo = p => p.personagem.raiz.position, ...filmagem }: Costas = {}) {
+export async function medirCostas(id: string, semente: number, rumo: (q: Quadro) => number | null, { corpo = p => p.personagem.raiz.position, ...filmagem }: Costas = {}) {
   const [direcao, antes, onde, ali] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   const maior = { angulo: 0, anda: 0, vira: 0, quadros: 0 };
   const partida = await filmar(id, semente, q => {
