@@ -4,7 +4,7 @@ import { Alto } from '../src/fases/floresta/alto';
 import { Perseguidora } from '../src/fases/floresta/camera';
 import { CAIXA, VIGA } from '../src/fases/floresta/carrinho';
 import { Cenario } from '../src/fases/floresta/cenario';
-import { Escalada, type Queda, raioDaGigante } from '../src/fases/floresta/escalada';
+import { Escalada, type Queda, TOPO, raioDaGigante } from '../src/fases/floresta/escalada';
 import { fecharDedos } from '../src/fases/floresta/gente';
 import { BOCA, CERCO, LONGE, MORRO, Mapa } from '../src/fases/floresta/mapa';
 import { type Texturas, comum, material, materialDeFolha, materialDeGalho, materialDoChao } from '../src/fases/floresta/materiais';
@@ -171,6 +171,27 @@ describe('floresta: câmera e corpo na mina', () => {
     }));
     expect([...trocas].sort()).toEqual(['embarque', 'voo']);
   });
+
+  it.each([1, 4])('na subida as duas mãos ficam na casca, por mais que o tronco afine, na semente %i', async semente => {
+    const visto = espiar();
+    const maos: { folga: number; h: number }[] = [];
+    let passos = 0;
+    await correr('floresta', semente, aCadaPasso(({ personagem }) => {
+      // O primeiro segundo é o salto até o tronco.
+      if (visto.momento !== 'escalada' || passos++ < 60) return;
+      const { mapa } = visto.cenario!;
+      const { gigante } = mapa;
+      for (const lado of ['E', 'D']) {
+        const mao = personagem.posicaoDoOsso(`encaixe_mao_${lado}`);
+        const h = mao.y - mapa.altura(gigante.x, gigante.z);
+        maos.push({ folga: Math.hypot(mao.x - gigante.x, mao.z - gigante.z) - raioDaGigante(h), h });
+      }
+    }));
+    expect(maos.length).toBeGreaterThan(600);
+    expect(Math.max(...maos.map(m => m.h))).toBeGreaterThan(TOPO);
+    expect(Math.min(...maos.map(m => m.folga))).toBeGreaterThan(-0.01);
+    expect(Math.max(...maos.map(m => m.folga))).toBeLessThan(0.08);
+  }, 60_000);
 
   it('no topo a palma encosta na casca, sem entrar no tronco', async () => {
     const visto = espiar();

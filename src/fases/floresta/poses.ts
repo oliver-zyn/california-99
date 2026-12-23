@@ -2,10 +2,13 @@ import { type Object3D, Quaternion, Vector3 } from 'three';
 import { TAU, degrau, misturar } from '../../motor/contas';
 import type { Personagem } from '../../motor/personagem';
 import { raioDaGigante } from './escalada';
-import { giroDoPunho, segurar } from './gente';
+import { fecharDedos, giroDoPunho, segurar } from './gente';
 import { alcancar, virarNoMundo } from './membros';
 
 const LADOS = [['E', 1], ['D', -1]] as const;
+/** Do meio do corpo a cada mão, e do encaixe da mão à casca, em metros. */
+const PEGA = 0.3;
+const NA_PALMA = 0.02;
 const EIXO_X = new Vector3(1, 0, 0);
 
 /** Muda ossos por cima da animação e devolve tudo antes do quadro seguinte. */
@@ -77,12 +80,8 @@ export class Agarra {
     poses.girar('peito', new Vector3(0, 0, 1), 0.09 * Math.sin(this.#fase * TAU) * forca);
     poses.girar('pescoco', EIXO_X, -0.3 * forca);
     raiz.updateWorldMatrix(true, true);
-    const naCasca = (lado: number, y: number, folga: number): Vector3 => {
-      const r = raioDaGigante(h + y);
-      const volta = a - Math.max(-1.25, Math.min(1.25, lado / Math.max(r, 0.05)));
-      return new Vector3(this.eixo.x - Math.sin(volta) * (r + folga), this.eixo.y + h + y, this.eixo.z - Math.cos(volta) * (r + folga));
-    };
-    const APOIO = 0.6;
+    const naCasca = (lado: number, y: number, folga: number) => this.#naCasca(h + y, this.#volta(h + y, a, lado), folga);
+    const APOIO = 0.7;
     const giro = raiz.quaternion;
     for (const [lado, sinal] of LADOS) {
       // Mão esquerda com pé direito, e o contrário.
@@ -92,15 +91,49 @@ export class Agarra {
       const solto = (u: number) => (u < APOIO ? 0 : Math.sin((Math.PI * (u - APOIO)) / (1 - APOIO)));
 
       poses.braco(lado);
-      const y = misturar(altura(daMao, 2.02, 0.56), 2.12, estica);
-      const punho = giroDoPunho({ lugar: raiz.position, polegar: new Vector3(-sinal, 0.35, 0), dedos: new Vector3(-sinal * 0.35, 0.8, 0.5) });
-      const lugar = naCasca(sinal * 0.24, y, 0.04 + 0.13 * solto(daMao));
-      if (forca < 1) lugar.lerp(personagem.posicaoDoOsso(`encaixe_mao_${lado}`), 1 - forca);
-      segurar(personagem, lado, lugar, giro.clone().multiply(punho), new Vector3(sinal * 0.75, -1, -0.35).applyQuaternion(giro));
+      const abraca = this.#mao(lado, sinal, h, a, misturar(altura(daMao, 2.02, 0.56), 2.12, estica), NA_PALMA + 0.045 * solto(daMao), forca);
+      for (const osso of ['falange', 'ponta', 'polegar']) personagem.osso(`${osso}_${lado}`)?.quaternion.identity();
+      const curva = misturar(8, 24 + 5 / Math.max(0.2, raioDaGigante(h + 1.9)), abraca);
+      fecharDedos(personagem, lado, [curva, curva * 1.4, 0, 8]);
 
-      const pe = naCasca(sinal * 0.15, misturar(altura(doPe, 0.6, 0.5), 0.12, estica), 0.16 + 0.1 * solto(doPe));
+      const pe = naCasca(sinal * 0.15, misturar(altura(doPe, 0.6, 0.5), 0.12, estica), 0.16 + 0.06 * solto(doPe));
       if (forca < 1) pe.lerp(personagem.posicaoDoOsso(`pe_${lado}`), 1 - forca);
       poses.perna(lado, pe, new Vector3(sinal * 0.55, 0.25, 0.8).applyQuaternion(giro), -0.55);
     }
+  }
+
+  /** Ângulo no tronco, a `h` metros do chão, de quem fica `lado` metros para a esquerda do meio do corpo. */
+  #volta(h: number, a: number, lado: number): number {
+    return a - Math.max(-1.25, Math.min(1.25, lado / Math.max(raioDaGigante(h), 0.05)));
+  }
+
+  #naCasca(h: number, volta: number, folga: number): Vector3 {
+    const r = raioDaGigante(h) + folga;
+    return new Vector3(this.eixo.x - Math.sin(volta) * r, this.eixo.y + h, this.eixo.z - Math.cos(volta) * r);
+  }
+
+  /** Põe a palma na casca, a `y` metros dos pés, e devolve quanto a mão abraça: 0 no tronco grosso, 1 no fino. */
+  #mao(lado: 'E' | 'D', sinal: number, h: number, a: number, y: number, folga: number, forca: number): number {
+    const { personagem } = this;
+    const { raiz } = personagem;
+    const polo = new Vector3(sinal * 0.75, -1, -0.35).applyQuaternion(raiz.quaternion);
+    let abraca = 0;
+    for (let i = 0; i < 4; i++) {
+      const volta = this.#volta(h + y, a, sinal * PEGA);
+      abraca = degrau(0.35, 1.2, Math.abs(volta - a));
+      // A palma olha para o eixo. No grosso os dedos apontam para cima; no fino, dão a volta.
+      const palma = new Vector3(Math.sin(volta), 0, Math.cos(volta));
+      const dedos = new Vector3(Math.cos(volta), 0, -Math.sin(volta)).multiplyScalar(sinal * misturar(-0.2, 1, abraca)).setY(misturar(1, 0.55, abraca)).normalize();
+      const lugar = this.#naCasca(h + y, volta, folga);
+      const punho = giroDoPunho({ lugar, polegar: palma.clone().cross(dedos).multiplyScalar(sinal), dedos });
+      const daAnimacao = forca < 1 ? personagem.posicaoDoOsso(`encaixe_mao_${lado}`) : lugar;
+      segurar(personagem, lado, lugar.lerp(daAnimacao, 1 - forca), punho, polo);
+      if (forca < 1) break;
+      // O tronco afina e foge do braço: onde não alcança, a mão pega mais embaixo.
+      const falta = personagem.posicaoDoOsso(`encaixe_mao_${lado}`).distanceTo(lugar);
+      if (falta < 0.004) break;
+      y -= falta * 1.5;
+    }
+    return abraca;
   }
 }
