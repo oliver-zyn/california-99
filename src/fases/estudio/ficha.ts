@@ -10,7 +10,7 @@ export default {
       ['especial', 'DISPARAR'],
     ],
     preso: [
-      ['pular', 'SE SOLTAR'],
+      ['pular', 'APERTE SEM PARAR'],
     ],
   },
 } satisfies FichaFase;

@@ -66,7 +66,7 @@ test('a pausa mostra os controles da fase e guarda a sensibilidade e o eixo inve
   await expect(pausa(p)).toBeVisible();
   await pausa(p).getByRole('button', { name: 'Controles' }).click();
   const tabela = pausa(p).getByRole('table');
-  for (const texto of ['CORRER', 'EMPURRAR', 'SE SOLTAR', 'PAUSA']) await expect(tabela).toContainText(texto);
+  for (const texto of ['CORRER', 'EMPURRAR', 'APERTE SEM PARAR', 'PAUSA']) await expect(tabela).toContainText(texto);
   await expect(tabela).toContainText('ESPAÇO');
 
   const barra = p.getByLabel('Sensibilidade da câmera');
