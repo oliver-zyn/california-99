@@ -50,6 +50,37 @@ class AudioFalso {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('abertura do áudio', () => {
+  const abertos: AudioParado[] = [];
+  class AudioParado extends AudioFalso {
+    override state = 'suspended';
+    resume = async () => void (this.state = 'running');
+    constructor() {
+      super();
+      abertos.push(this);
+    }
+  }
+
+  it('abre no carregamento e o primeiro toque só libera o que já está pronto', () => {
+    vi.stubGlobal('AudioContext', AudioParado);
+    abertos.length = 0;
+    const som = new SomJogo();
+    som.preparar();
+    expect(abertos.map(a => a.state)).toEqual(['suspended']);
+    som.ligar();
+    som.ligar();
+    expect(abertos.map(a => a.state)).toEqual(['running']);
+  });
+
+  it('não derruba o carregamento em computador sem som', () => {
+    vi.stubGlobal('AudioContext', class { constructor() { throw new Error('sem placa'); } });
+    const som = new SomJogo();
+    som.preparar();
+    som.ligar();
+    som.tocar('confirmar');
+  });
+});
+
 describe('som na pausa', () => {
   it('cala o vento e a neve, mas não os botões nem a amostra de volume', () => {
     vi.stubGlobal('AudioContext', AudioFalso);

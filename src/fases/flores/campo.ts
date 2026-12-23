@@ -20,10 +20,16 @@ import { criarCanteiro, type Detalhe, pintarDeCima } from './planta';
 
 const LADO = 4;
 /** Até quantos metros da câmera vai cada nível de detalhe. */
-const ALCANCE = [7, 27, 112] as const;
+const ALCANCE = [6, 15, 26, 37, 55, 80, 112] as const;
+const LONGE = ALCANCE[6];
 const VARIANTES = 2;
 /** Canteiros à vista ao mesmo tempo, por nível e variante. */
-const VAGAS = [24, 90, 900] as const;
+const VAGAS = [60, 200, 200, 600, 600, 600, 900] as const;
+/** O canteiro de perto tem 120 mil triângulos: nos dois primeiros níveis ele vai em quatro partes, cada uma com a sua distância. */
+const EM_QUARTOS = 2;
+const QUARTOS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
+/** Quanto o vento e o corpo empurram uma planta para fora do lugar. */
+const BALANCO = 0.4;
 /** Altura da câmera em que as plantas começam a sair do chão. */
 const NASCEM = 27;
 /** Pontos que mexem nas plantas: o corpo que as deita e os brotos que as empurram. */
@@ -171,27 +177,32 @@ function vestirChao(p: WebGLProgramParametersWithUniforms, uniformes: Uniformes)
 
 /** Campo de papoulas sem fim em volta da câmera, com vento, florada e flores que se deitam. */
 export class Campo extends Group {
-  readonly #niveis: InstancedMesh[][] = [];
+  /** Malhas de cada nível e variante: quatro quartos nos níveis de perto, uma só nos outros. */
+  readonly #niveis: InstancedMesh[][][] = [];
   readonly #frustum = new Frustum();
   readonly #m = new Matrix4();
-  readonly #esfera = new Sphere(new Vector3(), LADO * 0.75);
+  readonly #esfera = new Sphere();
+  readonly #frente = new Vector3();
   readonly uniformes = criarUniformes();
 
   constructor() {
     super();
     const plantas = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
     plantas.onBeforeCompile = p => vestirPlantas(p, this.uniformes);
-    for (const nivel of [0, 1, 2] as Detalhe[]) {
-      const malhas = Array.from({ length: VARIANTES }, (_, variante) => {
-        const malha = new InstancedMesh(criarCanteiro(variante + 1, LADO, nivel), plantas, VAGAS[nivel]);
-        malha.instanceMatrix.setUsage(DynamicDrawUsage);
-        malha.frustumCulled = false;
-        malha.receiveShadow = nivel < 2;
-        malha.count = 0;
-        this.add(malha);
-        return malha;
-      });
-      this.#niveis.push(malhas);
+    for (const nivel of [0, 1, 2, 3, 4, 5, 6] as Detalhe[]) {
+      const variantes = Array.from({ length: VARIANTES }, (_, variante) =>
+        (nivel < EM_QUARTOS ? QUARTOS : [undefined]).map(quarto => {
+          const malha = new InstancedMesh(criarCanteiro(variante + 1, LADO, nivel, quarto), plantas, VAGAS[nivel]);
+          malha.geometry.computeBoundingSphere();
+          malha.instanceMatrix.setUsage(DynamicDrawUsage);
+          malha.frustumCulled = false;
+          malha.receiveShadow = nivel < 3;
+          malha.count = 0;
+          this.add(malha);
+          return malha;
+        }),
+      );
+      this.#niveis.push(variantes);
     }
 
     const chao = new MeshLambertMaterial();
@@ -212,34 +223,40 @@ export class Campo extends Group {
     this.uniformes.toques.value[i]!.set(x, z, raio, forca);
   }
 
-  /** Escolhe os canteiros à vista. Chame depois de mover a câmera. */
-  atualizar(camera: PerspectiveCamera, dt: number): void {
+  /** Mais uma cópia da malha, no lugar que está em `#m`. */
+  #por(nivel: number, malha: InstancedMesh): void {
+    if (malha.count < VAGAS[nivel]!) malha.setMatrixAt(malha.count++, this.#m);
+  }
+
+  /** Escolhe os canteiros à vista. `nevoa` é a distância em que ela fecha. Chame depois de mover a câmera. */
+  atualizar(camera: PerspectiveCamera, dt: number, nevoa = Infinity): void {
     this.uniformes.tempo.value += dt;
-    const usados = this.#niveis.map(() => [0, 0]);
+    for (const malha of this.#niveis.flat(2)) malha.count = 0;
     const olho = camera.position;
     if (olho.y < NASCEM) {
       camera.updateMatrixWorld();
       this.#frustum.setFromProjectionMatrix(this.#m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      const alcance = Math.sqrt(ALCANCE[2] ** 2 - olho.y ** 2);
+      const frente = camera.getWorldDirection(this.#frente);
+      // Do alto a planta cresce e se vê de cima: as mais simples só entram com a câmera perto do chão.
+      const alto = Math.max(0, olho.y - 3) * 4;
+      const alcance = Math.sqrt(LONGE ** 2 - olho.y ** 2);
       const [i0, i1] = [Math.floor((olho.x - alcance) / LADO), Math.ceil((olho.x + alcance) / LADO)];
       const [j0, j1] = [Math.floor((olho.z - alcance) / LADO), Math.ceil((olho.z + alcance) / LADO)];
       const e = this.#m.elements;
+      const raio = LADO * 0.75;
       for (let j = j0; j <= j1; j++) {
         for (let i = i0; i <= i1; i++) {
           const x = i * LADO;
           const z = j * LADO;
           const d = Math.hypot(x - olho.x, olho.y, z - olho.z);
-          if (d > ALCANCE[2]) continue;
+          if (d > LONGE) continue;
           this.#esfera.center.set(x, 0.3, z);
-          this.#esfera.radius = LADO * 0.75;
+          this.#esfera.radius = raio;
+          // Depois da névoa fechada a planta tem a cor exata do chão atrás dela.
+          if ((x - olho.x) * frente.x + (0.3 - olho.y) * frente.y + (z - olho.z) * frente.z - raio > nevoa) continue;
           if (!this.#frustum.intersectsSphere(this.#esfera)) continue;
-          const nivel = d < ALCANCE[0] ? 0 : d < ALCANCE[1] ? 1 : 2;
+          const nivel = ALCANCE.findIndex((ate, n) => d <= ate + (n < 3 ? 0 : alto));
           const sorte = (Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1)) >>> 0;
-          const variante = (sorte >>> 5) % VARIANTES;
-          const malha = this.#niveis[nivel]![variante]!;
-          const vaga = usados[nivel]![variante]!;
-          if (vaga >= VAGAS[nivel]) continue;
-          usados[nivel]![variante] = vaga + 1;
           const quarto = ((sorte >>> 9) % 4) * (Math.PI / 2);
           const [c, s] = [Math.round(Math.cos(quarto)), Math.round(Math.sin(quarto))];
           this.#m.identity();
@@ -249,15 +266,21 @@ export class Campo extends Group {
           e[10] = c;
           e[12] = x;
           e[14] = z;
-          malha.setMatrixAt(vaga, this.#m);
+          const variante = (sorte >>> 5) % VARIANTES;
+          if (nivel >= EM_QUARTOS) {
+            this.#por(nivel, this.#niveis[nivel]![variante]![0]!);
+            continue;
+          }
+          for (const [n, [qx, qz]] of QUARTOS.entries()) {
+            const [mx, mz] = [x + (qx * c + qz * s) * (LADO / 4), z + (qz * c - qx * s) * (LADO / 4)];
+            const perto = Math.hypot(mx - olho.x, olho.y, mz - olho.z) <= ALCANCE[0] ? 0 : 1;
+            const malha = this.#niveis[perto]![variante]![n]!;
+            this.#esfera.copy(malha.geometry.boundingSphere!).applyMatrix4(this.#m).radius += BALANCO;
+            if (this.#frustum.intersectsSphere(this.#esfera)) this.#por(perto, malha);
+          }
         }
       }
     }
-    this.#niveis.forEach((malhas, nivel) =>
-      malhas.forEach((malha, variante) => {
-        malha.count = usados[nivel]![variante]!;
-        malha.instanceMatrix.needsUpdate = true;
-      }),
-    );
+    for (const malha of this.#niveis.flat(2)) malha.instanceMatrix.needsUpdate = true;
   }
 }

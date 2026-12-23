@@ -2,7 +2,7 @@ import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshPhongMaterial, Sh
 import { describe, expect, it } from 'vitest';
 import { distanciaDaBorda } from '../src/motor/california';
 import { chaoDaMata, Cidade, PISTAS } from '../src/motor/menus/cidade';
-import { alturaDaSubida, SUBIR, texturaDaIlha } from '../src/motor/menus/subida';
+import { alturaDaSubida, CAMPO, SUBIR, texturaDaIlha } from '../src/motor/menus/subida';
 
 const instantes = Array.from({ length: Math.round(SUBIR * 240) + 1 }, (_, i) => i / 240);
 
@@ -24,9 +24,9 @@ describe('câmera da subida', () => {
   });
 });
 
-it('cada carro da subida fica na sua pista e longe do da frente', () => {
+function cidadeDeCaixas(): Cidade {
   const carros = new Group();
-  for (const tipo of ['sedan', 'cupe', 'compacto', 'perua', 'picape', 'policia']) {
+  for (const tipo of ['sedan', 'cupe', 'compacto', 'perua', 'picape', 'policia', 'conversivel']) {
     for (const parte of ['pintura', 'detalhe']) {
       const malha = new Mesh(new BoxGeometry(1800, 1400, 5000), new MeshPhongMaterial());
       malha.name = `${tipo}_${parte}`;
@@ -34,7 +34,11 @@ it('cada carro da subida fica na sua pista e longe do da frente', () => {
     }
   }
   const t = new Texture();
-  const cidade = new Cidade({ musgo: t, terra: t, pedra: t, samambaia: t, carros });
+  return new Cidade({ musgo: t, terra: t, pedra: t, samambaia: t, carros });
+}
+
+it('cada carro da subida fica na sua pista e longe do da frente', () => {
+  const cidade = cidadeDeCaixas();
   for (const tempo of [0, 2, 4]) {
     cidade.andar(tempo);
     const lugares: Vector3[] = [];
@@ -53,6 +57,21 @@ it('cada carro da subida fica na sua pista e longe do da frente', () => {
       expect(pista, `${p.toArray()}`).toBeDefined();
       for (const q of lugares) if (q !== p && Math.abs(q.y - p.y) < 1 && q.distanceTo(p) < 5) expect(q.distanceTo(p)).toBeGreaterThan(2.5);
     }
+  }
+});
+
+it('o conversível é um só e passa no quadro antes de a câmera subir acima da ponte', () => {
+  const cidade = cidadeDeCaixas();
+  const [malha, outra] = cidade.children.filter(o => o instanceof InstancedMesh && o.name.startsWith('conversivel')) as InstancedMesh[];
+  expect([malha!.count, outra!.count]).toEqual([1, 1]);
+  const m = new Matrix4();
+  for (const t of [1.85, 2, 2.15]) {
+    cidade.andar(t);
+    malha!.getMatrixAt(0, m);
+    const p = new Vector3().setFromMatrixPosition(m);
+    // Metade do que a câmera alcança na altura da pista, na tela mais estreita (4:3), com sobra para o meio carro.
+    const alcance = (alturaDaSubida(t) - p.y) * Math.tan((CAMPO * Math.PI) / 360);
+    expect(Math.hypot(p.x, p.z), `${t} s`).toBeLessThan(alcance);
   }
 });
 

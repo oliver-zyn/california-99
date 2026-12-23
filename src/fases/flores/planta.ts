@@ -3,13 +3,41 @@ import { TAU, degrau, limitar, misturar } from '../../motor/contas';
 import { pintarTextura } from '../../motor/efeitos/texturas';
 import { Sorteio } from '../../motor/sorteio';
 
-/** 0 é a planta de perto, inteira; 2 é a de longe, com poucos triângulos. As três nascem iguais. */
-export type Detalhe = 0 | 1 | 2;
+/** 0 é a planta de perto, inteira; 6 é a do fim do alcance, em que a folha tem dois ou três pixels. Todas nascem iguais. */
+export type Detalhe = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** O que sobra da planta em cada nível. Colunas e linhas são pontos, não triângulos. */
+interface Receita {
+  /** Lados e anéis do talo da flor e do ramo. */
+  taloDaFlor?: readonly [number, number];
+  taloDoRamo?: readonly [number, number];
+  /** Ramos ao pé de cada flor. */
+  ramos: number;
+  /** Triângulos de cada folha: 14 é a folha inteira, 2 a dobrada ao meio, 1 uma lasca. */
+  folha: 14 | 2 | 1;
+  /** Quais das oito folhas do ramo ficam, maiores para cobrir as que faltam. */
+  ficam: readonly number[];
+  aumento: number;
+  petalas: 2 | 4;
+  /** Colunas e linhas da pétala. Com uma linha ela sai de um ponto só no miolo. */
+  petala: readonly [number, number];
+  caida?: readonly [number, number];
+}
+const TODAS = [0, 1, 2, 3, 4, 5, 6, 7];
+const RECEITAS: Readonly<Record<Detalhe, Receita>> = {
+  0: { taloDaFlor: [4, 6], taloDoRamo: [4, 4], ramos: 3, folha: 14, ficam: TODAS, aumento: 1, petalas: 4, petala: [6, 6], caida: [5, 5] },
+  1: { taloDaFlor: [2, 3], taloDoRamo: [2, 3], ramos: 3, folha: 2, ficam: TODAS, aumento: 1, petalas: 4, petala: [5, 3], caida: [3, 3] },
+  2: { taloDaFlor: [2, 3], ramos: 3, folha: 1, ficam: TODAS, aumento: 1, petalas: 4, petala: [3, 2], caida: [2, 2] },
+  3: { ramos: 3, folha: 2, ficam: [0, 3, 6], aumento: 1.75, petalas: 2, petala: [3, 2] },
+  4: { ramos: 3, folha: 1, ficam: [0, 3, 6], aumento: 1.75, petalas: 2, petala: [3, 1] },
+  5: { ramos: 3, folha: 1, ficam: [5], aumento: 2.7, petalas: 2, petala: [2, 1] },
+  // No fim do alcance um canteiro tapa o outro: um terço dos ramos já fecha o verde.
+  6: { ramos: 1, folha: 1, ficam: [5], aumento: 2.7, petalas: 2, petala: [2, 1] },
+};
 
 type Ponto = readonly [number, number, number];
 
 const FLORES_POR_METRO = 10;
-const RAMOS_POR_FLOR = 3;
 
 /** Lista de triângulos crescendo: posição, normal, cor e o ponto de onde a flor abre. */
 class Montagem {
@@ -45,10 +73,7 @@ class Montagem {
 const sombraDoChao = (y: number) => 0.05 + 0.95 * degrau(0.02, 0.34, y);
 
 /** Talo fino em arco: um quadrado de lado de perto, uma fita de longe. */
-function talo(m: Montagem, de: Ponto, meio: Ponto, ate: Ponto, grosso: number, detalhe: Detalhe): void {
-  if (detalhe === 2) return;
-  const aneis = detalhe === 0 ? 6 : 3;
-  const lados = detalhe === 0 ? 4 : 2;
+function talo(m: Montagem, de: Ponto, meio: Ponto, ate: Ponto, grosso: number, [lados, aneis]: readonly [number, number]): void {
   const inicio = m.posicoes.length / 3;
   for (let j = 0; j < aneis; j++) {
     const t = j / (aneis - 1);
@@ -65,29 +90,38 @@ function talo(m: Montagem, de: Ponto, meio: Ponto, ate: Ponto, grosso: number, d
 }
 
 /** Folhinha oval e pontuda, dobrada na nervura. */
-function folhinha(m: Montagem, s: Sorteio, pe: Ponto, rumo: number, comprido: number, detalhe: Detalhe): void {
+function folhinha(m: Montagem, s: Sorteio, pe: Ponto, rumo: number, comprido: number, triangulos: Receita['folha']): void {
   const sobe = s.entre(-0.1, 0.95);
   const cai = s.entre(0.3, 1.1);
   const meia = comprido * s.entre(0.15, 0.23);
   const claro = s.entre(0.4, 1.2);
   const amarelo = s.valor() ** 3;
   const [dx, dz] = [Math.sin(rumo), Math.cos(rumo)];
-  const em = (t: number, u: number): Ponto => {
-    const largo = u * meia * (t >= 1 ? 0 : Math.sin(Math.PI * t ** 0.72) + 0.06);
+  /** Ponto da nervura em `t`, com a largura que a folha tem em `ali`. */
+  const em = (t: number, u: number, ali: number): Ponto => {
+    const largo = u * meia * (ali >= 1 ? 0 : Math.sin(Math.PI * ali ** 0.72) + 0.06);
     return [pe[0] + dx * comprido * t + dz * largo, Math.max(0.006, pe[1] + comprido * (sobe * t - cai * t * t * 0.7) + Math.abs(largo) * 0.45), pe[2] + dz * comprido * t - dx * largo];
   };
-  const por = (t: number, u: number) => {
-    const p = em(t, u);
+  const por = (t: number, u: number, ali = t) => {
+    const p = em(t, u, ali);
     const inclina = sobe - 1.4 * cai * t;
     const n = 1 / Math.hypot(inclina, 1, u * 0.7);
     // A nervura clara e a borda escura recortam a folha mesmo de longe.
     const luz = sombraDoChao(p[1]) * claro * (u === 0 ? 1.2 : 0.82) * (0.6 + 0.55 * t);
     return m.ponto(p, [(-dx * inclina - dz * u * 0.7) * n, n, (-dz * inclina + dx * u * 0.7) * n], [misturar(0.06, 0.26, amarelo) * luz, 0.5 * luz, misturar(0.13, 0.07, amarelo) * luz]);
   };
-  if (detalhe === 0) {
+  if (triangulos === 14) {
     const inicio = m.posicoes.length / 3;
     for (let j = 0; j < 5; j++) for (const u of [-1, 0, 1]) por(j / 4, u);
     m.grade(inicio, 3, 5);
+    // A ponta é um ponto só: metade dos triângulos da última fileira não tem área.
+    m.indices.splice(-3, 3);
+    m.indices.splice(-6, 3);
+    return;
+  }
+  if (triangulos === 1) {
+    // Um triângulo com a mesma área das duas metades.
+    m.indices.push(por(0.1, -1, 0.4), por(0.1, 1, 0.4), por(1, 0));
     return;
   }
   const [a, b, c, d] = [por(0, 0), por(0.4, -1), por(0.4, 1), por(1, 0)];
@@ -95,7 +129,7 @@ function folhinha(m: Montagem, s: Sorteio, pe: Ponto, rumo: number, comprido: nu
 }
 
 /** Ramo fino e arqueado com folhas miúdas dos dois lados: entre eles sobra preto. */
-function ramo(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): void {
+function ramo(m: Montagem, s: Sorteio, x: number, z: number, { taloDoRamo, folha, ficam, aumento }: Receita): void {
   const rumo = s.entre(0, TAU);
   const comprido = s.entre(0.16, 0.36);
   const alto = s.entre(0.1, 0.36);
@@ -105,16 +139,16 @@ function ramo(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): 
   const ate: Ponto = [x + dx * comprido, alto * 0.95, z + dz * comprido];
   m.centro = de;
   m.petala = 0;
-  talo(m, de, meio, ate, 0.0028, detalhe);
+  if (taloDoRamo) talo(m, de, meio, ate, 0.0028, taloDoRamo);
   const folhas = 8;
   for (let k = 0; k < folhas; k++) {
     const sorte = new Sorteio(s.inteiro(0, 1e9));
-    if (detalhe === 2 && k % 3) continue;
+    if (!ficam.includes(k)) continue;
     const t = 0.22 + (0.78 * k) / (folhas - 1);
     const [p0, p1, p2] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
     const pe: Ponto = [p0 * de[0] + p1 * meio[0] + p2 * ate[0], p1 * meio[1] + p2 * ate[1], p0 * de[2] + p1 * meio[2] + p2 * ate[2]];
     const lado = k === folhas - 1 ? 0 : (k % 2 ? 1 : -1) * sorte.entre(0.6, 1.3);
-    folhinha(m, sorte, pe, rumo + lado, sorte.entre(0.07, 0.135) * (detalhe === 2 ? 1.75 : 1), detalhe);
+    folhinha(m, sorte, pe, rumo + lado, sorte.entre(0.07, 0.135) * aumento, folha);
   }
 }
 
@@ -156,10 +190,7 @@ export function corDaPetala(tom: number, v: number, dentro: boolean): Ponto {
   return [luz, misturar(0.1, misturar(0.21, 0.37, tom), f) * luz, 0.012 * luz];
 }
 
-/** Colunas e linhas de cada pétala. */
-const GRADE_DA_PETALA = [[6, 6], [3, 3], [3, 2]] as const;
-
-function flor(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): void {
+function flor(m: Montagem, s: Sorteio, x: number, z: number, { taloDaFlor, petalas, petala: [colunas, linhas] }: Receita): void {
   const sorte = s.valor();
   const tombada = sorte > 0.82;
   const abre = tombada ? s.entre(0.1, 0.5) : sorte < 0.5 ? s.entre(0, 0.35) : s.entre(0.6, 1);
@@ -176,7 +207,7 @@ function flor(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): 
 
   m.centro = [x, 0, z];
   m.petala = 0;
-  talo(m, [x, 0, z], [base[0] - eixo[0] * curva, base[1] - eixo[1] * curva + (tombada ? 0.05 : 0), base[2] - eixo[2] * curva], base, 0.0036, detalhe);
+  if (taloDaFlor) talo(m, [x, 0, z], [base[0] - eixo[0] * curva, base[1] - eixo[1] * curva + (tombada ? 0.05 : 0), base[2] - eixo[2] * curva], base, 0.0036, taloDaFlor);
 
   m.centro = base;
   m.petala = 1;
@@ -184,22 +215,27 @@ function flor(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): 
   const raio = [0.041, 0.053, 0.068][s.inteiro(0, 2)]! * s.entre(0.93, 1.07);
   const alto = raio * s.entre(1.55, 1.95);
   const [tom, gira, acaso] = [s.valor(), s.entre(0, TAU), s.entre(0, TAU)];
-  const petalas = detalhe === 2 ? 2 : 4;
-  const [colunas, linhas] = GRADE_DA_PETALA[detalhe];
   const noEixo = ([ex, ey, ez]: Ponto): Ponto => [b[0] * ex + eixo[0] * ey + c[0] * ez, b[1] * ex + eixo[1] * ey + c[1] * ez, b[2] * ex + eixo[2] * ey + c[2] * ez];
   for (let k = 0; k < petalas; k++) {
     const dentro = k % 2 === 1;
     const petala: Petala = { raio, alto, abre, dentro, meio: gira + (k / petalas) * TAU, acaso: acaso + k * 2.1 };
-    const inicio = m.posicoes.length / 3;
-    for (let j = 0; j < linhas; j++) {
-      const v = j / (linhas - 1);
+    const por = (u: number, v: number) => {
+      // De longe só duas pétalas, cada uma dando meia-volta.
+      const { p, n } = pontoDaPetala(petala, u * (petalas === 2 ? 1.25 : 1), v);
+      const [dx, dy, dz] = noEixo(p);
+      return m.ponto([base[0] + dx, base[1] + dy, base[2] + dz], noEixo(n), corDaPetala(tom, v, dentro));
+    };
+    const lado = (i: number) => (i / (colunas - 1)) * 2 - 1;
+    if (linhas === 1) {
+      const miolo = por(0, 0);
       for (let i = 0; i < colunas; i++) {
-        // De longe só duas pétalas, cada uma dando meia-volta.
-        const { p, n } = pontoDaPetala(petala, ((i / (colunas - 1)) * 2 - 1) * (detalhe === 2 ? 1.25 : 1), v);
-        const [dx, dy, dz] = noEixo(p);
-        m.ponto([base[0] + dx, base[1] + dy, base[2] + dz], noEixo(n), corDaPetala(tom, v, dentro));
+        const borda = por(lado(i), 1);
+        if (i) m.indices.push(miolo, borda, borda - 1);
       }
+      continue;
     }
+    const inicio = m.posicoes.length / 3;
+    for (let j = 0; j < linhas; j++) for (let i = 0; i < colunas; i++) por(lado(i), j / (linhas - 1));
     m.grade(inicio, colunas, linhas);
   }
 }
@@ -215,8 +251,7 @@ export function pontoDaSolta(meia: number, longa: number, u: number, v: number):
 }
 
 /** Pétala caída sobre as folhas. */
-function petalaCaida(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Detalhe): void {
-  if (detalhe === 2) return;
+function petalaCaida(m: Montagem, s: Sorteio, x: number, z: number, [colunas, linhas]: readonly [number, number]): void {
   const y = s.entre(0.07, 0.26);
   const rumo = s.entre(0, TAU);
   const [meia, longa] = [s.entre(0.026, 0.036), s.entre(0.03, 0.044)];
@@ -226,7 +261,6 @@ function petalaCaida(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Det
   m.centro = [x, y, z];
   m.petala = 1;
   const inicio = m.posicoes.length / 3;
-  const [colunas, linhas] = detalhe === 0 ? [5, 5] : [3, 3];
   for (let j = 0; j < linhas; j++) {
     for (let i = 0; i < colunas; i++) {
       const { p, n, luz } = pontoDaSolta(meia, longa, (i / (colunas - 1)) * 2 - 1, j / (linhas - 1));
@@ -239,8 +273,9 @@ function petalaCaida(m: Montagem, s: Sorteio, x: number, z: number, detalhe: Det
   m.grade(inicio, colunas, linhas);
 }
 
-function plantar(semente: number, lado: number, detalhe: Detalhe, comFlores = true): Montagem {
+function plantar(semente: number, lado: number, detalhe: Detalhe, comFlores = true, quarto?: readonly [number, number]): Montagem {
   const m = new Montagem();
+  const receita = RECEITAS[detalhe];
   const s = new Sorteio(semente * 101 + 7);
   const quantas = Math.round(lado * lado * FLORES_POR_METRO);
   // Grade sacudida: denso por igual, sem fileira nem buraco.
@@ -250,22 +285,26 @@ function plantar(semente: number, lado: number, detalhe: Detalhe, comFlores = tr
     for (let b = passo / 2; b < lado; b += passo, i++) {
       const x = a + s.entre(-0.6, 0.6) * passo - lado / 2;
       const z = b + s.entre(-0.6, 0.6) * passo - lado / 2;
+      if (quarto && (x * quarto[0] < 0 || z * quarto[1] < 0)) continue;
       // Um sorteio por planta: tirar detalhe de uma não muda as outras.
       const daPlanta = new Sorteio(semente * 7919 + i);
-      if (comFlores && daPlanta.valor() < 0.92) flor(m, new Sorteio(semente * 104729 + i), x, z, detalhe);
-      if (comFlores && daPlanta.valor() < 0.4) petalaCaida(m, new Sorteio(semente * 1299709 + i), x + daPlanta.entre(-0.15, 0.15), z + daPlanta.entre(-0.15, 0.15), detalhe);
-      for (let k = 0; k < RAMOS_POR_FLOR; k++) {
+      if (comFlores && daPlanta.valor() < 0.92) flor(m, new Sorteio(semente * 104729 + i), x, z, receita);
+      if (comFlores && daPlanta.valor() < 0.4) {
+        const [cx, cz] = [x + daPlanta.entre(-0.15, 0.15), z + daPlanta.entre(-0.15, 0.15)];
+        if (receita.caida) petalaCaida(m, new Sorteio(semente * 1299709 + i), cx, cz, receita.caida);
+      }
+      for (let k = 0; k < receita.ramos; k++) {
         const [fx, fz] = [x + daPlanta.entre(-0.15, 0.15), z + daPlanta.entre(-0.15, 0.15)];
-        ramo(m, new Sorteio(semente * 15485863 + i * 16 + k), fx, fz, detalhe);
+        ramo(m, new Sorteio(semente * 15485863 + i * 16 + k), fx, fz, receita);
       }
     }
   }
   return m;
 }
 
-/** Canteiro quadrado de `lado` metros, com centro na origem. */
-export function criarCanteiro(semente: number, lado: number, detalhe: Detalhe): BufferGeometry {
-  const m = plantar(semente, lado, detalhe);
+/** Canteiro quadrado de `lado` metros, com centro na origem. `quarto` é o sinal de x e de z das plantas que ficam. */
+export function criarCanteiro(semente: number, lado: number, detalhe: Detalhe, quarto?: readonly [number, number]): BufferGeometry {
+  const m = plantar(semente, lado, detalhe, true, quarto);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(m.posicoes), 3));
   g.setAttribute('normal', new BufferAttribute(Int8Array.from(m.normais, n => limitar(n, -1, 1) * 127), 3, true));

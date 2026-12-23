@@ -13,6 +13,39 @@ export function degrau(a: number, b: number, v: number): number {
 export const aproximar = (atual: number, alvo: number, taxa: number, dt: number) =>
   alvo + (atual - alvo) * Math.exp(-taxa * dt);
 
+/**
+ * Chega ao alvo no tempo de `aproximar` com a mesma `taxa`, mas sai do lugar devagar. Quando o alvo pula, `aproximar`
+ * arranca na velocidade máxima de um quadro para o outro, e na câmera isso é um tranco.
+ */
+export class Deslize {
+  velocidade = 0;
+  constructor(public valor = 0) {}
+
+  passo(alvo: number, taxa: number, dt: number): number {
+    return (this.valor = alvo - this.#falta(alvo - this.valor, taxa, dt));
+  }
+
+  /** O mesmo com ângulos, pelo lado mais curto. */
+  girar(alvo: number, taxa: number, dt: number): number {
+    const falta = giroCurto(this.valor, alvo);
+    return (this.valor += falta - this.#falta(falta, taxa, dt));
+  }
+
+  parar(valor: number): void {
+    this.valor = valor;
+    this.velocidade = 0;
+  }
+
+  /** Mola no amortecimento crítico, na conta exata: não passa do alvo parado nem muda com a taxa de quadros. */
+  #falta(falta: number, taxa: number, dt: number): number {
+    const w = taxa * 2;
+    const k = (w * falta - this.velocidade) * dt;
+    const cai = Math.exp(-w * dt);
+    this.velocidade = (this.velocidade + w * k) * cai;
+    return (falta + k) * cai;
+  }
+}
+
 /** Diferença entre ângulos, de -PI a PI. */
 export function giroCurto(de: number, para: number): number {
   let d = (para - de) % TAU;

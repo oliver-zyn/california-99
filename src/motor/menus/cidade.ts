@@ -182,8 +182,11 @@ export const PISTAS: readonly Pista[] = [
 const COMPRIMENTO = 1700;
 /** Trecho de cada pista com carros: dele em diante a câmera já está no borrão. */
 const TRECHO = 126;
-const TIPOS = ['sedan', 'cupe', 'compacto', 'perua', 'picape', 'policia'] as const;
+const TIPOS = ['sedan', 'cupe', 'compacto', 'perua', 'picape', 'policia', 'conversivel'] as const;
 const CORES = ['#e8e8e6', '#b32018', '#23306e', '#17181c', '#6f8f86', '#2f7a3c', '#9aa0aa', '#c9a75a', '#7fa4c4', '#5b1420', '#d8d4c6'];
+
+/** Um só, na faixa da primeira pista mais perto do vão: aos `passa` segundos ele está em `onde`, no meio do quadro. */
+export const CONVERSIVEL = { passa: 2.1, onde: 0.6, cor: '#efeee8', folga: 9.5 } as const;
 
 interface Carro {
   malhas: InstancedMesh[];
@@ -273,7 +276,7 @@ export class Cidade extends Scene {
       return new MeshPhongMaterial({ map: mapa, color: '#a19e95', shininess: 8, specular: '#1c1c1c' });
     };
     const lateral = concreto(1, COMPRIMENTO / 6);
-    const sorteados: { tipo: (typeof TIPOS)[number]; grupo: Group; x: number; z: number; sentido: 1 | -1; velocidade: number }[] = [];
+    const sorteados: { tipo: (typeof TIPOS)[number]; grupo: Group; x: number; z: number; sentido: 1 | -1; velocidade: number; cor: string }[] = [];
     for (const { altura, angulo, desvio, largura, faixas, mao, folga } of PISTAS) {
       const grupo = new Group();
       const mapa = asfalto(faixas, largura);
@@ -302,35 +305,42 @@ export class Cidade extends Scene {
           if (s.chance(0.12)) continue;
           const z = ((k + s.entre(-0.24, 0.24)) / quantos) * TRECHO;
           const tipo = s.chance(0.09) ? 'policia' : s.escolher(TIPOS.slice(0, 5) as (typeof TIPOS)[number][]);
-          sorteados.push({ tipo, grupo, x: ((i + 0.5) / faixas - 0.5) * (largura - 1.1), z, sentido, velocidade });
+          sorteados.push({ tipo, grupo, x: ((i + 0.5) / faixas - 0.5) * (largura - 1.1), z, sentido, velocidade, cor: '' });
         }
       }
     }
     this.#arco(concreto(0.2, 0.2));
 
-    const cor = new Color();
+    for (const tipo of TIPOS) for (const c of sorteados) if (c.tipo === tipo) c.cor = tipo === 'policia' ? '#15161c' : s.escolher(CORES);
+    const vizinho = sorteados[0]!;
+    const z = CONVERSIVEL.onde + TRECHO / 2 - vizinho.velocidade * CONVERSIVEL.passa;
+    const longe = (c: typeof vizinho) => c.grupo !== vizinho.grupo || c.x !== vizinho.x || Math.abs(((c.z - z + TRECHO * 1.5) % TRECHO) - TRECHO / 2) > CONVERSIVEL.folga;
+    const todos = [...sorteados.filter(longe), { ...vizinho, tipo: 'conversivel' as const, z, cor: CONVERSIVEL.cor }];
+
+    const tinta = new Color();
     for (const tipo of TIPOS) {
-      const meus = sorteados.filter(c => c.tipo === tipo);
+      const meus = todos.filter(c => c.tipo === tipo);
       const malhas = ['pintura', 'detalhe'].map(parte => {
         const molde = carros.getObjectByName(`${tipo}_${parte}`) as Mesh<BufferGeometry, MeshPhongMaterial>;
         const material = molde.material.clone();
         material.userData = {};
         if (parte === 'pintura') material.color.set('#ffffff');
         const malha = new InstancedMesh(molde.geometry, material, meus.length);
+        malha.name = molde.name;
         malha.castShadow = parte === 'pintura';
         malha.receiveShadow = true;
         malha.frustumCulled = false;
         this.add(malha);
         return malha;
       });
-      meus.forEach(({ grupo, x, z, sentido, velocidade }, indice) => {
+      meus.forEach(({ grupo, x, z, sentido, velocidade, cor }, indice) => {
         const rumo = new Vector3(0, 0, sentido).applyQuaternion(grupo.quaternion);
         // O modelo está em milímetros.
         const giro = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), sentido > 0 ? 0 : Math.PI).premultiply(grupo.quaternion);
         const origem = grupo.localToWorld(new Vector3(x, 0.02, 0));
         const matriz = new Matrix4().compose(origem, giro, new Vector3(0.001, 0.001, 0.001));
         this.#carros.push({ malhas, indice, matriz, origem, rumo, onde: z, velocidade });
-        malhas[0]!.setColorAt(indice, cor.set(tipo === 'policia' ? '#15161c' : s.escolher(CORES)));
+        malhas[0]!.setColorAt(indice, tinta.set(cor));
       });
     }
   }

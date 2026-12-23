@@ -168,24 +168,32 @@ export class SomJogo implements Som {
 
   constructor(private readonly mudo = false) {}
 
+  /** Monta tudo ainda no carregamento: abrir o áudio segura a página por 50 ms, e no primeiro toque isso apareceria. */
+  preparar(): void {
+    if (this.mudo || this.#audio) return;
+    try {
+      this.#audio = new AudioContext({ latencyHint: 'interactive' });
+    } catch {
+      // Sem placa de som o jogo abre mudo.
+      return;
+    }
+    const limite = this.#audio.createDynamicsCompressor();
+    limite.threshold.value = -10;
+    limite.ratio.value = 6;
+    limite.connect(this.#audio.destination);
+    this.#saida = this.#audio.createGain();
+    this.#saida.gain.value = this.#volume;
+    this.#saida.connect(limite);
+    this.#cenario = this.#audio.createGain();
+    this.#cenario.gain.value = this.#calado ? 0 : 1;
+    this.#cenario.connect(this.#saida);
+    this.#oficina = new Oficina(this.#audio);
+  }
+
   /** O navegador só libera áudio depois de um gesto do jogador. */
   ligar(): void {
-    if (this.mudo) return;
-    if (!this.#audio) {
-      this.#audio = new AudioContext({ latencyHint: 'interactive' });
-      const limite = this.#audio.createDynamicsCompressor();
-      limite.threshold.value = -10;
-      limite.ratio.value = 6;
-      limite.connect(this.#audio.destination);
-      this.#saida = this.#audio.createGain();
-      this.#saida.gain.value = this.#volume;
-      this.#saida.connect(limite);
-      this.#cenario = this.#audio.createGain();
-      this.#cenario.gain.value = this.#calado ? 0 : 1;
-      this.#cenario.connect(this.#saida);
-      this.#oficina = new Oficina(this.#audio);
-    }
-    if (this.#audio.state === 'suspended') void this.#audio.resume();
+    this.preparar();
+    if (this.#audio?.state === 'suspended') void this.#audio.resume();
   }
 
   set volume(v: number) {

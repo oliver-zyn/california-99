@@ -23,6 +23,8 @@ import { Cidade, carregarPecas } from './cidade';
 
 /** Segundos: sobe da folha até as nuvens, mostra a ilha, desce o olhar para o céu. */
 export const SUBIR = 4.4;
+/** Abertura da câmera em cima da cidade, em graus. */
+export const CAMPO = 58;
 /** Quando a câmera larga os viadutos e a imagem começa a borrar. */
 const DISPARA = 3.45;
 const ILHA = 1.9;
@@ -130,7 +132,7 @@ export function texturaDaIlha(lado = 896) {
 /** A câmera sai de dentro de uma folha, atravessa a cidade e vira a ilha da Califórnia. */
 export class Subida {
   readonly #ilha = new Scene();
-  readonly #camera = new PerspectiveCamera(58, 1, 0.05, 6000);
+  readonly #camera = new PerspectiveCamera(CAMPO, 1, 0.05, 6000);
   readonly #alvo = new WebGLRenderTarget(4, 4, { samples: 4, minFilter: LinearFilter });
   readonly #borrao: Mesh<PlaneGeometry, ShaderMaterial>;
   readonly #plana = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
