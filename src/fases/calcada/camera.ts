@@ -108,6 +108,7 @@ export class AtrasDoOmbro {
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
   }
 
+  /** Anda de lado até a peça que ficou entre a câmera e ele sair da linha, pelo lado por onde ele passou. */
   #contornar(alvo: Vector3, mundo: Mundo, dt: number): void {
     const trilha = this.#trilha;
     if (Math.abs(alvo.z - trilha[this.#ultimo]!.z) > PONTO) {

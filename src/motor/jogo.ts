@@ -625,7 +625,8 @@ export class Jogo {
     this.#painel.recuoDasCabecas = this.#musica.noYouTube ? 200 / this.#tela.unidade : 0;
     const { cinema, controles } = this;
     const { aparelho } = this.entrada;
-    this.#painel.cinema = cinema?.ativa ? { dica: cinema.pulavel ? TECLAS.pular[aparelho] : null } : null;
+    const daParaPular = cinema?.pulavel && this.telaAtual === 'fase' && !this.#indo;
+    this.#painel.cinema = cinema?.ativa ? { dica: daParaPular ? TECLAS.pular[aparelho] : null } : null;
     const nivel = this.telaAtual === 'fase' && !cinema?.ativa ? (controles?.nivel ?? 0) : 0;
     this.#painel.indicacao = { nivel, linhas: nivel && controles ? naTela(controles.linhas(), aparelho) : [] };
     this.#painel.desenhar(this.pausado ? 0 : dt, this.#entre(alfa));
