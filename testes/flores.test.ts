@@ -603,6 +603,36 @@ it('as pétalas no ar somem perto da lente contando de onde ela está agora, tam
   espia.mockRestore();
 }, 60_000);
 
+it('o espinheiro é marrom escuro, com a ponta dos espinhos clara', () => {
+  const floresta = new Floresta(sortearMata(1), { value: new Vector3() });
+  const malha = floresta.children.find(o => o instanceof InstancedMesh && !!o.geometry.attributes['color'] && (o.material as MeshPhongMaterial).shininess === 20) as InstancedMesh;
+  const c = malha.geometry.attributes['color']!;
+  const claro = Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getY(i), c.getZ(i)] as const);
+  const ramo = claro.filter(([r]) => r < 0.35);
+  expect(ramo.length / c.count).toBeGreaterThan(0.6);
+  // Rosa de pele tem o verde perto do azul; madeira tem o azul bem embaixo.
+  for (const [r, g, b] of claro) expect([r > g, b < g * 0.7]).toEqual([true, true]);
+  expect(Math.max(...claro.map(([r]) => r))).toBeGreaterThan(5 * (ramo.reduce((t, [r]) => t + r, 0) / ramo.length));
+});
+
+it('no fim a última estrela pousa na mão, em vez de ficar boiando acima dela', async () => {
+  const { ultima } = sortearMata(1);
+  let longe = 9;
+  let perto = 0;
+  await correr('flores', 1, (_, { cena, personagem, fase }) => {
+    const { x, z } = personagem.raiz.position;
+    if (Math.hypot(x - ultima.x, z - ultima.z) < 1.75 && perto++ > 60) {
+      const luz = cena.children.find(o => o instanceof PointLight && o.distance < 3)!;
+      const mao = personagem.posicaoDoOsso('encaixe_mao_D');
+      longe = luz.position.distanceTo(mao);
+    }
+    return fase.piloto();
+  });
+  expect(perto).toBeGreaterThan(80);
+  // Meia estrela: a ponta de baixo encosta na palma.
+  expect(longe).toBeLessThan(0.25);
+}, 60_000);
+
 it.each([1, 2, 3])('a última estrela tem o tamanho da cabeça, ilumina só em volta e não fica atrás dele, na semente %i', async semente => {
   const { ultima } = sortearMata(semente);
   const lugar = new Vector3(ultima.x, ultima.altura, ultima.z);
@@ -616,12 +646,12 @@ it.each([1, 2, 3])('a última estrela tem o tamanho da cabeça, ilumina só em v
     if (Math.hypot(x - ultima.x, z - ultima.z) < 1.75) noFim++;
     if (noFim < 75) return fase.piloto();
     if (!vistos++) {
-      const [estrela] = cena.children.filter(o => o instanceof Mesh && o.position.distanceTo(lugar) < 0.01) as Mesh[];
+      const luz = cena.children.find(o => o instanceof PointLight && o.distance <= 3) as PointLight;
+      expect(luz.position.distanceTo(lugar)).toBeLessThan(1.5);
+      const [estrela] = cena.children.filter(o => o instanceof Mesh && o.position.distanceTo(luz.position) < 0.01) as Mesh[];
       estrela!.geometry.computeBoundingBox();
       const { min, max } = estrela!.geometry.boundingBox!;
       expect((max.y - min.y) * estrela!.scale.y).toBeLessThan(0.4);
-      const luz = cena.children.find(o => o instanceof PointLight && o.position.distanceTo(lugar) < 0.01) as PointLight;
-      expect(luz.distance).toBeLessThanOrEqual(3);
       expect((estrela!.material as MeshPhongMaterial).specular.getHex()).toBe(0);
       expect(placar.pontos).toBeGreaterThan(0);
     }

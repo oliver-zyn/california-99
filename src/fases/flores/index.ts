@@ -13,7 +13,7 @@ import { ALCANCE_DO_BANDO, ALCANCE_DO_CAVALO, criarAviao, criarDirigivel, DIRIGI
 import { ABERTURA, CORRER, DEITADO, DISPARAR, Filmagem, FREADA, ladoDaTela, LEVANTA, MERGULHO, type Momento, QUEDA } from './filmagem';
 import { Gestos } from './gestos';
 import { RadarDoCampo } from './instrumento';
-import { type Arvore, caminho, FIM, Floresta, LIMITES, SOSSEGO, sortearMata } from './mata';
+import { type Arvore, caminho, criarFundo, FIM, Floresta, LIMITES, SOSSEGO, sortearMata } from './mata';
 import { Petalas } from './petalas';
 
 const LONGITUDE = -118.4;
@@ -124,6 +124,7 @@ export default function flores(ctx: Contexto): Fase {
   const preto = new Color('#02030a');
   const corDoCampo = new Color(CEU_DO_CAMPO);
   const corDoBreu = new Color(BREU);
+  const fundo = criarFundo(corDoBreu);
 
   som.receita('folhas', (o, s, t, tom) => {
     o.chiado(o.envelope(s, t, 0.32, 0.16, 0.03), t, 0.16, 'bandpass', 2600 * tom, 1500 * tom, 0.8);
@@ -715,7 +716,7 @@ export default function flores(ctx: Contexto): Fase {
       alerta = halo(0.35, 0.75);
       alerta.material.opacity = 0;
       brilho.position.copy(ultima.position);
-      cena.add(...estrelasDoCeu, ...estrelasDoChao, ultima, brilho, alerta);
+      cena.add(fundo, ...estrelasDoCeu, ...estrelasDoChao, ultima, brilho, alerta);
       cena.add(sol, sol.target, ambiente, lanterna, rubro, petalas, riscos);
       cena.fog = nevoa;
       cena.add(personagem.raiz);
@@ -805,6 +806,13 @@ export default function flores(ctx: Contexto): Fase {
       gestos.desfazer();
       personagem.atualizar(dt);
       gesticular();
+      if (momento === 'fim') {
+        // Ele alcança a estrela, e ela vem pousar na mão.
+        personagem.posicaoDoOsso('encaixe_mao_D', w).y += ESTRELA * 0.72;
+        ultima.position.set(mata.ultima.x, mata.ultima.altura, mata.ultima.z).lerp(w, degrau(0.1, 0.6, noDesenho(tempo, alfa)));
+        rubro.position.copy(ultima.position);
+        brilho.position.copy(ultima.position);
+      }
 
       const y = visto.y;
       ceuSorteado.perigos.forEach((o, i) => {
@@ -880,6 +888,10 @@ export default function flores(ctx: Contexto): Fase {
       sol.seguir(v);
       campo.atualizar(camera.three, dt, nevoa.far);
       floresta.podar(camera.three, sol);
+      // Cresce do chão junto com a mata.
+      fundo.visible = sombra > 0.02;
+      fundo.position.set(visto.x, 0, visto.z);
+      fundo.scale.y = Math.max(0.01, sombra);
     },
 
     encerrar() {
