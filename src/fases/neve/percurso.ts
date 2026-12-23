@@ -33,10 +33,12 @@ const MEIO_CORREDOR = 3.9;
 const MEIO_DO_APERTO = 3;
 
 /** Passagens apertadas: pedra dos dois lados do corredor, rente a quem passa. */
-const APERTOS: readonly (readonly [de: number, ate: number])[] = [[152, 192], [388, 500]];
+export const APERTOS: readonly (readonly [de: number, ate: number])[] = [[152, 192], [388, 500]];
 /** Pinheiros na beira do corredor, com a sombra atravessada. */
 const BOSQUES: readonly (readonly [de: number, ate: number])[] = [[62, 98], [566, 650], [846, 882], [918, 968]];
-/** Trechos sem nada no meio: o pouso das fendas e o que a câmera filma de lado ou rente ao chão. */
+/** O fim da largada: vazio na lista de baixo, ganha pedras por último. */
+const FIM_DA_LARGADA = [40, 60] as const;
+/** Trechos sem nada no meio: a largada, o pouso das fendas, a cena do arco com o salto da crista e a beira do penhasco. */
 const LIMPOS: readonly (readonly [de: number, ate: number])[] = [
   [-60, 58],
   ...FENDAS.map(f => [f.z - 36, f.z + f.vao + 62] as const),
@@ -48,7 +50,7 @@ const POUSO_DA_RAMPA = 62;
 const em = (faixas: readonly (readonly [number, number])[], z: number) => faixas.some(([de, ate]) => z > de && z < ate);
 
 export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
-  const s = new Sorteio(semente * 17 + 3);
+  let s = new Sorteio(semente * 17 + 3);
   const obstaculos: Obstaculo[] = [];
   const enfeites: Obstaculo[] = [];
 
@@ -78,7 +80,8 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
       escala: pedra ? [tamanho * escala[0], tamanho * escala[1], tamanho * escala[2]] : [tamanho / 8, (tamanho / 8) * escala[1], tamanho / 8],
     });
   };
-  const livre = (z: number) => em(LIMPOS, z) || relevo.rampas.some(r => z > r.z && z < r.z + POUSO_DA_RAMPA);
+  let reabrindo = false;
+  const livre = (z: number) => (em(LIMPOS, z) && !(reabrindo && z > FIM_DA_LARGADA[0])) || relevo.rampas.some(r => z > r.z && z < r.z + POUSO_DA_RAMPA);
   // O aperto começa em funil: quem chega torto ainda tem tempo de se acertar.
   const meioEm = (z: number) => {
     const aperto = APERTOS.find(([de, ate]) => z > de && z < ate);
@@ -105,27 +108,30 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
 
   // Beira do corredor: é o que passa rente ao jogador.
   let ladoDaVez = 1;
-  for (let z = 60; z < PENHASCO - 40; ) {
-    const aperto = em(APERTOS, z);
-    z += aperto ? s.entre(3.6, 5.6) : s.entre(4.5, 8);
-    if (livre(z)) continue;
-    const bosque = em(BOSQUES, z);
-    ladoDaVez = -ladoDaVez;
-    const beira = (lado: number, solto: number, raio: number) => corredor(z) + lado * (meioEm(z) + raio * 1.36 + s.entre(0.1, solto));
-    if (aperto) {
-      for (const lado of [ladoDaVez, -ladoDaVez]) {
-        const tamanho = s.entre(1.4, 3.2);
-        if (lado === ladoDaVez || s.chance(0.6)) monte(beira(lado, 0.8, tamanho), z, tamanho);
+  const encherBeira = (de: number, ate: number) => {
+    for (let z = de; z < ate; ) {
+      const aperto = em(APERTOS, z);
+      z += aperto ? s.entre(3.6, 5.6) : s.entre(4.5, 8);
+      if (livre(z)) continue;
+      const bosque = em(BOSQUES, z);
+      ladoDaVez = -ladoDaVez;
+      const beira = (lado: number, solto: number, raio: number) => corredor(z) + lado * (meioEm(z) + raio * 1.36 + s.entre(0.1, solto));
+      if (aperto) {
+        for (const lado of [ladoDaVez, -ladoDaVez]) {
+          const tamanho = s.entre(1.4, 3.2);
+          if (lado === ladoDaVez || s.chance(0.6)) monte(beira(lado, 0.8, tamanho), z, tamanho);
+        }
+      } else if (bosque) {
+        tentar('pinheiro', beira(ladoDaVez, 2.5, 0.4), z, s.entre(7, 12), 1.6);
+        if (s.chance(0.6)) tentar('pinheiro', beira(-ladoDaVez, 6, 0.4), z + 2, s.entre(6, 12), 1.6);
+      } else if (s.chance(0.72)) {
+        const tamanho = s.entre(0.9, 2.3);
+        if (s.chance(0.3)) tentar('pinheiro', beira(ladoDaVez, 5, 0.4), z, s.entre(6, 11), 1.6);
+        else monte(beira(ladoDaVez, 3.5, tamanho), z, tamanho);
       }
-    } else if (bosque) {
-      tentar('pinheiro', beira(ladoDaVez, 2.5, 0.4), z, s.entre(7, 12), 1.6);
-      if (s.chance(0.6)) tentar('pinheiro', beira(-ladoDaVez, 6, 0.4), z + 2, s.entre(6, 12), 1.6);
-    } else if (s.chance(0.72)) {
-      const tamanho = s.entre(0.9, 2.3);
-      if (s.chance(0.3)) tentar('pinheiro', beira(ladoDaVez, 5, 0.4), z, s.entre(6, 11), 1.6);
-      else monte(beira(ladoDaVez, 3.5, tamanho), z, tamanho);
     }
-  }
+  };
+  encherBeira(60, PENHASCO - 40);
 
   // Encosta: pinheiros e pedras que o jogador vê mais do que encontra.
   for (let z = -50; z < PENHASCO - 12; z += 1.9) {
@@ -166,6 +172,11 @@ export function sortearPercurso(relevo: Relevo, semente: number): Percurso {
     if (s.chance(0.25)) por('pinheiro', u, z, s.entre(4, 9), enfeites);
     else por('pedra', u, z, s.entre(0.5, 1.5) * (s.chance(0.12) ? 3 : 1), enfeites);
   }
+
+  // Por último e com outro dado: o resto da pista continua igual.
+  s = new Sorteio(semente * 17 + 4);
+  reabrindo = true;
+  encherBeira(...FIM_DA_LARGADA);
 
   // Estrelas: no voo das rampas, no corredor, sobre a primeira fenda e no salto da crista.
   const estrelas: Percurso['estrelas'] = [];

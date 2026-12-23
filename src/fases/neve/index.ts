@@ -10,10 +10,10 @@ import { Malha } from '../../motor/painel/instrumentos';
 import { Sorteio } from '../../motor/sorteio';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { Borrifo } from './borrifo';
-import { Perseguidora, type Plano, PLANO_DO_ARCO, planoEm, type Vista, vistaDaDescida } from './camera';
+import { OLHAR_NA_PRANCHA, OLHAR_NO_VALE, Perseguidora, PLANOS_DO_ARCO, type Vista, vistaDaDescida } from './camera';
 import { desfazer, materialDaMontanha, pararFlocos, SOL, SOL_DE_LADO, SOL_DO_VALE } from './materiais';
 import { criarArcos, criarBalizas, criarCordilheira, criarMorros, criarPedras, criarPinheiros, criarTerreno } from './montanha';
-import { corredorEm, criarColisores, type Obstaculo, type Percurso, sortearPercurso } from './percurso';
+import { APERTOS, corredorEm, criarColisores, type Obstaculo, type Percurso, sortearPercurso } from './percurso';
 import { GRAVIDADE, nomeDoTruque, pontosDoPouso, type Pouso, Prancha } from './prancha';
 import { ARCOS, CRISTA, FENDAS, PENHASCO, Relevo, TROCA_DO_SOL, TUNEL } from './relevo';
 import { criarPrancha, enterrada } from './tabua';
@@ -45,10 +45,15 @@ const ABERTURA = 3.6;
 const BATIDA_FORTE = 6.5;
 /** Segundos sem outro dano depois de um raspão. */
 const PROTEGIDO_DO_RASPAO = 0.4;
-/** Segundos que um plano fica na tela antes de outro corte. */
-const PLANO_MINIMO = 0.27;
+/** A passagem pelo segundo arco, filmada. É na sombra dele que o sol troca de lado. */
+const CENA_DO_ARCO = 2.7;
+const NO_TUNEL = 3;
 /** Quase a prumo: de mais longe, a parede da fenda taparia o corpo. */
-const VISTA_DO_BURACO: Vista = { volta: 1.5, distancia: 1.1, altura: 4.5, mira: 0.3, desvio: 0.2, campo: 62 };
+const VISTA_DO_BURACO: Vista = { volta: 0, distancia: 1.1, altura: 4.5, mira: 0.3, desvio: 0.2, campo: 62 };
+/** De trás e do alto, com a estrada e o tanque crescendo embaixo. */
+const VISTA_DA_QUEDA: Vista = { volta: 0, distancia: 2.6, altura: 2.7, mira: 0.6, desvio: 0.5, campo: 62 };
+/** Atrás dele, por cima da cabeça: as escotilhas aparecem à frente. */
+const VISTA_DO_TETO: Vista = { volta: 0, distancia: 3, altura: 1.7, mira: 0.7, desvio: 0.5, campo: 62 };
 const RAIO_DO_CORPO = 0.42;
 /** Vão entre a sola e a neve ou a chapa, para uma não riscar a outra. */
 const FOLGA_DA_SOLA = 0.012;
@@ -78,7 +83,7 @@ const TRECHOS: [z: number, topo: string, horizonte: string, nevoa: string, cober
 
 /** Descida de prancha do topo ao túnel: pista, penhasco, teto da carreta. */
 export default function neve(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, cinema, olhar, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const relevo = new Relevo(semente);
   const prancha = new Prancha(relevo);
   const topo = relevo.altura(0, 0);
@@ -86,15 +91,17 @@ export default function neve(ctx: Contexto): Fase {
   let percurso: Percurso;
   /** Pedras por faixa de 8 m da descida. */
   const pedras = new Map<number, Obstaculo[]>();
-  let plano: Plano | null = null;
-  let desdeOCorte = Infinity;
+  /** Pinheiros por faixa de 8 m: a lente girada não passa por dentro deles. */
+  const arvores = new Map<number, Obstaculo[]>();
+  /** Qual dos planos da cena do arco está na tela. */
+  let planoDoArco = 0;
   /** Caiu na fenda: até voltar, a câmera olha para dentro dela. */
   let noBuraco = false;
   let rumoDaCamera = 0;
 
-  const tela = new Perseguidora();
+  const tela = new Perseguidora(olhar);
   const malha = new Malha((x, z) => alturaVista(x, z));
-  // Um de cada vez aceso: a troca acontece num corte de câmera.
+  // Um de cada vez aceso: o da crista entra no corte da cena do arco, e na queda gira até virar o do vale.
   const [solDeLado, solDaCrista, solDoVale] = ([SOL_DE_LADO, SOL, SOL_DO_VALE] as const).map(
     direcao => new Sol({ direcao, sombra: 80, resolucao: 4096, forca: FORCA_DO_SOL, cor: '#fff4e2' }),
   ) as [Sol, Sol, Sol];
@@ -129,7 +136,6 @@ export default function neve(ctx: Contexto): Fase {
   let rumoVisto = 0;
   let inclinado = 0;
   let animacaoDeTombo = 0;
-  let cabecas = false;
   const normalVista = new Vector3(0, 1, 0);
   const antes = { posicao: new Vector3(), giro: new Quaternion() };
   const agora = { posicao: new Vector3(), giro: new Quaternion() };
@@ -138,8 +144,7 @@ export default function neve(ctx: Contexto): Fase {
   /** Andar no teto do tanque. */
   const teto = { s: 0, vs: 0, a: 0, va: 0, h: 0, vh: 0, giro: 0, vgiro: 0, carga: 0, escotilha: 0, tropeco: 0 };
   let carretaZ = 0;
-  let entrouNoTunel = 0;
-  let atoDaQueda = -1;
+  let noTunel = false;
 
   const q = new Quaternion();
   const v = new Vector3();
@@ -192,6 +197,8 @@ export default function neve(ctx: Contexto): Fase {
 
   /** Tombo: rola na neve e recomeça um pouco antes. */
   function cair(batida: boolean): void {
+    // Na cinemática ele não erra.
+    if (cinema.ativa) return;
     momento = 'tombo';
     tempo = 0;
     animacaoDeTombo = 0;
@@ -201,6 +208,18 @@ export default function neve(ctx: Contexto): Fase {
     ctx.congelar(batida ? 0.09 : 0.05);
     borrifar(80, 5);
     if (!placar.ferir(batida ? 0.2 : 0.12)) acabou = true;
+  }
+
+  /** Acabou a abertura. Pulada, a câmera corta para as costas; inteira, ela já está lá. */
+  function largar(pulou: boolean): void {
+    momento = 'descida';
+    tempo = 0;
+    prancha.por(prancha.posicao.x, prancha.posicao.z, prancha.rumo, 4);
+    painel.aviso('GO!');
+    som.tocar('zunido', { volume: 0.5 });
+    if (!pulou) return;
+    tela.cortar(prancha.rumo, vistaDeCostas());
+    camera.cortar();
   }
 
   function recomecar(): void {
@@ -216,12 +235,10 @@ export default function neve(ctx: Contexto): Fase {
     posar(1);
     guardar();
     guardar();
-    plano = null;
-    desdeOCorte = 0;
     noBuraco = false;
-    tela.cortar(prancha.rumo, vistaDaDescida(12, false, 0));
+    olhar.zerar();
+    tela.cortar(prancha.rumo, vistaDeCostas());
     camera.cortar();
-    acender(solDaPista(z));
   }
 
   function rumoDaPista(z: number): number {
@@ -233,7 +250,8 @@ export default function neve(ctx: Contexto): Fase {
     antes.giro.copy(agora.giro);
   }
 
-  const comandos = () => ({
+  /** Na cinemática ele desce sozinho pelo meio da pista. */
+  const comandos = () => (cinema.ativa ? { ...guiar(), pular: false, pegada: false, encolher: false } : {
     x: entrada.mover.x,
     y: entrada.mover.y,
     pular: entrada.segurando('pular'),
@@ -306,6 +324,7 @@ export default function neve(ctx: Contexto): Fase {
   }
 
   function baterEmPedra(): void {
+    if (cinema.ativa) return;
     const { mundo, RAPIER } = ctx.fisica;
     const p = prancha.posicao;
     const centro = { x: p.x, y: p.y + 0.6, z: p.z };
@@ -348,11 +367,6 @@ export default function neve(ctx: Contexto): Fase {
     const perdido = p.y < relevo.altura(p.x, fenda.z - 1.5) - 1 && chegaria < fenda.beira - 6;
     if (!perdido && p.y > fenda.beira - 2.6) return false;
     noBuraco = true;
-    if (desdeOCorte >= PLANO_MINIMO) {
-      desdeOCorte = 0;
-      tela.cortar(rumoDaCamera, VISTA_DO_BURACO);
-      camera.cortar();
-    }
     cair(true);
     return true;
   }
@@ -365,7 +379,8 @@ export default function neve(ctx: Contexto): Fase {
 
   /** Guarda por onde voltar: sempre o corredor livre, mesmo de quem está na encosta. */
   function voltarEm(z: number): void {
-    seguro.z = foraDaFenda(Math.max(5, z));
+    // Visto o arco, o sol já é o da crista: ninguém volta para antes dele.
+    seguro.z = foraDaFenda(Math.max(sol === solDeLado ? 5 : TROCA_DO_SOL + 14, z));
     seguro.u = degrau(8, 40, seguro.z) * corredorEm(seguro.z, semente, relevo.larguraEm(seguro.z));
   }
 
@@ -389,6 +404,7 @@ export default function neve(ctx: Contexto): Fase {
     pegarEstrelas();
     if (p.z > PENHASCO + 0.5) return despencar();
     if (cairNaFenda()) return;
+    if (sol === solDeLado && p.z > TROCA_DO_SOL + 12) passarPeloArco();
     baterEmPedra();
     if (momento !== 'descida') return;
 
@@ -417,6 +433,21 @@ export default function neve(ctx: Contexto): Fase {
     if (parado > 2) recomecar();
   }
 
+  /** A passagem pelo segundo arco: a câmera corta para baixo, e na sombra da pedra o sol muda de lado. */
+  function passarPeloArco(): void {
+    planoDoArco = 0;
+    tela.cortar(prancha.rumo, PLANOS_DO_ARCO[0]!.vista);
+    camera.cortar();
+    acender(solDaCrista);
+    cinema.comecar({
+      duracao: CENA_DO_ARCO,
+      aoAcabar() {
+        tela.cortar(prancha.rumo, vistaDeCostas());
+        camera.cortar();
+      },
+    });
+  }
+
   /** Voo longo numa curva sai reto da pista: fora dela, o ar traz de volta aos poucos. */
   function voltarParaPista(dt: number): void {
     const { posicao: p, velocidade } = prancha;
@@ -438,9 +469,8 @@ export default function neve(ctx: Contexto): Fase {
   function despencar(): void {
     momento = 'queda';
     tempo = 0;
-    acender(solDoVale);
+    olhar.limites = OLHAR_NO_VALE;
     carreta.visible = true;
-    // O vale tem outra luz: a troca acontece no corte da beira.
     encontrarCarreta();
     som.tocar('zunido', { volume: 0.8, tom: 0.7 });
   }
@@ -483,8 +513,9 @@ export default function neve(ctx: Contexto): Fase {
     teto.vs = aproximar(teto.vs, 5.6, 1.4, dt);
     teto.s = Math.min(teto.s + teto.vs * dt, TANQUE.comprimento - 4);
 
-    // Equilíbrio no cilindro: ele puxa para fora de leve e o jogador corrige.
-    teto.va += (-entrada.mover.x * 3.4 + teto.a * 1.5 + Math.sin(tempo * 1.7) * 0.25 - teto.va * 4.5) * dt;
+    // Equilíbrio no cilindro: ele puxa para fora de leve e o jogador corrige. Na cinemática, corrige sozinho.
+    const lado = cinema.ativa ? limitar(teto.a * 5, -1, 1) : entrada.mover.x;
+    teto.va += (-lado * 3.4 + teto.a * 1.5 + Math.sin(tempo * 1.7) * 0.25 - teto.va * 4.5) * dt;
     teto.a += teto.va * dt;
     if (Math.abs(teto.a) > 0.42) {
       teto.a = Math.sign(teto.a) * 0.42;
@@ -494,7 +525,7 @@ export default function neve(ctx: Contexto): Fase {
     if (teto.h > 0 || teto.vh > 0) {
       teto.vh -= GRAVIDADE * dt;
       teto.h += teto.vh * dt;
-      teto.vgiro = aproximar(teto.vgiro, -entrada.mover.x * 7, 8, dt);
+      teto.vgiro = aproximar(teto.vgiro, -lado * 7, 8, dt);
       teto.giro += teto.vgiro * dt;
       if (teto.h <= 0) {
         teto.h = teto.vh = teto.vgiro = 0;
@@ -542,18 +573,22 @@ export default function neve(ctx: Contexto): Fase {
     q.setFromAxisAngle(CIMA, ATRAVESSADA + teto.giro + (prancha.trocada ? Math.PI : 0));
     agora.giro.multiply(q);
 
-    if (prancha.posicao.z > TUNEL + 1) {
-      if (!cabecas) {
-        cabecas = true;
-        painel.cabecas(personagem.id);
-        som.tocar('zunido', { volume: 0.7, tom: 0.5 });
-      }
-      entrouNoTunel += dt;
-      if (entrouNoTunel > 3) {
+    if (prancha.posicao.z > TUNEL + 1 && !noTunel) entrarNoTunel();
+  }
+
+  function entrarNoTunel(): void {
+    noTunel = true;
+    painel.cabecas(personagem.id);
+    som.tocar('zunido', { volume: 0.7, tom: 0.5 });
+    tela.cortar(0, vistaNoTunel(0));
+    camera.cortar();
+    cinema.comecar({
+      duracao: NO_TUNEL,
+      aoAcabar() {
         placar.devolverTempo(20);
         ctx.concluir();
-      }
-    }
+      },
+    });
   }
 
   function passoDoTombo(dt: number): void {
@@ -617,12 +652,18 @@ export default function neve(ctx: Contexto): Fase {
     sol.visible = false;
     qual.visible = true;
     sol = qual;
-    (ceu.material.uniforms['sol']!.value as Vector3).copy(qual.direcao);
     // Luz nova, sombra nova: sem isto o corpo levaria um instante para se acertar com ela.
     solAqui = luzAqui();
   }
 
-  const solDaPista = (z: number) => (z >= TROCA_DO_SOL + 12 ? solDaCrista : solDeLado);
+  /** Caindo do penhasco, o sol da crista gira até o do vale: sem corte, ninguém pode ver a troca. */
+  function virarOSol(): void {
+    if (sol === solDoVale) return;
+    const k = degrau(0, 1.1, tempo);
+    sol.apontar(v.lerpVectors(SOL, SOL_DO_VALE, k));
+    if (k === 1) acender(solDoVale);
+  }
+
   const luzAqui = () => relevo.luzDoSol(visto.x, visto.y + 1, visto.z, sol.direcao);
 
   function pintarAmbiente(dt: number): void {
@@ -639,12 +680,15 @@ export default function neve(ctx: Contexto): Fase {
     nevoa.color.copy(cor.set(nevoa0)).lerp(cor2.set(nevoa1), t);
     const breu = degrau(PENHASCO + 4, PENHASCO + 40, z);
     u['forcaDoSol']!.value = 1 - breu;
+    // O disco no céu só muda de lugar depois de apagado.
+    (u['sol']!.value as Vector3).copy(breu < 1 ? (sol === solDeLado ? SOL_DE_LADO : SOL) : SOL_DO_VALE);
     cordilheira.material.uniforms['claro']!.value = misturar(1, 0.12, breu);
     cordilheira.material.uniforms['noite']!.value = 1 - degrau(TROCA_DO_SOL, CRISTA - 30, z);
     ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
 
     // A luz do jogador é a do lugar onde ele está; o cenário desfaz isso no material.
     const noTunel = degrau(TUNEL - 6, TUNEL + 6, z);
+    if (momento === 'queda') virarOSol();
     const claro = momento === 'teto' || momento === 'queda' ? 1 : luzAqui();
     solAqui = aproximar(solAqui, claro, 9, dt);
     const forca = Math.max(0.14, solAqui);
@@ -658,7 +702,7 @@ export default function neve(ctx: Contexto): Fase {
   }
 
   function filmarAbertura(alfa: number, dt: number): void {
-    const t = noDesenho(tempo, alfa);
+    const t = noDesenho(cinema.tempo, alfa);
     const p = visto;
     const alvo = w;
     if (t < 1.25) {
@@ -678,77 +722,50 @@ export default function neve(ctx: Contexto): Fase {
     }
   }
 
-  /** Troca de plano na descida. Vem antes da luz: o sol só muda no quadro de um corte. */
-  function escolherPlano(dt: number): void {
-    desdeOCorte += dt;
-    // No tombo a câmera fica onde estava: a batida vira a prancha, não a vista.
-    if (momento !== 'descida') return;
-    const { noAr, tempoNoAr } = prancha;
-    rumoDaCamera = prancha.rumo;
-    const chegando = noAr ? prancha.tempoAteOChao() : 0;
-    // Recém-voltado de um tombo, a vista é a da pista. Um raspão não conta.
-    const novo = protegido > PROTEGIDO_DO_RASPAO ? null : planoEm(visto.z, noAr, tempoNoAr, chegando, plano);
-    // Quicando na beira da fenda o voo começa e acaba a cada passo: a câmera não pisca com ele.
-    if (novo === plano || desdeOCorte < PLANO_MINIMO) return;
-    plano = novo;
-    desdeOCorte = 0;
-    tela.cortar(rumoDaCamera, novo?.vista ?? vistaDeCostas());
-    camera.cortar();
-    acender(solDaPista(visto.z));
-  }
-
+  /** Sempre atrás. Nos apertos entre as pedras ela recua e sobe um pouco, para a passagem caber na tela. */
   function vistaDeCostas(): Vista {
     const vista = vistaDaDescida(prancha.rapidez, prancha.noAr, prancha.tempoNoAr, inclinado);
-    // Passeia devagar de um lado para o outro: a prancha e a pose aparecem de lado.
-    vista.volta = 0.12 + 0.26 * Math.sin(visto.z / 80 + 0.8);
+    const { z } = visto;
+    const aperto = Math.max(...APERTOS.map(([de, ate]) => degrau(de - 30, de + 5, z) * (1 - degrau(ate - 10, ate + 20, z))));
+    vista.distancia += aperto * 0.7;
+    vista.altura += aperto * 0.6;
     return vista;
   }
+
+  /** Na chegada a câmera vai de trás dele para o lado, com as lâmpadas correndo no fundo. */
+  const vistaNoTunel = (t: number): Vista => ({ volta: misturar(0.35, 1, degrau(0, NO_TUNEL, t)), distancia: 2.4, altura: 0.7, mira: 0.72, desvio: 0.42, campo: 62 });
 
   function filmar(alfa: number, dt: number): void {
     if (momento === 'abertura') return filmarAbertura(alfa, dt);
     if (momento === 'teto') {
-      const noTunel = degrau(TUNEL - 30, TUNEL + 5, visto.z);
-      // A viagem dura uns 7 s: a câmera passeia de um lado para o outro e chega ao túnel por trás dele.
-      const passeio = Math.sin(tempo * 0.85) * (1 - noTunel);
-      const vista: Vista = {
-        volta: passeio * 0.62,
-        distancia: 2.25 + passeio * 0.2,
-        altura: 0.95 - Math.abs(passeio) * 0.3 + noTunel * 0.1,
-        mira: 0.68,
-        desvio: 0.42,
-        campo: 62,
-      };
-      return tela.mirar(camera, visto, 0, vista, { taxa: 4, forro: forroDoTunel }, dt);
+      const vista = cinema.ativa ? vistaNoTunel(noDesenho(cinema.tempo, alfa)) : VISTA_DO_TETO;
+      return tela.mirar(camera, visto, 0, vista, { taxa: cinema.ativa ? 12 : 3, forro: forroDoTunel }, dt);
     }
-    if (momento === 'queda') {
-      // Na beira, de lado e de perto; depois de cima, com a estrada crescendo em diagonal; no fim, atrás dele.
-      const resta = tempoAteAltura(chaoDoTanque);
-      const ato = tempo < 0.65 ? 0 : resta > 0.75 ? 1 : 2;
-      const vista: Vista = [
-        { volta: 1.25, distancia: 3, altura: 0.5, mira: 0.9, desvio: 0.5, campo: 60 },
-        { volta: -0.85 - 0.12 * tempo, distancia: 1.75, altura: 2.9, mira: 0.7, desvio: 0.35, campo: 60 },
-        { volta: 0, distancia: 3.3, altura: 1.9, mira: 0.5, desvio: 0.5, campo: 66 },
-      ][ato]!;
-      if (ato !== atoDaQueda) {
-        atoDaQueda = ato;
-        tela.cortar(0, vista);
-        camera.cortar();
-      }
-      // Na beira a lente ainda está em cima da neve, não dentro dela.
-      return tela.mirar(camera, visto, 0, vista, { taxa: 3.2, chao: ato ? undefined : chaoDaCamera, folga: 0.3 }, dt);
-    }
+    // Na beira a lente ainda está em cima da neve, não dentro dela.
+    if (momento === 'queda') return tela.mirar(camera, visto, 0, VISTA_DA_QUEDA, { taxa: 2.2, chao: chaoDaCamera, folga: 0.3 }, dt);
     const { rapidez, noAr } = prancha;
     const treme = limitar((rapidez - 20) / 14, 0, 1) * 0.035;
     if (!noAr && treme) camera.tremer(treme * dt * 12);
-    tela.mirar(
-      camera,
-      visto,
-      rumoDaCamera,
-      noBuraco ? VISTA_DO_BURACO : (plano?.vista ?? vistaDeCostas()),
-      { taxa: noBuraco ? 6 : 3, rolagem: plano ? 0 : -inclinado * 0.11, chao: chaoDaCamera, velocidadeY: prancha.velocidade.y, folga: plano?.folga },
-      dt,
-    );
+    const chao = chaoDaCamera;
+    const velocidadeY = prancha.velocidade.y;
+    if (cinema.ativa) {
+      // Quem vem devagar fica no primeiro plano: o segundo não pode ser um pisco.
+      if (visto.z > PLANOS_DO_ARCO[planoDoArco]!.ate && CENA_DO_ARCO - cinema.tempo > 0.8) {
+        tela.cortar(prancha.rumo, PLANOS_DO_ARCO[++planoDoArco]!.vista);
+        camera.cortar();
+      }
+      const { vista, folga } = PLANOS_DO_ARCO[planoDoArco]!;
+      return tela.mirar(camera, visto, prancha.rumo, vista, { chao, velocidadeY, folga }, dt);
+    }
+    // No tombo a câmera fica onde estava: a batida vira a prancha, não a vista.
+    if (momento === 'descida') rumoDaCamera = prancha.rumo;
+    const vista = noBuraco ? VISTA_DO_BURACO : vistaDeCostas();
+    tela.mirar(camera, visto, rumoDaCamera, vista, { taxa: noBuraco ? 6 : 3, rolagem: -inclinado * 0.11, chao, velocidadeY, livre: noBuraco ? () => false : cabeALente }, dt);
   }
+
+  /** Se a lente cabe ali sem entrar numa copa nem ter de subir muito por cima de uma pedra. */
+  const cabeALente = (x: number, y: number, z: number): boolean =>
+    chaoDaCamera(x, z) < y + 1 && !(arvores.get(Math.floor(z / 8)) ?? []).some(o => Math.hypot(x - o.x, z - o.z) < o.altura * 0.2 + 0.4);
 
   /** A lente nunca sobe além do tijolo. A folga abre antes da boca, para a câmera descer sem degrau. */
   const forroDoTunel = (x: number, z: number) =>
@@ -785,10 +802,8 @@ export default function neve(ctx: Contexto): Fase {
       };
       percurso = sortearPercurso(relevo, semente);
       for (const o of percurso.obstaculos) {
-        if (o.tipo !== 'pedra') continue;
-        for (let n = Math.floor((o.z - o.raio - 1.5) / 8); n <= Math.floor((o.z + o.raio + 1.5) / 8); n++) {
-          pedras.set(n, [...(pedras.get(n) ?? []), o]);
-        }
+        const [faixas, em] = o.tipo === 'pedra' ? [pedras, o.raio + 1.5] : [arvores, 3];
+        for (let n = Math.floor((o.z - em) / 8); n <= Math.floor((o.z + em) / 8); n++) faixas.set(n, [...(faixas.get(n) ?? []), o]);
       }
       await pausa(0.15);
       const material = materialDaMontanha();
@@ -835,7 +850,9 @@ export default function neve(ctx: Contexto): Fase {
       visto.copy(agora.posicao);
       solAqui = relevo.luzDoSol(visto.x, visto.y + 1, visto.z, SOL_DE_LADO);
       tela.cortar(prancha.rumo);
+      olhar.limites = OLHAR_NA_PRANCHA;
       momento = ctx.quieto ? 'descida' : 'abertura';
+      if (!ctx.quieto) cinema.comecar({ duracao: ABERTURA, aoAcabar: largar });
       painel.localizar(LONGITUDE, LATITUDE, malha);
       personagem.misturar({ prancha_base: 1 }, 0);
     },
@@ -843,21 +860,11 @@ export default function neve(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
-      controles.modo(momento === 'teto' ? 'no teto' : momento === 'descida' || momento === 'queda' ? momento : null);
-      if (momento === 'abertura') {
-        const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
-        if (tempo > ABERTURA || pular) {
-          momento = 'descida';
-          tempo = 0;
-          prancha.por(prancha.posicao.x, prancha.posicao.z, prancha.rumo, 4);
-          painel.aviso('GO!');
-          tela.cortar(prancha.rumo);
-          som.tocar('zunido', { volume: 0.5 });
-        }
-      } else if (momento === 'descida') passoDaDescida(dt);
+      controles.modo(cinema.ativa ? null : momento === 'teto' ? 'no teto' : momento === 'descida' || momento === 'queda' ? momento : null);
+      if (momento === 'descida') passoDaDescida(dt);
       else if (momento === 'queda') passoDaQueda(dt);
       else if (momento === 'teto') passoDoTeto(dt);
-      else passoDoTombo(dt);
+      else if (momento === 'tombo') passoDoTombo(dt);
 
       if (momento === 'abertura' || momento === 'descida' || momento === 'queda') posar(dt);
       if (acabou && momento !== 'tombo') ctx.falhar();
@@ -891,7 +898,6 @@ export default function neve(ctx: Contexto): Fase {
       assentarPrancha(raiz);
       flocos.atualizar(dt);
       borrifo.atualizar(dt);
-      escolherPlano(dt);
       pintarAmbiente(dt);
       filmar(alfa, dt);
 
@@ -906,10 +912,8 @@ export default function neve(ctx: Contexto): Fase {
       rebatida.intensity = deFrente * misturar(1, 0.55, solAqui * (sol === solDeLado && momento !== 'abertura' ? 1 : 0));
       rebatida.position.copy(visto).lerp(c, 0.62).setY(Math.max(visto.y + 1.5, misturar(visto.y + 1, c.y, 0.62)));
       const doArco = visto.z - ARCOS[0]!;
-      // Mais forte só depois do corte para debaixo da pedra: na chegada ainda há sol e a pele estouraria.
-      // Quem caiu há pouco passa sem o corte, e aí a luz sobe aos poucos.
-      const sobAPedra = plano === PLANO_DO_ARCO ? 1 : degrau(-13, -3, doArco);
-      contorno.intensity = misturar(4 * degrau(-40, -30, doArco), 11, sobAPedra) * (1 - degrau(9, 18, doArco));
+      // Sobe aos poucos: na chegada ainda há sol e a pele estouraria.
+      contorno.intensity = misturar(4 * degrau(-40, -30, doArco), 11, degrau(-13, -1, doArco)) * (1 - degrau(9, 18, doArco));
       v.set(visto.x - c.x, 0, visto.z - c.z).normalize();
       contorno.position.set(visto.x - v.x * 0.5 + v.z * 2.2, visto.y + 1.6, visto.z - v.z * 0.5 - v.x * 2.2);
       Object.assign(malha.olho, { x: visto.x, y: visto.y + 1, z: visto.z, rumo: momento === 'teto' ? 0 : rumo });
@@ -923,6 +927,7 @@ export default function neve(ctx: Contexto): Fase {
     },
 
     piloto() {
+      if (cinema.ativa) return {};
       const p = prancha.posicao;
       if (momento === 'teto') {
         const proxima = ESCOTILHAS[teto.escotilha] ?? Infinity;
@@ -930,23 +935,29 @@ export default function neve(ctx: Contexto): Fase {
         return { x: limitar(teto.a * 5, -1, 1), pular: falta > 1 && falta < 3.4 };
       }
       if (momento !== 'descida') return {};
-      const frente = p.z + 7 + prancha.rapidez * 0.55;
-      const u = frente > 60 && frente < PENHASCO - 60 ? corredorEm(frente, semente, relevo.larguraEm(frente)) : 0;
-      const rumo = Math.atan2(relevo.centroEm(frente) + u - p.x, frente - p.z);
-      if (prancha.noAr) {
-        // No ar o lado também empurra: gira para onde fica o corredor.
-        const chegando = prancha.tempoAteOChao();
-        const gira = chegando > 0.8;
-        const z = p.z + prancha.velocidade.z * chegando;
-        const sobra = p.x + prancha.velocidade.x * chegando - relevo.centroEm(z) - corredorEm(z, semente, relevo.larguraEm(z));
-        if (gira) ladoDoGiro ||= Math.sign(sobra) || 1;
-        return { x: gira ? ladoDoGiro : 0, acao: gira && prancha.tempoNoAr > 0.3 };
-      }
-      ladoDoGiro = 0;
-      const erro = giroCurto(prancha.rumo, rumo);
       // Pula de vez em quando, para o robô também passar pelos pousos.
-      const pular = Math.floor(p.z / 40) % 4 === 1 && p.z % 40 < 14;
-      return { x: limitar(-erro * 3.2, -1, 1), y: prancha.rapidez > 27 ? -0.4 : 0, pular };
+      const pular = !prancha.noAr && Math.floor(p.z / 40) % 4 === 1 && p.z % 40 < 14;
+      return { ...guiar(), pular };
     },
   };
+
+  /** Vira para o corredor livre, no chão e no ar. */
+  function guiar() {
+    const p = prancha.posicao;
+    const frente = p.z + 7 + prancha.rapidez * 0.55;
+    const u = frente > 60 && frente < PENHASCO - 60 ? corredorEm(frente, semente, relevo.larguraEm(frente)) : 0;
+    const rumo = Math.atan2(relevo.centroEm(frente) + u - p.x, frente - p.z);
+    if (prancha.noAr) {
+      // No ar o lado também empurra: gira para onde fica o corredor.
+      const chegando = prancha.tempoAteOChao();
+      const gira = chegando > 0.8;
+      const z = p.z + prancha.velocidade.z * chegando;
+      const sobra = p.x + prancha.velocidade.x * chegando - relevo.centroEm(z) - corredorEm(z, semente, relevo.larguraEm(z));
+      if (gira) ladoDoGiro ||= Math.sign(sobra) || 1;
+      return { x: gira ? ladoDoGiro : 0, y: 0, acao: gira && prancha.tempoNoAr > 0.3 };
+    }
+    ladoDoGiro = 0;
+    const erro = giroCurto(prancha.rumo, rumo);
+    return { x: limitar(-erro * 3.2, -1, 1), y: prancha.rapidez > 27 ? -0.4 : 0, acao: false };
+  }
 }
