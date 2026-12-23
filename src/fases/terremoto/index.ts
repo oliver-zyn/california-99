@@ -691,7 +691,7 @@ export default function terremoto(ctx: Contexto): Fase {
       }
 
       const abertos = [...abalos.buracos.map(o => ({ s: o.s, meia: o.meia })), { s: FENDA, meia: fenda.meia }];
-      pedestres.desenhar(dt, { s, u }, abertos, camera.posicao);
+      pedestres.desenhar(dt, comum.tempo.value, { s, u }, abertos, camera.posicao);
       ruas.forEach((g, i) => (g.visible = Math.abs(i - rua) <= 1));
       destrocos.desenhar(alfa, dt, rua);
       for (const e of estrelas) {

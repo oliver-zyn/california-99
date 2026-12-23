@@ -75,8 +75,8 @@ export function trajetoDe({ de, ate, passo, comeca }: Figurante, t: number): { d
 export class Pedestres {
   readonly #pessoas: Pessoa[] = [];
   readonly #figurantes: Pessoa[] = [];
-  /** Rua em que os figurantes estão agora, e há quantos segundos. */
-  readonly #palco = { rua: 0, tempo: 0 };
+  /** Rua em que os figurantes estão agora, e desde que segundo da fase. */
+  readonly #palco = { rua: 0, desde: 0 };
   readonly #sorteio: Sorteio;
   readonly #paredes: Perigo[];
   readonly #lugar = { x: 0, z: 0, rumo: 0 };
@@ -131,9 +131,9 @@ export class Pedestres {
     p.rumo = Math.atan2(-p.vu, p.vs || -1);
   }
 
-  /** `buracos` já abertos engolem quem estiver em cima. Quem chega colado em `lente` some, para não tapar a corrida. */
-  desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[], lente: Vector3): void {
-    this.#encenar(dt, jogador.s, lente);
+  /** `agora` é o segundo da fase no quadro. `buracos` já abertos engolem quem estiver em cima. Quem chega colado em `lente` some, para não tapar a corrida. */
+  desenhar(dt: number, agora: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[], lente: Vector3): void {
+    this.#encenar(dt, agora, jogador.s, lente);
     for (const p of this.#pessoas) {
       if (p.s < jogador.s - ATRAS || p.y < -14) this.#nascer(p, jogador.s, this.#sorteio.entre(34, 66));
       const { raiz } = p.figura;
@@ -151,15 +151,15 @@ export class Pedestres {
   }
 
   /** Na troca de corredor a câmera olha para trás: a rua de lá também precisa de gente correndo. */
-  #encenar(dt: number, jogador: number, lente: Vector3): void {
+  #encenar(dt: number, agora: number, jogador: number, lente: Vector3): void {
     const rua = TRECHOS.findIndex((t, i) => i && jogador > t.de + NA_TROCA.de && jogador < t.de + NA_TROCA.ate);
     const chegou = rua !== this.#palco.rua;
-    Object.assign(this.#palco, { rua, tempo: chegou ? 0 : this.#palco.tempo + dt });
+    if (chegou) Object.assign(this.#palco, { rua, desde: agora });
     this.#figurantes.forEach((p, i) => {
       const { raiz } = p.figura;
       raiz.visible = rua > 0;
       if (rua < 0) return;
-      const { d, u, vd, vu } = trajetoDe(FIGURANTES[i]!, this.#palco.tempo);
+      const { d, u, vd, vu } = trajetoDe(FIGURANTES[i]!, agora - this.#palco.desde);
       Object.assign(p, { s: d, u, vs: vd, vu });
       const alvo = Math.atan2(-vu, vd);
       p.rumo = chegou ? alvo : p.rumo + giroCurto(p.rumo, alvo) * (1 - Math.exp(-7 * dt));
