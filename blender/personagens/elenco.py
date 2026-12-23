@@ -144,7 +144,7 @@ def ray():
     tom, castanho = cor("#cc9878"), cor("#4a3a20")
     pele = co.pele(c, 0.985, (0.17, 0.44), pintor_pele(tom, cor("#8a6d40"), cor("#6b5230"), 0.10, 0.5, [
         ondas_nas_costas, lambda i, c, p: faixa_dentes(i, c, p, "E", 0.46, 0.62),
-        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.46, 0.62)], VOLUME), aspereza=FOSCO)
+        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.46, 0.62)], VOLUME), aspereza=FOSCO, sobe=0.07)
     fios = ([0, 8, 20, 34, 50, 66, 84, 110, 140, 180],
             [.020, .006, -.004, -.010, -.034, -.050, -.056, -.062, -.078, -.086])
 
@@ -159,7 +159,7 @@ def ray():
     cab = co.juntar(couro, co.mechas(c, [
         (30, ponta(-.004), .009, .0150, [.60, .30, .10, 0]), (34, ponta(.004), .0155, .0125, [.26, .24, .34, .16]),
         (22, ponta(.018), .022, .0090, [.16, .14, .36, .34])], tons))
-    calca = ro.calca(c, 0.985, 0.335, lambda y: np.interp(y, [.33, .55, .85], [.080, .088, .10]), 0.016,
+    calca = ro.calca(c, 0.985, 0.335, lambda y: np.interp(y, [.33, .55, .85], [.080, .088, .10]), 0.016, sobe=0.07,
                      pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#1d1c21"), cor("#3a3840")))
     botas = ro.calcados(c, 0.235, (cor("#2a2624"), cor("#8a8478"), cor("#8a7446"), cor("#57493a")), ro.pintar_bota)
     return [pele, co.olhos(c, cor("#5b7f8c"), True), cab, calca, botas]
@@ -170,16 +170,18 @@ def dutch():
                   "universal-male-young-averagemuscle-minweight": 0.1, "torso-muscle-dorsi-incr": 0.2}, **TRONCO)
     tom, escuro = cor("#c28c6e"), cor("#1d1613")
     pele = co.pele(c, 1.005, None, pintor_pele(tom, escuro, cor("#2a1d16"), 0.30, 0.92, [
-        sol_nas_costas, lambda i, c, p: faixa_onda(i, c, p, "E", 0.30, 0.56)], VOLUME), aspereza=FOSCO)
+        sol_nas_costas, lambda i, c, p: faixa_onda(i, c, p, "E", 0.30, 0.56)], VOLUME), aspereza=FOSCO, sobe=0.05)
     ponta, vol = _curto(0.0035)
     cab = co.cabelo(c, 40, 8, ponta(c), vol, cor("#2a201b"), cor("#4a382d"), cor("#14100e"), contraste=0.5)
     azul = cor("#1c2a5c")
 
     def pinta(c, mp, ci, ba):
         img = ro.pano(mp, azul, cor("#31468a"))
-        return misturar(img, azul * 0.55, _linha(mp["p"][..., 1] - ci + 0.034, 0.0022))
+        x, y, z = np.moveaxis(mp["p"], -1, 0)
+        topo = ci + ro.alta_no_cos(np.arctan2(x, z - c.jt["l-upper-leg"][2] - 0.005), 0.05)
+        return misturar(img, azul * 0.55, _linha(y - topo + 0.034, 0.0022))
     calca = ro.calca(c, 1.005, 0.092, lambda y: np.interp(y, [.09, .5, .85], [.076, .079, .092]), 0.010, dobra=0.008,
-                     pintar=pinta, semente=4)
+                     pintar=pinta, semente=4, sobe=0.05)
     tenis = ro.calcados(c, 0.098, (cor("#e4e2dc"), cor("#f4f2ec"), cor("#8f979f"), cor("#d6d4ce")), ro.pintar_tenis)
     return [pele, co.olhos(c, cor("#4d6a7a"), True), cab, calca, tenis]
 
@@ -220,11 +222,11 @@ def buck():
     tom, castanho = cor("#cf9f80"), cor("#2b1d14")
     pele = co.pele(c, 1.010, None, pintor_pele(tom, castanho, cor("#2b1d14"), 0.26, 0.9, [
         lambda i, c, p: faixa_lisa(faixa_lisa(i, c, p, "E", 0.34, 0.43), c, p, "E", 0.47, 0.50),
-        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.32, 0.54, 7)], VOLUME), aspereza=FOSCO)
+        lambda i, c, p: faixa_dentes(i, c, p, "D", 0.32, 0.54, 7)], VOLUME), aspereza=FOSCO, sobe=0.045)
     ponta, vol = _curto(0.005)
     cab = co.cabelo(c, 36, 7, ponta(c), vol, castanho * 1.3, cor("#5b412c"), castanho * 0.6)
     calca = ro.calca(c, 1.010, 0.086, lambda y: np.interp(y, [.08, .3, .55, .85], [.081, .086, .090, .102]), 0.017,
-                     dobra=0.012, pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#17161b"), cor("#34323c")), semente=11)
+                     dobra=0.012, pintar=lambda c, mp, ci, ba: ro.pano(mp, cor("#17161b"), cor("#34323c")), semente=11, sobe=0.045)
     tenis = ro.calcados(c, 0.102, (cor("#17171b"), cor("#f2f0ea"), cor("#efede6"), cor("#8c8a88")), ro.pintar_tenis)
     return [pele, co.olhos(c, cor("#3d4a3a"), True), cab, co.chapeu(c), calca, tenis]
 

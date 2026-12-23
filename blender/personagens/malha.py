@@ -29,6 +29,11 @@ class Peca:
         return sum(len(f) - 2 for f in self.faces)
 
 
+def alta_no_cos(ang, sobe):
+    """Quanto o cós sobe em cada direção (0 é a frente): inteiro dos lados e atrás, menos à frente."""
+    return sobe * (1 - 0.4 * np.clip(np.cos(ang), 0, 1) ** 2)
+
+
 def tris(faces):
     return np.array([(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)])
 

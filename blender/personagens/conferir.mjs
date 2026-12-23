@@ -833,3 +833,74 @@ test('na seleção, os quatro juntos não encostam um no outro', () => {
     }
   }
 })
+
+/** O pano da cintura: a calça e, em quem a tem, a cueca que aparece acima dela. */
+const panos = (nome) => pecas[nome].filter((p) => p.nome === 'calca' || p.nome === 'cueca')
+
+test('o cós cobre o começo das nádegas, atrás e dos lados', () => {
+  // Acima disto, a linha do meio das costas já é só a da coluna.
+  const LIMITE = 1.035
+  for (const nome of NOMES) {
+    // A borda de cima do pano em cada fatia de 15 graus, de um lado ao outro por trás.
+    const borda = new Array(12).fill(0)
+    for (const { v } of panos(nome)) {
+      for (let i = 0; i < v.length; i += 3) {
+        const graus = (Math.atan2(v[i], v[i + 2]) * 180) / Math.PI
+        if (Math.abs(graus) < 90) continue
+        const fatia = Math.min(Math.floor(((graus + 360) % 360 - 90) / 15), 11)
+        borda[fatia] = Math.max(borda[fatia], v[i + 1])
+      }
+    }
+    const baixo = Math.min(...borda)
+    assert.ok(baixo >= LIMITE, `${nome}: o cós desce até ${baixo.toFixed(3)} m, abaixo de ${LIMITE}`)
+  }
+})
+
+/** Se a semirreta que sai de `o` na direção `d` encontra alguma face. */
+function acerta(o, d, v, faces) {
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [faces[f] * 3, faces[f + 1] * 3, faces[f + 2] * 3]
+    const e1 = [v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]]
+    const e2 = [v[c] - v[a], v[c + 1] - v[a + 1], v[c + 2] - v[a + 2]]
+    const p = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]]
+    const det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2]
+    if (Math.abs(det) < 1e-12) continue
+    const s = [o[0] - v[a], o[1] - v[a + 1], o[2] - v[a + 2]]
+    const u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / det
+    if (u < -1e-6 || u > 1 + 1e-6) continue
+    const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]]
+    const w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det
+    if (w < -1e-6 || u + w > 1 + 1e-6) continue
+    if ((e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det > 0) return true
+  }
+  return false
+}
+
+test('a pele das costas não fura o cós quando o tronco dobra', () => {
+  for (const nome of NOMES) {
+    const pele = pecas[nome].find((p) => p.nome === 'pele')
+    const topo = limites(panos(nome), 1)[1]
+    // A faixa de pele logo abaixo da borda do pano, atrás.
+    const faixa = []
+    for (let i = 0; i < pele.v.length / 3; i++) {
+      const [x, y, z] = pele.v.subarray(i * 3, i * 3 + 3)
+      if (Math.abs(x) < 0.09 && z < 0 && y < topo - 0.02 && y > topo - 0.07) faixa.push(i)
+    }
+    assert.ok(faixa.length > 5, `${nome}: sem pele para conferir sob o cós`)
+    for (const n of ['parado', 'correr', 'rolar', 'prancha_agachar', 'escalar', 'levantar', 'nadar', 'montar']) {
+      const c = clipes[n]
+      for (let q = 0; q <= quadros(c); q += 3) {
+        const m = animacoes.mundo(c, q / FPS)
+        const v = posar(pele, m)
+        const pano = panos(nome).map((p) => [posar(p, m), p.indices])
+        const eixo = m('quadril')
+        for (const i of faixa) {
+          const o = [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]
+          // Para trás, no referencial do quadril, que é quem leva o cós.
+          const d = [-eixo[2], -eixo[6], -eixo[10]]
+          assert.ok(pano.some(([p, faces]) => acerta(o, d, p, faces)), `${nome} em ${n}, quadro ${q}: a pele fura o cós a ${pele.v[i * 3 + 1].toFixed(3)} m`)
+        }
+      }
+    }
+  }
+})
