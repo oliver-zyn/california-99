@@ -103,11 +103,12 @@ async function irParaASelecao(p: Page) {
 
 test('título e seleção não montam nada na hora: programas de vídeo e física vêm prontos', async ({ jogo: p }) => {
   await p.addInitScript(() => {
-    const contas = { programas: 0, wasmNaPagina: 0, audios: 0 };
+    const contas = { programas: 0, programasNoCarregamento: 0, wasmNaPagina: 0, audios: 0 };
     Object.assign(window, { contas });
     const { linkProgram } = WebGL2RenderingContext.prototype;
     WebGL2RenderingContext.prototype.linkProgram = function (programa) {
       contas.programas++;
+      if ((window.__jogo?.estado()['tela'] ?? 'carregando') === 'carregando') contas.programasNoCarregamento++;
       linkProgram.call(this, programa);
     };
     // Módulo pronto não conta: quem compila é o worker.
@@ -127,8 +128,11 @@ test('título e seleção não montam nada na hora: programas de vídeo e físic
   const contas = () => p.evaluate(() => ({ ...(window as unknown as { contas: Record<string, number> }).contas }));
   await p.goto('/?semente=3');
   await naTela(p, 'subida');
+  await quadros(p, 10);
   const antes = await contas();
   expect(antes['programas']).toBeGreaterThan(5);
+  // Nem a sombra da cidade monta programa depois que a subida aparece.
+  expect(antes['programas']).toBe(antes['programasNoCarregamento']);
   expect(antes['audios']).toBe(1);
   await apertar(p, 'Enter');
   await naTela(p, 'titulo');
@@ -466,8 +470,6 @@ test('a pausa anda inteira pelo teclado, também em cima dos volumes', async ({ 
 });
 
 test('música escolhida na pausa toca, e o player do YouTube não cobre os botões', async ({ jogo: p }) => {
-  // O player de verdade precisa de internet: aqui basta a caixa dele.
-  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
   await p.addInitScript(() => {
     Object.assign(window, { tocou: 0 });
     HTMLMediaElement.prototype.play = async () => void (window as unknown as { tocou: number }).tocou++;
@@ -491,7 +493,6 @@ test('música escolhida na pausa toca, e o player do YouTube não cobre os botõ
 });
 
 test('em 640 × 480, o player fica no canto da seleção e nada é escrito embaixo dele', async ({ jogo: p }) => {
-  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
   await p.goto('/?semente=3');
   await naTela(p, 'subida');
   await apertar(p, 'Enter');
@@ -516,7 +517,6 @@ test('em 640 × 480, o player fica no canto da seleção e nada é escrito embai
 });
 
 test('a seleção passa pelos quatro ao abrir, e qualquer tecla para em quem está na tela', async ({ jogo: p }) => {
-  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
   await p.goto('/?semente=3');
   await naTela(p, 'subida');
   await apertar(p, 'Enter');
