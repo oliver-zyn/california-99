@@ -14,6 +14,7 @@ import { criarCeu } from '../../motor/efeitos/ceu';
 import { Lente } from '../../motor/efeitos/lente';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
+import { noDesenho } from '../../motor/laco';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import { carregarModelo, existeModelo } from '../../motor/modelos';
 import { Oxigenio } from '../../motor/painel/instrumentos';
@@ -30,6 +31,7 @@ import {
   Plancton,
   SOL_DO_FUNDO,
 } from './agua';
+import { agarrarBarbatana, GARUPA } from './carona';
 import { CorpoDeTubarao, COSTAS, criarBarbatana } from './bicho';
 import { Cacador, FOCINHO } from './cacador';
 import { Diretor, Mergulhadora, type Vista } from './camera';
@@ -40,7 +42,7 @@ import { buscarModelo, proprio } from './modelos';
 import { MAIOR_SUBIDA, Nadador } from './nado';
 import { aguaEm, andadoNaFace, CORTES_NA_AGUA, Explosao, FRAGMENTO_DE_RESPINGO, mundoDaOnda, naFace, nuvensDaOnda, Onda, SOL_DA_ONDA } from './onda';
 import { ALCANCE, APROXIMACAO, type Encontro, DURACAO, JANELA_DO_SALTO, Surfista, VELOCIDADE_DA_ONDA } from './surfe';
-import { desfazer, levarMao } from '../centro/poses';
+import { desfazer } from '../centro/poses';
 import { abrirCaminho, Moradores } from './vida';
 
 type Momento = 'abertura' | 'nado' | 'tombo' | 'carona' | 'surfe' | 'caldo' | 'salto';
@@ -263,7 +265,8 @@ export default function mar(ctx: Contexto): Fase {
       const tufo = i % 5 === 0;
       v.copy(agora.tubarao);
       v.z += sorteio.entre(-2, 1.4);
-      v.x += sorteio.entre(-0.75, -0.35);
+      // O tufo é um borrão largo e chapado: mais perto que isto, ele cortaria o corpo do tubarão em anéis.
+      v.x += tufo ? sorteio.entre(-1.5, -1.1) : sorteio.entre(-0.75, -0.35);
       v.y -= 0.1;
       w.set(sorteio.entre(-1, 0.1) * forca * 0.5, forca * sorteio.entre(0.3, 0.9), VELOCIDADE_DA_ONDA * 0.7);
       borrifo.emitir({
@@ -314,9 +317,9 @@ export default function mar(ctx: Contexto): Fase {
     agora.posicao.copy(agora.tubarao).add(v);
   }
 
-  /** Ao lado da barbatana e arrastado por ela: o quadril fica atrás, os braços esticam até a beira da frente. */
+  /** Montado no lombo, atrás da barbatana e um pouco para o lado de onde a câmera olha. */
   function naBarbatana(): void {
-    v.set(-0.42, 0.98, -1.35).applyQuaternion(agora.giroDoTubarao);
+    v.set(GARUPA.x * ladoDaCarona(), GARUPA.y, GARUPA.z).applyQuaternion(agora.giroDoTubarao);
     agora.posicao.copy(agora.tubarao).add(v).sub(w.set(0, QUADRIL, 0).applyQuaternion(agora.giroDoTubarao));
   }
 
@@ -444,6 +447,8 @@ export default function mar(ctx: Contexto): Fase {
 
   /** De onde a câmera filma a carona, em volta do tubarão: o ângulo que tem água livre. */
   let voltaDaCarona = 1.42;
+  /** +1 se a câmera está à esquerda dele, -1 à direita. */
+  const ladoDaCarona = () => -Math.sign(voltaDaCarona);
   /** Rumo da subida, escolhido na montada: um só até a luz, sem dar voltas. */
   let rumoDaCarona = 0;
   /**
@@ -505,7 +510,7 @@ export default function mar(ctx: Contexto): Fase {
     subidaDaCarona.rola = 0;
     // O corte esconde o pulo: ele já aparece chegando por cima da barbatana, e não por dentro do corpo do tubarão.
     naBarbatana();
-    agora.posicao.add(v.set(-0.5, 0.6, -0.9).applyQuaternion(agora.giroDoTubarao));
+    agora.posicao.add(v.set(0.5 * ladoDaCarona(), 0.6, -0.9).applyQuaternion(agora.giroDoTubarao));
     agora.giro.copy(agora.giroDoTubarao);
     guardar();
     personagem.tocar('queda_livre', { transicao: 0.3 });
@@ -581,7 +586,9 @@ export default function mar(ctx: Contexto): Fase {
     // O primeiro segundo é o tubarão saindo da água, como no clipe.
     const emerge = momento === 'surfe' ? (1 - degrau(0, 0.9, tempo)) * -1.9 : 0;
     const balanco = Math.sin(total * 5.1) * 0.05 + Math.sin(total * 3.3) * 0.04;
-    lugar.copy(s.lugar).addScaledVector(s.normal, -0.2 + balanco + emerge);
+    // De pé numa parede quase vertical, os pés ficariam dentro da onda: quanto mais em pé ela está, mais ele sai.
+    const paraFora = 0.02 + 0.22 * (1 - Math.max(0, s.normal.y));
+    lugar.copy(s.lugar).addScaledVector(s.normal, paraFora + balanco + emerge);
     lugar.y += s.h;
     lugar.z += quebra;
     agora.tubarao.copy(lugar);
@@ -598,9 +605,10 @@ export default function mar(ctx: Contexto): Fase {
       return q.setFromRotationMatrix(matriz.makeBasis(v, normal, u)).multiply(inclinado.setFromAxisAngle(FRENTE, deita));
     };
     const taxa = dt ? 1 - Math.exp(-7 * dt) : 1;
-    // Quase a prumo, o flanco e a boca ficam de frente para a praia; RAY se inclina mais, para dentro da onda.
-    prumo.slerp(naParede(0.64), taxa);
-    equilibrio.slerp(naParede(0.5), taxa);
+    // A prumo, o flanco, a boca e a barriga ficam de frente para a praia; deitado na parede só se via um dorso liso.
+    prumo.slerp(naParede(0.9), taxa);
+    // RAY se inclina mais, para dentro da onda.
+    equilibrio.slerp(naParede(0.66), taxa);
     agora.giroDoTubarao.copy(prumo);
     agora.giro.copy(equilibrio);
     if (s.tonto > 0) {
@@ -711,14 +719,6 @@ export default function mar(ctx: Contexto): Fase {
     if (tempo > SALTO) {
       placar.devolverTempo(60);
       ctx.concluir();
-    }
-  }
-
-  /** As duas mãos na barbatana de cima. */
-  function agarrar(): void {
-    const quanto = degrau(0.1, 0.5, tempo);
-    for (const [lado, x, y, z] of [['E', -0.05, 1.02, -0.42], ['D', -0.07, 0.86, -0.3]] as const) {
-      levarMao(personagem, lado, w.set(x, y, z).applyQuaternion(bicho.raiz.quaternion).add(bicho.raiz.position), quanto, u.set(-1, -0.3, 0).applyQuaternion(bicho.raiz.quaternion));
     }
   }
 
@@ -1018,7 +1018,10 @@ export default function mar(ctx: Contexto): Fase {
       visto.set(0, embaixo.visible ? QUADRIL : 0, 0).applyQuaternion(raiz.quaternion).add(raiz.position);
       desfazer();
       personagem.atualizar(dt);
-      if (momento === 'carona') agarrar();
+      if (momento === 'carona') {
+        const { position, quaternion } = bicho.raiz;
+        agarrarBarbatana(personagem, position, quaternion, ladoDaCarona(), noDesenho(tempo, alfa), degrau(0.05, 0.5, noDesenho(tempo, alfa)));
+      }
       bolhas.atualizar(dt);
       borrifo.atualizar(dt);
       pintarAgua(dt);
@@ -1046,6 +1049,8 @@ export default function mar(ctx: Contexto): Fase {
       mundoDaOnda.quebra.value = z;
       const { d, f, voando, tempo: t } = surfista;
       mundoDaOnda.esteira.value = [d - 1.6, andadoNaFace(d, f), voando || momento !== 'surfe' ? 0 : degrau(0.4, 1.4, tempo), limitar(-surfista.vf * 0.55, -0.5, 0.5)];
+      mundoDaOnda.tubarao.value.copy(vistoTubarao);
+      mundoDaOnda.eixoDoTubarao.value.copy(FRENTE).applyQuaternion(bicho.raiz.quaternion);
       ceu.material.uniforms['deslocar']!.value += dt * 0.0015;
       let corte = 0;
       for (const c of mundoDaOnda.cortes.value) c.z = 0;

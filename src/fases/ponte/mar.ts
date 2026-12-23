@@ -23,6 +23,7 @@ import { degrau } from '../../motor/contas';
 import { pintarRelevo } from '../../motor/efeitos/texturas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
 import { FIM, MAR } from './cabo';
+import { PISTA } from './estrutura';
 
 /** Cor em que tudo se perde ao longe: a mesma do pé do céu. */
 export const LONGE = '#8eabfb';
@@ -179,6 +180,8 @@ function criarColina(c: Colina, n: number): BufferGeometry {
     const naPista = -MAR - 1.2;
     if (n < 2 && Math.abs(mx) < 130) y += (naPista - y) * (1 - degrau(20, 130, Math.abs(mx))) * degrau(0.1, 0.5, costa);
     if (n < 2 && y > naPista) y = naPista + (y - naPista) * corte;
+    // Onde a pista acaba o morro volta a subir, por cima do túnel.
+    if (n === 0) y += 40 * (1 - degrau(24, 260, Math.abs(mx))) * degrau(0, 55, mz - PISTA.ate) * (1 - degrau(180, 460, mz - PISTA.ate));
     p.setY(i, y);
     const mancha = fractal((mx + 90) / 210, mz / 150, 5, 73);
     cor.copy(MATA).lerp(CAMPO, degrau(-0.16, 0.3, mancha));

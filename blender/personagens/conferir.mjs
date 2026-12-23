@@ -23,12 +23,12 @@ const REPETEM = [
   'parado', 'andar', 'correr', 'correr_rapido', 'ar', 'empurrar', 'prancha_base', 'prancha_esquerda', 'prancha_direita',
   'prancha_agachar', 'prancha_ar', 'prancha_pegada', 'nadar', 'nadar_rapido', 'nadar_parado', 'surfar', 'dirigir', 'montar',
   'montar_garupa', 'escalar', 'queda_livre', 'caido', 'olhar_em_volta', 'vitoria', 'tocar_guitarra', 'tocar_baixo',
-  'tocar_bateria', 'cantar',
+  'tocar_bateria', 'cantar', 'girar_baquetas',
 ]
 const UMA_VEZ = ['pular', 'cair_no_chao', 'rolar', 'tropecar', 'prancha_giro', 'levantar']
 const NO_CHAO = [
   'parado', 'andar', 'correr', 'correr_rapido', 'pular', 'cair_no_chao', 'rolar', 'tropecar', 'empurrar', 'caido',
-  'levantar', 'olhar_em_volta', 'vitoria', 'tocar_guitarra', 'tocar_baixo', 'tocar_bateria', 'cantar', 'dirigir',
+  'levantar', 'olhar_em_volta', 'vitoria', 'tocar_guitarra', 'tocar_baixo', 'tocar_bateria', 'cantar', 'girar_baquetas', 'dirigir',
 ]
 
 const elenco = Object.fromEntries(NOMES.map((n) => [n, new Glb(`${PASTA}${n}.glb`)]))
@@ -106,7 +106,7 @@ for (const nome of NOMES) {
 
 test('nomes, duração e repetição das animações', () => {
   assert.deepEqual(Object.keys(clipes).sort(), [...REPETEM, ...UMA_VEZ].sort())
-  assert.equal(animacoes.json.animations.length, 34)
+  assert.equal(animacoes.json.animations.length, 35)
   for (const [n, c] of Object.entries(clipes)) {
     assert.equal(c.extras.repete, REPETEM.includes(n), `repete de ${n}`)
     assert.ok(c.duracao >= 0.3 && c.duracao <= 5, `${n} dura ${c.duracao}`)
@@ -303,7 +303,7 @@ function alcance(ponta, m, l) {
 
 // Quem dá a volta num cabo não fecha tanto quanto o punho cerrado: [mãos, alcance máximo da ponta dos dedos].
 const PEGAM = {
-  dirigir: ['ED', 3.4], montar: ['ED', 3.4], escalar: ['ED', 3.4], cantar: ['D', 3.2], prancha_pegada: ['D', 2], tocar_bateria: ['ED', 2],
+  dirigir: ['ED', 3.4], montar: ['ED', 3.4], escalar: ['ED', 3.4], cantar: ['D', 3.2], prancha_pegada: ['D', 2], tocar_bateria: ['ED', 2], girar_baquetas: ['ED', 2],
   tocar_guitarra: ['D', 2.2], tocar_baixo: ['D', 2.2], empurrar: ['ED', 1.2],
 }
 
@@ -708,15 +708,15 @@ test('as baquetas passam pelo vão do punho sem entrar nos dedos', () => {
     const outro = l === 'E' ? 'D' : 'E'
     const braco = recorte(pele, parte(pele, ['antebraco', 'mao', 'falange', 'ponta', 'polegar'].map((o) => `${o}_${outro}`)))
     let maisBaixo = Infinity
-    for (let i = 0; i <= quadros(clipes.tocar_bateria); i += 3) {
-      const m = animacoes.mundo(clipes.tocar_bateria, i / FPS)
+    for (const clipe of ['tocar_bateria', 'girar_baquetas']) for (let i = 0; i <= quadros(clipes[clipe]); i += 3) {
+      const m = animacoes.mundo(clipes[clipe], i / FPS)
       const emVolta = []
       const [palma, dedos, polegar] = grupos.map((g) => Math.min(...visaoDe(g, m, `mao_${l}`, centro, [x, y, z]).map((p) => {
         const cabo = ateCabo(p, [topo, base, comprimento])
         if (Math.abs(p[1] + avanco) < 0.045 && cabo < 0.02) emVolta.push(Math.atan2(p[2], p[0]))
         return cabo
       })))
-      const onde = `mão ${l}, quadro ${i}: palma ${palma.toFixed(4)}, dedos ${dedos.toFixed(4)}, polegar ${polegar.toFixed(4)}`
+      const onde = `mão ${l} em ${clipe}, quadro ${i}: palma ${palma.toFixed(4)}, dedos ${dedos.toFixed(4)}, polegar ${polegar.toFixed(4)}`
       assert.ok(Math.min(palma, dedos, polegar) > -0.002, `entra na ${onde}`)
       assert.ok(palma < 0.008 && dedos < 0.006 && polegar < 0.008, `solta na ${onde}`)
       const o = m(`mao_${l}`)
@@ -726,7 +726,7 @@ test('as baquetas passam pelo vão do punho sem entrar nos dedos', () => {
         eixo.push(...[0, 1, 2].map((k) => o[k * 4] * local[0] + o[k * 4 + 1] * local[1] + o[k * 4 + 2] * local[2] + o[k * 4 + 3]))
       }
       assert.equal(fundo(eixo, posar(pele, m), pele.indices), 0, `a baqueta atravessa a pele da mão ${l} no quadro ${i}`)
-      maisBaixo = Math.min(maisBaixo, eixo.at(-2))
+      if (clipe === 'tocar_bateria') maisBaixo = Math.min(maisBaixo, eixo.at(-2))
       const alheio = Math.min(...visaoDe(braco, m, `mao_${l}`, centro, [x, y, z]).map((p) => ateCabo(p, [topo, base, comprimento])))
       assert.ok(alheio > 0.01, `a baqueta ${l} encosta no outro braço no quadro ${i} (${alheio.toFixed(3)})`)
       emVolta.sort((a, b) => a - b)
@@ -785,5 +785,51 @@ test('a boca aberta mostra dentes e língua, não um buraco preto', () => {
     const deCima = [...dono.keys()].filter((i) => dono[i] === 'cabeca' && Math.abs(olhos.v[i * 3]) < 0.004
       && olhos.v[i * 3 + 1] > linha - 0.008 && olhos.v[i * 3 + 1] < linha)
     assert.ok(deCima.length, `${nome}: os dentes de cima ficam escondidos atrás do lábio`)
+  }
+})
+
+test('na seleção, os quatro juntos não encostam um no outro', () => {
+  const selecao = readFileSync(new URL('../../src/motor/menus/selecao.ts', import.meta.url), 'utf8')
+  const lugares = [.../const JUNTOS.*= \[(.*)\];/.exec(selecao)[1].matchAll(/\[(-?[\d.]+), (-?[\d.]+), '(\w+)'\]/g)]
+  assert.equal(lugares.length, 4)
+  const tamanho = Number(/por\(id, x, z, ([\d.]+)\)/.exec(selecao)[1])
+  const noMenu = /gestoNaSelecao = .*? === 'buck' \? '(\w+)'/.exec(selecao)[1]
+  const gesto = { ray: 'cantar', dutch: 'tocar_baixo', milo: 'tocar_guitarra', buck: noMenu }
+  assert.match(selecao, /id === 'buck'\) darInstrumento\(p, \{ emPe: true \}\)/, 'BUCK sem as baquetas, ou com a bateria')
+  const cubo = readFileSync(new URL('../../src/motor/painel/cubo.ts', import.meta.url), 'utf8')
+  const [ponto, rumo] = /const VAO = \{ ponto: \[(.*?)\], rumo: \[(.*?)\]/.exec(cubo).slice(1).map((x) => x.split(',').map(Number))
+  const repouso = elenco.buck.mundo()
+  const baquetas = (m) => ['D', 'E'].flatMap((l) => {
+    const s = l === 'D' ? 1 : -1
+    const o = m(`mao_${l}`)
+    const r = rumo.map((x, k) => (x * (k ? 1 : s)) / Math.hypot(...rumo))
+    const punho = [3, 7, 11].map((k, i) => repouso(`encaixe_mao_${l}`)[k] - repouso(`mao_${l}`)[k] + ponto[i] * (i ? 1 : s))
+    // O cabo de 40 cm, com o meio 12,5 cm à frente do punho.
+    return Array.from({ length: 81 }, (_, q) => {
+      const a = punho.map((x, k) => x + r[k] * (q * 0.005 - 0.075))
+      return [0, 1, 2].map((k) => o[k * 4] * a[0] + o[k * 4 + 1] * a[1] + o[k * 4 + 2] * a[2] + o[k * 4 + 3])
+    })
+  })
+  const CASA = 0.02
+  const casa = (p, a = 0, b = 0, c = 0) => `${Math.floor(p[0] / CASA) + a},${Math.floor(p[1] / CASA) + b},${Math.floor(p[2] / CASA) + c}`
+  const corpos = lugares.map(([, x, z, nome]) => {
+    const pele = pecas[nome].find((p) => p.nome === 'pele')
+    return { nome, em: (t) => {
+      const m = animacoes.mundo(clipes[gesto[nome]], t)
+      const v = posar(pele, m)
+      const pontos = Array.from({ length: v.length / 3 }, (_, i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]])
+      if (nome === 'buck') pontos.push(...baquetas(m))
+      return pontos.map((p) => [p[0] * tamanho + Number(x), p[1] * tamanho, p[2] * tamanho + Number(z)])
+    } }
+  })
+  for (let q = 0; q < 75; q++) {
+    const t = q / 30
+    const agora = corpos.map((c) => c.em(t))
+    for (let i = 0; i < 3; i++) {
+      const cheias = new Set(agora[i].map((p) => casa(p)))
+      const toque = agora[i + 1].find((p) => [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => [-1, 0, 1].some((c) => cheias.has(casa(p, a, b, c))
+        && agora[i].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.01)))))
+      assert.ok(!toque, `${corpos[i].nome} encosta em ${corpos[i + 1].nome} aos ${t.toFixed(2)} s`)
+    }
   }
 })

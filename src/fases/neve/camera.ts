@@ -143,6 +143,8 @@ export const PLANOS: readonly Plano[] = [
   { de: PENHASCO - 42, ate: PENHASCO + 1, noAr: false, vista: { volta: -0.75, distancia: 2.7, altura: 0.5, mira: 0.95, desvio: 0.5, campo: 60 }, folga: 0.3 },
 ];
 
+export const PLANO_DO_ARCO = PLANOS.find(p => p.de === ARCOS[0]! - 13)!;
+
 /** Metros que um plano ainda precisa ter para valer o corte. */
 const ENTRADA = 10;
 

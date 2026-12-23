@@ -21,7 +21,7 @@ const abrir = async (p: Page, busca: string) => {
   await p.evaluate(() => window.__jogo!.parar(true));
 };
 
-test('os 34 clipes tocam nos quatro personagens, com as notas de cada um', async ({ jogo: p }) => {
+test('os 35 clipes tocam nos quatro personagens, com as notas de cada um', async ({ jogo: p }) => {
   await abrir(p, 'fase=exemplo');
   const achados = await p.evaluate(async elenco => {
     const { Elenco, carregarModelo } = (await import('/src/motor/modelos.ts' as string)) as typeof import('../../src/motor/modelos');
@@ -50,7 +50,7 @@ test('os 34 clipes tocam nos quatro personagens, com as notas de cada um', async
     return { parados, notas: Object.fromEntries(animacoes.map(a => [a.name, a.userData])) };
   }, ELENCO);
   expect(achados.parados).toEqual([]);
-  expect(Object.keys(achados.notas)).toHaveLength(34);
+  expect(Object.keys(achados.notas)).toHaveLength(35);
   for (const notas of Object.values(achados.notas)) expect(typeof notas['repete']).toBe('boolean');
   expect(achados.notas).toMatchObject({
     correr: { repete: true, velocidade: 6.2 },

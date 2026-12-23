@@ -326,7 +326,8 @@ export class Feixes extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
           void main() {
             float beira = sin(vUv.x * 3.14159);
             float fios = texture2D(ondas, vec2(vUv.x * 0.45 + vSorte * 7.0 + tempo * 0.012, vSorte + tempo * 0.02)).b;
-            float a = beira * beira * smoothstep(0.35, 0.8, fios) * vUv.y * vUv.y * vPeso * forca;
+            // O topo do feixe fica no meio da água, longe da superfície: sem se desfazer ali ele teria um corte reto.
+            float a = beira * beira * smoothstep(0.35, 0.8, fios) * vUv.y * vUv.y * smoothstep(1.0, 0.62, vUv.y) * vPeso * forca;
             gl_FragColor = vec4(mix(alto, vec3(0.75, 0.95, 1.0), 0.45) * a * 0.34, 1.0);
           }`,
       }),

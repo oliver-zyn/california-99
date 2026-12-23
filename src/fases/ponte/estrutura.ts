@@ -10,12 +10,14 @@ import {
   LatheGeometry,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   MeshPhongMaterial,
   Path,
   PlaneGeometry,
   Quaternion,
   Shape,
+  ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three';
@@ -245,6 +247,40 @@ export function criarTorres(material: MeshLambertMaterial): Group {
   return torres;
 }
 
+/** Parede de concreto com uma boca para cada mão: a pista entra no morro em vez de acabar no ar. Vista só de longe. */
+function criarBocaDoTunel(): Group {
+  const boca = new Group();
+  const meia = 36;
+  const parede = new Shape();
+  parede.moveTo(-meia, -9);
+  parede.lineTo(meia, -9);
+  parede.lineTo(meia, 10.5);
+  parede.quadraticCurveTo(0, 23, -meia, 10.5);
+  const arco = (x: number, raio: number) => {
+    const p = new Shape();
+    p.moveTo(x - raio, -1);
+    p.lineTo(x - raio, 3);
+    p.absarc(x, 3, raio, Math.PI, 0, true);
+    p.lineTo(x + raio, -1);
+    return new ShapeGeometry(p, 16);
+  };
+  // Sem névoa: a 1,5 km o escuro da boca sumiria no azul da parede.
+  const camadas = [
+    [new ShapeGeometry(parede, 16), new MeshLambertMaterial({ color: '#85858f', side: DoubleSide })],
+    [mergeGeometries([arco(-7.4, 7.2), arco(7.4, 7.2)]), new MeshLambertMaterial({ color: '#d8d8e0', side: DoubleSide })],
+    [mergeGeometries([arco(-7.4, 6.2), arco(7.4, 6.2)]), new MeshBasicMaterial({ color: '#3f4a78', fog: false, side: DoubleSide })],
+  ] as const;
+  // Meio metro entre as camadas não chega para a profundidade a essa distância.
+  camadas.forEach(([g, m], i) => {
+    const malha = new Mesh(g, m);
+    malha.position.z = -3 * i;
+    malha.frustumCulled = false;
+    boca.add(malha);
+  });
+  boca.position.set(LARGURA / 2, 0, PISTA.ate - 2);
+  return boca;
+}
+
 export function criarPista(material: MeshLambertMaterial): Group {
   const pista = new Group();
   const comprimento = PISTA.ate - PISTA.de;
@@ -281,6 +317,8 @@ export function criarPista(material: MeshLambertMaterial): Group {
   for (const [a, b] of [[-1.3, de], [ate, LARGURA + 1.3]] as const) beirada.push(caixa(b - a, 0.6, comprimento, (a + b) / 2, -0.1, 0));
   const calcadas = new Mesh(juntar(beirada, 3), calcada);
   calcadas.position.z = meio;
+
+  pista.add(criarBocaDoTunel());
 
   // Viga treliçada embaixo e guarda-corpo em cima, em módulos.
   const modulo = 12.5;

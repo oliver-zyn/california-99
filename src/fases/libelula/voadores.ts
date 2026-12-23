@@ -273,7 +273,14 @@ function criarDirigivel(): BufferGeometry {
     asa.lineTo(5.6, 7.4);
     asa.lineTo(7.4, 1.4);
     const placa = new ExtrudeGeometry(asa, { depth: 0.34, bevelEnabled: true, bevelSize: 0.14, bevelThickness: 0.14, bevelSegments: 2 });
-    partes.push(pintada(placa.translate(0, 0, -0.17).rotateY(-Math.PI / 2).translate(0, 2.2, -meio + 1.2).rotateZ((k * Math.PI) / 2), '#6c7492'));
+    const naCauda = (g: BufferGeometry) => g.rotateY(-Math.PI / 2).translate(0, 2.2, -meio + 1.2).rotateZ((k * Math.PI) / 2);
+    partes.push(pintada(naCauda(placa.translate(0, 0, -0.17)), '#6c7492'));
+    // Nervuras de um lado ao outro e a fenda do leme: lisa, a aleta parecia uma chapa recortada.
+    for (const y of [2.5, 4.1, 5.7, 7.3]) {
+      const ate = 7.2 - (y - 1.4) * 0.3;
+      partes.push(pintada(naCauda(new BoxGeometry(ate, 0.16, 0.74).translate(ate / 2, y, 0)), '#8b93b0'));
+    }
+    partes.push(pintada(naCauda(new BoxGeometry(0.2, 7.2, 0.78).translate(2.3, 4.6, 0)), '#363c52'));
   }
   partes.push(
     pintada(new CapsuleGeometry(1.15, 7.5, 6, 16).rotateX(Math.PI / 2).translate(0, -raio * 1.03, 8), '#aeb5c8'),
