@@ -55,11 +55,17 @@ function molduraEm(trilho: Trilho, s: number): { largura: number; altura: number
   };
 }
 
+/** Mais para arco que para círculo: paredes quase retas. */
+const arco = (c: number, s: number) => 1 / Math.max(Math.abs(c), Math.abs(s) * 0.96, 0.78) ** 0.42;
+const calombo = (x: number, y: number, z: number) => fractal(x * 0.31 + y * 0.23, z * 0.31 - y * 0.19, 3, 21) * 1.25 + ruido(x * 1.3 + y, z * 1.3 + y * 0.8, 9) * 0.22;
+/** Só para fora: a pedra nunca entra no gabarito do carrinho. */
+const saiDaParede = (bate: number, largura: number) => (bate + 0.42) * 0.62 * Math.min(1, largura / 3);
+const sobeDoChao = (bate: number, x: number) => (bate - 0.1) * 0.1 * (Math.abs(x) > 0.8 ? 1.4 : 0.4) + Math.max(0, Math.abs(x) - 1.3) * 0.16;
+
 /** Ponto na parede do túnel: `a` dá a volta, 0 à direita e PI/2 no teto. */
 function naParede(p: PontoDoTrilho, lado: Vector3, m: ReturnType<typeof molduraEm>, a: number, saida: Vector3): Vector3 {
   const [c, s] = [Math.cos(a), Math.sin(a)];
-  // Mais para arco que para círculo: paredes quase retas.
-  const quadrado = 1 / Math.max(Math.abs(c), Math.abs(s) * 0.96, 0.78) ** 0.42;
+  const quadrado = arco(c, s);
   let x = c * m.largura * quadrado;
   let y = 1.3 + s * m.altura * quadrado;
   if (y < m.fundo) {
@@ -68,14 +74,11 @@ function naParede(p: PontoDoTrilho, lado: Vector3, m: ReturnType<typeof molduraE
   }
   saida.copy(p.posicao).addScaledVector(lado, x);
   saida.y += y;
-  const { x: X, y: Y, z: Z } = saida;
   const chao = y <= CHAO + 0.01 && y > -2;
-  const forca = chao ? 0.1 : 0.62 * Math.min(1, m.largura / 3);
-  const bate = fractal(X * 0.31 + Y * 0.23, Z * 0.31 - Y * 0.19, 3, 21) * 1.25 + ruido(X * 1.3 + Y, Z * 1.3 + Y * 0.8, 9) * 0.22;
-  // Só para fora: a pedra nunca entra no gabarito do carrinho.
-  const fora = (bate + 0.42) * forca;
-  if (chao) saida.y += (bate - 0.1) * forca * (Math.abs(x) > 0.8 ? 1.4 : 0.4) + Math.max(0, Math.abs(x) - 1.3) * 0.16;
+  const bate = calombo(saida.x, saida.y, saida.z);
+  if (chao) saida.y += sobeDoChao(bate, x);
   else {
+    const fora = saiDaParede(bate, m.largura);
     saida.addScaledVector(lado, c * fora);
     saida.y += s * fora;
   }
@@ -219,10 +222,13 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
     return assar(costurar(m.geometria()), lampadas);
   };
   raiz.add(new Mesh(casulo(bifurca, 1), rocha), new Mesh(casulo(junta, -1), rocha));
+  for (const ramo of [1, -1] as const) {
+    const galeria = new Mesh(tubo(bifurca, junta, ramo, true), rocha);
+    galeria.name = `galeria_${ramo}`;
+    raiz.add(galeria);
+  }
   raiz.add(
     new Mesh(tubo(4, bifurca, 1, false), rocha),
-    new Mesh(tubo(bifurca, junta, 1, true), rocha),
-    new Mesh(tubo(bifurca, junta, -1, true), rocha),
     new Mesh(tubo(junta, fim - 2, 1, false), rocha),
   );
 
@@ -346,33 +352,71 @@ export function criarMina(mapa: Mapa, t: Texturas): Mina {
   return { raiz, lampadas, vigas };
 }
 
-/** Tira do tubo de um ramo o que cai dentro do outro: as duas galerias viram uma só. */
+/** Metros de `q` até a parede do túnel do outro ramo: negativo dentro dele. */
+export function foraDoTunel(trilho: Trilho, ramo: Ramo, q: Vector3, perto: number): number {
+  let s = perto;
+  let p = trilho.em(s, ramo);
+  for (let i = 0; i < 5; i++) {
+    s += limitar((q.x - p.posicao.x) * Math.sin(p.rumo) + (q.z - p.posicao.z) * Math.cos(p.rumo), -4, 4);
+    p = trilho.em(s, ramo);
+  }
+  const lado = direitaDe(p.rumo);
+  const m = molduraEm(trilho, s);
+  const [x, y] = [(q.x - p.posicao.x) * lado.x + (q.z - p.posicao.z) * lado.z, q.y - p.posicao.y];
+  const noMundo = (dx: number, dy: number) => calombo(p.posicao.x + lado.x * dx, p.posicao.y + dy, p.posicao.z + lado.z * dx);
+  const a = Math.atan2((y - 1.3) / m.altura, x / m.largura);
+  const [c, k] = [Math.cos(a), Math.sin(a)];
+  const [px, py] = [c * m.largura * arco(c, k), k * m.altura * arco(c, k)];
+  const fora = saiDaParede(noMundo(px, 1.3 + py), m.largura);
+  const daParede = Math.hypot(x, y - 1.3) - Math.hypot(px + c * fora, py + k * fora);
+  return Math.max(daParede, m.fundo + sobeDoChao(noMundo(x, m.fundo), x) - y);
+}
+
+/** Sobra de parede dentro do outro túnel: cobre a diferença entre duas malhas que se cruzam. */
+const SOBRA = 0.05;
+
+/** Tira do tubo de um ramo o que cai dentro do outro: as duas galerias viram uma só, com a quina na curva em que as paredes se cruzam. */
 function recortar(m: Molde, trilho: Trilho, ramo: Ramo, chao: boolean[]): void {
-  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-  const lado = new Vector3();
   const colunas = LADOS + 1;
-  const ficam: number[] = [];
-  const outro: Ramo = ramo === 1 ? -1 : 1;
-  const linhas: PontoDoTrilho[] = [];
   const n = m.quantos / colunas - 1;
-  for (let j = 0; j <= n; j++) linhas.push(trilho.em(misturar(trilho.bifurca, trilho.junta, j / n), outro));
-  for (let i = 0; i < m.indices.length; i += 3) {
-    const [ia, ib, ic] = [m.indices[i]!, m.indices[i + 1]!, m.indices[i + 2]!];
-    a.fromArray(m.posicoes, ia * 3).add(b.fromArray(m.posicoes, ib * 3)).add(c.fromArray(m.posicoes, ic * 3)).multiplyScalar(1 / 3);
-    const j = Math.floor(ia / colunas);
-    let dentro = false;
-    for (let k = Math.max(0, j - 14); k <= Math.min(n, j + 14) && !dentro; k++) {
-      const p = linhas[k]!;
-      direitaDe(p.rumo, lado);
-      const [dx, dy, dz] = [a.x - p.posicao.x, a.y - p.posicao.y, a.z - p.posicao.z];
-      if (Math.abs(dx * Math.sin(p.rumo) + dz * Math.cos(p.rumo)) > 0.4) continue;
-      const f = molduraEm(trilho, trilho.bifurca + k * (trilho.junta - trilho.bifurca) / n);
-      const x = dx * lado.x + dz * lado.z;
-      dentro = dy > -0.9 && (x / (f.largura * 0.93)) ** 2 + Math.max(0, (dy - 1.3) / (f.altura * 0.93)) ** 2 < 1;
+  const outro: Ramo = ramo === 1 ? -1 : 1;
+  const v = new Vector3();
+  const perto = (i: number) => misturar(trilho.bifurca, trilho.junta, Math.floor(i / colunas) / n);
+  const fora = Array.from({ length: m.quantos }, (_, i) => foraDoTunel(trilho, outro, v.fromArray(m.posicoes, i * 3), perto(i)) + SOBRA);
+  const cortes = new Map<string, number>();
+  /** Ponto novo onde a aresta entre `a`, fora, e `b`, dentro, fura a parede do outro. */
+  const cortar = (a: number, b: number): number => {
+    const nome = `${a},${b}`;
+    const feito = cortes.get(nome);
+    if (feito !== undefined) return feito;
+    const [de, ate] = [new Vector3().fromArray(m.posicoes, a * 3), new Vector3().fromArray(m.posicoes, b * 3)];
+    let [t0, t1] = [0, 1];
+    for (let k = 0; k < 8; k++) {
+      const t = (t0 + t1) / 2;
+      if (foraDoTunel(trilho, outro, v.lerpVectors(de, ate, t), perto(a)) + SOBRA > 0) t0 = t;
+      else t1 = t;
     }
-    const piso = chao[ia]! && chao[ib]! && chao[ic]!;
-    if (dentro && (ramo === -1 || !piso)) continue;
-    ficam.push(ia, ib, ic);
+    v.lerpVectors(de, ate, t0);
+    const cor = [0, 1, 2].map(c => misturar(m.cores[a * 3 + c]!, m.cores[b * 3 + c]!, t0)) as [number, number, number];
+    const novo = m.ponto(v.x, v.y, v.z, 0, 0, cor);
+    cortes.set(nome, novo);
+    return novo;
+  };
+  const ficam: number[] = [];
+  for (let i = 0; i < m.indices.length; i += 3) {
+    const tri = [m.indices[i]!, m.indices[i + 1]!, m.indices[i + 2]!];
+    // O piso do ramo 1 fica inteiro: é nele que os trilhos dos dois se separam.
+    if ((ramo === 1 && tri.every(k => chao[k])) || tri.every(k => fora[k]! > 0)) {
+      ficam.push(...tri);
+      continue;
+    }
+    const resto: number[] = [];
+    tri.forEach((a, k) => {
+      const b = tri[(k + 1) % 3]!;
+      if (fora[a]! > 0) resto.push(a);
+      if (fora[a]! > 0 !== fora[b]! > 0) resto.push(fora[a]! > 0 ? cortar(a, b) : cortar(b, a));
+    });
+    for (let k = 1; k < resto.length - 1; k++) ficam.push(resto[0]!, resto[k]!, resto[k + 1]!);
   }
   m.indices.length = 0;
   for (const i of ficam) m.indices.push(i);

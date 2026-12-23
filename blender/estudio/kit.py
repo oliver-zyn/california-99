@@ -656,12 +656,36 @@ def castelo():
             if wa > 0:
                 q = [(-.6, a, s * wa), (.6, a, s * wa), (.6, b, s * wb), (-.6, b, s * wb)]
                 o.face(q if s < 0 else q[::-1], "#8c8a94", "pedra", escala=.34)
-    for s in (1, -1):  # aduelas
-        for k, y in enumerate(np.linspace(.25, 5.2, 13)):
-            w, h = meia_boca(y), .19
-            incl = 0 if y < 2.9 else np.degrees(np.arctan2(meia_boca(y - .2) - meia_boca(y + .2), .4))
-            o.caixa((0, y, s * (w + .16)), (.68 + .02 * (k % 2), h, .20), "#e0dee4" if k % 2 else "#a8a6b0", "pedra", giro(x=-s * incl), escala=.34)
-    o.caixa((0, 5.62, 0), (.74, .34, .26), "#e0dee4", "pedra", afina=(1, 1.4), escala=.34)
+    # Aduelas coladas umas nas outras: com vão entre elas, a luz de trás da parede acende os lados como riscos.
+    def lado(pts, fora, tom):
+        pts = np.asarray(pts, float)
+        o.face(pts if np.cross(pts[1] - pts[0], pts[2] - pts[0]) @ fora > 0 else pts[::-1], tom, "pedra", escala=.34)
+    SOMBRA = "#0a0a0c"
+    ys = np.concatenate([np.linspace(0, 2.9, 30), 2.9 + 2.5 * np.linspace(0, 1, 60)[1:]])
+    curva = np.stack([[meia_boca(y) for y in ys], ys], 1)
+    ao_longo = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(curva, axis=0), axis=1))])
+    cortes = np.linspace(0, ao_longo[-1], 2 * 17 + 1)  # 17 pedras, cada uma em dois pedaços
+    borda = np.stack([np.interp(cortes, ao_longo, curva[:, k]) for k in (0, 1)], 1)
+    rumo = np.gradient(borda, axis=0)
+    normal = np.stack([rumo[:, 1], -rumo[:, 0]], 1) / np.linalg.norm(rumo, axis=1)[:, None]
+    dentro, fora = borda - .05 * normal, borda + .36 * normal
+    dentro[:, 0], fora[:, 0] = np.maximum(dentro[:, 0], 0), np.maximum(fora[:, 0], 0)
+    for s in (1, -1):
+        for k in range(len(cortes) - 1):
+            tom = "#e0dee4" if (k // 2) % 2 else "#a8a6b0"
+            em = lambda x, q: (x, q[1], s * q[0])  # noqa: E731
+            n = np.array([0, normal[k, 1], s * normal[k, 0]])
+            for x in (-.69, .69):
+                lado([em(x, dentro[k]), em(x, fora[k]), em(x, fora[k + 1]), em(x, dentro[k + 1])], np.array([x, 0, 0]), tom)
+                lado([em(x, fora[k]), em(x, fora[k + 1]), em(np.sign(x) * .6, fora[k + 1]), em(np.sign(x) * .6, fora[k])], n, SOMBRA)
+            lado([em(-.69, dentro[k]), em(.69, dentro[k]), em(.69, dentro[k + 1]), em(-.69, dentro[k + 1])], -n, tom)
+    chave = [(.26, 5.28), (.364, 5.96)]
+    for x in (-.74, .74):
+        lado([(x, y, s * z) for (z, y), s in ((chave[0], 1), (chave[0], -1), (chave[1], -1), (chave[1], 1))], np.array([x, 0, 0]), "#e0dee4")
+    for s in (1, -1):
+        lado([(x, y, s * z) for x, (z, y) in ((-.74, chave[0]), (.74, chave[0]), (.74, chave[1]), (-.74, chave[1]))], np.array([0, 0, s]), SOMBRA)
+    for y, z, tom in ((5.28, .26, "#8c8a94"), (5.96, .364, SOMBRA)):
+        lado([(-.74, y, -z), (.74, y, -z), (.74, y, z), (-.74, y, z)], np.array([0, y - 5.6, 0]), tom)
 
     o = obra("grade", False)  # origem na ponta das lanças
     for z in np.linspace(-3.15, 3.15, 12):
@@ -828,7 +852,8 @@ def atelie():
     larg, r, base = 3.0, 2.15, 4.4
     for s in (1, -1):
         o.torno([(.52, 0), (.52, .24), (.40, .32), (.44, .42), (.36, .50), (.34, 3.7), (.40, 3.76), (.36, 3.86), (.52, 4.15), (.56, 4.18), (.56, 4.4)], (s * larg, 0, 0), "#7c7884", "pedra", n=16, uv=lambda i, j: (j / 16 * .8, i * .16))
-    a = np.linspace(0, np.pi, 19)
+    # Com um ponto em cada quina: sem ele a face corta o canto e o céu aparece no furo.
+    a = np.sort(np.append(np.linspace(0, np.pi, 19), (np.pi / 4, 3 * np.pi / 4)))
     for t0, t1 in zip(a, a[1:]):  # face do arco até o alto
         p0, p1 = (r * np.cos(t0), base + r * np.sin(t0)), (r * np.cos(t1), base + r * np.sin(t1))
         f0, f1 = (larg * np.cos(t0) / max(abs(np.cos(t0)), abs(np.sin(t0))), 0), (larg * np.cos(t1) / max(abs(np.cos(t1)), abs(np.sin(t1))), 0)

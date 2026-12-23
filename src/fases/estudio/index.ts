@@ -525,7 +525,7 @@ export default function estudio(ctx: Contexto): Fase {
       filmar(alfa, dt);
       const olho = camera.three.position;
       v.set(visto.x + Math.sin(tela.rumo) * 14, 0, visto.z + Math.cos(tela.rumo) * 14);
-      luzes.atualizar(v, s, olho, tela.rumo, cenario.nave, relogio, dt);
+      luzes.atualizar(v, visto, s, olho, tela.rumo, cenario.nave, relogio, dt);
       equipe.enquadrar(camera.three);
     },
 

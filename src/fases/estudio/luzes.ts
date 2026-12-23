@@ -92,16 +92,18 @@ export interface Clima {
   ladoContorno: number;
   /** Luz curta ao lado da câmera: a pele de quem joga se lê, o cenário segue escuro. */
   rosto: number;
+  /** Contorno frio de quem joga, por trás e por cima: fora dos fachos ele não some no preto. */
+  beira: number;
 }
 
 export const CLIMAS: Record<IdSala, Clima> = {
   // Na rua a segunda luz vem de trás, pela direita: clareia os galpões da esquerda e deixa os da direita no escuro.
-  patio: { ambiente: '#8c94b4', forcaAmbiente: 0.5, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.3, 0.88, 0.3], contorno: '#c0ccf0', forcaContorno: 0.42, ladoContorno: -2.3, rosto: 0.22 },
-  espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.2, ladoContorno: 0.7, rosto: 0.42 },
-  cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.12, ladoContorno: 0.7, rosto: 0.16 },
+  patio: { ambiente: '#8c94b4', forcaAmbiente: 0.5, chave: '#fff0d6', forcaChave: 1.12, direcao: [-0.3, 0.88, 0.3], contorno: '#c0ccf0', forcaContorno: 0.42, ladoContorno: -2.3, rosto: 0.22, beira: 0 },
+  espaco: { ambiente: '#46507c', forcaAmbiente: 0.1, chave: '#7088d0', forcaChave: 0.05, direcao: [0.5, 0.8, -0.35], contorno: '#9ab0ff', forcaContorno: 0.2, ladoContorno: 0.7, rosto: 0.42, beira: 2.2 },
+  cozinha: { ambiente: '#8c7c64', forcaAmbiente: 0.17, chave: '#ffe8c0', forcaChave: 0.06, direcao: [0.55, 0.75, -0.4], contorno: '#ffe0b0', forcaContorno: 0.12, ladoContorno: 0.7, rosto: 0.16, beira: 0.3 },
   // A luz fria corre rente à parede da direita, do fundo para cá: a da esquerda fica com as tochas.
-  castelo: { ambiente: '#586088', forcaAmbiente: 0.22, chave: '#b8c6f0', forcaChave: 0.72, direcao: [0.5, 0.36, -0.6], contorno: '#b0bcff', forcaContorno: 0.22, ladoContorno: 0.7, rosto: 0.4 },
-  atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.18, ladoContorno: 0.7, rosto: 0.34 },
+  castelo: { ambiente: '#586088', forcaAmbiente: 0.22, chave: '#b8c6f0', forcaChave: 0.72, direcao: [0.5, 0.36, -0.6], contorno: '#b0bcff', forcaContorno: 0.22, ladoContorno: 0.7, rosto: 0.4, beira: 1 },
+  atelie: { ambiente: '#4c4e88', forcaAmbiente: 0.13, chave: '#8088e0', forcaChave: 0.05, direcao: [0.35, 0.8, -0.6], contorno: '#a8acff', forcaContorno: 0.18, ladoContorno: 0.7, rosto: 0.34, beira: 0.9 },
 };
 
 const ORDEM: readonly IdSala[] = ['patio', 'espaco', 'cozinha', 'castelo', 'atelie'];
@@ -161,6 +163,7 @@ export class Luzes {
   #chave = this.#chaves.patio;
   readonly #contorno = new DirectionalLight();
   readonly #rosto = new PointLight('#fff0e4', 0, 4.2, 1);
+  readonly #beira = new PointLight('#a4b8ff', 0, 3.4, 1);
   readonly #vagas: Vaga[];
   readonly #pontos = Array.from({ length: VAGAS_DE_PONTO }, () => ({ luz: new PointLight('#ffffff', 0, 8, 1.4), item: -1, acesa: 0 }));
   /** Metros do trilho em que cada um fica para trás. */
@@ -193,7 +196,7 @@ export class Luzes {
       this.raiz.add(luz, luz.target, facho);
       return { luz, facho, item: -1, acesa: 0 };
     });
-    this.raiz.add(this.#ambiente, this.#contorno, this.#rosto, ...this.#pontos.map(p => p.luz));
+    this.raiz.add(this.#ambiente, this.#contorno, this.#rosto, this.#beira, ...this.#pontos.map(p => p.luz));
     for (const c of Object.values(this.#chaves)) this.raiz.add(c, c.target);
     this.trocar('patio', true);
   }
@@ -210,8 +213,8 @@ export class Luzes {
     for (const c of Object.values(this.#chaves)) c.visible = c === this.#chave;
   }
 
-  /** `s` é quanto do trilho já foi andado; `olho` e `rumo`, os da câmera. */
-  atualizar(foco: Vector3, s: number, olho: Vector3, rumo: number, nave: Vector3 | null, tempo: number, dt: number): void {
+  /** `corpo` é onde está quem joga; `s`, quanto do trilho já foi andado; `olho` e `rumo`, os da câmera. */
+  atualizar(foco: Vector3, corpo: Vector3, s: number, olho: Vector3, rumo: number, nave: Vector3 | null, tempo: number, dt: number): void {
     const c = this.#clima;
     const k = this.#jaEstou ? 1 : 1 - Math.exp(-5 * dt);
     const ir = (de: number, para: number) => de + (para * Math.PI - de) * k;
@@ -226,6 +229,10 @@ export class Luzes {
     this.#contorno.position.set(Math.sin(rumo + c.ladoContorno), 0.42, Math.cos(rumo + c.ladoContorno));
     this.#rosto.position.copy(olho).y += 0.25;
     this.#rosto.intensity = ir(this.#rosto.intensity, c.rosto * 1.9);
+
+    // Um palmo acima do ombro e de lado, entre ele e a câmera: acende uma beira das costas, não o chão.
+    this.#beira.position.set(corpo.x + Math.sin(rumo - 1.9) * 1.7, corpo.y + 1.9, corpo.z + Math.cos(rumo - 1.9) * 1.7);
+    this.#beira.intensity = ir(this.#beira.intensity, c.beira * 0.9);
 
     if (nave) this.#nave.copy(nave);
     const aqui = ORDEM.indexOf(this.#sala);

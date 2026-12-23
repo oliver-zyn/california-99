@@ -82,7 +82,7 @@ it.each<[string, number, Manda | null]>([
   expect(lenteAndou).toBeLessThan(0.5);
 }, 30_000);
 
-it.each<[string, number, Manda | null]>([['parado', 10, parado], ['robô', 4, null], ['vaivém', 2, vaivem]])('%s, semente %i: o perigo desenhado é o que bate, e o que some da frente da lente não volta', async (_, semente, manda) => {
+it.each<[string, number, Manda | null]>([['parado', 10, parado], ['robô', 4, null], ['vaivém', 6, vaivem]])('%s, semente %i: o perigo desenhado é o que bate, e o que some da frente da lente não volta', async (_, semente, manda) => {
   let camera!: CameraJogo;
   const { mirar } = CameraJogo.prototype;
   vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {

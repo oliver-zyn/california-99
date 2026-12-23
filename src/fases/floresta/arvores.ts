@@ -120,7 +120,12 @@ export function criarTronco(tipo: number, deLonge = false, gigante = false): Buf
         const abre = 0.42 * Math.sqrt(Math.max(0, 1 - y / 3.6));
         const dentro = 1 - degrau(abre * 0.55, abre + 0.02, lado);
         r -= dentro * forma.oco;
-        sombra *= 1 - 0.88 * dentro;
+        // Carvão lá dentro: escuro no fundo, com veios e a terra clara no pé, e o beiço queimado e grosso em volta.
+        const beico = Math.exp(-(((lado - abre) / 0.09) ** 2)) * degrau(3.7, 2.9, y);
+        r += 0.07 * beico;
+        const veio = 0.5 + 0.5 * ruido(lado * 26, y * 0.7, semente + 6);
+        sombra *= 1 - dentro * (0.74 - 0.42 * veio - 0.5 * Math.exp(-y / 0.7));
+        sombra *= 1 + 1.3 * beico;
         sombra *= 1 - 0.45 * (1 - degrau(abre, abre + 0.5, lado)) * (1 - degrau(3, 6, y));
       }
       // Musgo no pé e do lado da sombra, sumindo para cima.

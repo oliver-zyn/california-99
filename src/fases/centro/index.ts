@@ -2,6 +2,7 @@ import { Color, CylinderGeometry, Fog, Group, HemisphereLight, Mesh, MeshBasicMa
 import { aproximar, degrau, giroCurto, limitar, misturar, TAU } from '../../motor/contas';
 import { criarCeu } from '../../motor/efeitos/ceu';
 import { criarEstrela } from '../../motor/estrela';
+import { noDesenho } from '../../motor/laco';
 import { luzAmbiente, Sol } from '../../motor/luz';
 import { Elenco } from '../../motor/modelos';
 import { CorteDaTerra } from '../../motor/painel/instrumentos';
@@ -18,6 +19,7 @@ import { filmarPouso, filmarQueda, filmarRoda, filmarRua, planoEm } from './came
 import { Caverna } from './caverna';
 import { Creditos, PAGINAS, SEGUNDOS_POR_PAGINA } from './creditos';
 import { CuboNoMundo } from './cubo';
+import { esquivar } from './esquiva';
 import { Explosao } from './explosao';
 import { Poco } from './poco';
 import { desfazer, ESTRELA, FLECHA, QUEDAS, vestir } from './poses';
@@ -89,12 +91,16 @@ export default function centro(ctx: Contexto): Fase {
   const corte = new CorteDaTerra();
   const creditos = new Creditos();
   const estrelas = descida.estrelas.map(e => ({ ...e, malha: criarEstrela() }));
-  const passados = new Set<Perigo>();
+  const batidos = new Set<Perigo>();
+  /** Já deram o bônus de passar rente. Ainda podem bater. */
+  const raspados = new Set<Perigo>();
   const sol = new Sol({ direcao: SOL, sombra: 44, forca: 0.4, cor: '#ffd9b8' });
   const ambiente = luzAmbiente('#8e98cc', 0.6);
   const brasas = new HemisphereLight('#3a2c4e', '#ff7022', 0);
   /** Contraluz: do fundo do poço, e depois de trás da roda. */
   const lanterna = new PointLight('#ff7a2a', 0, 26, 1.1);
+  /** Na garganta só a lava ilumina, e por baixo: sem este contorno o corpo some no preto. */
+  const beira = new PointLight('#ff8a3c', 0, 4.6, 1);
   const luzDoCubo = new PointLight('#d9d4ff', 0, 14, 1.2);
   const nevoa = new Fog(FIM_DE_TARDE.neblina, 40, 260);
   const rua = new Group();
@@ -132,7 +138,7 @@ export default function centro(ctx: Contexto): Fase {
   const vel = new Vector3();
   const chegada = new Vector3();
   const inclina = { lado: 0, frente: -0.8 };
-  const antes = { posicao: new Vector3(), giro: new Quaternion(), tempo: 0 };
+  const antes = { posicao: new Vector3(), giro: new Quaternion(), tempo: 0, desce: QUEDA };
   const agora = { posicao: new Vector3(), giro: new Quaternion(), tempo: 0 };
   const visto = new Vector3();
   const q = new Quaternion();
@@ -206,7 +212,7 @@ export default function centro(ctx: Contexto): Fase {
   }
 
   function bater(o: Perigo): void {
-    passados.add(o);
+    batidos.add(o);
     protegido = 1.25;
     vel.x = fora.x * 13;
     vel.z = fora.y * 13;
@@ -247,7 +253,7 @@ export default function centro(ctx: Contexto): Fase {
     for (const o of descida.perigos) {
       const altura = alturaDe(o, posicao.y);
       const passou = posicao.y < altura;
-      if (altura < posicao.y - 6 || (passou && passados.has(o))) continue;
+      if (altura < posicao.y - 6 || (passou && batidos.has(o))) continue;
       const d = ateBater(o, posicao.x, posicao.y, posicao.z, fora);
       if (d < 0) {
         if (protegido <= 0) {
@@ -258,8 +264,8 @@ export default function centro(ctx: Contexto): Fase {
         const sai = Math.min(-d, 18 * dt);
         posicao.x += fora.x * sai;
         posicao.z += fora.y * sai;
-      } else if (d < 1.1 && !passados.has(o) && protegido <= 0) {
-        passados.add(o);
+      } else if (d < 1.1 && !raspados.has(o) && !batidos.has(o) && protegido <= 0) {
+        raspados.add(o);
         som.tocar('zunido', { volume: 0.9 });
         placar.somar(100);
         painel.bonus('CLOSE +100');
@@ -462,6 +468,9 @@ export default function centro(ctx: Contexto): Fase {
       sol.color.setRGB(misturar(0.66, 1, frio), misturar(0.6, 0.93, frio), misturar(1, 0.8, frio));
     }
     sol.target.updateMatrixWorld();
+    // Do lado da câmera, que olha de cima. A parede fica fora do alcance.
+    beira.position.set(visto.x + 1.9, y + 0.7, visto.z + 0.2);
+    beira.intensity = naRua || naRoda ? 0 : 12 * garganta * degrau(8, 26, y);
     lanterna.color.lerpColors(LILAS, BRASA, naRoda ? 1 : garganta);
     if (naRoda) {
       // Atrás da roda, rente à lava: acende a beira dos corpos vistos de frente.
@@ -487,15 +496,16 @@ export default function centro(ctx: Contexto): Fase {
   }
 
   /** O corpo na queda: troca de pose sozinho, fecha em flecha no mergulho e abre para frear. */
-  function posarNaQueda(): void {
+  function posarNaQueda(alfa: number): void {
     const { ray } = quatro;
-    const n = Math.floor(desdeOComeco / POSE.dura);
-    const troca = degrau(0, POSE.troca, desdeOComeco - n * POSE.dura);
+    const x = noDesenho(desdeOComeco, alfa);
+    const rapidez = misturar(antes.desce, desce, alfa);
+    const n = Math.floor(x / POSE.dura);
+    const troca = degrau(0, POSE.troca, x - n * POSE.dura);
     vestir(ray, QUEDAS[n % QUEDAS.length]!, QUEDAS[(n + 1) % QUEDAS.length]!, troca);
-    vestir(ray, FLECHA, undefined, 0, degrau(QUEDA + 2, MERGULHO, desce));
-    vestir(ray, ESTRELA, undefined, 0, degrau(QUEDA - 1.5, FREADA + 0.5, desce));
+    vestir(ray, FLECHA, undefined, 0, degrau(QUEDA + 2, MERGULHO, rapidez));
+    vestir(ray, ESTRELA, undefined, 0, degrau(QUEDA - 1.5, FREADA + 0.5, rapidez));
     // O vento sacode braços e pernas.
-    const x = desdeOComeco;
     for (const [i, nome] of ['braco_E', 'braco_D', 'coxa_E', 'coxa_D', 'canela_E', 'canela_D'].entries()) {
       ray.girarOsso(nome, i % 2 ? ESQUERDA : FRENTE, Math.sin(x * (7 + i * 1.3) + i * 2) * 0.07 + Math.sin(x * 3.1 + i) * 0.06);
     }
@@ -518,10 +528,11 @@ export default function centro(ctx: Contexto): Fase {
         p.raiz.rotation.y = roda.lugar(id, 0, 0, p.raiz.position);
         p.raiz.position.y += sobe;
       }
-      if (!p.raiz.visible) continue;
+      // No piscar da batida a pose segue: é dela que sai a esquiva.
+      if (!p.raiz.visible && id !== 'ray') continue;
       p.atualizar(dt);
       if (id === 'ray' && !naRoda) {
-        if (momento !== 'rua') posarNaQueda();
+        if (momento !== 'rua') posarNaQueda(alfa);
       } else if (naRoda) roda.posar(id, t, depois, desdeOComeco);
       p.raiz.getWorldPosition(corpos[TODOS.indexOf(id)]!);
     }
@@ -574,7 +585,7 @@ export default function centro(ctx: Contexto): Fase {
       }
       debaixo.add(poco, caverna, explosao);
       cena.add(debaixo, ...TODOS.map(id => quatro[id].raiz));
-      cena.add(sol, sol.target, ambiente, brasas, lanterna, luzDoCubo);
+      cena.add(sol, sol.target, ambiente, brasas, lanterna, beira, luzDoCubo);
       luzDoCubo.position.copy(CUBO);
       cena.fog = nevoa;
       ctx.personagem.raiz.visible = false;
@@ -608,6 +619,7 @@ export default function centro(ctx: Contexto): Fase {
       antes.posicao.copy(agora.posicao);
       antes.giro.copy(agora.giro);
       antes.tempo = agora.tempo;
+      antes.desce = desce;
       tempo += dt;
       desdeOComeco += dt;
       if (momento === 'rua') passoDaRua(dt);
@@ -650,6 +662,10 @@ export default function centro(ctx: Contexto): Fase {
       sobe = momento === 'queda' || momento === 'pouso' || momento === 'desmaio' ? Math.max(0, visto.y - BOCA - ateALava(visto.y)) : 0;
       desfazer();
       desenharOsQuatro(dt, alfa);
+      if (momento === 'queda') {
+        esquivar(ray, descida.perigos, visto, w);
+        for (const o of [ray.raiz.position, visto, ctx.personagem.raiz.position]) o.add(w);
+      }
 
       if (quadros < 2) {
         const primeiro = quadros++ === 0;

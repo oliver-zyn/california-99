@@ -177,9 +177,12 @@ export class Subida {
     );
   }
 
-  /** Desenha as duas cenas uma vez, ainda no carregamento: sem isto o primeiro quadro trava. */
+  /**
+   * Desenha as duas cenas ainda no carregamento: sem isto o primeiro quadro trava. A cidade vai duas vezes porque o
+   * Three.js desenha a sombra antes de contar as luzes: só na segunda ele monta os programas de sombra que a subida usa.
+   */
   preparar(renderer: WebGLRenderer): void {
-    for (const t of [0, SUBIR]) {
+    for (const t of [0, 0, SUBIR]) {
       this.#tempo = t;
       this.desenhar(renderer, 1, 0);
     }

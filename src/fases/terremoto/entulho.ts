@@ -50,7 +50,7 @@ export function lasca(largo: number, alto: number, fundo: number, semente: numbe
   return pronta;
 }
 
-const ferro = (x: number, y: number, z: number, giro: number) => pintada(new CylinderGeometry(0.014, 0.014, 0.42, 5).rotateZ(Math.PI / 2 + giro).translate(x, y, z), '#33231f');
+const ferro = (x: number, y: number, z: number, giro: number, longo = 0.42) => pintada(new CylinderGeometry(0.014, 0.014, longo, 5).rotateZ(Math.PI / 2 + giro).translate(x, y, z), '#33231f');
 
 /** Tijolos presos por um resto de massa. */
 function tijolos(semente: number, colunas: number, filas: number): BufferGeometry {
@@ -67,8 +67,8 @@ function tijolos(semente: number, colunas: number, filas: number): BufferGeometr
 
 /** Medida e forma de cada tipo de entulho, em tamanho 1. */
 export const FORMAS: { meia: [number, number, number]; quantos: number; tamanho: [number, number]; criar: () => BufferGeometry }[] = [
-  // Laje fina com os ferros saindo.
-  { meia: [0.7, 0.1, 0.46], quantos: 0.8, tamanho: [0.3, 1.05], criar: () => mergeGeometries([lasca(1.5, 0.2, 0.96, 3, '#9296a4', 5), ferro(0.62, 0.02, 0.16, 0.2), ferro(0.62, -0.03, -0.1, -0.15), ferro(-0.64, 0, 0.1, 0.1)]) },
+  // Laje fina com os ferros saindo: curtos e tortos, senão parecem pés de mesa quando ela quica em pé.
+  { meia: [0.7, 0.1, 0.46], quantos: 0.8, tamanho: [0.3, 1.05], criar: () => mergeGeometries([lasca(1.5, 0.2, 0.96, 3, '#9296a4', 5), ferro(0.66, 0.02, 0.16, 0.5, 0.26), ferro(0.68, -0.02, -0.1, -0.25, 0.2), ferro(-0.68, 0, 0.1, 0.3, 0.24)]) },
   // Blocos de viga, de parede e de quina.
   { meia: [0.54, 0.25, 0.28], quantos: 0.75, tamanho: [0.24, 0.94], criar: () => mergeGeometries([lasca(1.2, 0.54, 0.6, 14, '#a2a6b3'), ferro(0.5, 0.1, 0.06, -0.3)]) },
   { meia: [0.4, 0.3, 0.34], quantos: 0.75, tamanho: [0.22, 0.8], criar: () => lasca(0.92, 0.68, 0.78, 27, '#8f929e', 9) },

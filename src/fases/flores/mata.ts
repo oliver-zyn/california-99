@@ -10,6 +10,8 @@ import {
   InstancedMesh,
   Matrix4,
   InstancedBufferAttribute,
+  Mesh,
+  MeshBasicMaterial,
   MeshDepthMaterial,
   MeshPhongMaterial,
   type PerspectiveCamera,
@@ -469,7 +471,27 @@ export class Floresta extends Group {
   }
 }
 
-/** Ramos secos enrolados, com espinhos claros: contrastam com o verde para dar tempo de desviar. */
+/** Fecho da mata ao longe: copas em silhueta, para o céu não acabar num corte reto entre os troncos. Anda com quem corre, como o céu. */
+export function criarFundo(cor: Color): Mesh {
+  const voltas = 420;
+  const peca: Peca = { p: [], n: [], c: [], i: [] };
+  for (let i = 0; i <= voltas; i++) {
+    const a = ((i % voltas) / voltas) * TAU;
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    const alto = 7 + 5 * fractal(x * 4 + 9, z * 4, 3, 12) + (i % 2 ? 1.6 : 0) * (0.5 + ruido(x * 40, z * 40, 5));
+    for (const y of [-1, Math.max(2.5, alto)]) {
+      peca.p.push(x * 90, y, z * 90);
+      peca.n.push(-x, 0, -z);
+      peca.c.push(1, 1, 1);
+    }
+    if (i < voltas) peca.i.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const malha = new Mesh(fechar(peca), new MeshBasicMaterial({ color: cor, side: DoubleSide, fog: false }));
+  malha.frustumCulled = false;
+  return malha;
+}
+
+/** Ramos secos enrolados, marrons como os troncos, com espinhos de ponta clara: é por ela que se vê de longe. */
 function criarEspinheiros(lista: readonly Espinheiro[], foco: IUniform<Vector3>): InstancedMesh {
   const s = new Sorteio(9);
   const partes: BufferGeometry[] = [];
@@ -484,12 +506,13 @@ function criarEspinheiros(lista: readonly Espinheiro[], foco: IUniform<Vector3>)
     };
     for (let j = 0; j <= passos; j++) {
       const c = em(j / passos);
-      const grosso = 0.032 * (1 - 0.6 * (j / passos));
+      const grosso = 0.04 * (1 - 0.6 * (j / passos));
       for (let i = 0; i <= 5; i++) {
         const a = (i / 5) * TAU;
         peca.p.push(c.x + Math.sin(a) * grosso, c.y + Math.cos(a) * grosso, c.z);
         peca.n.push(Math.sin(a), Math.cos(a), 0);
-        peca.c.push(0.62, 0.36, 0.27);
+        const veio = 0.75 + 0.5 * ((i * 0.618 + j * 0.37) % 1);
+        peca.c.push(0.23 * veio, 0.14 * veio, 0.06 * veio);
         if (j === passos || i === 5) continue;
         const b = j * 6 + i;
         peca.i.push(b, b + 1, b + 6, b + 1, b + 7, b + 6);
@@ -498,17 +521,25 @@ function criarEspinheiros(lista: readonly Espinheiro[], foco: IUniform<Vector3>)
       const a = s.entre(0, TAU);
       const ponta = new Vector3(Math.sin(a), s.entre(0.2, 1), Math.cos(a)).normalize();
       const base = peca.p.length / 3;
-      const lado = new Vector3(ponta.z, 0, -ponta.x).multiplyScalar(0.018);
-      for (const v of [c.clone().add(lado), c.clone().sub(lado), c.clone().addScaledVector(ponta, 0.13)]) {
+      const [u, w] = [new Vector3(ponta.z, 0, -ponta.x).normalize(), new Vector3()];
+      w.crossVectors(ponta, u);
+      // Um cone de três lados, escuro no pé e claro na ponta.
+      for (let i = 0; i < 3; i++) {
+        const fora = u.clone().multiplyScalar(Math.cos((i / 3) * TAU)).addScaledVector(w, Math.sin((i / 3) * TAU));
+        const v = c.clone().addScaledVector(fora, 0.02);
         peca.p.push(v.x, v.y, v.z);
-        peca.n.push(ponta.x, ponta.y, ponta.z);
-        peca.c.push(0.95, 0.85, 0.7);
+        peca.n.push(fora.x, fora.y, fora.z);
+        peca.c.push(0.4, 0.27, 0.12);
       }
-      peca.i.push(base, base + 1, base + 2);
+      const v = c.clone().addScaledVector(ponta, 0.15);
+      peca.p.push(v.x, v.y, v.z);
+      peca.n.push(ponta.x, ponta.y, ponta.z);
+      peca.c.push(1.7, 1.4, 0.8);
+      for (let i = 0; i < 3; i++) peca.i.push(base + i, base + ((i + 1) % 3), base + 3);
     }
     partes.push(fechar(peca));
   }
-  const material = comSumico(new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, shininess: 20, specular: '#332a22', emissive: '#2c1710' }), foco);
+  const material = comSumico(new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, shininess: 20, specular: '#1c1610', emissive: '#080502' }), foco);
   const malha = new InstancedMesh(mergeGeometries(partes), material, Math.max(1, lista.length));
   const m = new Matrix4();
   lista.forEach((e, i) => malha.setMatrixAt(i, m.makeScale(e.raio, limitar(e.raio, 0.8, 1), e.raio).setPosition(e.x, 0, e.z)));
