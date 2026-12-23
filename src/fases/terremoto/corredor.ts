@@ -40,6 +40,8 @@ const RAIO = 0.34;
 /** Metros antes de um poste em que ele já desvia, a que velocidade, e meia largura das pernas. */
 const DESVIA = 2.6;
 const DE_LADO = 3.4;
+/** Metros depois do poste em que o caminho ainda precisa estar livre. */
+const DEPOIS = 1;
 const PERNAS = 0.36;
 const EM_PE = 1.74;
 const ENROLADO = 0.85;
@@ -120,15 +122,45 @@ export class Corredor {
   }
 
   /** Poste e lixeira não derrubam: ele passa ao lado, sem perder velocidade. */
-  #contornar(postes: readonly Pe[], dt: number): void {
+  #contornar({ postes = [], caixas }: Terreno, dt: number): void {
     const noCaminho = postes.filter(p => p.s - this.s > -0.5 && p.s - this.s < DESVIA && this.y <= p.alto + 0.1 && Math.abs(this.u - p.u) < p.raio + PERNAS);
     if (!noCaminho.length) return void (this.#porOnde = 0);
     // Um lado só para todos: entre um poste e a lixeira colada nele não se passa.
     const perto = noCaminho.reduce((a, b) => (b.s < a.s ? b : a));
-    const lado = (this.#porOnde ||= this.u < perto.u ? -1 : 1);
-    if (this.vu * lado < 0) this.vu = 0;
-    const falta = Math.max(...noCaminho.map(p => (p.u - this.u) * lado + p.raio + PERNAS));
-    this.u += lado * Math.min(falta, Math.max(0, DE_LADO - Math.abs(this.vu)) * dt);
+    const ate = Math.max(...noCaminho.map(p => p.s)) + DEPOIS;
+    const carros = caixas.filter(c => Math.abs(c.s - this.s) < c.hs + c.hu + DESVIA + DEPOIS + 1);
+    const cabe = (u: number, de: number) => {
+      for (let s = de; s < ate; s += 0.4) if (!this.#livre(s, u, carros)) return false;
+      return this.#livre(ate, u, carros);
+    };
+    /** Quanto anda já para aquele lado, e quanto falta ao lado do poste para a folga inteira: um carro ou a beirada estreitam a passagem. */
+    const olhar = (lado: number) => {
+      const quer = Math.max(...noCaminho.map(p => (p.u - this.u) * lado + p.raio + PERNAS));
+      let folga = quer;
+      while (folga > quer - 1.6 && !cabe(this.u + lado * folga, perto.s - 0.3)) folga -= 0.04;
+      let anda = folga;
+      while (anda > 0 && !cabe(this.u + lado * anda, this.s)) anda -= 0.04;
+      return { lado, anda: Math.max(0, anda), falta: quer - folga };
+    };
+    const daqui = this.u < perto.u ? -1 : 1;
+    // Correndo e já ao lado da peça, não troca mais: seria passar por dentro dela.
+    const colado = perto.s - this.s < 0.45 && this.v > 4;
+    const lado = colado ? daqui : this.#porOnde || daqui;
+    const [este, outro] = [olhar(lado), olhar(-lado)];
+    const melhor = !colado && outro.falta < este.falta - 0.1 ? outro : este;
+    this.#porOnde = melhor.lado;
+    if (this.vu * melhor.lado < 0) this.vu = 0;
+    this.u += melhor.lado * Math.min(melhor.anda, Math.max(0, DE_LADO - Math.abs(this.vu)) * dt);
+  }
+
+  /** Se ali nada o empurraria de volta: nem a beirada nem um carro. */
+  #livre(s: number, u: number, caixas: readonly Caixa[]): boolean {
+    if (Math.abs(u) > this.beirada(s, Math.sign(u))) return false;
+    return !caixas.some(c => {
+      if (this.y >= c.y1 - DEGRAU || c.y0 > EM_PE) return false;
+      const [ds, du, sen, cos] = [s - c.s, u - c.u, Math.sin(c.giro), Math.cos(c.giro)];
+      return Math.abs(ds * cos + du * sen) < c.hs + RAIO + 0.01 && Math.abs(du * cos - ds * sen) < c.hu + RAIO + 0.01;
+    });
   }
 
   passo(dt: number, o: Ordens, terreno: Terreno): void {
@@ -162,7 +194,7 @@ export class Corredor {
     const beira = this.beirada(this.s, Math.sign(this.u));
     this.u = limitar(this.u, -beira, beira);
 
-    if (terreno.postes && !this.caiu) this.#contornar(terreno.postes, dt);
+    if (!this.caiu) this.#contornar(terreno, dt);
     const apoio = this.#encostar(terreno.caixas, dt);
     this.#cair(dt, apoio, terreno.buracos);
   }
@@ -196,6 +228,11 @@ export class Corredor {
       this.u += nu * quanto;
       if (c.suave) {
         this.vu += nu * 2.4;
+        continue;
+      }
+      if (!this.solto && !porA) {
+        // Levado para o meio da rua com um carro ao lado, segue rente a ele.
+        this.vu = 0;
         continue;
       }
       const contra = -ns * this.v;

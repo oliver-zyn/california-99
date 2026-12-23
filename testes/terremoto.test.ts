@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { criarMobiliario } from '../src/fases/terremoto/mobiliario';
 import { type Buraco, Corredor, type Ordens, type Pe, PULO, TROTE } from '../src/fases/terremoto/corredor';
 import { caixasDe, type Caixa, DISPARADA, noCaminho, REACAO, SEM_COMANDO, sortearPercurso } from '../src/fases/terremoto/roteiro';
@@ -205,6 +205,54 @@ describe('calçada', () => {
     expect(perto).toBeGreaterThan(0.25);
     expect(tranco).toBeLessThan(0.12);
   });
+
+  it('toda peça de pé na calçada tem o pé anotado', () => {
+    TRECHOS.forEach((t, rua) => {
+      const pes: Pe[] = [];
+      const p = criarMobiliario(rua, 3, [], pes).geometry.attributes['position']!;
+      const soltos = new Set<string>();
+      for (let i = 0; i < p.count; i++) {
+        // O que fica atrás da esquina só enche o fundo: ninguém corre lá.
+        if (p.getZ(i) < 0 || p.getY(i) < 0.3 || p.getY(i) > 0.8) continue;
+        const [s, u] = [p.getZ(i) + t.de, -p.getX(i)];
+        if (!pes.some(pe => Math.hypot(s - pe.s, u - pe.u) < pe.raio + 0.12)) soltos.add(`rua ${rua} s ${s.toFixed(0)} u ${u.toFixed(0)}`);
+      }
+      expect([...soltos]).toEqual([]);
+    });
+  });
+
+  it('com a calçada estreita pela fachada tombada ele não atravessa o poste', () => {
+    const c = new Corredor();
+    c.beirada = () => 6.3;
+    c.por(0, 6.3);
+    let perto = 9;
+    while (c.s < 20) {
+      c.passo(PASSO, { ...PARADO, x: 1 }, { caixas: [], buracos: [], postes: [{ s: 10, u: 6.15, raio: 0.27, alto: 9 }] });
+      if (Math.abs(c.s - 10) < 0.2) perto = Math.min(perto, Math.abs(c.u - 6.15) - 0.27);
+    }
+    expect(perto).toBeGreaterThan(0.2);
+  });
+
+  // x 0 é o robô; nos outros a tecla fica presa até o fim, quando ele é levado para o meio da rua.
+  it.each([[0, 5], [0, 6], [0, 8], [0, 17], [0, 21], [0, 24], [1, 19], [-1, 18]])('na fase inteira não treme entre a peça e o carro nem corre por dentro dela (x %i, semente %i)', async (x, semente) => {
+    const pes: Pe[] = [];
+    const { perigos } = sortearPercurso(semente);
+    TRECHOS.forEach((_, rua) => criarMobiliario(rua, semente, perigos, pes));
+    let [voltas, dentro, antes, ia] = [0, 0, 0, 0];
+    const { passo } = Corredor.prototype;
+    vi.spyOn(Corredor.prototype, 'passo').mockImplementation(function (this: Corredor, ...a) {
+      passo.apply(this, a);
+      const vai = this.u - antes;
+      if (vai * ia < 0 && Math.min(Math.abs(vai), Math.abs(ia)) > 0.02) voltas++;
+      [antes, ia] = [this.u, vai];
+      if (!this.caiu && pes.some(p => this.y <= p.alto && Math.hypot(p.s - this.s, p.u - this.u) < p.raio + 0.05)) dentro++;
+    });
+    await jogar('terremoto', semente, x ? (_, { fase }) => ({ ...fase.piloto(), x }) : undefined);
+    vi.restoreAllMocks();
+    expect(voltas).toBeLessThan(10);
+    // Sobra o vão que carro, peça e fachada fecham de vez.
+    expect(dentro).toBeLessThan(20);
+  }, 60_000);
 });
 
 it('as ruas não se cruzam', () => {
