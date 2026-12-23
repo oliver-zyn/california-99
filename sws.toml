@@ -1,0 +1,16 @@
+# static-web-server. O que está aqui vale por cima das variáveis SERVER_*.
+# Sem página de reserva (page-fallback): arquivo que não existe responde 404.
+
+[general]
+root = "/public"
+# Os padrões guardam .js e .webp por um ano mesmo com nome fixo: uma versão nova se misturaria com a antiga.
+cache-control-headers = false
+# Quem comprime é o proxy na frente.
+compression = false
+
+[advanced]
+
+# Vale para tudo; o Dockerfile acrescenta no fim a regra dos arquivos com hash, que passa por cima desta.
+[[advanced.headers]]
+source = "**"
+headers = { Cache-Control = "no-cache" }
