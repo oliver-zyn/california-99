@@ -134,7 +134,7 @@ type Ajustes = Partial<Record<'triplanar' | 'vento' | 'preenche', number | undef
 
 export function ajustar(m: Material, { triplanar, vento, assada, preenche, perto, mais, extras = [] }: Ajustes): void {
   m.userData['texturas'] = [comum.mancha.value, ...extras];
-  m.customProgramCacheKey = () => `mata ${triplanar} ${vento} ${assada} ${preenche} ${perto} ${mais ? mais.toString().length : 0}`;
+  m.customProgramCacheKey = () => `mata ${triplanar} ${vento} ${assada} ${preenche} ${perto} ${mais ?? ''}`;
   m.onBeforeCompile = p => {
     Object.assign(p.uniforms, comum);
     p.vertexShader = p.vertexShader
@@ -285,7 +285,7 @@ export function materialDeGalho(mapa: Texture, cor: ColorRepresentation): MeshPh
           '#include <map_fragment>',
           `#include <map_fragment>
           vec2 passoDaFolha = fwidth(vMapUv) * 1024.0;
-          diffuseColor.a *= 1.0 + 0.3 * max(0.0, log2(max(passoDaFolha.x, passoDaFolha.y)));`,
+          diffuseColor.a *= 1.0 + 0.3 * log2(max(1.0, max(passoDaFolha.x, passoDaFolha.y)));`,
         );
     },
   });

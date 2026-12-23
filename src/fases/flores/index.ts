@@ -857,10 +857,10 @@ export default function flores(ctx: Contexto): Fase {
         alerta.position.set(a.x, largo * 0.42, a.z);
       }
       alerta.material.opacity = clareia * 0.8;
-      petalas.atualizar(dt, sombra, camera.three.position);
       velVista.lerpVectors(velAntes, vel, alfa);
       filmagem.filmar(camera, { momento, tempo: noDesenho(tempo, alfa), corpo: visto, vel: velVista, desce: misturar(desceAntes, desce, alfa), dura: pouso.dura, rumo: rumoVisto, ultima: mata.ultima, livrar }, dt);
       iluminar(dt);
+      petalas.atualizar(dt, sombra, camera.three.position);
       foco.value.copy(visto).y += chao ? 1.05 : 0.1;
       riscos.visible = y > 12;
       riscos.material.uniforms['forca']!.value = 0.05 + 0.3 * degrau(FREADA, MERGULHO, desce);

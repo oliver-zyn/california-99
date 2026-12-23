@@ -398,7 +398,7 @@ export default function floresta(ctx: Contexto): Fase {
   function posarNoCarrinho(): void {
     assento(agora.posicao);
     // Vai com o carrinho: reto dentro da caixa torta, uma das mãos não alcançaria a borda.
-    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.06 + deitaNaCurva() + carrinho.tombo, agora.giro);
+    giroNoTrilho(carrinho.ponto.rumo, carrinho.ponto.subida * 0.6, carrinho.pende * 0.06 * (1 - carrinho.abaixado) + deitaNaCurva() + carrinho.tombo, agora.giro);
     personagem.misturar({ parado: 1 }, 0.1);
   }
 
@@ -416,7 +416,7 @@ export default function floresta(ctx: Contexto): Fase {
     const { raiz } = personagem;
     const abaixado = misturar(antes.abaixado, agora.abaixado, alfa);
     poses.girar('coluna', ESQUERDA, 0.2 + 0.45 * abaixado);
-    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.17);
+    poses.girar('coluna', FRENTE, misturar(antes.pende, agora.pende, alfa) * 0.17 * (1 - abaixado));
     poses.girar('pescoco', ESQUERDA, -0.16 - 0.3 * abaixado);
     raiz.updateWorldMatrix(true, true);
     for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
@@ -812,12 +812,12 @@ export default function floresta(ctx: Contexto): Fase {
     const { raiz } = personagem;
     raiz.updateWorldMatrix(true, true);
     poses.braco('E');
-    // A palma encosta na casca do lado dele: no eixo do tronco, os dedos sumiriam dentro da madeira.
+    // A palma vem por trás e por fora, e os dedos dão a volta pela frente: o punho fica do lado dele, sem vão até a casca.
     const y = raiz.position.y + 1.42;
     const raio = raioDaGigante(y - chao(gigante.x, gigante.z));
-    const fora = new Vector3(1, 0, 0.15).normalize().multiplyScalar(raio + 0.012).applyQuaternion(raiz.quaternion);
+    const fora = new Vector3(0.72, 0, -0.7).normalize().multiplyScalar(raio + 0.012).applyQuaternion(raiz.quaternion);
     const lugar = fora.add(new Vector3(gigante.x, y, gigante.z));
-    const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 1, 0), dedos: new Vector3(-0.15, 0, 1) });
+    const punho = giroDoPunho({ lugar, polegar: new Vector3(0, 1, 0), dedos: new Vector3(0.7, 0, 0.72) });
     segurar(personagem, 'E', lugar, raiz.quaternion.clone().multiply(punho), new Vector3(0.6, -1, -0.2).applyQuaternion(raiz.quaternion));
     fecharDedos(personagem, 'E', NO_MASTRO);
   }

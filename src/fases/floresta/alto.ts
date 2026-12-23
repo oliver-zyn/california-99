@@ -64,9 +64,8 @@ export class Alto {
       // Preso, a base entra na casca; solto, ele se afasta e a ponta despenca primeiro.
       const r = raioDaGigante(h) - 0.08 + Math.min(0.75, caiu * 1.6);
       g.position.set(gigante.x - Math.sin(q.a) * r, chao + h, gigante.z - Math.cos(q.a) * r);
-      const treme = solto ? 0 : Math.sin(q.aviso * 70) * 0.05;
-      const lado = i % 2 ? 1 : -1;
-      g.rotation.set(-0.3 + treme + caiu * 2.4, q.a + Math.PI + lado * (0.3 + caiu * 0.5), lado * caiu * 1.8);
+      const treme = solto ? 0 : Math.sin((q.aviso + (1 - alfa) * PASSO) * 70) * 0.05;
+      g.rotation.set(-0.3 + treme + caiu * 2.4, q.a + Math.PI + q.lado * (0.3 + caiu * 0.5), q.lado * caiu * 1.8);
     });
   }
 

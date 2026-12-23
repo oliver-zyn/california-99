@@ -73,7 +73,7 @@ export function fecharDedos(p: Personagem, lado: 'E' | 'D', [base, meio, opoe, f
     p.osso(`${nome}_${lado}`)?.quaternion.premultiply(GIRO.setFromAxisAngle(eixo, (graus * Math.PI) / 180));
   dobrar('falange', polegar.clone().multiplyScalar(s), base);
   dobrar('ponta', polegar.clone().multiplyScalar(s), meio);
-  dobrar('polegar', palma, -s * fecha);
+  dobrar('polegar', palma, s * fecha);
   dobrar('polegar', dedos, -s * opoe);
 }
 const GIRO = new Quaternion();

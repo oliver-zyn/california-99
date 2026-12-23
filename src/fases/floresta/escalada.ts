@@ -30,6 +30,8 @@ export interface Queda {
   /** Segundos de estalo antes de cair. */
   aviso: number;
   passou: boolean;
+  /** Para que lado ele tomba. */
+  lado: 1 | -1;
 }
 
 /** Raio do tronco da árvore que se escala, a `h` metros do chão. O desenho usa a mesma conta. */
@@ -56,6 +58,7 @@ export class Escalada {
   aoSoltar: (queda: Queda) => void = () => undefined;
   aoAcertar: () => void = () => undefined;
   #espera = 0;
+  #cairam = 0;
   #proxima = 1.2;
 
   constructor(
@@ -132,7 +135,7 @@ export class Escalada {
       // Com um toco logo acima, cai do lado dele: o outro lado fica sempre livre.
       const toco = this.tocos.find(t => t.h > this.h - 1 && t.h < this.h + 5);
       const perto = toco ? toco.a : this.a + this.sorteio.entre(-0.2, 0.2);
-      const queda = { h: this.h + 9, a: limitar(perto, -meio, meio), velocidade: 0, aviso: 0.85, passou: false };
+      const queda: Queda = { h: this.h + 9, a: limitar(perto, -meio, meio), velocidade: 0, aviso: 0.85, passou: false, lado: this.#cairam++ % 2 ? 1 : -1 };
       this.quedas.push(queda);
       this.aoAvisar(queda);
     }

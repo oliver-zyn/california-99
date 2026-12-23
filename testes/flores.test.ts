@@ -1,10 +1,11 @@
-import { InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, ShaderLib, Vector2, Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { InstancedMesh, type Material, Matrix4, Mesh, type MeshPhongMaterial, PointLight, Quaternion, ShaderLib, Vector2, Vector3 } from 'three';
+import { expect, it, vi } from 'vitest';
 import { Campo } from '../src/fases/flores/campo';
 import { DIRIGIVEL, livre, PLANOS, sortearCeu, TOPO } from '../src/fases/flores/ceu';
 import { caminho, FIM, LIMITES, SOSSEGO, sortearMata } from '../src/fases/flores/mata';
 import { Petalas } from '../src/fases/flores/petalas';
 import { criarCanteiro, pontoDaPetala, pontoDaSolta } from '../src/fases/flores/planta';
+import { PASSO } from '../src/motor/laco';
 import type { Radar } from '../src/motor/painel/instrumentos';
 import { Placar } from '../src/motor/placar';
 import { Sorteio } from '../src/motor/sorteio';
@@ -376,6 +377,22 @@ it('pétala no ar some antes de tapar a lente', () => {
   expect(tamanho(1)).toBeCloseTo(1, 1);
 });
 
+it('as pétalas no ar somem perto da lente contando de onde ela está agora, também no quadro do corte', async () => {
+  let olho = new Vector3();
+  const { atualizar } = Petalas.prototype;
+  const espia = vi.spyOn(Petalas.prototype, 'atualizar').mockImplementation(function (this: Petalas, dt, breu, de) {
+    olho = de.clone();
+    atualizar.call(this, dt, breu, de);
+  });
+  await correr('flores', 1, (_, { fase, camera }) => {
+    fase.desenhar(1, PASSO);
+    expect(olho.distanceTo(camera.three.position)).toBe(0);
+    return fase.piloto();
+  });
+  expect(espia).toHaveBeenCalled();
+  espia.mockRestore();
+}, 60_000);
+
 it.each([1, 2, 3])('a última estrela tem o tamanho da cabeça, ilumina só em volta e não fica atrás dele, na semente %i', async semente => {
   const { ultima } = sortearMata(semente);
   const lugar = new Vector3(ultima.x, ultima.altura, ultima.z);
@@ -395,6 +412,7 @@ it.each([1, 2, 3])('a última estrela tem o tamanho da cabeça, ilumina só em v
       expect((max.y - min.y) * estrela!.scale.y).toBeLessThan(0.4);
       const luz = cena.children.find(o => o instanceof PointLight && o.position.distanceTo(lugar) < 0.01) as PointLight;
       expect(luz.distance).toBeLessThanOrEqual(3);
+      expect((estrela!.material as MeshPhongMaterial).specular.getHex()).toBe(0);
       expect(placar.pontos).toBeGreaterThan(0);
     }
     camera.three.updateMatrixWorld();

@@ -101,6 +101,7 @@ export class Cenario {
     comum.tempo.value = 0;
     comum.lampada.value.set(0, 0, 0);
     comum.sombra.value.set(5, 13);
+    comum.noCorpo.value.set(1, 1);
     this.#matas = criarMatas(this.mapa, t);
     for (const mata of [this.#matas.primeira, this.#matas.segunda]) this.#paredes.push(...mata.children.filter(c => c.name === 'parede'));
     progresso(0.8);
