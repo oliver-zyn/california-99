@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CameraJogo } from '../../motor/camera';
-import { aproximar, Deslize, limitar } from '../../motor/contas';
+import { aproximar, Deslize, giroCurto, limitar } from '../../motor/contas';
 import type { Olhar } from '../../motor/olhar';
 import type { Mundo } from './mundo';
 
@@ -123,7 +123,7 @@ export class AtrasDoOmbro {
     this.#olho.x += desvia;
     this.#mira.x += desvia;
     if (daCosta) this.#manterNoQuadro(alvo, p.campo);
-    if (girada) this.#manterNaAltura(alvo, p.campo);
+    if (girada) this.#manterMirado(alvo, p.campo);
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
   }
 
@@ -179,12 +179,18 @@ export class AtrasDoOmbro {
     mira.x += anda;
   }
 
-  /** Olhando de baixo ou de cima, bem perto, um salto o tiraria do quadro: ela inclina só o que falta. */
-  #manterNaAltura(alvo: Vector3, campo: number): void {
+  /** Girada e bem perto, um salto ou uma quina o tirariam do quadro: ela vira só o que falta. */
+  #manterMirado(alvo: Vector3, campo: number): void {
     const [olho, mira] = [this.#olho, this.#mira];
-    const longe = Math.hypot(mira.x - olho.x, mira.z - olho.z);
+    const [mx, mz, ax, az] = [mira.x - olho.x, mira.z - olho.z, alvo.x - olho.x, alvo.z - olho.z];
+    const longe = Math.hypot(mx, mz);
+    const lado = Math.atan(meioQuadro(campo) * BORDA);
+    const falta = giroCurto(Math.atan2(mx, mz), Math.atan2(ax, az));
+    const rumo = Math.atan2(mx, mz) + falta - limitar(falta, -lado, lado);
+    mira.x = olho.x + Math.sin(rumo) * longe;
+    mira.z = olho.z + Math.cos(rumo) * longe;
     const inclina = Math.atan2(mira.y - olho.y, longe);
-    const ate = Math.atan2(alvo.y + 1.2 - olho.y, Math.hypot(alvo.x - olho.x, alvo.z - olho.z));
+    const ate = Math.atan2(alvo.y + 1.2 - olho.y, Math.hypot(ax, az));
     const cabe = (campo * Math.PI * 0.6) / 360;
     const quer = limitar(inclina, ate - cabe, ate + cabe);
     if (quer !== inclina) mira.y = olho.y + Math.tan(quer) * longe;
