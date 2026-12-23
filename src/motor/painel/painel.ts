@@ -2,7 +2,7 @@ import type { IdPersonagem } from '../tipos';
 import { PERSONAGENS } from '../tipos';
 import { TAU, aproximar, entradaSaida, limitar, saidaCubica } from '../contas';
 import { relogio, type Placar } from '../placar';
-import { escrever, escreverNumero, larguraDoTexto } from './fonte';
+import { escrever, escreverNumero, larguraDoTexto, larguraInclinada } from './fonte';
 import { ALTURA, LARGURA, type Instrumento, Mapa } from './instrumentos';
 
 export type Linha = readonly [valor: string, rotulo: string];
@@ -52,6 +52,8 @@ const ENSAIOS = 2;
 const PONTOS = { altura: 50, cor: '#fdfff0', brilho: LUZ_AMARELA, relevo: 'rgba(40,50,0,.8)', peso: 1.4 } as const;
 const RELOGIO = { altura: 45, cor: '#d4d8e0', tipo: 'vazada', relevo: 'rgba(0,0,0,.7)', peso: 1.4 } as const;
 const VALOR = { altura: 26, cor: '#ffffff', alinhar: 'direita', fio: FIO, peso: 1.35 } as const;
+const ROTULO = { altura: 26, cor: '#c3c9d5', fio: FIO, peso: 1.2 } as const;
+const TITULO = { altura: 46, cor: '#ffffff', alinhar: 'centro', peso: 1.25, fio: FIO } as const;
 /** Meia largura do meio da tela, onde fica quem joga. */
 const CORREDOR = 150;
 
@@ -64,6 +66,26 @@ export interface Vaga {
   /** Centro e largura livre, em unidades do painel. */
   x: number;
   largura: number;
+}
+
+/** Onde o número acaba e o rótulo começa, e a distância entre as linhas. */
+const COLUNAS = { valor: 182, rotulo: 203, passo: 46 };
+/** Do canto da tela até onde o número pode começar. */
+const BEIRA = 44;
+
+/**
+ * Tamanho e lugar das linhas. Número comprido demais para a beira da tela, como `$10.02BIL`, encolhe o bloco
+ * inteiro até caber na largura do cubo. Todo algarismo conta como 0, e o prejuízo, como se já tivesse duas
+ * casas: o bloco não muda de tamanho enquanto o número corre.
+ */
+export function medirLinhas(linhas: readonly Linha[]): { escala: number; valor: number; rotulo: number; passo: number } {
+  const maior = (textos: string[]) => Math.max(0, ...textos.map(t => larguraInclinada(t, VALOR.altura)));
+  const valor = maior(linhas.map(([v]) => v.replace(/\d/g, '0').replace(/^\$0\./, '$00.')));
+  if (COLUNAS.valor - valor >= BEIRA) return { escala: 1, ...COLUNAS };
+  const vao = COLUNAS.rotulo - COLUNAS.valor;
+  const escala = Math.min(1, CUBO.lado / (valor + vao + maior(linhas.map(([, r]) => r))));
+  const direita = CUBO.x + valor * escala;
+  return { escala, valor: direita, rotulo: direita + vao * escala, passo: COLUNAS.passo * escala };
 }
 
 const entre = (de: number, ate: number): Vaga => ({ x: (de + ate) / 2, largura: ate - de });
@@ -266,14 +288,13 @@ export class PainelJogo implements Painel {
 
     const titulo = this.#atual?.titulo;
     const base = titulo ? 503 : this.#atual?.semMoldura ? 560 : 609;
+    const m = medirLinhas(this.#linhas);
     this.#linhas.forEach(([valor, rotulo], i) => {
-      const y = base - (this.#linhas.length - i) * 46;
-      escrever(g, valor, 182, y, VALOR);
-      escrever(g, rotulo, 203, y, { altura: 26, cor: '#eef1f8', tipo: 'contorno', fio: FIO, peso: 1.6 });
+      const y = base - (this.#linhas.length - i) * m.passo;
+      escrever(g, valor, m.valor, y, { ...VALOR, altura: VALOR.altura * m.escala });
+      escrever(g, rotulo, m.rotulo, y, { ...ROTULO, altura: ROTULO.altura * m.escala });
     });
-    if (titulo) {
-      escrever(g, titulo, 208, 537, { altura: 46, cor: CLARO, tipo: 'contorno', alinhar: 'centro', peso: 1.35, fio: FIO });
-    }
+    if (titulo) escrever(g, titulo, 208, 537, TITULO);
 
     g.save();
     g.translate(QUADRO.x, QUADRO.y);

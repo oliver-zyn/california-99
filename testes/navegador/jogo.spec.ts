@@ -251,6 +251,18 @@ test('fase aberta pelo endereço não mexe na partida, e dela se entra no jogo d
   await expect(voz(p)).toContainText('Recorde!');
 });
 
+test('responder NO no fim volta para a abertura, que chega ao título sozinha', async ({ jogo: p }) => {
+  await p.goto('/?fase=exemplo&quieto=1&semente=3');
+  await comecouAFase(p);
+  expect((await acabarOJogo(p))['tela']).toBe('fim');
+  await apertar(p, 'Enter');
+  await naTela(p, 'proxima');
+  await apertar(p, 'ArrowRight');
+  await apertar(p, 'Enter');
+  await naTela(p, 'subida');
+  await naTela(p, 'titulo');
+});
+
 test('terminar a última fase guarda o recorde, encerra a partida e só devolve o cubo na próxima', async ({ jogo: p }) => {
   const ultima = FICHAS.at(-1)!.id;
   await comPartida(p, ultima);
@@ -459,6 +471,24 @@ test('em 640 × 480, o player fica no canto da seleção e nada é escrito embai
   });
   expect(pintados.tudo).toBeGreaterThan(1000);
   expect(pintados.embaixo).toBe(0);
+});
+
+test('a seleção passa pelos quatro ao abrir, e qualquer tecla para em quem está na tela', async ({ jogo: p }) => {
+  await p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  await p.goto('/?semente=3');
+  await naTela(p, 'subida');
+  await apertar(p, 'Enter');
+  await naTela(p, 'titulo');
+  await apertar(p, 'Enter');
+  await naTela(p, 'selecao');
+  await expect(voz(p)).toContainText('RAY');
+  // O Enter do título ainda preso no dedo não conta.
+  await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', repeat: true })));
+  await expect(voz(p)).toContainText('BUCK');
+  // Uma tecla que o jogo não usa também vale.
+  await apertar(p, 'KeyZ');
+  await p.waitForTimeout(2600);
+  await expect(voz(p)).toContainText('BUCK');
 });
 
 test('perder o foco ao sair da fase não deixa a pausa presa no menu', async ({ jogo: p }) => {

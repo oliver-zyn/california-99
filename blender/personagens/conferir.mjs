@@ -683,3 +683,107 @@ test('o microfone fica dentro da mão sem entrar nela', () => {
     assert.ok(emVolta.length > 1 && buraco < (2 * Math.PI) / 3, `a mão não dá a volta no cabo no quadro ${i}`)
   }
 })
+
+test('as baquetas passam pelo vão do punho sem entrar nos dedos', () => {
+  const cubo = readFileSync(new URL('../../src/motor/painel/cubo.ts', import.meta.url), 'utf8')
+  const ler = (re) => {
+    const achado = re.exec(cubo)
+    assert.ok(achado, `não achei ${re} em cubo.ts`)
+    return achado.slice(1).flatMap((x) => x.split(',').map(Number))
+  }
+  const v = ler(/VAO = \{ ponto: \[([^\]]+)\], rumo: \[([^\]]+)\]/)
+  const [topo, base, comprimento] = ler(/const b = new Mesh\(new CylinderGeometry\(([\d., ]+), \d+\)/)
+  const [avanco] = ler(/addScaledVector\(rumo, ([\d.]+)\)/)
+  const pele = pecas.buck.find((p) => p.nome === 'pele')
+  const repouso = elenco.buck.mundo()
+  for (const l of ['E', 'D']) {
+    const s = l === 'D' ? 1 : -1
+    const y = [v[3] * s, v[4], v[5]].map((x) => x / Math.hypot(...v.slice(3)))
+    const lugar = [v[0] * s, v[1], v[2]].map((x, k) => x + y[k] * avanco)
+    const centro = [3, 7, 11].map((k, i) => repouso(`encaixe_mao_${l}`)[k] - repouso(`mao_${l}`)[k] + lugar[i])
+    const n = Math.hypot(y[1], y[2])
+    const x = [0, y[2] / n, -y[1] / n]
+    const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]
+    const grupos = [[`mao_${l}`], [`falange_${l}`, `ponta_${l}`], [`polegar_${l}`]].map((g) => recorte(pele, parte(pele, g)))
+    const outro = l === 'E' ? 'D' : 'E'
+    const braco = recorte(pele, parte(pele, ['antebraco', 'mao', 'falange', 'ponta', 'polegar'].map((o) => `${o}_${outro}`)))
+    let maisBaixo = Infinity
+    for (let i = 0; i <= quadros(clipes.tocar_bateria); i += 3) {
+      const m = animacoes.mundo(clipes.tocar_bateria, i / FPS)
+      const emVolta = []
+      const [palma, dedos, polegar] = grupos.map((g) => Math.min(...visaoDe(g, m, `mao_${l}`, centro, [x, y, z]).map((p) => {
+        const cabo = ateCabo(p, [topo, base, comprimento])
+        if (Math.abs(p[1] + avanco) < 0.045 && cabo < 0.02) emVolta.push(Math.atan2(p[2], p[0]))
+        return cabo
+      })))
+      const onde = `mão ${l}, quadro ${i}: palma ${palma.toFixed(4)}, dedos ${dedos.toFixed(4)}, polegar ${polegar.toFixed(4)}`
+      assert.ok(Math.min(palma, dedos, polegar) > -0.002, `entra na ${onde}`)
+      assert.ok(palma < 0.008 && dedos < 0.006 && polegar < 0.008, `solta na ${onde}`)
+      const o = m(`mao_${l}`)
+      const eixo = []
+      for (let h = -comprimento / 2; h <= comprimento / 2; h += 0.004) {
+        const local = [0, 1, 2].map((k) => centro[k] + y[k] * h)
+        eixo.push(...[0, 1, 2].map((k) => o[k * 4] * local[0] + o[k * 4 + 1] * local[1] + o[k * 4 + 2] * local[2] + o[k * 4 + 3]))
+      }
+      assert.equal(fundo(eixo, posar(pele, m), pele.indices), 0, `a baqueta atravessa a pele da mão ${l} no quadro ${i}`)
+      maisBaixo = Math.min(maisBaixo, eixo.at(-2))
+      const alheio = Math.min(...visaoDe(braco, m, `mao_${l}`, centro, [x, y, z]).map((p) => ateCabo(p, [topo, base, comprimento])))
+      assert.ok(alheio > 0.01, `a baqueta ${l} encosta no outro braço no quadro ${i} (${alheio.toFixed(3)})`)
+      emVolta.sort((a, b) => a - b)
+      const buraco = Math.max(0, ...emVolta.map((a, k) => (emVolta[(k + 1) % emVolta.length] - a + 2 * Math.PI) % (2 * Math.PI)))
+      assert.ok(emVolta.length > 1 && buraco < (2 * Math.PI) / 3, `a mão ${l} não dá a volta na baqueta no quadro ${i}`)
+    }
+    // A pele do tambor do meio está a 0,97 m, inclinada para ele.
+    assert.ok(maisBaixo > 0.92 && maisBaixo < 1, `a ponta da baqueta ${l} desce até ${maisBaixo.toFixed(2)} m`)
+  }
+})
+
+test('a barra da calça deixa o calçado à vista, parado e na passada', () => {
+  for (const nome of NOMES) {
+    const [calca, sapato] = ['calca', 'calcados'].map((x) => pecas[nome].find((p) => p.nome === x))
+    assert.ok(limites([calca], 1)[0] > 0.06, `${nome}: a barra cobre o calçado`)
+    // De costas, como a câmera das fases: a parte do calçado que nenhum pano tapa.
+    const n = sapato.v.length / 3
+    let [visto, total] = [0, 0]
+    for (let i = 0; i < quadros(clipes.correr); i += 2) {
+      const m = animacoes.mundo(clipes.correr, i / FPS)
+      const [pe, pano] = [posar(sapato, m), posar(calca, m)]
+      for (const lado of [0, 1]) {
+        const meu = Array.from({ length: n / 2 }, (_, k) => k + (lado * n) / 2)
+        const alto = Math.min(...meu.map((k) => pe[k * 3 + 1]))
+        for (const k of meu.filter((q) => pe[q * 3 + 1] < alto + 0.09)) {
+          total++
+          if (!tapado(pe[k * 3], pe[k * 3 + 1], pe[k * 3 + 2], pano, calca.indices)) visto++
+        }
+      }
+    }
+    assert.ok(visto / total > 0.75, `${nome}: só ${Math.round((visto / total) * 100)}% do calçado aparece correndo, visto de trás`)
+  }
+})
+
+/** Se alguma face fica entre o ponto e quem olha de trás (de -Z). */
+function tapado(x, y, z, v, faces) {
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [faces[f] * 3, faces[f + 1] * 3, faces[f + 2] * 3]
+    const area = (v[b] - v[a]) * (v[c + 1] - v[a + 1]) - (v[c] - v[a]) * (v[b + 1] - v[a + 1])
+    if (Math.abs(area) < 1e-12) continue
+    const u = ((x - v[a]) * (v[c + 1] - v[a + 1]) - (v[c] - v[a]) * (y - v[a + 1])) / area
+    const w = ((v[b] - v[a]) * (y - v[a + 1]) - (x - v[a]) * (v[b + 1] - v[a + 1])) / area
+    if (u < 0 || w < 0 || u + w > 1) continue
+    if (v[a + 2] + u * (v[b + 2] - v[a + 2]) + w * (v[c + 2] - v[a + 2]) < z) return true
+  }
+  return false
+}
+
+test('a boca aberta mostra dentes e língua, não um buraco preto', () => {
+  for (const nome of NOMES) {
+    const olhos = pecas[nome].find((p) => p.nome === 'olhos')
+    const dono = donos(olhos)
+    assert.ok(dono.filter((o) => o === 'queixo').length > 30, `${nome}: dentes de baixo e língua não descem com o queixo`)
+    const globo = [...dono.keys()].filter((i) => Math.abs(olhos.v[i * 3]) > 0.028 && Math.abs(olhos.v[i * 3]) < 0.036).map((i) => olhos.v[i * 3 + 1])
+    const linha = (Math.max(...globo) + Math.min(...globo)) / 2 - 0.0737
+    const deCima = [...dono.keys()].filter((i) => dono[i] === 'cabeca' && Math.abs(olhos.v[i * 3]) < 0.004
+      && olhos.v[i * 3 + 1] > linha - 0.008 && olhos.v[i * 3 + 1] < linha)
+    assert.ok(deCima.length, `${nome}: os dentes de cima ficam escondidos atrás do lábio`)
+  }
+})

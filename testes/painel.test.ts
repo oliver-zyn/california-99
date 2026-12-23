@@ -16,9 +16,15 @@ import {
   Sismografo,
   Velocimetro,
 } from '../src/motor/painel/instrumentos';
-import { escrever, larguraDoTexto } from '../src/motor/painel/fonte';
-import { CUBO, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
+import { escrever, larguraDoTexto, larguraInclinada } from '../src/motor/painel/fonte';
+import { CUBO, medirLinhas, PainelJogo, vagaDoAviso, vagaDoBonus } from '../src/motor/painel/painel';
 import { Placar } from '../src/motor/placar';
+
+// O desenho segue o mesmo; dá para saber o que foi escrito, onde e com que letra.
+vi.mock('../src/motor/painel/fonte', async original => {
+  const fonte = await original<typeof import('../src/motor/painel/fonte')>();
+  return { ...fonte, escrever: vi.fn(fonte.escrever) };
+});
 
 /** Pincel de mentira: conta os riscos, sabe quanto está esticado e recusa número que não existe. */
 function criarPincel() {
@@ -427,5 +433,77 @@ describe('letreiros do painel', () => {
       expect(de).toBeGreaterThanOrEqual(0);
       expect(ate).toBeLessThanOrEqual(largura);
     }
+  });
+});
+
+describe('texto do painel', () => {
+  it('o prejuízo cabe na largura do cubo e não muda de tamanho ao passar de 10 bilhões', () => {
+    const linhas = (prejuizo: string) => [['HLWOOD', 'EPICNTR'], [prejuizo, 'DAMAGE'], ['110.0', 'THRUST']] as const;
+    const m = medirLinhas(linhas('$10.02BIL'));
+    expect(m.valor - larguraInclinada('$10.02BIL', 26 * m.escala)).toBeGreaterThanOrEqual(CUBO.x);
+    expect(m.rotulo + larguraInclinada('EPICNTR', 26 * m.escala)).toBeLessThanOrEqual(CUBO.x + CUBO.lado + 1);
+    expect(m.escala).toBeGreaterThan(0.65);
+    for (const outro of ['$0.54BIL', '$9.99BIL', '$11.11BIL']) expect(medirLinhas(linhas(outro))).toEqual(m);
+  });
+
+  it('as linhas do terremoto ficam entre o cubo e o título, com rótulos e título cheios', () => {
+    const painel = new PainelJogo({ width: 1440, height: 1080, getContext: () => criarPincel().g } as unknown as HTMLCanvasElement, new Placar());
+    painel.visivel = true;
+    const linhas = [['HLWOOD', 'EPICNTR'], ['$10.02BIL', 'DAMAGE'], ['110.0', 'THRUST'], ['01:17', 'DURATN']] as const;
+    painel.linhas(linhas);
+    painel.instrumento(new Sismografo());
+    vi.mocked(escrever).mockClear();
+    painel.desenhar(1);
+    const escrito = (texto: string) => {
+      const [, , , y, estilo] = vi.mocked(escrever).mock.calls.find(c => c[1] === texto)!;
+      return { y, ...estilo };
+    };
+    const titulo = escrito('RICHTER');
+    expect(titulo).toMatchObject({ cor: '#ffffff' });
+    expect(titulo.tipo ?? 'cheia').toBe('cheia');
+    for (const [valor, rotulo] of linhas) {
+      const [v, r] = [escrito(valor), escrito(rotulo)];
+      expect(r.tipo ?? 'cheia', rotulo).toBe('cheia');
+      expect(r.y, rotulo).toBe(v.y);
+      expect(r.y, rotulo).toBeGreaterThan(CUBO.y + CUBO.lado);
+      expect(r.y + r.altura, rotulo).toBeLessThan(titulo.y);
+    }
+  });
+
+  it('número comum fica do tamanho do clipe', () => {
+    for (const valor of ['240.1', '16980', '00:59', '-12°', '75.00', '659.7', '01:35']) {
+      expect(medirLinhas([[valor, 'ALTITUDE']]).escala, valor).toBe(1);
+    }
+  });
+
+  it('cada número do velocímetro fica centrado no seu traço e longe do vizinho', () => {
+    const { g } = criarPincel();
+    const letreiros: { x: number; y: number; algarismos: { de: number; ate: number }[] }[] = [];
+    let aqui = { x: 0, y: 0 };
+    let escala = 1;
+    let algarismos: { de: number; ate: number }[] = [];
+    Object.assign(g, {
+      translate: (x: number, y: number) => (aqui = { x, y }),
+      scale: (x: number) => (escala = x),
+      // Cada algarismo é uma imagem com margem de meia altura de cada lado: a altura dela é duas vezes a da letra.
+      drawImage: (_: unknown, x: number, _y: number, largura: number, altura: number) =>
+        algarismos.push({ de: x + altura / 4, ate: x + largura - altura / 4 }),
+      restore: () => {
+        if (algarismos.length) letreiros.push({ ...aqui, algarismos });
+        algarismos = [];
+      },
+    });
+    new Velocimetro().desenhar(g);
+    const numeros = letreiros.slice(0, 8).map(({ x, y, algarismos: a }) => ({ x, y, de: a[0]!.de, ate: a.at(-1)!.ate, quantos: a.length }));
+    // Os três algarismos aparecem, inclusive o 1.
+    expect(numeros.map(n => n.quantos)).toEqual([2, 2, 2, 2, 3, 3, 3, 3]);
+    numeros.forEach((n, i) => {
+      // O traço passa pelo zero de cada letreiro.
+      expect(Math.abs(n.de + n.ate) / 2, `centro do ${i * 20 + 20}`).toBeLessThan(1);
+      const antes = numeros[i - 1];
+      if (!antes) return;
+      const vao = Math.hypot(n.x - antes.x, n.y - antes.y);
+      expect(vao - ((n.ate - n.de + antes.ate - antes.de) / 2) * escala, `folga antes do ${i * 20 + 20}`).toBeGreaterThan(5);
+    });
   });
 });

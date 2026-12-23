@@ -1,3 +1,4 @@
+import './sombra';
 import { AmbientLight, type ColorRepresentation, DirectionalLight, Vector3 } from 'three';
 
 /**
@@ -38,8 +39,8 @@ export class Sol extends DirectionalLight {
     c.near = 1;
     c.far = sombra * 5;
     this.shadow.bias = -0.0004;
-    this.shadow.normalBias = (sombra / resolucao) * 1.6;
-    this.shadow.radius = 1.4;
+    // Cobre a meia largura da passagem lisa: com menos, o pano e a pele fazem degraus de sombra em si mesmos.
+    this.shadow.normalBias = (sombra / resolucao) * 2.5;
     this.#direita.set(0, 1, 0).cross(this.direcao).normalize();
     this.#cima.copy(this.direcao).cross(this.#direita).normalize();
   }
