@@ -119,15 +119,17 @@ describe('gente na calçada', () => {
   });
 });
 
-/** Quem está acordado na rua a cada passo. */
-function espiarGente(): { ativas(): readonly Pessoa[]; soltar(): void } {
+/** Quem está acordado na rua a cada passo, e o corredor no meio deles. */
+function espiarGente(): { ativas(): readonly Pessoa[]; jogador(): Corredor; soltar(): void } {
   let ativas: readonly Pessoa[] = [];
+  let jogador!: Corredor;
   const { passo } = Multidao.prototype;
   const espia = vi.spyOn(Multidao.prototype, 'passo').mockImplementation(function (this: Multidao, ...a) {
     ({ ativas } = this);
+    [, , jogador] = a;
     return passo.apply(this, a);
   });
-  return { ativas: () => ativas, soltar: () => espia.mockRestore() };
+  return { ativas: () => ativas, jogador: () => jogador, soltar: () => espia.mockRestore() };
 }
 
 describe('cinemáticas', () => {
@@ -165,6 +167,48 @@ describe('cinemáticas', () => {
   it('o salto é filmado na maioria das partidas', async () => {
     const corridas = await Promise.all([1, 2, 3, 4, 5, 6].map(s => assistir(s, ({ cinema }) => cinema.ativa)));
     expect(corridas.filter(c => trechos(c.vistos).length === 2).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(['assistido', 'pulado'])('depois do salto %s, por cerca de um segundo nada agarra nem derruba', async como => {
+    const { jogador, soltar } = espiarGente();
+    const folgas: number[] = [];
+    let era = false;
+    await correr('calcada', 1, (_, { fase, cinema, personagem }) => {
+      const noSalto = personagem.raiz.position.z < MARCOS.agentes + 20;
+      if (era && !cinema.ativa && noSalto) folgas.push(jogador().protegido);
+      era = cinema.ativa;
+      return cinema.ativa && noSalto && como === 'pulado' && cinema.tempo > 0.5 ? { pular: true } : fase.piloto();
+    });
+    soltar();
+    expect(folgas).toHaveLength(1);
+    expect(folgas[0]).toBeGreaterThan(0.9);
+    expect(folgas[0]).toBeLessThan(1.5);
+  });
+
+  it('pular a abertura já deixa a câmera atrás dele, e quem volta de um atropelamento volta olhando para a frente', async () => {
+    const direcao = new Vector3();
+    const pulada = await montarFase('calcada', 1, () => ({ acao: pulada.estado.passos > 40 }));
+    while (pulada.cinema.ativa) pulada.laco.quadro(1 / 60);
+    pulada.laco.quadro(1 / 60);
+    pulada.camera.three.getWorldDirection(direcao);
+    expect(Math.abs(Math.atan2(direcao.x, direcao.z)) * (180 / Math.PI)).toBeLessThan(10);
+    expect(pulada.camera.three.position.z).toBeLessThan(pulada.personagem.raiz.position.z - 1);
+    pulada.encerrar();
+
+    // Parado no meio do cruzamento, olhando para o lado.
+    const meio = CRUZAMENTOS[0]!;
+    const partida = await montarFase('calcada', 1, f => (partida.personagem.raiz.position.z < meio - 3 ? f.piloto() : {}));
+    const { laco, olhar, personagem, encerrar } = partida;
+    let [antes, voltou] = [0, false];
+    for (let i = 0; i < 60 * 120 && !voltou; i++) {
+      olhar.mexer(20, 0);
+      laco.quadro(1 / 60);
+      voltou = personagem.raiz.position.z < antes - 1;
+      antes = personagem.raiz.position.z;
+    }
+    encerrar();
+    expect(voltou).toBe(true);
+    expect(olhar.volta).toBe(0);
   });
 
   it('pular a chegada entrega a estrela e o bônus do mesmo jeito', async () => {
