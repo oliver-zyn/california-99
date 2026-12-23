@@ -86,7 +86,7 @@ function transito(s: number): Group {
 
 /** A queda pela fenda até o centro da Terra, a roda em volta do cubo e o fim do jogo. */
 export default function centro(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, semente, sorteio } = ctx;
   const descida = sortearDescida(semente);
   const corte = new CorteDaTerra();
   const creditos = new Creditos();
@@ -621,6 +621,7 @@ export default function centro(ctx: Contexto): Fase {
       antes.tempo = agora.tempo;
       antes.desce = desce;
       tempo += dt;
+      controles.modo(momento === 'queda' ? 'queda' : null);
       desdeOComeco += dt;
       if (momento === 'rua') passoDaRua(dt);
       else if (momento === 'queda') passoDaQueda(dt);

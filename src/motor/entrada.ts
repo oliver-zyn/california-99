@@ -1,4 +1,5 @@
 import { limitar } from './contas';
+import type { Aparelho } from './controles';
 
 export type Acao = 'pular' | 'acao' | 'especial' | 'pausar';
 
@@ -70,6 +71,10 @@ const vazias = (): Record<Acao, boolean> => ({ pular: false, acao: false, especi
 /** Junta teclado, controle e, nos testes, um piloto automático. `amostrar` roda uma vez por passo. */
 export class EntradaJogo implements Entrada {
   readonly mover = { x: 0, y: 0 };
+  /** Analógico direito, já com zona morta: 1 é direita e baixo. */
+  readonly olhar = { x: 0, y: 0 };
+  /** O último que o jogador usou. */
+  aparelho: Aparelho = 'teclado';
   /** Se definido, manda no lugar do jogador. */
   piloto: (() => Partial<Comandos>) | null = null;
 
@@ -89,6 +94,7 @@ export class EntradaJogo implements Entrada {
       if (foco?.closest?.('input:not([type=range]), select, textarea')) return;
       e.preventDefault();
       if (e.repeat) return;
+      this.aparelho = 'teclado';
       this.#teclas.add(e.code);
       this.#toques.add(e.code);
     });
@@ -125,6 +131,7 @@ export class EntradaJogo implements Entrada {
     }
     this.#toques.clear();
 
+    this.olhar.x = this.olhar.y = 0;
     this.#controle = typeof navigator === 'undefined' ? null : acharControle();
     if (this.#controle) {
       const { axes, buttons } = this.#controle;
@@ -132,6 +139,8 @@ export class EntradaJogo implements Entrada {
       x += ax + (buttons[15]?.pressed ? 1 : 0) - (buttons[14]?.pressed ? 1 : 0);
       y += -ay + (buttons[12]?.pressed ? 1 : 0) - (buttons[13]?.pressed ? 1 : 0);
       for (const [indice, acao] of BOTOES) if (buttons[indice]?.pressed) this.#agora[acao] = true;
+      [this.olhar.x, this.olhar.y] = semZonaMorta(axes[2] ?? 0, axes[3] ?? 0);
+      if (ax || ay || this.olhar.x || this.olhar.y || buttons.some(b => b.pressed)) this.aparelho = 'controle';
     }
 
     if (this.piloto) {

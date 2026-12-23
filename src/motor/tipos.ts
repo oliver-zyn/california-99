@@ -1,7 +1,10 @@
 import type { Scene } from 'three';
 import type { CameraJogo } from './camera';
+import type { Cinematica } from './cinema';
+import type { Controles, ModosDaFase } from './controles';
 import type { Comandos, Entrada } from './entrada';
 import type { Fisica } from './fisica';
+import type { Olhar } from './olhar';
 import type { Painel } from './painel/painel';
 import type { Personagem } from './personagem';
 import type { Placar } from './placar';
@@ -39,6 +42,8 @@ export interface FichaFase {
   ordem: number;
   /** Personagem da fase no clipe: joga quando a escolha é o elenco e quando a fase abre pelo endereço. */
   personagem: IdPersonagem;
+  /** O que cada comando faz em cada modo da fase, para a indicação na tela e para a pausa. */
+  controles: Controles;
   /** Fase de exemplo ou em obras: abre só com `?fase=<id>`. */
   oculta?: boolean;
 }
@@ -51,6 +56,12 @@ export interface Contexto {
   /** Mundo do Rapier só desta fase. O motor dá o passo dele logo antes do `passo` da fase. */
   readonly fisica: Fisica;
   readonly entrada: Entrada;
+  /** Giro da câmera pelo jogador. Só funciona na fase que lhe der `limites`. */
+  readonly olhar: Olhar;
+  /** Cenas com faixas pretas, em que o jogador assiste. */
+  readonly cinema: Cinematica;
+  /** Diga em que modo o jogador está: os controles dele aparecem por alguns segundos. */
+  readonly controles: ModosDaFase;
   readonly painel: Painel;
   readonly som: Som;
   /** Personagem escolhido, já fora da cena: ponha `personagem.raiz` onde quiser. */

@@ -6,6 +6,10 @@ export interface Ajustes {
   quatroPorTres: boolean;
   /** Tremor e empurrões de câmera. */
   tremor: boolean;
+  /** Do giro da câmera, de 0 a 1. */
+  sensibilidade: number;
+  /** Mouse para cima olha para baixo. */
+  inverterY: boolean;
 }
 
 const CHAVE = 'california99.ajustes';
@@ -15,9 +19,11 @@ const padrao = (): Ajustes => ({
   efeitos: 0.8,
   quatroPorTres: false,
   tremor: typeof matchMedia === 'undefined' || !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  sensibilidade: 0.5,
+  inverterY: false,
 });
 
-const volume = (v: unknown, reserva: number) =>
+const parte = (v: unknown, reserva: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : reserva;
 
 export function lerAjustes(): Ajustes {
@@ -25,10 +31,12 @@ export function lerAjustes(): Ajustes {
   try {
     const salvo = JSON.parse(localStorage.getItem(CHAVE) ?? '{}') as Partial<Ajustes>;
     return {
-      musica: volume(salvo.musica, base.musica),
-      efeitos: volume(salvo.efeitos, base.efeitos),
+      musica: parte(salvo.musica, base.musica),
+      efeitos: parte(salvo.efeitos, base.efeitos),
       quatroPorTres: typeof salvo.quatroPorTres === 'boolean' ? salvo.quatroPorTres : base.quatroPorTres,
       tremor: typeof salvo.tremor === 'boolean' ? salvo.tremor : base.tremor,
+      sensibilidade: parte(salvo.sensibilidade, base.sensibilidade),
+      inverterY: typeof salvo.inverterY === 'boolean' ? salvo.inverterY : base.inverterY,
     };
   } catch {
     return base;

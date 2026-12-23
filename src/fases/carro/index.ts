@@ -36,7 +36,7 @@ const VOLTAS = { antes: '06:22', melhor: '05:07' };
 
 /** Conversível da ponte ao letreiro: pedágio, viaduto, ladeiras, rio, rosquinha e colina. */
 export default function fase(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const pista = new Percurso();
   const carro = new Carro(pista);
   const transito = new Transito(pista, semente);
@@ -584,6 +584,7 @@ export default function fase(ctx: Contexto): Fase {
 
     passo(dt) {
       tempo += dt;
+      controles.modo(momento === 'corrida' ? 'ao volante' : null);
       if (momento !== 'trombada') volta += dt;
       if (momento === 'abertura') {
         const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));

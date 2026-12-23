@@ -15,7 +15,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('ajustes', () => {
   it('voltam iguais na próxima visita, sempre na mesma chave', () => {
-    const meus = { musica: 0.25, efeitos: 0, quatroPorTres: true, tremor: false };
+    const meus = { musica: 0.25, efeitos: 0, quatroPorTres: true, tremor: false, sensibilidade: 0.8, inverterY: true };
     gravarAjustes(meus);
     expect([...guardado.keys()]).toEqual([CHAVE]);
     expect(lerAjustes()).toEqual(meus);

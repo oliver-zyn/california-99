@@ -11,7 +11,7 @@ import { SOM_MUDO } from '../src/motor/som';
 import { Sorteio } from '../src/motor/sorteio';
 import type { Comandos } from '../src/motor/entrada';
 import type { Contexto, Fase } from '../src/motor/tipos';
-import { EntradaDoRobo } from './robo';
+import { EntradaDoRobo, montarPecas } from './robo';
 
 /** Em quantos arquivos `taxa-N.test.ts` as fases se dividem. */
 export const PARTES_DA_TAXA = 4;
@@ -24,11 +24,13 @@ export async function montarFase(id: string, semente: number, comandos: (fase: F
   const fisica = new Fisica();
   const entrada = new EntradaDoRobo();
   const placar = new Placar();
+  const pecas = montarPecas(id, entrada, placar);
+  const { olhar, cinema, controles } = pecas;
   const camera = new CameraJogo();
   const personagem = new Personagem('buck');
   const estado = { fim: '', passos: 0 };
   const contexto: Contexto = {
-    cena: new Scene(), camera, fisica, entrada, personagem, placar, semente,
+    cena: new Scene(), camera, fisica, ...pecas, personagem, placar, semente,
     painel: PAINEL_NULO, som: SOM_MUDO, sorteio: new Sorteio(semente), quieto: false,
     congelar: s => laco.congelar(s),
     concluir: () => (estado.fim ||= 'concluir'),
@@ -41,10 +43,15 @@ export async function montarFase(id: string, semente: number, comandos: (fase: F
       estado.passos++;
       entrada.ler(comandos(fase));
       fisica.passo();
+      cinema.passo(dt);
       fase.passo(dt);
+      if (!cinema.ativa) controles.passo(dt);
       if (placar.passo(dt)) estado.fim ||= 'falhar';
     },
-    (alfa, dt) => fase.desenhar(alfa, dt),
+    (alfa, dt) => {
+      olhar.atualizar(dt);
+      fase.desenhar(alfa, dt);
+    },
   );
   await fase.carregar(() => undefined);
   fase.iniciar();
@@ -52,7 +59,7 @@ export async function montarFase(id: string, semente: number, comandos: (fase: F
     fase.encerrar();
     fisica.liberar();
   };
-  return { laco, camera, personagem, placar, estado, encerrar };
+  return { laco, olhar, cinema, controles, camera, personagem, placar, estado, encerrar };
 }
 
 /** Joga a fase com o piloto, como num monitor de `hz` quadros por segundo. */

@@ -14,6 +14,8 @@ export class Placar {
   /** De 0 a 1. */
   vida = 1;
   estrelas = 0;
+  /** Cinemática: nada tira vida e o relógio espera. */
+  parado = false;
 
   zerar(): void {
     this.pontos = 0;
@@ -46,11 +48,13 @@ export class Placar {
   }
 
   devolverTempo(segundos: number): void {
+    if (this.parado && segundos < 0) return;
     this.tempo = Math.min(this.tempo + segundos, 599);
   }
 
   /** Tira vida (0 a 1) e diz se ainda sobrou alguma. */
   ferir(quanto: number): boolean {
+    if (this.parado) return this.vida > 0;
     this.vida = Math.max(0, this.vida - quanto);
     if (this.vida < 0.005) this.vida = 0;
     return this.vida > 0;
@@ -62,6 +66,7 @@ export class Placar {
 
   /** Conta o tempo e diz se ele acabou. */
   passo(dt: number): boolean {
+    if (this.parado) return false;
     this.tempo = Math.max(0, this.tempo - dt);
     return this.tempo === 0;
   }

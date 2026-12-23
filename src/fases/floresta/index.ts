@@ -22,6 +22,8 @@ import { direitaDe, giroNoTrilho } from './trilho';
 import { Urso } from './urso';
 
 type Momento = 'abertura' | 'mata' | 'embarque' | 'mina' | 'capotou' | 'voo' | 'cerco' | 'escalada' | 'topo';
+/** Os da ficha. Nos outros momentos o jogador só assiste. */
+const MODOS: Partial<Record<Momento, string>> = { mata: 'a pé', mina: 'carrinho', cerco: 'cerco', escalada: 'escalada' };
 
 const LONGITUDE = -118.77;
 const LATITUDE = 36.57;
@@ -48,7 +50,7 @@ const ESQUERDA = new Vector3(1, 0, 0);
 
 /** Sequoias, urso, caçador, carrinho na mina, cabana, lenhadores e a subida até a copa. */
 export default function floresta(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
   const mapa = new Mapa(semente);
   const { trilho } = mapa;
   const andar = new Andarilho(mapa, personagem);
@@ -869,6 +871,7 @@ export default function floresta(ctx: Contexto): Fase {
     passo(dt) {
       guardar();
       tempo += dt;
+      controles.modo(MODOS[momento] ?? null);
       pisca = Math.max(0, pisca - dt);
       chute = Math.max(0, chute - dt);
       switch (momento) {

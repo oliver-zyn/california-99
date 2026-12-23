@@ -47,7 +47,7 @@ const RICHTER = [3.3, 5.1, 6.4, 7.6];
 
 /** Corrida pela avenida enquanto a cidade desaba. Cada rua é de um dos quatro. */
 export default function terremoto(ctx: Contexto): Fase {
-  const { cena, camera, entrada, painel, placar, som, semente, sorteio } = ctx;
+  const { cena, camera, entrada, controles, painel, placar, som, semente, sorteio } = ctx;
   const percurso = sortearPercurso(semente);
   const abalos = new Abalos(percurso.perigos);
   const quem = new Corredor();
@@ -598,6 +598,7 @@ export default function terremoto(ctx: Contexto): Fase {
       Object.assign(antes, agora);
       Object.assign(saindo.antes, { s: saindo.s, u: saindo.u, y: saindo.y });
       tempo += dt;
+      controles.modo(momento === 'corrida' && quem.solto ? 'a pé' : null);
       desdeOComeco += dt;
       if (saindo.id) {
         // Passou a vez: segue mais devagar para a calçada e some da tela.
