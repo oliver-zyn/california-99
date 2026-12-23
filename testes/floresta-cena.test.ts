@@ -151,6 +151,22 @@ describe('floresta: câmera e corpo na mina', () => {
     expect(voo).toBeGreaterThan(60);
   });
 
+  it.each([1, 2, 3])('ao subir no carrinho e ao sair voando a câmera desliza, sem soluço, na semente %i', async semente => {
+    const visto = espiar();
+    const trocas = new Set<string>();
+    // Sem o tremor do solavanco, que é de propósito.
+    let antes = { momento: '', camera: NaN };
+    await correr('floresta', semente, aCadaPasso(({ camera, personagem }) => {
+      const agora = { momento: visto.momento, camera: camera.posicao.y - personagem.raiz.position.y };
+      if (agora.momento !== antes.momento && (agora.momento === 'embarque' || agora.momento === 'voo')) {
+        trocas.add(agora.momento);
+        expect(Math.abs(agora.camera - antes.camera), agora.momento).toBeLessThan(0.07);
+      }
+      antes = agora;
+    }));
+    expect([...trocas].sort()).toEqual(['embarque', 'voo']);
+  });
+
   it('no topo a palma encosta na casca, sem entrar no tronco', async () => {
     const visto = espiar();
     let olhados = 0;
