@@ -26,15 +26,25 @@ def pontos(u, v, quantos, semente, menor, maior, proporcao=1.0):
 
 
 def nebulosa():
-    """Pano pintado de 36 m por 9 m: quase preto, com poeira ferrugem e muita estrela miúda."""
+    """Pano pintado de 36 m por 9 m: quase preto, muita estrela miúda e poucas colunas de gás vermelho e roxo."""
     u, v = malha_uv(2048, 512)
     # O pano é quatro vezes mais largo que alto: o ruído acompanha, para a nuvem não sair esticada.
     p = lambda e, s: ruido(np.stack([np.cos(u * 2 * np.pi) * e, np.sin(u * 2 * np.pi) * e, v * e * 1.57], -1), 1, s)  # noqa: E731
     fbm = p(3, 1) * .5 + p(8, 2) * .28 + p(19, 3) * .15 + p(44, 4) * .07
-    poeira = rampa(fbm, .36, .72) ** 1.2
-    img = np.ones((*u.shape, 3)) * cor("#040307") + poeira[..., None] * cor("#4a240e")
-    img += (rampa(p(5, 7), .52, .78) * poeira)[..., None] * cor("#33380e") * .7
+    poeira = rampa(fbm, .42, .78) ** 1.5
+    img = np.ones((*u.shape, 3)) * cor("#030307") + poeira[..., None] * cor("#1f0d0a")
     img += (rampa(p(4, 9), .56, .8) * rampa(v, .1, .5))[..., None] * cor("#120d26") * .7
+    fios = p(26, 11) * .6 + p(58, 12) * .4
+    # Lugar, meia largura, altura do meio e tinta de cada coluna.
+    for k, (onde, larga, meio, tinta, miolo) in enumerate(((.07, .030, .56, "#a3121c", "#ff9a86"), (.21, .024, .66, "#4a1c98", "#b9a4ff"), (.37, .034, .50, "#b0141a", "#ff8a70"),
+                                                           (.55, .020, .62, "#7a1450", "#ff9ac8"), (.70, .032, .58, "#a80f1c", "#ff9a86"), (.86, .026, .55, "#3c1c94", "#b0a8ff"))):
+        torto = (p(5, 20 + k) - .5) * .10 + (p(17, 30 + k) - .5) * .035
+        x = np.abs((u - onde + torto + .5) % 1 - .5) / larga
+        y = np.abs(v - meio) / .46
+        d = np.hypot(x, y) + (fios - .5) * 1.1
+        corpo = rampa(d, 1.15, .1) ** 1.8
+        img += corpo[..., None] * cor(tinta) * (.35 + .9 * rampa(fios, .35, .65))[..., None]
+        img += (rampa(d, .5, -.2) ** 2)[..., None] * cor(miolo) * .55
     miudas = pontos(u, v, 6500, 1, .7, 1.25) * (.25 + .75 * poeira) + pontos(u, v, 700, 2, 1.2, 2.1)
     quente = misturar(np.ones((*u.shape, 3)) * cor("#dfe0ff"), cor("#ffab5a"), rampa(p(60, 5), .35, .6))
     return np.clip(img + miudas[..., None] * quente, 0, 1)

@@ -182,10 +182,10 @@ function luzNaParede(frente: Quadra['frente'], rumo: number): number {
   return misturar(0.62, 1.62, degrau(-0.3, 0.5, lado * (x * SOL.x + z * SOL.z)));
 }
 
-/** Torre estreita, quase branca, que marca o fim de uma rua comprida. */
+/** Torre estreita azul-acinzentada que marca o fim de uma rua comprida: mais clara que as vizinhas, sem brilhar. */
 function marco(o: Obra, q: Quadra, s: Sorteio, rumo: number): void {
   // Brilha igual dos dois lados do sol: onde a parede fica na sombra, a tinta compensa.
-  const tom = new Color(1.5, 1.52, 1.55).multiplyScalar(1.62 / luzNaParede(q.frente, rumo));
+  const tom = new Color(0.4, 0.45, 0.6).multiplyScalar(1.62 / luzNaParede(q.frente, rumo));
   const [d, u] = [(q.d0 + q.d1) / 2, (q.u0 + q.u1) / 2];
   const alto = s.entre(84, 104);
   const mexe = [s.entre(0, TAU), 0] as const;

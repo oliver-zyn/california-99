@@ -251,8 +251,8 @@ export default function estudio(ctx: Contexto): Fase {
   }
 
   /** No fim, ele se inclina para olhar o quadro de perto. */
-  function espiar(): void {
-    const k = degrau(1.3, 2.4, tempo);
+  function espiar(t: number): void {
+    const k = degrau(1.3, 2.4, t);
     if (k <= 0) return;
     for (const [osso, graus] of [['coluna', 20], ['peito', 14], ['pescoco', 8], ['cabeca', -14]] as const) {
       guardarOsso(personagem.osso(osso));
@@ -513,7 +513,7 @@ export default function estudio(ctx: Contexto): Fase {
       raiz.visible = !(momento === 'corrida' && jogador.protegido > 1.4 && Math.floor(jogador.protegido * 12) % 3 === 2);
       desfazer();
       personagem.atualizar(dt);
-      if (momento === 'final') espiar();
+      if (momento === 'final') espiar(noDesenho(tempo, alfa));
       equipe.desenhar(alfa, dt);
       cenario.desenhar(mecanismos, alfa, relogio);
       poeira.atualizar(dt);

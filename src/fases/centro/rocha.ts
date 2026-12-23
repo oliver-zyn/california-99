@@ -17,7 +17,7 @@ import {
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU } from '../../motor/contas';
 import { fractal, ruido, Sorteio } from '../../motor/sorteio';
-import { RAIO, RAIO_DA_BOCA } from './roteiro';
+import { BOCA, LAVA, RAIO, RAIO_DA_BOCA } from './roteiro';
 
 export interface Pedraria {
   pedra: Texture;
@@ -40,6 +40,8 @@ export const clima = {
   dia: { value: 0 },
   /** Clarão da lava subindo pela parede. */
   clarao: { value: 0 },
+  /** De 0 a 1: a gruta vista do poço, por dentro da boca, fica no preto. */
+  breu: { value: 0 },
   /** Posição no mundo e alcance de cada luz solta. */
   focos: { value: Array.from({ length: FOCOS }, () => new Vector4(0, -1e4, 0, 1)) },
   coresDosFocos: { value: Array.from({ length: FOCOS }, () => new Color(0, 0, 0)) },
@@ -47,7 +49,7 @@ export const clima = {
 
 /** O módulo sobrevive à fase: a próxima partida começa do zero. */
 export function apagarClima(): void {
-  clima.calor.value = clima.dia.value = clima.clarao.value = 0;
+  clima.calor.value = clima.dia.value = clima.clarao.value = clima.breu.value = 0;
   clima.boca.value = -1e4;
   for (const c of clima.coresDosFocos.value) c.setRGB(0, 0, 0);
 }
@@ -57,6 +59,8 @@ export interface OpcoesDaRocha extends MeshPhongMaterialParameters {
   porMetro?: number;
   /** Parede do poço: alarga e acaba na boca. */
   poco?: boolean;
+  /** Parede da gruta: some no breu e só a linha que encosta na lava pega o laranja. */
+  gruta?: boolean;
   /** Contorno aceso, para o que vem de encontro ser visto a tempo. */
   contorno?: number;
 }
@@ -65,10 +69,10 @@ export interface OpcoesDaRocha extends MeshPhongMaterialParameters {
  * Rocha com a textura projetada pelos três lados. Fica no preto e só acende onde bate uma mancha de
  * luz do dia, um foco solto ou o clarão da lava.
  */
-export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, { porMetro = 0.125, poco = false, contorno = 0, ...resto }: OpcoesDaRocha = {}): MeshPhongMaterial {
+export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, { porMetro = 0.125, poco = false, gruta = false, contorno = 0, ...resto }: OpcoesDaRocha = {}): MeshPhongMaterial {
   const m = new MeshPhongMaterial({ shininess: 14, specular: '#2a1c12', ...resto });
   m.userData['texturas'] = [pedra, relevo, camadas, relevoDasCamadas];
-  m.customProgramCacheKey = () => `rochoso ${porMetro} ${poco} ${contorno}`;
+  m.customProgramCacheKey = () => `rochoso ${porMetro} ${poco} ${gruta} ${contorno}`;
   m.onBeforeCompile = p => {
     Object.assign(p.uniforms, { pedra: { value: pedra }, relevoDaPedra: { value: relevo }, camadas: { value: camadas }, relevoDasCamadas: { value: relevoDasCamadas } }, clima);
     p.vertexShader = p.vertexShader
@@ -93,7 +97,7 @@ export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, 
         '#include <common>',
         `#include <common>
         uniform sampler2D pedra, relevoDaPedra, camadas, relevoDasCamadas;
-        uniform float calor, boca, dia, clarao;
+        uniform float calor, boca, dia, clarao, breu;
         uniform vec4 focos[${FOCOS}];
         uniform vec3 coresDosFocos[${FOCOS}];
         varying vec3 vPedra;
@@ -169,6 +173,15 @@ export function rochoso({ pedra, relevo, camadas, relevoDasCamadas }: Pedraria, 
         outgoingLight += corDaBeira * beira * ${contorno.toFixed(2)} * (0.45 + 0.9 * diffuseColor.g);` : ''}
         #include <opaque_fragment>`,
       );
+    // Depois da névoa, que pintaria a parede de marrom.
+    if (gruta) {
+      p.fragmentShader = p.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+        float daLinha = max(0.0, vMundo.y - boca + ${(BOCA - LAVA - 1.2).toFixed(2)});
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.7, 0.26, 0.02) * exp(-daLinha * 0.9) + vec3(0.012, 0.006, 0.006), breu);`,
+      );
+    }
   };
   return m;
 }

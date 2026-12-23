@@ -103,7 +103,7 @@ function halo(): Mesh<PlaneGeometry, ShaderMaterial> {
         varying vec2 vP;
         void main() {
           float r = length(vP);
-          gl_FragColor = vec4(vec3(0.62, 0.13, 0.015) * pow(max(0.0, 1.0 - r), 1.8) * smoothstep(0.1, 0.4, r) * forca, 1.0);
+          gl_FragColor = vec4(vec3(0.15, 0.036, 0.004) * pow(max(0.0, 1.0 - r), 1.8) * smoothstep(0.1, 0.4, r) * forca, 1.0);
         }`,
     }),
   );
