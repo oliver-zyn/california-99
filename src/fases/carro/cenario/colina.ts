@@ -307,9 +307,11 @@ function letreiro(pista: Percurso): Mesh {
     const l = largura * altura;
     p.copy(centro).addScaledVector(direita, x + l / 2);
     p.y = LETREIRO.alto + s.entre(-0.8, 0.8);
-    b.malha(geometria, '#a3abbd', mat.compose(e.copy(p).setY(p.y + altura / 2), q, new Vector3(altura, altura, 5)));
     // A letra nasce com o centro no zero.
-    for (const d of [-l / 2, 0, l / 2]) pes.push(p.clone().addScaledVector(direita, d));
+    b.malha(geometria, '#a3abbd', mat.compose(e.copy(p).setY(p.y + altura / 2), q, new Vector3(altura, altura, 5)));
+    geometria.computeBoundingBox();
+    const { min, max } = geometria.boundingBox!;
+    for (const d of [min.x, (min.x + max.x) / 2, max.x]) pes.push(new Vector3(d, min.y, 0).applyMatrix4(mat));
     b.noMundo(p.x, p.y, p.z, rumo);
     // Postes, travessas e escoras: aparecem embaixo das letras e pelos vãos delas.
     for (const d of [-l * 0.36, l * 0.36]) b.tubo([d, altura * 0.92, -1.6], [d, -12, -1.6], 0.34, FERRO, { lados: 5 }).tubo([d, altura * 0.72, -1.6], [d, -9, -13], 0.28, FERRO, { lados: 5 });
