@@ -36,7 +36,7 @@ Os testes no navegador usam as portas 3237 e 3238. Para rodar em duas cópias do
 | Pular, confirmar | espaço ou Enter | A |
 | Ação (na neve: segurar a prancha no ar; a pé: empurrar; no carro: voltar para a pista) | E | X ou B |
 | Especial (na neve: encolher e ganhar velocidade; a pé: disparar; no carro: turbo) | Shift | RT ou RB |
-| Girar a câmera (na calçada) | mouse, depois de um clique na tela | analógico direito |
+| Girar a câmera (nas fases a pé) | mouse, depois de um clique na tela | analógico direito |
 | Pular a cena | espaço, Enter ou E | A, X ou B |
 | Pausa | Esc ou P | Start |
 

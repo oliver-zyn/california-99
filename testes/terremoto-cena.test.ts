@@ -1,6 +1,5 @@
 import { type Bone, Box3, BufferGeometry, Frustum, Group, type Material, Matrix4, Mesh, MeshPhongMaterial, type Object3D, ShaderLib, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { planoEm } from '../src/fases/terremoto/camera';
 import { avancoDaRocha } from '../src/fases/terremoto/chao';
 import { criarPredios } from '../src/fases/terremoto/cidade';
 import { Corredor } from '../src/fases/terremoto/corredor';
@@ -11,7 +10,7 @@ import { criarFachadas } from '../src/fases/terremoto/fachadas';
 import { onda, ONDA, ondaEm } from '../src/fases/terremoto/onda';
 import { FIGURANTES, trajetoDe } from '../src/fases/terremoto/pedestres';
 import { plantaDa } from '../src/fases/terremoto/quadras';
-import { MEDIDAS, sortearPercurso } from '../src/fases/terremoto/roteiro';
+import { MEDIDAS } from '../src/fases/terremoto/roteiro';
 import { FENDA, MARGEM, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from '../src/fases/terremoto/trajeto';
 import { Placar } from '../src/motor/placar';
 import { correr, type Partida } from './robo';
@@ -19,7 +18,7 @@ import { correr, type Partida } from './robo';
 afterEach(() => void vi.restoreAllMocks());
 
 /** Joga com o robô e mostra, a cada passo, o corredor e a cena. */
-async function assistir(semente: number, ver: (quem: Corredor, partida: Partida) => void) {
+async function assistir(semente: number, ver: (quem: Corredor, partida: Partida) => void, opcoes: Parameters<typeof correr>[3] = {}) {
   let quem = new Corredor();
   const passo = Corredor.prototype.passo;
   vi.spyOn(Corredor.prototype, 'passo').mockImplementation(function (this: Corredor, ...a) {
@@ -29,7 +28,7 @@ async function assistir(semente: number, ver: (quem: Corredor, partida: Partida)
   return correr('terremoto', semente, (_, partida) => {
     ver(quem, partida);
     return partida.fase.piloto();
-  });
+  }, opcoes);
 }
 
 describe('fenda do fim', () => {
@@ -104,13 +103,13 @@ describe('fenda do fim', () => {
 });
 
 describe('troca de corredor', () => {
-  it('a rua atrás de quem entra tem carro e gente no quadro', async () => {
+  it('na abertura e no ônibus, a rua que ficou para trás tem carro e gente no quadro', async () => {
     const [frustum, matriz, v] = [new Frustum(), new Matrix4(), new Vector3()];
-    const { planos } = sortearPercurso(3);
     const vistos = new Map<number, { carros: number; gente: number }>();
-    await assistir(3, (quem, { fase, camera, cena }) => {
-      const plano = planoEm({ planos } as never, quem.s);
-      if (!plano || plano.angulo === 'lado' || ruaEm(quem.s) === 0) return;
+    await assistir(3, (quem, { cinema, fase, camera, cena }) => {
+      // A do fim filma a fenda, não a rua.
+      if (!cinema.ativa || quem.s > FENDA - 40) return;
+      const rua = ruaEm(quem.s);
       fase.desenhar(1, 1 / 60);
       const { three } = camera;
       three.updateMatrixWorld();
@@ -125,13 +124,13 @@ describe('troca de corredor', () => {
         if (o.name === 'figurante') gente++;
         else carros++;
       });
-      const antes = vistos.get(plano.de) ?? { carros: 0, gente: 0 };
-      vistos.set(plano.de, { carros: Math.max(antes.carros, carros), gente: Math.max(antes.gente, gente) });
-    });
-    expect(vistos.size).toBeGreaterThanOrEqual(3);
-    for (const [de, { carros, gente }] of vistos) {
-      expect(carros, `carros no plano de ${de.toFixed(0)}`).toBeGreaterThanOrEqual(2);
-      expect(gente, `gente no plano de ${de.toFixed(0)}`).toBeGreaterThanOrEqual(3);
+      const antes = vistos.get(rua) ?? { carros: 0, gente: 0 };
+      vistos.set(rua, { carros: Math.max(antes.carros, carros), gente: Math.max(antes.gente, gente) });
+    }, { quieto: false });
+    expect(vistos.size).toBe(2);
+    for (const [rua, { carros, gente }] of vistos) {
+      expect(carros, `carros na rua ${rua}`).toBeGreaterThanOrEqual(2);
+      expect(gente, `gente na rua ${rua}`).toBeGreaterThanOrEqual(3);
     }
   }, 60_000);
 

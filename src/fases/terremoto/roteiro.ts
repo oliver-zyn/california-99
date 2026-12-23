@@ -1,5 +1,5 @@
 import { Sorteio } from '../../motor/sorteio';
-import { FENDA, MEIO_FIO, naEsquina, PAREDE, TRECHOS } from './trajeto';
+import { FENDA, MEIO_FIO, PAREDE, TRECHOS } from './trajeto';
 
 /** Caixa sólida em (s, u), girada. `y0` acima do chão deixa passar por baixo. */
 export interface Caixa {
@@ -14,8 +14,6 @@ export interface Caixa {
   y1: number;
   /** Poste fino: só desvia, não derruba. */
   suave?: boolean;
-  /** Só raspa: segura um pouco e joga para o lado, sem tombo. */
-  raspa?: boolean | undefined;
 }
 
 export type ModeloDeCarro = 'fusca' | 'sedan' | 'esporte' | 'kombi' | 'perua' | 'cupe' | 'conversivel';
@@ -30,7 +28,6 @@ export const MEDIDAS: Record<ModeloDeCarro, { hs: number; hu: number; capo: numb
   conversivel: { hs: 2.9, hu: 1.0, capo: 0.95, teto: 0.95, cabine: [-1.2, 0.6] },
 };
 const MODELOS = Object.keys(MEDIDAS) as ModeloDeCarro[];
-const MAIS_COMPRIDO = Math.max(...Object.values(MEDIDAS).map(m => m.hs));
 
 interface Comum {
   /** Onde o perigo fica quando se assenta. */
@@ -38,8 +35,6 @@ interface Comum {
   u: number;
   /** 1 vem da direita (ou é do lado direito), -1 da esquerda. Na torre, é o lado que fica livre. */
   lado: -1 | 1;
-  /** A câmera pode não mostrá-lo a tempo: ele só desvia quem encosta, sem derrubar nem ferir. */
-  raspa?: boolean;
   /** Metros antes de `s` em que ele começa. */
   gatilho: number;
   /** Segundos até ficar parado e do tamanho final. */
@@ -66,8 +61,6 @@ export type Tipo = Perigo['tipo'];
 export const DISPARADA = 9.6;
 /** Segundos que sobram para reagir depois de o perigo se assentar, mesmo na disparada. */
 export const REACAO = 1.3;
-/** Metros da rua de RAY em que ele corre sozinho, filmado de frente, com o ônibus atrás. */
-export const SEM_COMANDO = 30;
 const aviso = (dura: number, folga = REACAO) => DISPARADA * (dura + folga);
 
 /** Rosquinha: raio do meio do tubo, raio do tubo e altura do centro do furo. */
@@ -79,24 +72,16 @@ export const VAO = 5.6;
 export const TORRE = { hs: 2.6, alta: 24 };
 /** Segundos até a torre bater no chão e lançar o carro que estava na frente dela. */
 export const BATIDA_DA_TORRE = 2.3;
+/**
+ * O prédio de DUTCH: a quantos metros antes dele começa a queda, em que parte dela ele engancha de fachada a fachada e
+ * em que parte cede, e a quantos metros depois bate no chão. Quem corre passa por baixo enquanto ele está preso.
+ */
+export const QUEDA_DO_PREDIO = { de: 34, engancha: 0.27, cede: 0.87, ate: 15 };
 export const ONIBUS = { hs: 6.3, hu: 1.32, altura: 3.2 };
-
-/** De onde a câmera filma num trecho sem perigo. */
-export type Angulo = 'frente' | 'lado' | 'onibus';
-export interface Plano {
-  de: number;
-  ate: number;
-  angulo: Angulo;
-  /** Lado para onde a câmera vai: 1 é a direita de quem corre. */
-  lado: -1 | 1;
-}
 
 export interface Percurso {
   /** Prédios que tombam por cima da rua, sem alcançar o chão: só susto. */
   tombos: { s: number; lado: -1 | 1 }[];
-  planos: Plano[];
-  /** Onde a câmera de costas corta para outro ângulo, longe de qualquer pulo ou desvio. */
-  cortes: number[];
   perigos: Perigo[];
   estrelas: { s: number; u: number; y: number }[];
 }
@@ -129,8 +114,6 @@ export function sortearPercurso(semente: number): Percurso {
     perigos.push({ tipo: 'voador', s, u: l * r.entre(1.4, 2.6), lado: l, gatilho: aviso(2), dura: 2, modelo: 'esporte', giro: r.entre(-0.7, 0.7), cor: 0 });
 
   const tombos: Percurso['tombos'] = [];
-  const planos: Plano[] = [];
-  const plano = (de: number, ate: number, angulo: Angulo, l = lado()) => planos.push({ de, ate, angulo, lado: l });
 
   // MILO: a cidade começa a cair.
   let l = lado();
@@ -143,23 +126,20 @@ export function sortearPercurso(semente: number): Percurso {
   tombos.push({ s: milo(126), lado: lado() });
   bloco(milo(110, 1), r.entre(-2.8, -1));
   bloco(milo(112, 1), r.entre(1.4, 2.8));
-  plano(milo(115), milo(125), 'frente');
+  bloco(milo(126, 1), r.entre(-1.6, 1.6));
   carro(milo(141), lado() * 2.6, r.entre(-0.3, 0.3));
 
-  // RAY: o ônibus vem por trás, quebra no meio e a metade de trás passa por ele de barriga para fora.
+  // RAY: entra com o ônibus já no encalço. Ele quebra no meio e a metade de trás passa por ele de barriga para fora.
   l = lado();
-  perigos.push({ tipo: 'onibus', s: ray(55), u: l * 2.6, lado: l, gatilho: 67, dura: 6.9 });
-  plano(ray(-9), ray(27), 'onibus', l);
+  perigos.push({ tipo: 'onibus', s: ray(55), u: l * 2.6, lado: l, gatilho: 64, dura: 4.85 });
   cruza(ray(74));
   viga(ray(90, 1));
   l = lado();
   perigos.push({ tipo: 'vidro', s: ray(96), ate: ray(119), u: l * 4.4, lado: l, gatilho: aviso(1), dura: 1 });
   poste(ray(110, 1), l);
   tombos.push({ s: ray(104), lado: -l as -1 | 1 });
-  plano(ray(121), ray(131), 'lado');
 
   // BUCK: o chão começa a abrir.
-  plano(buck(-9), buck(6), 'frente');
   racha(buck(26, 1), r.entre(2.2, 2.6));
   bloco(buck(41, 1), r.entre(-2.6, -1.2));
   bloco(buck(43, 1), r.entre(1.2, 2.6));
@@ -168,15 +148,9 @@ export function sortearPercurso(semente: number): Percurso {
   tombos.push({ s: buck(86), lado: lado() });
   racha(buck(94, 1), r.entre(2.6, 3));
 
-  // DUTCH: o prédio cai atrás dele e a rua acaba.
-  plano(dutch(-9), dutch(1), 'lado');
+  // DUTCH: o prédio desaba na frente dele, segura o bastante para ele passar, e a rua acaba.
   l = lado();
-  perigos.push({ tipo: 'predio', s: dutch(11), u: 0, lado: l, gatilho: 14, dura: 0 });
-  // Do lado do prédio que cai, a câmera olha para o de vidro que ondula, na outra calçada.
-  plano(dutch(13), dutch(29), 'frente', l);
-  // Dois carros largados na saída da esquina: é o que essa câmera vê atrás dele antes de o prédio cair.
-  carro(dutch(4.6), MEIO_FIO - 1.1, 0.1, 'fusca');
-  carro(dutch(4.8), 1.1 - MEIO_FIO, Math.PI - 0.16, 'cupe');
+  perigos.push({ tipo: 'predio', s: dutch(27), u: 0, lado: l, gatilho: QUEDA_DO_PREDIO.de, dura: 0 });
   cruza(dutch(44));
   poste(dutch(58, 1));
   tombos.push({ s: dutch(82), lado: lado() });
@@ -185,10 +159,6 @@ export function sortearPercurso(semente: number): Percurso {
 
   estacionar(perigos, r);
   despencar(perigos, r);
-  for (const p of perigos) {
-    const parado = (p.tipo === 'carro' || p.tipo === 'bloco') && !noCaminho(p);
-    if (parado && planos.some(o => p.s + MAIS_COMPRIDO > o.de && p.s - MAIS_COMPRIDO < o.ate + DISPARADA * REACAO)) p.raspa = true;
-  }
   perigos.sort((a, b) => a.s - b.s);
 
   const estrelas = [
@@ -199,7 +169,7 @@ export function sortearPercurso(semente: number): Percurso {
     { s: dutch(37), u: r.entre(-2.6, 2.6), y: 1 },
     { s: dutch(78), u: r.entre(-2.6, 2.6), y: 1 },
   ];
-  return { perigos, estrelas, tombos, planos, cortes: cortar(perigos, planos) };
+  return { perigos, estrelas, tombos };
 }
 
 /** Metros ao longo da rua, de cada lado do perigo, em que nada mais pode ficar. */
@@ -215,25 +185,6 @@ const noCruzamento = (d: number, t: (typeof TRECHOS)[number], folga: number) => 
 
 /** No meio da rua, onde o jogador passa: o que cai na calçada não conta. */
 export const noCaminho = (p: Perigo) => p.tipo !== 'predio' && (p.gatilho > 0 || Math.abs(p.u) < 3.4) && !(p.tipo === 'bloco' && Math.abs(p.u) > 5);
-
-function cortar(perigos: readonly Perigo[], planos: readonly Plano[]): number[] {
-  const cortes: number[] = [];
-  let ultimo = 0;
-  for (let s = 14; s < FENDA - 34; s += 1) {
-    if (s - ultimo < 13 || naEsquina(s, 6) || planos.some(p => s > p.de - 8 && s < p.ate + 8)) continue;
-    // Depois de um corte sobra sempre o tempo de reagir ao que se pula ou se desvia.
-    // E com a câmera já aberta para um pulo, os ângulos são quase iguais: o corte pareceria um engasgo.
-    const perto = (p: Perigo) => {
-      const [antes, depois] = p.tipo === 'poste' || p.tipo === 'viga' || p.tipo === 'racha' ? [18, 8] : p.tipo === 'rosca' ? [DISPARADA * REACAO, 17] : [DISPARADA * REACAO, p.tipo === 'torre' ? 10 : 3];
-      // Enquanto a torre cai, a câmera está olhando para cima.
-      if (p.tipo === 'torre' && p.s - s > 20 && p.s - s < p.gatilho) return true;
-      return p.s - s > -depois && p.s - s < antes;
-    };
-    if (perigos.some(p => noCaminho(p) && perto(p))) continue;
-    cortes.push((ultimo = s));
-  }
-  return cortes;
-}
 
 /** Carros parados dos dois lados, quase encostados: é o que enche a rua na altura da cintura. */
 function estacionar(perigos: Perigo[], r: Sorteio): void {
@@ -268,6 +219,8 @@ function estacionar(perigos: Perigo[], r: Sorteio): void {
   }
 }
 
+/** Metros do meio da rua até onde o carro parado mais largo e mais torto alcança. */
+const FILA_TORTA = 6.1;
 /** Pedaços de fachada que despencam na calçada o tempo todo, bem na frente da câmera. */
 function despencar(perigos: Perigo[], r: Sorteio): void {
   const ocupados = perigos.filter(p => p.tipo !== 'vidro' && (p.tipo !== 'carro' || Math.abs(p.u) > 5));
@@ -277,7 +230,10 @@ function despencar(perigos: Perigo[], r: Sorteio): void {
     for (let d = 26; d < fim; d += r.entre(9, 14)) {
       lado = -lado as -1 | 1;
       const [s, dura] = [t.de + d, r.entre(1.3, 1.7)];
-      const p: Perigo = { tipo: 'bloco', s, u: lado * r.entre(6.5, 7.3), lado, gatilho: aviso(dura), dura, tamanho: r.entre(1.1, 1.7), altura: r.entre(0.7, 1), giro: r.entre(-0.8, 0.8) };
+      const p: Perigo & { tipo: 'bloco' } = { tipo: 'bloco', s, u: lado * r.entre(6.5, 7.3), lado, gatilho: aviso(dura), dura, tamanho: r.entre(1.1, 1.7), altura: r.entre(0.7, 1), giro: r.entre(-0.8, 0.8) };
+      // Quanto ele ocupa para o lado, girado: não pode encostar no carro mais torto da fila.
+      const largo = p.tamanho * (0.5 * Math.cos(p.giro) + 0.36 * Math.abs(Math.sin(p.giro)));
+      p.u = lado * Math.max(Math.abs(p.u), FILA_TORTA + largo);
       if ((t.rua.quem === 'ray' && d < 60) || noCruzamento(d, t, 1.5) || ocupados.some(o => Math.abs(o.s - s) < (o.tipo === 'poste' ? 2 : folgaDe(o)) && !(o.tipo === 'bloco' && Math.abs(o.u - p.u) > 3))) continue;
       perigos.push(p);
     }
@@ -308,9 +264,9 @@ export function caixasDe(p: Perigo): Caixa[] {
     case 'carro':
     case 'cruza':
     case 'voador':
-      return caixasDoCarro(p).map(c => ({ ...c, raspa: p.raspa }));
+      return caixasDoCarro(p);
     case 'bloco':
-      return [{ s: p.s, u: p.u, hs: p.tamanho * 0.36, hu: p.tamanho / 2, giro: p.giro, y0: 0, y1: p.altura, raspa: p.raspa }];
+      return [{ s: p.s, u: p.u, hs: p.tamanho * 0.36, hu: p.tamanho / 2, giro: p.giro, y0: 0, y1: p.altura }];
     case 'poste': {
       const meio = p.lado * (POSTE.u - POSTE.altura / 2);
       return [{ s: p.s, u: meio, hs: 0.17, hu: POSTE.altura / 2, giro: 0, y0: 0, y1: 0.36 }];
