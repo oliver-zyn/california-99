@@ -178,6 +178,8 @@ export function criarMobiliario(rua: number, semente: number, perigos: readonly 
     partes.push(semaforo(0).translate(-MEIO_FIO - 1.7, CALCADA, c - PAREDE - 0.4));
     if (!ultima) partes.push(semaforo(0).rotateY(Math.PI).scale(1, 1, -1).translate(MEIO_FIO + 1.7, CALCADA, c + PAREDE + 0.4));
   }
+  // Na rua que segue para trás da esquina, de frente para a câmera que filma a troca de corredor.
+  if (rua) partes.push(semaforo(0).rotateY(Math.PI).translate(MEIO_FIO + 1.7, CALCADA, -PAREDE * 2 - 0.4), hidrante().translate(-MEIO_FIO - 0.7, CALCADA, -PAREDE * 2 - 3));
   return unirMalha(partes, true);
 }
 

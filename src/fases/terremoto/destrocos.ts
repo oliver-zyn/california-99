@@ -14,11 +14,22 @@ import { pintada } from './montagem';
 import type { Faiscas } from '../ponte/faiscas';
 import { ondaEm } from './onda';
 import type { Cacos, Poeira } from './poeira';
-import { BATIDA_DA_TORRE, carroDaTorre, MEDIDAS, ONIBUS, type Perigo, POSTE, ROSCA, TORRE, VAO } from './roteiro';
+import { BATIDA_DA_TORRE, carroDaTorre, MEDIDAS, type ModeloDeCarro, ONIBUS, type Perigo, POSTE, ROSCA, TORRE, VAO } from './roteiro';
 import { CALCADA, naReta, noMundo, PAREDE, ruaEm, TRECHOS } from './trajeto';
 
 /** Pedaço de prédio que cai atrás do jogador. */
 const QUEDA = { largo: 17, alto: 15, fundo: 9, y: 26 };
+
+/** `d` negativo é para trás da esquina. O vermelho atravessado fica no meio do quadro. */
+export const TRANSITO_DE_TRAS: readonly { modelo: ModeloDeCarro; d: number; u: number; giro: number; cor?: string }[] = [
+  { modelo: 'cupe', d: -21.5, u: 2.1, giro: 1.05, cor: '#b3141c' },
+  { modelo: 'kombi', d: -22, u: -4.3, giro: Math.PI + 0.12 },
+  { modelo: 'sedan', d: -28, u: -1.4, giro: 2.5 },
+  { modelo: 'perua', d: -29, u: 4.2, giro: -0.08 },
+  { modelo: 'fusca', d: -35, u: -4.4, giro: Math.PI },
+  { modelo: 'sedan', d: -38, u: 2.4, giro: 0.4 },
+  { modelo: 'cupe', d: -46, u: -2.2, giro: 0.2 },
+];
 
 export interface Efeitos {
   poeira: Poeira;
@@ -106,6 +117,7 @@ export class Destrocos extends Group {
     for (const a of abalos.todos) this.#montar(a);
     for (const t of tombados) this.#tombo(t);
     TRECHOS.forEach((t, i) => t.rua.vira && this.#esquina(i));
+    TRECHOS.forEach((_, i) => i && this.#atras(i));
   }
 
   /** Carros batidos e blocos do outro lado de uma esquina: a corrida vira antes, e a vista para na bagunça. */
@@ -136,6 +148,32 @@ export class Destrocos extends Group {
       g.visible = falta > -30 && falta < 120;
       if (!g.visible) return;
       for (const [o, y] of parados) o.position.y = y + ondaEm(o.position.x, o.position.z);
+    });
+  }
+
+  /**
+   * Trânsito largado na rua que segue para trás da esquina: é o fundo da câmera de frente quando um
+   * corredor passa a vez ao outro.
+   */
+  #atras(rua: number): void {
+    const s = new Sorteio(rua * 29 + 5);
+    const g = new Group();
+    const { de } = TRECHOS[rua]!;
+    const parados: Object3D[] = [];
+    for (const { modelo, d, u, giro, cor } of TRANSITO_DE_TRAS) {
+      const carro = this.#garagem.criar(modelo, cor ?? corDoCarro(modelo, s.valor()));
+      naReta(rua, d, u, lugar);
+      carro.position.set(lugar.x, 0, lugar.z);
+      carro.rotation.set(0, lugar.rumo - giro, 0);
+      parados.push(carro);
+      g.add(carro);
+    }
+    this.add(g);
+    this.#tombos.push(() => {
+      const passou = -this.distancia(de);
+      g.visible = passou > -40 && passou < 60;
+      if (!g.visible) return;
+      for (const o of parados) o.position.y = ondaEm(o.position.x, o.position.z);
     });
   }
 

@@ -7,12 +7,21 @@ import { type Corredor, piso } from './corredor';
 import { passada, protegerACabeca, sombraDeUmLado, torcer } from './elenco';
 import { ondaEm } from './onda';
 import type { Perigo } from './roteiro';
-import { FENDA, naEsquina, noMundo, TRECHOS } from './trajeto';
+import { FENDA, naEsquina, naReta, noMundo, TRECHOS } from './trajeto';
 
 const MODELOS: readonly IdModelo[] = ['rapaz', 'moca_jeans', 'executivo', 'moca_saia', 'turista', 'senhor'];
 const QUANTOS = 16;
 /** Metros atrás do jogador em que a pessoa sai da cena e nasce outra lá na frente. */
 const ATRAS = 9;
+/** Quem corre pela rua que segue para trás da esquina, atrás do corredor que entra: lugar, rapidez e susto. */
+export const FIGURANTES: readonly { d: number; u: number; vd: number; vu: number; susto: Pessoa['susto'] }[] = [
+  { d: -13, u: -3.6, vd: -1.7, vu: 1.6, susto: 'ergue' },
+  { d: -16, u: 6.2, vd: -2.4, vu: -0.6, susto: 'protege' },
+  { d: -19, u: -0.6, vd: 1.4, vu: -1.3, susto: 'ergue' },
+  { d: -24, u: -6.6, vd: 1.9, vu: 0.1, susto: 'corre' },
+];
+/** Metros antes e depois do começo da rua em que os figurantes aparecem. */
+const NA_TROCA = { de: -14, ate: 34 };
 const COLADO = 1.6;
 const DE_LADO = new Vector3(1, 0, 0);
 const DE_FRENTE = new Vector3(0, 0, 1);
@@ -43,6 +52,9 @@ interface Pessoa {
 /** Gente apavorada na calçada: foge, vem na contramão, atravessa correndo ou se encolhe. Não atrapalha o jogador. */
 export class Pedestres {
   readonly #pessoas: Pessoa[] = [];
+  readonly #figurantes: Pessoa[] = [];
+  /** Rua em que os figurantes estão agora. */
+  #palco = 0;
   readonly #sorteio: Sorteio;
   readonly #paredes: Perigo[];
   readonly #lugar = { x: 0, z: 0, rumo: 0 };
@@ -64,6 +76,13 @@ export class Pedestres {
       this.#nascer(p, 4, 6 + i * 5);
       this.#pessoas.push(p);
     }
+    FIGURANTES.forEach(({ susto }, i) => {
+      const figura = gentes.criar(MODELOS[(i * 2 + 1) % MODELOS.length]!, this.#sorteio);
+      if (!figura.corpo) return;
+      sombraDeUmLado(figura.raiz);
+      cena.add(figura.raiz);
+      this.#figurantes.push({ figura, corpo: figura.corpo, modo: 'foge', s: 0, u: 0, faixa: 0, y: 0, vy: 0, vs: 0, vu: 0, rumo: 0, fase: i * 1.9, susto, solta: true, quando: 0 });
+    });
   }
 
   #nascer(p: Pessoa, jogador: number, longe: number): void {
@@ -92,6 +111,7 @@ export class Pedestres {
 
   /** `buracos` já abertos engolem quem estiver em cima. Quem chega colado em `lente` some, para não tapar a corrida. */
   desenhar(dt: number, jogador: { s: number; u: number }, buracos: readonly { s: number; meia: number }[], lente: Vector3): void {
+    this.#encenar(dt, jogador.s, lente);
     for (const p of this.#pessoas) {
       if (p.s < jogador.s - ATRAS || p.y < -14) this.#nascer(p, jogador.s, this.#sorteio.entre(34, 66));
       const { raiz } = p.figura;
@@ -106,6 +126,31 @@ export class Pedestres {
       raiz.visible &&= Math.hypot(raiz.position.x - lente.x, raiz.position.z - lente.z) > COLADO;
       if (raiz.visible) this.#animar(p, dt);
     }
+  }
+
+  /** Na troca de corredor a câmera olha para trás: a rua de lá também precisa de gente correndo. */
+  #encenar(dt: number, jogador: number, lente: Vector3): void {
+    const rua = TRECHOS.findIndex((t, i) => i && jogador > t.de + NA_TROCA.de && jogador < t.de + NA_TROCA.ate);
+    this.#figurantes.forEach((p, i) => {
+      const { raiz } = p.figura;
+      raiz.visible = rua > 0;
+      if (rua < 0) return;
+      const f = FIGURANTES[i]!;
+      if (rua !== this.#palco) {
+        Object.assign(p, { s: f.d, u: f.u, vs: f.vd, vu: f.vu, rumo: Math.atan2(-f.vu, f.vd) });
+        // Chega ao lugar marcado quando o corredor entra na rua.
+        p.s -= f.vd * 1.6;
+        p.u -= f.vu * 1.6;
+      }
+      p.s += p.vs * dt;
+      p.u += p.vu * dt;
+      naReta(rua, p.s, p.u, this.#lugar);
+      raiz.position.set(this.#lugar.x, piso(TRECHOS[rua]!.de + 20, p.u) + ondaEm(this.#lugar.x, this.#lugar.z), this.#lugar.z);
+      raiz.rotation.y = this.#lugar.rumo + p.rumo;
+      raiz.visible = Math.hypot(raiz.position.x - lente.x, raiz.position.z - lente.z) > COLADO * 2;
+      this.#animar(p, dt);
+    });
+    this.#palco = Math.max(0, rua);
   }
 
   /** A rua seguinte fica atrás dos prédios até o jogador chegar perto da esquina. */

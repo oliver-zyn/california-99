@@ -6,48 +6,72 @@ import { material } from './materiais';
 import { pintada } from './montagem';
 import { ondaEm } from './onda';
 
-/** Pedaço de concreto: uma caixa com as duas pontas partidas em ângulo. */
-function caco(largo: number, alto: number, fundo: number, semente: number, cor: string): BufferGeometry {
+/**
+ * Lasca de concreto: uma caixa cortada por planos sorteados, que lhe tiram as quinas em faces duras. As
+ * faces do corte ficam mais claras e sujas que a pintura velha.
+ */
+export function lasca(largo: number, alto: number, fundo: number, semente: number, cor: string, cortes = 7): BufferGeometry {
   const s = new Sorteio(semente);
-  const g = new BoxGeometry(largo, alto, fundo, 2, 1, 2).toNonIndexed();
+  const g = new BoxGeometry(largo, alto, fundo, 7, 4, 6).toNonIndexed();
   const p = g.attributes['position']!;
-  const corte = new Map<string, number>();
+  const planos = Array.from({ length: cortes }, (_, i) => {
+    // Os primeiros cortes levam as duas pontas; os outros, quinas soltas.
+    const n = new Vector3(i < 2 ? (i ? 1 : -1) * 1.6 : s.entre(-1, 1), s.entre(-0.9, 0.9), s.entre(-1, 1));
+    const ate = Math.abs(n.x) * largo * 0.5 + Math.abs(n.y) * alto * 0.5 + Math.abs(n.z) * fundo * 0.5;
+    const d = (ate / n.length()) * s.entre(0.6, 0.8);
+    return { n: n.normalize(), d };
+  });
+  const v = new Vector3();
+  const cortado: boolean[] = [];
   for (let i = 0; i < p.count; i++) {
-    const [x, z] = [p.getX(i), p.getZ(i)];
-    if (Math.abs(x) < largo * 0.4) continue;
-    const chave = `${x.toFixed(2)} ${p.getY(i).toFixed(2)} ${z.toFixed(2)}`;
-    const d = corte.get(chave) ?? s.entre(0, 0.34) * largo;
-    corte.set(chave, d);
-    p.setX(i, x - Math.sign(x) * d);
+    v.fromBufferAttribute(p, i);
+    let sai = false;
+    for (const { n, d } of planos) {
+      const passa = v.dot(n) - d;
+      if (passa <= 1e-4) continue;
+      v.addScaledVector(n, -passa);
+      sai = true;
+    }
+    cortado.push(sai);
+    p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  return pintada(g, cor);
+  const pronta = pintada(g, cor);
+  const c = pronta.attributes['color']!;
+  for (let i = 0; i < p.count; i += 3) {
+    const quebrada = cortado[i] && cortado[i + 1] && cortado[i + 2];
+    const k = quebrada ? s.entre(0.7, 0.84) : 1;
+    for (let e = i; e < i + 3; e++) c.setXYZ(e, c.getX(e) * k * (quebrada ? 1.05 : 1), c.getY(e) * k, c.getZ(e) * k * (quebrada ? 0.88 : 1));
+  }
+  return pronta;
 }
 
-const ferro = (x: number, y: number, z: number, giro: number) => pintada(new CylinderGeometry(0.018, 0.018, 0.5, 5).rotateZ(Math.PI / 2 + giro).translate(x, y, z), '#33231f');
+const ferro = (x: number, y: number, z: number, giro: number) => pintada(new CylinderGeometry(0.014, 0.014, 0.42, 5).rotateZ(Math.PI / 2 + giro).translate(x, y, z), '#33231f');
+
+/** Tijolos presos por um resto de massa. */
+function tijolos(semente: number, colunas: number, filas: number): BufferGeometry {
+  const s = new Sorteio(semente);
+  const partes: BufferGeometry[] = [lasca(colunas * 0.25, filas * 0.12, 0.2, semente + 1, '#8d8784', 4)];
+  for (let y = 0; y < filas; y++) for (let x = 0; x < colunas; x++) {
+    // As pontas de cima caem antes.
+    if (s.chance(y === filas - 1 ? 0.45 : 0.12)) continue;
+    const g = new BoxGeometry(0.27, 0.115, 0.26).rotateY(s.entre(-0.05, 0.05));
+    partes.push(pintada(g.translate((x - (colunas - 1) / 2) * 0.285 + (y % 2) * 0.14 - 0.07, (y - (filas - 1) / 2) * 0.13, s.entre(-0.02, 0.02)), s.escolher(['#6e2f24', '#7c3a2c', '#5e2a22', '#84503e'])));
+  }
+  return mergeGeometries(partes);
+}
 
 /** Medida e forma de cada tipo de entulho, em tamanho 1. */
-const FORMAS: { meia: [number, number, number]; quantos: number; criar: () => BufferGeometry }[] = [
+export const FORMAS: { meia: [number, number, number]; quantos: number; tamanho: [number, number]; criar: () => BufferGeometry }[] = [
   // Laje fina com os ferros saindo.
-  { meia: [0.75, 0.1, 0.48], quantos: 1, criar: () => mergeGeometries([caco(1.5, 0.2, 0.96, 3, '#9296a4'), ferro(0.6, 0.02, 0.2, 0.2), ferro(0.62, -0.03, -0.1, -0.15), ferro(-0.64, 0, 0.1, 0.1)]) },
-  // Caixa comprida.
-  { meia: [0.6, 0.27, 0.3], quantos: 1, criar: () => mergeGeometries([caco(1.2, 0.54, 0.6, 14, '#a2a6b3'), ferro(0.52, 0.1, 0.1, -0.3)]) },
-  // Pedaço de fachada: moldura com o vão da janela.
-  { meia: [0.7, 0.1, 0.62], quantos: 0.4, criar: () => mergeGeometries([
-    caco(1.4, 0.2, 0.3, 21, '#b0b3bf').translate(0, 0, 0.47), caco(1.4, 0.2, 0.3, 22, '#a6a9b6').translate(0, 0, -0.47),
-    pintada(new BoxGeometry(0.24, 0.19, 0.7).translate(-0.4, 0, 0), '#aaadba'), pintada(new BoxGeometry(0.2, 0.19, 0.7).translate(0.36, 0, 0), '#9c9fae'),
-    pintada(new BoxGeometry(0.6, 0.04, 0.68).translate(-0.02, 0, 0), '#1a2236'),
-  ]) },
-  // Tijolos que ainda se seguram pela massa.
-  { meia: [0.42, 0.2, 0.26], quantos: 1.5, criar: () => {
-    const s = new Sorteio(31);
-    const partes: BufferGeometry[] = [pintada(new BoxGeometry(0.62, 0.3, 0.34), '#8d8784')];
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) for (const z of [-1, 1]) {
-      if (s.chance(0.2)) continue;
-      partes.push(pintada(new BoxGeometry(0.27, 0.115, 0.2).translate((x - 1) * 0.285 + (y % 2) * 0.14 + s.entre(-0.02, 0.02), (y - 1) * 0.13, z * 0.13 + s.entre(-0.03, 0.03)), s.escolher(['#6e2f24', '#7c3a2c', '#5e2a22'])));
-    }
-    return mergeGeometries(partes);
-  } },
+  { meia: [0.7, 0.1, 0.46], quantos: 0.8, tamanho: [0.3, 1.05], criar: () => mergeGeometries([lasca(1.5, 0.2, 0.96, 3, '#9296a4', 5), ferro(0.62, 0.02, 0.16, 0.2), ferro(0.62, -0.03, -0.1, -0.15), ferro(-0.64, 0, 0.1, 0.1)]) },
+  // Blocos de viga, de parede e de quina.
+  { meia: [0.54, 0.25, 0.28], quantos: 0.75, tamanho: [0.24, 0.94], criar: () => mergeGeometries([lasca(1.2, 0.54, 0.6, 14, '#a2a6b3'), ferro(0.5, 0.1, 0.06, -0.3)]) },
+  { meia: [0.4, 0.3, 0.34], quantos: 0.75, tamanho: [0.22, 0.8], criar: () => lasca(0.92, 0.68, 0.78, 27, '#8f929e', 9) },
+  { meia: [0.5, 0.17, 0.36], quantos: 0.7, tamanho: [0.24, 1], criar: () => lasca(1.12, 0.38, 0.84, 52, '#b0b3bf', 8) },
+  // Tijolos que ainda se seguram pela massa, e tijolo solto.
+  { meia: [0.4, 0.18, 0.13], quantos: 0.3, tamanho: [0.5, 0.75], criar: () => tijolos(31, 3, 3) },
+  { meia: [0.14, 0.06, 0.13], quantos: 0.6, tamanho: [0.7, 0.95], criar: () => pintada(new BoxGeometry(0.27, 0.115, 0.26), '#74382b') },
 ];
 
 interface Pedaco {
@@ -80,7 +104,7 @@ export class Entulho extends Group {
     const { mundo, RAPIER: R } = fisica;
     mundo.createCollider(R.ColliderDesc.cuboid(900, 1, 900).setTranslation(-150, -1, 300).setFriction(0.9));
     const mat = material({ vertexColors: true, shininess: 6, specular: '#0e0f12', aspero: grao });
-    FORMAS.forEach(({ meia, quantos, criar }, n) => {
+    FORMAS.forEach(({ meia, quantos, tamanho: [menor, maior], criar }, n) => {
       const cabem = Math.round(porForma * quantos);
       const malha = new InstancedMesh(criar(), mat, cabem);
       malha.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -90,7 +114,8 @@ export class Entulho extends Group {
       for (let i = 0; i < cabem; i++) {
         malha.setMatrixAt(i, NADA);
         malha.setColorAt(i, c.setScalar(this.#sorteio.entre(0.72, 1.06)));
-        const tamanho = n === 3 ? this.#sorteio.entre(0.32, 0.62) : this.#sorteio.valor() ** 1.7 * 0.7 + 0.24;
+        // Muitos pequenos e poucos grandes.
+        const tamanho = menor + this.#sorteio.valor() ** 1.7 * (maior - menor);
         const corpo = mundo.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, -60 - i, 0).setEnabled(false).setLinearDamping(0.1).setAngularDamping(0.7));
         const [x, y, z] = meia.map(m => m * tamanho) as [number, number, number];
         mundo.createCollider(R.ColliderDesc.cuboid(x, y, z).setRestitution(0.12).setFriction(0.9).setDensity(2), corpo);
