@@ -24,7 +24,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run tipos
-      - run: npm test
       - run: node --test blender/personagens/conferir.mjs
       - run: npm run build
 
@@ -43,6 +42,23 @@ jobs:
           total=$((fases / 2 + 1))
           echo "total=$total" >> "$GITHUB_OUTPUT"
           echo "lista=[$(seq -s, "$total")]" >> "$GITHUB_OUTPUT"
+
+  testes:
+    needs: partes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: ${{ fromJSON(needs.partes.outputs.lista) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.parte }}/${{ needs.partes.outputs.total }}
 
   navegador:
     needs: partes
