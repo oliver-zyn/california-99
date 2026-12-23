@@ -482,6 +482,8 @@ test('a seleção passa pelos quatro ao abrir, e qualquer tecla para em quem est
   await apertar(p, 'Enter');
   await naTela(p, 'selecao');
   await expect(voz(p)).toContainText('RAY');
+  // O Enter do título ainda preso no dedo não conta.
+  await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', repeat: true })));
   await expect(voz(p)).toContainText('BUCK');
   // Uma tecla que o jogo não usa também vale.
   await apertar(p, 'KeyZ');

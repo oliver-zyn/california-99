@@ -154,14 +154,20 @@ export class Selecao {
   }
 
   /** Desenha cada opção uma vez no carregamento: na passagem, ninguém chega travando o quadro. */
-  preparar(renderer: WebGLRenderer, g: CanvasRenderingContext2D): void {
+  preparar(renderer: WebGLRenderer, tela: { width: number; height: number }): void {
+    // Numa folha à parte: a tela de verdade está mostrando o carregamento.
+    const folha = document.createElement('canvas');
+    folha.width = tela.width;
+    folha.height = tela.height;
+    const g = folha.getContext('2d')!;
     for (this.indice = ORDEM.length - 1; ; this.indice--) {
       this.iniciar();
       this.#tempo = 10;
       this.desenhar(renderer, g, 1, 0);
       if (!this.indice) break;
     }
-    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    // O navegador só desenha de fato uma folha que ninguém vê quando alguém a lê.
+    g.getImageData(0, 0, 1, 1);
   }
 
   get atual(): Escolha {

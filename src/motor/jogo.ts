@@ -128,8 +128,8 @@ export class Jogo {
       if (this.telaAtual === 'fase' && !this.#indo && !this.pausado && !this.entrada.piloto) this.pausar(true);
     };
     addEventListener('blur', largar);
-    // Na passagem da seleção, qualquer tecla vale, até as que o jogo não usa.
-    addEventListener('keydown', () => this.telaAtual === 'selecao' && this.#selecao.pararDePassar());
+    // Na passagem da seleção, qualquer tecla vale, até as que o jogo não usa. Repetição não: é quem segurou o Enter do título.
+    addEventListener('keydown', e => !e.repeat && this.telaAtual === 'selecao' && this.#selecao.pararDePassar());
     document.addEventListener('visibilitychange', () => document.hidden && largar());
   }
 
@@ -152,7 +152,7 @@ export class Jogo {
         () => this.#subida!.preparar(renderer),
         () => (this.#titulo = new Titulo()),
         () => (this.#selecao = new Selecao(this.#elenco)),
-        () => this.#selecao.preparar(renderer, this.#tela.g),
+        () => this.#selecao.preparar(renderer, this.#tela.g.canvas),
       );
     }
     for (const [i, etapa] of etapas.entries()) {
@@ -277,14 +277,21 @@ export class Jogo {
       // Sem internet no meio do jogo, por exemplo: volta ao começo em vez de travar no escuro.
       console.error(erro);
       this.#fecharFase();
-      this.#titulo ??= new Titulo();
-      this.#selecao ??= new Selecao(this.#elenco);
+      this.#criarMenus();
       this.#irPara('titulo');
       this.#dizer('A fase não carregou. Confira a internet e tente de novo.');
     } finally {
       this.#tampa.alvo = 0;
       this.#indo = false;
     }
+  }
+
+  /** Quem abriu a fase pelo endereço não carregou os menus. */
+  #criarMenus(): void {
+    this.#titulo ??= new Titulo();
+    if (this.#selecao) return;
+    this.#selecao = new Selecao(this.#elenco);
+    this.#selecao.preparar(this.#tela.renderer, this.#tela.g.canvas);
   }
 
   #virar(lado: -1 | 1): void {
@@ -446,9 +453,7 @@ export class Jogo {
   #depoisDoFim(): void {
     void this.#trocar(() => {
       this.#fecharFase();
-      // Quem abriu a fase pelo endereço não carregou os menus.
-      this.#titulo ??= new Titulo();
-      this.#selecao ??= new Selecao(this.#elenco);
+      this.#criarMenus();
       this.#irPara('proxima');
     });
   }

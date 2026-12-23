@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { centroDoTitulo, descida, ORDEM, Selecao } from '../src/motor/menus/selecao';
 import type { Elenco } from '../src/motor/modelos';
 import { larguraInclinada } from '../src/motor/painel/fonte';
@@ -72,5 +72,27 @@ describe('passagem ao abrir a seleção', () => {
     selecao.virar(-1);
     selecao.iniciar();
     expect(correr(30)).toEqual(['milo']);
+  });
+});
+
+describe('ensaio da seleção no carregamento', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('desenha as cinco opções fora da tela, que está mostrando o carregamento', () => {
+    const folha = () => {
+      const tela: Record<string, unknown> = { width: 0, height: 0 };
+      const g = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (alvo, nome) => alvo[nome] ?? (nome === 'canvas' ? tela : nome === 'getTransform' ? () => ({ a: 1, b: 0, c: 0, d: 1 }) : () => undefined),
+      });
+      return Object.assign(tela, { getContext: () => g });
+    };
+    vi.stubGlobal('document', { createElement: folha });
+    const selecao = new Selecao({ criar: (id: IdPersonagem) => new Personagem(id) } as unknown as Elenco);
+    const render = vi.fn();
+    const daTela = vi.fn();
+    selecao.preparar({ render } as never, { width: 640, height: 480, getContext: daTela } as never);
+    expect(render).toHaveBeenCalledTimes(ORDEM.length);
+    expect(daTela).not.toHaveBeenCalled();
+    expect(selecao.atual).toBe(ORDEM[0]);
   });
 });
