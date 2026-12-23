@@ -1,16 +1,17 @@
 name: CI
 
+# Em cada pull request e, chamado pelo deploy.yml (workflow_call), antes do build da imagem.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Nome fixo: num workflow chamado, github.workflow é o de quem chama. No deploy, nada é cancelado.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   codigo:
@@ -26,6 +27,46 @@ jobs:
       - run: npm run tipos
       - run: node --test blender/personagens/conferir.mjs
       - run: npm run build
+
+  # As regras do sws.toml e do Dockerfile só aparecem com o contêiner no ar.
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t jogo .
+      - run: docker run -d --name jogo -p 8080:8080 -e SERVER_PORT=8080 --memory 64m --cpus 0.5 jogo
+      - name: 404, 304, cache e tipos
+        run: |
+          base=http://localhost:8080
+          curl -sf --retry 10 --retry-all-errors --retry-delay 1 -o /dev/null "$base/"
+          lista=$(docker cp jogo:/public - | tar -t)
+          arquivo() { grep -m1 "$1" <<<"$lista" | sed 's#^public##'; }
+          # GET, como o navegador: a página de reserva não responde a HEAD.
+          cabecalhos() { curl -s -D - -o /dev/null "$base$1" | tr -d '\r'; }
+          exigir() { cabecalhos "$1" | grep -qix "$2" || { echo "::error::$1 sem '$2'"; cabecalhos "$1"; exit 1; }; }
+          revalida() {
+            data=$(cabecalhos "$1" | sed -n 's/^last-modified: //Ip')
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' -H "If-Modified-Since: $data" "$base$1")
+            [ "$codigo" = 304 ] || { echo "::error::$1 respondeu $codigo, e não 304"; exit 1; }
+          }
+          glb=$(arquivo '\.glb$')
+          webp=$(arquivo '^public/modelos/.*\.webp$')
+          wasm=$(arquivo '\.wasm$')
+          js=$(arquivo '^public/assets/.*\.js$')
+          for u in / "$glb" "$webp"; do
+            exigir "$u" 'cache-control: no-cache'
+            revalida "$u"
+          done
+          for u in "$wasm" "$js"; do
+            exigir "$u" 'cache-control: public, max-age=31536000, immutable'
+          done
+          exigir "$glb" 'content-type: model/gltf-binary'
+          exigir "$wasm" 'content-type: application/wasm'
+          for u in /nao-existe /modelos/nao-existe.glb /assets/nao-existe.js; do
+            exigir "$u" 'HTTP/1.1 404 Not Found'
+            exigir "$u" 'cache-control: no-cache'
+          done
 
   # Uma parte a mais a cada duas fases: o tempo de espera quase não cresce com o jogo.
   partes:

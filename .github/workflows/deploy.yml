@@ -1,0 +1,113 @@
+# Testes (ci.yml), build da imagem, push no GHCR e deploy na VPS por SSH a cada push na main.
+#
+# Segredos do ambiente "producao":
+#   DEPLOY_HOST         IP ou domínio da VPS
+#   DEPLOY_SSH_KEY      chave privada (ed25519) só deste app
+#   DEPLOY_KNOWN_HOSTS  linha da chave do servidor: ssh-keyscan -t ed25519 <DEPLOY_HOST>, com o mesmo valor do
+#                       segredo (confira a impressão digital com ssh-keygen -lf no servidor)
+#
+# No servidor, a chave só roda o deploy deste app com a tag recebida: não abre shell, não faz túnel e não faz deploy
+# de outro app. Sem pull_request: o código de um fork nunca chega aos segredos nem ao packages: write.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  APP: california-99
+  IMAGE: ghcr.io/${{ github.repository }} # o GHCR exige minúsculas
+
+jobs:
+  test:
+    # O workflow_dispatch roda em qualquer branch: só a main vira imagem e vai para o servidor.
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  build:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # Uma tentativa leva até uns 15 min no pior caso: a trava do servidor espera até 10 min por outro deploy (de
+    # qualquer app), e o deploy em si leva uns 5 (pull, healthcheck de 90 s e, se falhar, a volta para a tag anterior).
+    # Se a conexão cair no meio, a nova tentativa pode levar outro tanto: 30 min cobrem as duas. Se o tempo estourar, o
+    # deploy no servidor vai até o fim do mesmo jeito; só o job fica vermelho.
+    timeout-minutes: 30
+    environment: producao
+    # Só usa o SSH: o GITHUB_TOKEN fica sem permissão nenhuma.
+    permissions: {}
+    steps:
+      # Tenta de novo só quando o ssh sai com 255 (falha de conexão). Outro código é a saída do bin/deploy, que já
+      # voltou a versão anterior: falha na hora. Repetir é seguro: o deploy no servidor roda desligado da conexão,
+      # então o que perdeu a conexão vai até o fim e solta a trava; a nova tentativa espera a trava e repete a mesma
+      # tag, que não muda nada. Um pedido mais novo do mesmo app faz o mais antigo desistir.
+      - name: deploy por ssh
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          for tentativa in 1 2 3; do
+            status=0
+            ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+              "deploy@$HOST" "$APP" "$TAG" || status=$?
+            if [ "$status" -ne 255 ]; then
+              exit "$status"
+            fi
+            echo "::warning::o ssh saiu com 255 (falha de conexão) na tentativa $tentativa de 3"
+            if [ "$tentativa" -lt 3 ]; then
+              sleep 15
+            fi
+          done
+          echo "::error::sem conexão com o servidor depois de 3 tentativas"
+          exit 255
