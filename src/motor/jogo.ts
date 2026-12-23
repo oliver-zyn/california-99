@@ -496,6 +496,8 @@ export class Jogo {
   }
 
   #sairDaFase(): void {
+    // Vai para o menu: ao fechar a pausa, o ponteiro continua solto.
+    this.#tinhaMouse = false;
     this.pausar(false);
     void this.#trocar(async () => {
       this.#fecharFase();
