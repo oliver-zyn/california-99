@@ -79,7 +79,7 @@ export class Indicacao implements ModosDaFase {
     this.#tempo = this.#relogio - (this.#vistos.get(nome) ?? -Infinity) < LEMBRA ? MOSTRA : 0;
   }
 
-  /** Só conta enquanto o jogador manda: nem na pausa, nem na cinemática. */
+  /** Só conta enquanto o jogador manda: nem na pausa, nem na cinemática, nem com um aviso no lugar dela. */
   passo(dt: number): void {
     this.#relogio += dt;
     if (!this.#visivel || !this.#atual || this.#tempo >= MOSTRA) return;

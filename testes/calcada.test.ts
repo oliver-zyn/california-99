@@ -119,6 +119,17 @@ describe('gente na calçada', () => {
   });
 });
 
+/** Quem está acordado na rua a cada passo. */
+function espiarGente(): { ativas(): readonly Pessoa[]; soltar(): void } {
+  let ativas: readonly Pessoa[] = [];
+  const { passo } = Multidao.prototype;
+  const espia = vi.spyOn(Multidao.prototype, 'passo').mockImplementation(function (this: Multidao, ...a) {
+    ({ ativas } = this);
+    return passo.apply(this, a);
+  });
+  return { ativas: () => ativas, soltar: () => espia.mockRestore() };
+}
+
 describe('cinemáticas', () => {
   /** Joga com o piloto e anota, a cada passo, o que `ver` devolver. */
   const assistir = async <T>(semente: number, ver: (partida: Partida, passo: number) => T, mandar?: (partida: Partida, passo: number) => Partial<Comandos>) => {
@@ -182,6 +193,24 @@ describe('cinemáticas', () => {
     });
     expect(ultimo).not.toBeNull();
     expect(maior).toBeLessThan(0.17);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6])('na chegada ninguém fica entre ele e a câmera, nem colado nela, na semente %i', async semente => {
+    const { ativas, soltar } = espiarGente();
+    const perto: string[] = [];
+    const { laco, camera, cinema, personagem, estado, encerrar } = await montarFase('calcada', semente, f => f.piloto());
+    for (let quadro = 0; quadro < 60 * 200 && !estado.fim; quadro++) {
+      laco.quadro(1 / 60);
+      const { z } = personagem.raiz.position;
+      if (!cinema.ativa || z < FIM - 7) continue;
+      const c = camera.three.position;
+      for (const { posicao: q } of ativas()) {
+        if (q.x > 0 && q.z > z && Math.hypot(q.x - c.x, q.z - c.z) < 1.6) perto.push(`quadro ${quadro}: ${q.x.toFixed(1)}, ${q.z.toFixed(1)}`);
+      }
+    }
+    encerrar();
+    soltar();
+    expect(perto).toEqual([]);
   });
 
   it('a placa amarela fica no caminho, longe o bastante dos agentes para desviar e ainda pular', () => {

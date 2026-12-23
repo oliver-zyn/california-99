@@ -32,6 +32,8 @@ export class Pessoa {
   estado: Estado = 'normal';
   tempo = 0;
   acordada = false;
+  /** Fora da rua de vez. */
+  saiu = false;
   saltada = false;
   readonly raio: number;
   /** Faixa em que anda. */
@@ -153,7 +155,7 @@ export class Multidao {
     this.ativas.length = 0;
     for (const p of this.pessoas) {
       const dz = p.posicao.z - j.z;
-      const dentro = dz > -ATRAS && dz < FRENTE;
+      const dentro = !p.saiu && dz > -ATRAS && dz < FRENTE;
       if (dentro) this.ativas.push(p);
       p.acordada = dentro;
       p.antes.copy(p.posicao);
@@ -433,6 +435,11 @@ export class Multidao {
   desistir(): void {
     this.largar();
     for (const p of this.pessoas) if (p.deAgente && !p.fora) p.mudar('desistiu');
+  }
+
+  /** Tira do lado do meio-fio quem está adiante de `z`, onde a câmera da chegada vai passar. No corte, ninguém vê sair. */
+  abrirCaminho(z: number): void {
+    for (const p of this.pessoas) if (p.posicao.x > 0 && p.posicao.z > z) p.saiu = true;
   }
 
   /** Larga quem estiver segurando, quando o jogador volta para trás. */

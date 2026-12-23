@@ -251,6 +251,7 @@ export default function calcada(ctx: Contexto): Fase {
   function chegar(): void {
     momento = 'final';
     gente.desistir();
+    gente.abrirCaminho(jogador.posicao.z + 0.5);
     jogador.protegido = Infinity;
     filmagem.cortar(camera, jogador.posicao.x);
     cinema.comecar({

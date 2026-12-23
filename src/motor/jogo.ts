@@ -542,7 +542,7 @@ export class Jogo {
       this.#fisica?.passo();
       this.cinema?.passo(dt);
       this.fase.passo(dt);
-      if (!this.cinema?.ativa) this.controles?.passo(dt);
+      if (!this.cinema?.ativa && !this.#painel.comAviso) this.controles?.passo(dt);
       if (this.placar.passo(dt)) this.#pedido ??= 'falhar';
       if (this.#pedido) this.#acabou();
       return;

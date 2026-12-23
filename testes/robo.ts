@@ -42,6 +42,27 @@ export function montarPecas(id: string, crua: Entrada, placar: Placar) {
   return { entrada: cinema.entrada, olhar, cinema, controles };
 }
 
+export type Lido = Acao | 'x' | 'y';
+
+/** A mesma entrada, anotando em `lidos` cada comando que a fase consulta. */
+function anotar(entrada: Entrada, lidos: Set<Lido>): Entrada {
+  const ver = (qual: 'segurando' | 'apertou' | 'soltou') => (acao: Acao) => {
+    lidos.add(acao);
+    return entrada[qual](acao);
+  };
+  const mover = {
+    get x() {
+      lidos.add('x');
+      return entrada.mover.x;
+    },
+    get y() {
+      lidos.add('y');
+      return entrada.mover.y;
+    },
+  };
+  return { mover, segurando: ver('segurando'), apertou: ver('apertou'), soltou: ver('soltou'), vibrar: entrada.vibrar };
+}
+
 export interface Corrida {
   fim: 'concluir' | 'falhar' | 'tempo';
   segundos: number;
@@ -52,6 +73,9 @@ export interface Corrida {
   trilha: { x: number; y: number; z: number }[];
   /** Avisos grandes do painel, na ordem: `+10 SEC`, `-2 SEC`. */
   avisos: string[];
+  /** Comandos que a fase consultou, e os modos por que o jogador passou. */
+  lidos: Set<Lido>;
+  modos: Set<string>;
 }
 
 export interface Partida {
@@ -81,13 +105,15 @@ export async function correr(
   const placar = opcoes.placar ?? new Placar();
   const pecas = montarPecas(id, entrada, placar);
   const { olhar, cinema, controles } = pecas;
+  const lidos = new Set<Lido>();
+  const modos = new Set<string>();
   const camera = new CameraJogo();
   const personagem = new Personagem('buck');
   let fim: Corrida['fim'] = 'tempo';
   let instrumento: Instrumento | null = null;
   const avisos: string[] = [];
   const contexto: Contexto = {
-    cena: new Scene(), camera, fisica, ...pecas, personagem, placar, semente,
+    cena: new Scene(), camera, fisica, ...pecas, entrada: anotar(pecas.entrada, lidos), personagem, placar, semente,
     // Anota e repassa: há teste que espia o `PAINEL_NULO`.
     painel: {
       ...PAINEL_NULO,
@@ -119,6 +145,7 @@ export async function correr(
     fase.passo(PASSO);
     if (cinema.ativa) assistidos += PASSO;
     else controles.passo(PASSO);
+    if (controles.atual) modos.add(controles.atual);
     if (placar.passo(PASSO)) fim = 'falhar';
     if (passos % 6) continue;
     olhar.atualizar(PASSO * 6);
@@ -128,7 +155,7 @@ export async function correr(
   }
   fase.encerrar();
   fisica.liberar();
-  return { fim, segundos: passos * PASSO, assistidos, placar, trilha, avisos };
+  return { fim, segundos: passos * PASSO, assistidos, placar, trilha, avisos, lidos, modos };
 }
 
 /** Nunca mais de 6 s no mesmo lugar, e sempre numa posição que existe. */

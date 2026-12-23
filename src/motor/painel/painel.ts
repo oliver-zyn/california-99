@@ -132,8 +132,8 @@ export interface Quadro {
 const larguraDaTecla = (tecla: string) => Math.max(CAIXA.altura, larguraInclinada(tecla, TECLA.altura) + CAIXA.folga * 2);
 
 /**
- * Onde a indicação dos controles cabe: no alto, acima da cabeça de quem joga, entre o cubo e a coluna dos pontos e
- * embaixo dos avisos. `coluna` é onde acabam as teclas e começam os textos.
+ * Onde a indicação dos controles cabe: no alto, acima da cabeça de quem joga, entre o cubo e a coluna dos pontos. É
+ * o lugar dos avisos grandes: um de cada vez. `coluna` é onde acabam as teclas e começam os textos.
  */
 export function medirIndicacao(linhas: readonly LinhaDaIndicacao[], largura: number): Quadro & { escala: number; coluna: number } {
   const [de, ate] = [CUBO.x + CUBO.lado + 24, largura - DIREITA - 277];
@@ -145,7 +145,7 @@ export function medirIndicacao(linhas: readonly LinhaDaIndicacao[], largura: num
   // No meio da tela enquanto dá, como os avisos.
   const meio = limitar(largura / 2, de + (inteira * escala) / 2, Math.max(de + (inteira * escala) / 2, ate - (inteira * escala) / 2));
   const x = meio - (inteira * escala) / 2;
-  return { x, y: 182, largura: inteira * escala, altura: linhas.length * CAIXA.passo * escala, escala, coluna: x + teclas * escala };
+  return { x, y: 66, largura: inteira * escala, altura: linhas.length * CAIXA.passo * escala, escala, coluna: x + teclas * escala };
 }
 
 export class PainelJogo implements Painel {
@@ -181,6 +181,8 @@ export class PainelJogo implements Painel {
   #cabecasVisiveis = 0;
   #entrada = 0;
   #faixas = 0;
+  /** De 0 a 1, quanto a indicação está à vista: ela dá lugar ao aviso. */
+  #semAviso = 1;
   /** Quadros que faltam do ensaio, ver `preparar`. */
   #ensaios = 0;
 
@@ -253,6 +255,11 @@ export class PainelJogo implements Painel {
     escreverNumero(g, '9876543210', largura, 400, RELOGIO);
     escrever(g, '-0123456789.°:', 400, 500, VALOR);
     [this.#linhas, this.#bonus, this.#aviso, this.#cabeca, this.#cabecasVisiveis] = guardado;
+  }
+
+  /** Um aviso grande está na tela, no lugar da indicação dos controles. */
+  get comAviso(): boolean {
+    return this.#aviso.tempo < this.#aviso.duracao;
   }
 
   linhas(linhas: readonly Linha[]): void {
@@ -332,8 +339,9 @@ export class PainelJogo implements Painel {
     this.#direita(g, largura, dt);
     this.#centro(g, largura, dt);
     const { linhas, nivel } = this.indicacao;
+    this.#semAviso = aproximar(this.#semAviso, this.comAviso ? 0 : 1, 14, dt);
     if (nivel > 0) {
-      g.globalAlpha = entrou * nivel;
+      g.globalAlpha = entrou * nivel * this.#semAviso;
       this.#indicar(g, largura, linhas);
     }
     g.globalAlpha = 1;
