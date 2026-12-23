@@ -1,5 +1,5 @@
 import { Color, Fog, PointLight, Quaternion, Vector3 } from 'three';
-import { aproximar, giroCurto, limitar, TAU } from '../../motor/contas';
+import { aproximar, limitar, TAU } from '../../motor/contas';
 import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Discos } from '../../motor/efeitos/particulas';
@@ -75,7 +75,6 @@ export default function calcada(ctx: Contexto): Fase {
   let combo = 0;
   const antes = { posicao: new Vector3(), rumo: 0, inclinado: 0 };
   const visto = new Vector3();
-  let rumoVisto = 0;
   const v = new Vector3();
   const w = new Vector3();
   const q = new Quaternion();
@@ -365,7 +364,7 @@ export default function calcada(ctx: Contexto): Fase {
     if (filmagem.enquadrar(camera, visto, dt)) return tela.cortar(0, visto, PERTO);
     const taxa = escolherPlano();
     // A câmera acompanha a rua e vira só um pouco com o corpo.
-    const rumo = limitar(Math.sin(rumoVisto) * 0.16, -0.16, 0.16) * (Math.cos(rumoVisto) > 0 ? 1 : 0);
+    const rumo = limitar(Math.sin(jogador.rumo) * 0.16, -0.16, 0.16) * (Math.cos(jogador.rumo) > 0 ? 1 : 0);
     tela.mirar(camera, visto, rumo, plano, mundo, dt, taxa);
   }
 
@@ -461,8 +460,10 @@ export default function calcada(ctx: Contexto): Fase {
       const { raiz } = personagem;
       visto.lerpVectors(antes.posicao, jogador.posicao, alfa);
       raiz.position.copy(visto);
-      rumoVisto = antes.rumo + giroCurto(antes.rumo, jogador.rumo) * alfa;
-      raiz.quaternion.setFromAxisAngle(CIMA, rumoVisto);
+      let giro = (jogador.rumo - antes.rumo) % TAU;
+      if (giro > Math.PI) giro -= TAU;
+      if (giro < -Math.PI) giro += TAU;
+      raiz.quaternion.setFromAxisAngle(CIMA, antes.rumo + giro * alfa);
       const falta = girando > 0 ? limitar((girando - alfa / 60) / VOLTA_INTEIRA, 0, 1) : 0;
       raiz.quaternion.multiply(q.setFromAxisAngle(CIMA, falta * falta * (3 - 2 * falta) * TAU * sentidoDoGiro));
       raiz.quaternion.multiply(q.setFromAxisAngle(FRENTE, Math.sin(falta * Math.PI) * -0.22 * sentidoDoGiro + antes.inclinado + (jogador.inclinado - antes.inclinado) * alfa));
