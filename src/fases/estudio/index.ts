@@ -4,9 +4,10 @@ import { noDesenho } from '../../motor/laco';
 import { type Ceu, criarCeu } from '../../motor/efeitos/ceu';
 import { Discos } from '../../motor/efeitos/particulas';
 import { criarEstrela } from '../../motor/estrela';
+import { OLHAR_A_PE } from '../../motor/olhar';
 import type { Contexto, Fase } from '../../motor/tipos';
 import { AtrasDoOmbro, type Plano } from '../calcada/camera';
-import { Corredor } from '../calcada/corredor';
+import { Corredor, type Ordem, PARADO } from '../calcada/corredor';
 import { Mundo } from '../calcada/mundo';
 import { RadarDaRua } from '../calcada/radar';
 import { ensinarSons } from '../calcada/sons';
@@ -14,33 +15,32 @@ import { desfazer, guardar as guardarOsso } from '../centro/poses';
 import { Estudio } from './cenario';
 import { Elenco } from './elenco';
 import { Equipe } from './equipe';
-import { Filmagem, maisPertoAdiante, PERTO, planoDoTrecho } from './filmagem';
+import { ABERTURA, abertura, DE_FRENTE, FINAL, final, PERTO, SALTO, salto } from './filmagem';
 import { Luzes } from './luzes';
 import { CANCELA, CAVALETE, CHEGADA, type IdSala, type Mapa, PORTAS, SALAS, salaEm, sortearMapa, Trilho } from './mapa';
 import { Mecanismos } from './mecanismos';
 import { Piloto } from './piloto';
 
-type Momento = 'abertura' | 'corrida' | 'expulso' | 'final';
+type Momento = 'abertura' | 'corrida' | 'salto' | 'expulso' | 'final';
 
 /** Metros do trilho de onde se recomeça no pátio, que é comprido. */
 const VOLTAS = [66, 97] as const;
 const LONGITUDE = -118.34;
 const LATITUDE = 34.08;
 const COMECO = 2;
-const ABERTURA = 3;
+/** Segundos em que ninguém o pega depois do salto da cancela. */
+const FOLGA = 1.2;
 /** Onde ele para no fim: entre o quadro e o esboço, sem tapar nenhum dos dois. */
 const PARADA = { x: CAVALETE.x - 1.45, z: CAVALETE.z - 1.95 } as const;
 /** Para onde ele olha parado: de lado para a câmera, de frente para o quadro. */
 const RUMO_FINAL = 0.72;
-const FINAL = 5.2;
 const FRENTE = new Vector3(0, 0, 1);
 const CIMA = new Vector3(0, 1, 0);
 const ESQUERDA = new Vector3(1, 0, 0);
-const ORDEM_VAZIA = { x: 0, y: 0, pular: false, segurandoPulo: false, empurrar: false, disparar: false };
 
 /** MILO invade o estúdio e atravessa quatro cenários até o cavalete. */
 export default function estudio(ctx: Contexto): Fase {
-  const { cena, camera, entrada, controles, painel, placar, som, personagem, semente, sorteio } = ctx;
+  const { cena, camera, cinema, entrada, controles, olhar, painel, placar, som, personagem, semente, sorteio } = ctx;
   const mundo = new Mundo();
   const jogador = new Corredor(mundo);
   const trilho = new Trilho();
@@ -49,7 +49,6 @@ export default function estudio(ctx: Contexto): Fase {
   const luzes = new Luzes(trilho);
   const radar = new RadarDaRua();
   const tela = new AtrasDoOmbro();
-  const filmagem = new Filmagem();
   const poeira = new Discos(200, '#d8d0c8');
   const faiscas = new Discos(220, '#ffd23a', true);
   const fogo = new Discos(160, '#ff7a1e', true);
@@ -70,6 +69,8 @@ export default function estudio(ctx: Contexto): Fase {
   let porta = 0;
   let combo = 0;
   let proximoTiro = 0;
+  /** Já se viu o salto da cancela pela câmera de cinema. */
+  let saltou = false;
   const antes = { posicao: new Vector3(), rumo: 0, inclinado: 0 };
   const visto = new Vector3();
   const v = new Vector3();
@@ -209,8 +210,13 @@ export default function estudio(ctx: Contexto): Fase {
     equipe.recuar(s);
     entrar(salaEm(x, z, sala));
     guardar();
-    filmagem.parar(jogador.posicao);
-    tela.cortar(trilho.rumo(s), jogador.posicao, planoDoTrecho(s, plano));
+    paraAsCostas();
+  }
+
+  /** O único corte com o jogador no comando: na volta de uma cinemática ou de quem foi posto para fora. */
+  function paraAsCostas(): void {
+    olhar.zerar();
+    tela.cortar(trilho.rumo(s), jogador.posicao, PERTO);
     camera.cortar();
   }
 
@@ -248,6 +254,8 @@ export default function estudio(ctx: Contexto): Fase {
     ganhar(500, 'MASTERPIECE');
     som.tocar('zunido', { tom: 0.8 });
     painel.cabecas(personagem.id);
+    camera.cortar();
+    cinema.comecar({ duracao: FINAL, aoAcabar: ctx.concluir });
   }
 
   /** No fim, ele se inclina para olhar o quadro de perto. */
@@ -266,21 +274,44 @@ export default function estudio(ctx: Contexto): Fase {
     antes.inclinado = jogador.inclinado;
   }
 
+  /** O salto da cancela vira cinemática, uma vez só: a placa e os guardas chegando. */
+  function verOSalto(): void {
+    const { x, y, z } = jogador.posicao;
+    if (saltou || !jogador.noAr || jogador.estado !== 'livre' || y < 0.5 || z < CANCELA - 1.2 || z > CANCELA + 0.6 || Math.abs(x) > 2.6) return;
+    saltou = true;
+    momento = 'salto';
+    jogador.protegido = Infinity;
+    camera.cortar();
+    cinema.comecar({
+      duracao: SALTO,
+      aoAcabar() {
+        momento = 'corrida';
+        jogador.protegido = FOLGA;
+        paraAsCostas();
+      },
+    });
+  }
+
   function passoDaCorrida(dt: number): void {
     const { mover } = entrada;
-    const apertou = entrada.apertou('pular') || entrada.apertou('acao');
-    jogador.passo(
+    correr(
       dt,
       {
         x: mover.x, y: mover.y, pular: entrada.apertou('pular'), segurandoPulo: entrada.segurando('pular'),
         empurrar: entrada.apertou('acao'), disparar: entrada.segurando('especial'),
       },
-      tela.rumo,
+      entrada.apertou('pular') || entrada.apertou('acao'),
     );
+    if (momento === 'corrida') verOSalto();
+  }
+
+  /** Um passo de corrida, mandado pelo jogador ou pela cinemática. */
+  function correr(dt: number, ordem: Ordem, apertou = false): void {
+    jogador.passo(dt, ordem, tela.rumo);
     const p = jogador.posicao;
     s = trilho.onde(p.x, p.z, s);
     equipe.passo(dt, jogador, sala, s, apertou);
-    if (momento !== 'corrida') return;
+    if (momento !== 'corrida' && momento !== 'salto') return;
     pegarEstrelas();
 
     const nova = salaEm(p.x, p.z, sala);
@@ -324,75 +355,33 @@ export default function estudio(ctx: Contexto): Fase {
     radar.rumo = -(tela.rumo * 180) / Math.PI;
   }
 
-  /** Metros até o perigo mais perto que está à frente: quem pega, raio, barril ou grade. */
-  function perigoAdiante(): number {
-    const { x, z } = jogador.posicao;
-    const lugares: [number, number][] = equipe.ativas.filter(p => p.persegue && !p.fora).map(p => [p.posicao.x, p.posicao.z]);
-    for (const l of mecanismos.lasers) if (z > l.z0 && z < l.z1) lugares.push([l.x, z]);
-    if (sala === 'castelo') {
-      for (const b of mecanismos.barris) lugares.push([b.x, b.z]);
-      for (const g of mecanismos.grades) lugares.push([g.x, z]);
-    }
-    return maisPertoAdiante(x, z, jogador.rumo, lugares);
-  }
-
-  function escolherPlano(): number {
-    planoDoTrecho(s, plano);
-    if (jogador.estado === 'preso') {
-      Object.assign(plano, { distancia: 2.1, altura: 1.35, mira: 1.25, volta: 0.75, desvio: 0 });
-      return 3.4;
-    }
-    const { posicao: p, noAr, tempoNoAr } = jogador;
-    // O salto da cancela é visto de baixo, como no clipe.
-    if (noAr && tempoNoAr > 0.08 && sala === 'patio' && Math.abs(p.z - CANCELA) < 3) {
-      Object.assign(plano, { distancia: 2.5, altura: 0.5, mira: 1.4, campo: 64 });
-      return 6;
-    }
-    if (noAr) Object.assign(plano, { distancia: 2.2, campo: 60 });
-    else if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: plano.distancia + 0.2, campo: 61 });
-    return 4;
+  /** Um plano só, atrás dele. Abre no salto e na arrancada, e recua para caber quem o segura. */
+  function escolherPlano(): void {
+    Object.assign(plano, PERTO);
+    if (jogador.estado === 'preso') Object.assign(plano, { distancia: 2.4, altura: 1.6, mira: 1.2 });
+    else if (jogador.noAr) Object.assign(plano, { distancia: 2.2, campo: 60 });
+    else if (jogador.rapidez > 7.6) Object.assign(plano, { distancia: 1.95, campo: 61 });
   }
 
   function filmar(alfa: number, dt: number): void {
-    const relogioDoPlano = noDesenho(tempo, alfa);
+    const relogioDoPlano = noDesenho(cinema.tempo, alfa);
     if (momento === 'abertura') {
-      planoDoTrecho(s, plano);
-      if (relogioDoPlano < 1.6) {
-        // De frente e do chão, recuando mais devagar do que ele chega.
-        const t = relogioDoPlano / 1.6;
-        v.set(0.95 + t * 0.2, 0.34 + t * 0.2, COMECO + 4.7 + t * 1.7);
-        w.set(visto.x + 0.1, 1.2, visto.z);
-        camera.mirar({ posicao: v, olhar: w, campo: 50, taxa: Infinity }, dt);
-        tela.cortar(0, visto, { ...plano, distancia: 2.2 });
-      } else tela.mirar(camera, visto, 0, plano, mundo, dt, 2);
+      if (relogioDoPlano < DE_FRENTE) {
+        abertura(camera, visto, relogioDoPlano, COMECO, dt);
+        tela.cortar(0, visto, { ...PERTO, distancia: 2.2 });
+      } else tela.mirar(camera, visto, 0, PERTO, mundo, dt, 2);
       return;
     }
-    if (momento === 'final') {
-      const t = limitar(relogioDoPlano / (FINAL - 1), 0, 1);
-      if (relogioDoPlano < 0.9) {
-        // Ainda atrás da equipe, com a câmera de cinema cortada pela borda.
-        v.set(CAVALETE.x - 3.1, 1.35, CAVALETE.z - 8.2);
-        w.set(CAVALETE.x - 0.9, 1.45, CAVALETE.z - 1);
-        camera.mirar({ posicao: v, olhar: w, campo: 44, taxa: 5 }, dt);
-        return;
-      }
-      v.set(CAVALETE.x - 1.15 + t * 0.2, 1.25 + t * 0.1, CAVALETE.z - 6.1 + t * 0.8);
-      w.set(CAVALETE.x - 0.45, 1.42, CAVALETE.z - 0.6);
-      camera.mirar({ posicao: v, olhar: w, campo: 46, taxa: Infinity }, dt);
-      return;
-    }
-    const taxa = momento === 'expulso' ? 3 : escolherPlano();
+    if (momento === 'salto') return salto(camera, visto, relogioDoPlano, dt);
+    if (momento === 'final') return final(camera, relogioDoPlano, dt);
+    escolherPlano();
     const rumo = trilho.rumo(s + 0.5);
     // A câmera atrasa. Quem salta ou corta de lado sairia do quadro se ela não mirasse um pouco adiante.
     const { velocidade } = jogador;
     const [dx, dz] = [Math.cos(tela.rumo), -Math.sin(tela.rumo)];
     const deLado = (velocidade.x * dx + velocidade.z * dz) * 0.06;
-    const alvo = v.set(visto.x + dx * deLado, Math.max(0, visto.y + velocidade.y * 0.09), visto.z + dz * deLado);
-    tela.mirar(camera, alvo, rumo, plano, mundo, dt, taxa, 3);
-    if (momento !== 'corrida') return;
-    if (filmagem.filmar(camera, { jogador, visto, sala, perigo: perigoAdiante() }, dt) !== 'volta') return;
-    tela.cortar(tela.rumo, alvo, plano);
-    tela.mirar(camera, alvo, rumo, plano, mundo, 0, taxa, 3);
+    v.set(visto.x + dx * deLado, Math.max(0, visto.y + velocidade.y * 0.09), visto.z + dz * deLado);
+    tela.mirar(camera, v, rumo, plano, mundo, dt, 4, 3);
   }
 
   return {
@@ -452,11 +441,23 @@ export default function estudio(ctx: Contexto): Fase {
       visto.copy(jogador.posicao);
       momento = ctx.quieto ? 'corrida' : 'abertura';
       cenario.mostrar(sala);
-      filmagem.parar(visto);
-      tela.cortar(0, visto, planoDoTrecho(s, plano));
+      olhar.limites = OLHAR_A_PE;
+      tela.olhar = olhar;
+      tela.cortar(0, visto, PERTO);
       painel.localizar(LONGITUDE, LATITUDE, radar);
       radar.alcance = 15;
       personagem.tocar(ctx.quieto ? 'parado' : 'correr', { transicao: 0 });
+      if (ctx.quieto) return;
+      cinema.comecar({
+        duracao: ABERTURA,
+        aoAcabar(pulou) {
+          momento = 'corrida';
+          painel.aviso('GO!');
+          som.tocar('zunido', { volume: 0.5 });
+          // Quem assiste até o fim já está atrás dele.
+          if (pulou) paraAsCostas();
+        },
+      });
     },
 
     passo(dt) {
@@ -466,28 +467,22 @@ export default function estudio(ctx: Contexto): Fase {
       relogio += dt;
       mecanismos.passo(relogio, jogador);
       if (momento === 'abertura') {
-        placar.devolverTempo(dt);
-        jogador.passo(dt, { ...ORDEM_VAZIA, y: 0.5 }, 0);
+        jogador.passo(dt, { ...PARADO, y: 0.5 }, 0);
         equipe.passo(dt, jogador, sala, s, false);
-        const pular = tempo > 0.4 && (entrada.apertou('pular') || entrada.apertou('acao'));
-        if (tempo > ABERTURA || pular) {
-          momento = 'corrida';
-          painel.aviso('GO!');
-          som.tocar('zunido', { volume: 0.5 });
-        }
       } else if (momento === 'corrida') passoDaCorrida(dt);
+      // Cai e corre reto pelo meio do pátio, longe dos carros.
+      else if (momento === 'salto') correr(dt, { ...PARADO, x: limitar((jogador.posicao.x + 0.5) * 0.6, -0.4, 0.4), y: 1, segurandoPulo: true });
       else if (momento === 'expulso') {
-        jogador.passo(dt, ORDEM_VAZIA, tela.rumo);
+        jogador.passo(dt, PARADO, tela.rumo);
         equipe.assistir();
         if (tempo > 1.5) voltar();
       } else {
         // Anda até parar na frente do quadro.
         const falta = Math.hypot(PARADA.x - jogador.posicao.x, PARADA.z - jogador.posicao.z);
         const rumo = Math.atan2(PARADA.x - jogador.posicao.x, PARADA.z - jogador.posicao.z);
-        jogador.passo(dt, { ...ORDEM_VAZIA, y: falta > 0.35 && tempo < 2 ? 0.45 : 0 }, falta > 0.35 ? rumo : 0);
+        jogador.passo(dt, { ...PARADO, y: falta > 0.35 && tempo < 2 ? 0.45 : 0 }, falta > 0.35 ? rumo : 0);
         if (falta <= 0.35 || tempo >= 2) jogador.rumo += (RUMO_FINAL - jogador.rumo) * (1 - Math.exp(-6 * dt));
         equipe.assistir();
-        if (tempo > FINAL) ctx.concluir();
       }
 
       if (momento === 'final' && tempo > 1 && !jogador.noAr && jogador.rapidez < 0.6) personagem.tocar('parado', { transicao: 0.3 });
@@ -522,7 +517,8 @@ export default function estudio(ctx: Contexto): Fase {
       fogo.atualizar(dt);
       batalhar();
       ceu.material.uniforms['deslocar']!.value += dt * 0.0012;
-      ceu.visible = sala === 'patio' || visto.x > SALAS.espaco.x1 - 5;
+      // Da porta do primeiro cenário ainda se vê a rua.
+      ceu.visible = sala === 'patio' || sala === 'espaco';
       filmar(alfa, dt);
       const olho = camera.three.position;
       v.set(visto.x + Math.sin(tela.rumo) * 14, 0, visto.z + Math.cos(tela.rumo) * 14);

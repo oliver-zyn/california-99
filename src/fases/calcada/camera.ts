@@ -47,6 +47,7 @@ export class AtrasDoOmbro {
   readonly #peito = new Vector3();
   readonly #de = new Vector3();
   readonly #ate = new Vector3();
+  readonly #frente = new Vector3();
   /** Até onde a câmera pode ir em X, quando a rua é estreita. */
   limites: readonly [number, number] | null = null;
   /** O giro que o jogador dá na câmera. Não entra em `rumo`: o comando de andar segue o caminho. */
@@ -110,7 +111,7 @@ export class AtrasDoOmbro {
     if (girada && livre < this.#livre && mundo.dentro(this.#ponto.lerpVectors(this.#peito, this.#olho, this.#livre), 0.1)) this.#livre = livre;
     this.#ponto.copy(this.#olho);
     this.#olho.lerpVectors(this.#peito, this.#olho, this.#livre);
-    if (this.contorna) this.#manterRumo(this.#ponto);
+    this.#manterRumo(this.#ponto);
     // Colada nele, por cima da cabeça: atrás das costas não se veria a rua.
     if (daCosta) this.#olho.y += 0.6 * limitar((0.5 - this.#livre) / 0.3, 0, 1);
     // Desvia na hora em que a quina pede e volta devagar.
@@ -120,10 +121,9 @@ export class AtrasDoOmbro {
     // Quem já sobe por cima da peça não precisa desviar dela.
     const desvia = this.#quina * (1 - this.#sobe.valor);
     this.#olho.x += desvia;
-    if (this.contorna) {
-      this.#mira.x += desvia;
-      if (daCosta) this.#manterNoQuadro(alvo, p.campo);
-    }
+    this.#mira.x += desvia;
+    if (daCosta) this.#manterNoQuadro(alvo, p.campo);
+    if (girada) this.#manterNaAltura(alvo, p.campo);
     camera.mirar({ posicao: this.#olho, olhar: this.#mira, campo: p.campo, taxa: Infinity }, dt);
   }
 
@@ -179,6 +179,17 @@ export class AtrasDoOmbro {
     mira.x += anda;
   }
 
+  /** Olhando de baixo ou de cima, bem perto, um salto o tiraria do quadro: ela inclina só o que falta. */
+  #manterNaAltura(alvo: Vector3, campo: number): void {
+    const [olho, mira] = [this.#olho, this.#mira];
+    const longe = Math.hypot(mira.x - olho.x, mira.z - olho.z);
+    const inclina = Math.atan2(mira.y - olho.y, longe);
+    const ate = Math.atan2(alvo.y + 1.2 - olho.y, Math.hypot(alvo.x - olho.x, alvo.z - olho.z));
+    const cabe = (campo * Math.PI * 0.6) / 360;
+    const quer = limitar(inclina, ate - cabe, ate + cabe);
+    if (quer !== inclina) mira.y = olho.y + Math.tan(quer) * longe;
+  }
+
   /** O que não deu para contornar e é baixo, ela olha por cima. `x` é onde a câmera vai ficar. */
   #subir(alvo: Vector3, x: number, mundo: Mundo, dt: number): void {
     const olho = this.#olho;
@@ -209,11 +220,12 @@ export class AtrasDoOmbro {
 
   /** De 0 a 1, quanto do giro deixa a câmera longe do peito dele, já contando com o próximo meio metro da corrida. */
   #quantoGira(olhar: Olhar, mundo: Mundo, volta: number): number {
+    const frente = this.#frente.set(Math.sin(this.rumo), 0, Math.cos(this.rumo));
     for (let parte = 1; parte > 0; parte -= 0.25) {
       let livre = 1;
       for (const adiante of [0, ADIANTE]) {
-        this.#de.copy(this.#peito).z += adiante;
-        this.#ponto.copy(this.#olho).z += adiante;
+        this.#de.copy(this.#peito).addScaledVector(frente, adiante);
+        this.#ponto.copy(this.#olho).addScaledVector(frente, adiante);
         olhar.aplicar(this.#ponto, this.#ate.copy(this.#mira), this.#de, volta * parte);
         livre = Math.min(livre, mundo.alcance(this.#de, this.#ponto, 0.2));
       }
