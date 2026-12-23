@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import { semYoutube } from './base';
 
 /** Aqui aviso também é falha: animação que não acha o osso só avisa. */
 const test = base.extend<{ jogo: Page }>({
@@ -9,6 +10,7 @@ const test = base.extend<{ jogo: Page }>({
       if (['error', 'warning'].includes(m.type()) && !/KHR_parallel|GL Driver Message|GPU stall/.test(m.text())) queixas.push(m.text());
     });
     page.on('pageerror', e => queixas.push(String(e)));
+    await semYoutube(page);
     await usar(page);
     expect(queixas).toEqual([]);
   },

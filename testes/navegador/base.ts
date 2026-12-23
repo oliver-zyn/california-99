@@ -1,11 +1,15 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
+/** O player de verdade precisa de internet, e a rede não pode derrubar um teste: aqui basta a caixa dele. */
+export const semYoutube = (p: Page) => p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+
 /** Toda página dos testes falha se o console tiver erro. */
 export const test = base.extend<{ jogo: Page }>({
   jogo: async ({ page }, usar) => {
     const erros: string[] = [];
     page.on('console', m => m.type() === 'error' && erros.push(m.text()));
     page.on('pageerror', e => erros.push(String(e)));
+    await semYoutube(page);
     await usar(page);
     expect(erros).toEqual([]);
   },
