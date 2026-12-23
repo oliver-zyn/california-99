@@ -1,22 +1,29 @@
-import { type Material, Quaternion, ShaderLib, Sprite, Texture, Vector3 } from 'three';
+import { Euler, Group, type Material, Mesh, Object3D, Quaternion, ShaderLib, Sprite, Texture, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Alto } from '../src/fases/floresta/alto';
 import { Perseguidora } from '../src/fases/floresta/camera';
+import { CAIXA, VIGA } from '../src/fases/floresta/carrinho';
 import { Cenario } from '../src/fases/floresta/cenario';
+import { Escalada, type Queda, raioDaGigante } from '../src/fases/floresta/escalada';
+import { fecharDedos } from '../src/fases/floresta/gente';
 import { BOCA, CERCO, LONGE, MORRO, Mapa } from '../src/fases/floresta/mapa';
-import { type Texturas, comum, material, materialDoChao, materialDeFolha } from '../src/fases/floresta/materiais';
+import { type Texturas, comum, material, materialDeFolha, materialDeGalho, materialDoChao } from '../src/fases/floresta/materiais';
+import { criarCarrinho } from '../src/fases/floresta/mina';
 import { NO_CARRINHO, VISTA, planoDaMina } from '../src/fases/floresta/planos';
+import { Poses } from '../src/fases/floresta/poses';
 import { CameraJogo } from '../src/motor/camera';
 import type { Comandos } from '../src/motor/entrada';
 import { PASSO } from '../src/motor/laco';
+import { Personagem } from '../src/motor/personagem';
 import { Placar } from '../src/motor/placar';
+import { Sorteio } from '../src/motor/sorteio';
 import { type Partida, correr, vigiarTremida } from './robo';
 
 afterEach(() => void vi.restoreAllMocks());
 
 /** O que a fase mostrou no último desenho, sem o tremor da câmera. */
 function espiar() {
-  const visto = { momento: '', camera: new Vector3(), corpo: new Vector3(), s: 0, trilho: new Mapa(1).trilho, cenario: null as Cenario | null };
+  const visto = { momento: '', camera: new Vector3(), corpo: new Vector3(), s: 0, viga: 9, trilho: new Mapa(1).trilho, cenario: null as Cenario | null };
   const { mirar } = CameraJogo.prototype;
   vi.spyOn(CameraJogo.prototype, 'mirar').mockImplementation(function (this: CameraJogo, ...a) {
     mirar.apply(this, a);
@@ -26,15 +33,24 @@ function espiar() {
   vi.spyOn(Cenario.prototype, 'desenhar').mockImplementation(function (this: Cenario, ...a) {
     desenhar.apply(this, a);
     visto.corpo.copy(a[3]);
-    Object.assign(visto, { momento: a[4], s: a[5].carrinho.s, trilho: this.mapa.trilho, cenario: this });
+    const { proximo } = a[5].carrinho;
+    Object.assign(visto, { momento: a[4], viga: proximo?.tipo === 'viga' ? proximo.falta : 9, s: a[5].carrinho.s, trilho: this.mapa.trilho, cenario: this });
   });
   return visto;
 }
 
-/** Pilota desenhando a cada passo. */
-const aCadaPasso = (olhar: (partida: Partida, n: number) => Partial<Comandos> | void) => (n: number, partida: Partida) => {
-  partida.fase.desenhar(1, PASSO);
-  return { ...partida.fase.piloto(), ...olhar(partida, n) };
+/** Pilota desenhando a cada passo, sem o quadro extra do robô, que apressaria o que só anda no desenho. */
+const aCadaPasso = (olhar: (partida: Partida, n: number) => Partial<Comandos> | void) => {
+  let desenhar: Partida['fase']['desenhar'] | undefined;
+  return (n: number, partida: Partida) => {
+    const { fase } = partida;
+    if (!desenhar) {
+      desenhar = fase.desenhar.bind(fase);
+      fase.desenhar = () => undefined;
+    }
+    desenhar(1, PASSO);
+    return { ...fase.piloto(), ...olhar(partida, n) };
+  };
 };
 
 describe('floresta: câmera e corpo na mina', () => {
@@ -71,6 +87,141 @@ describe('floresta: câmera e corpo na mina', () => {
     });
     expect(fim).toBe('concluir');
     expect(vigia.tremidas).toBe(0);
+  });
+
+  it.each([1, 2, 3])('as mãos ficam na borda do carrinho e a tábua de trás não o esconde, na semente %i', async semente => {
+    const visto = espiar();
+    let olhados = 0;
+    await correr('floresta', semente, aCadaPasso(({ personagem }) => {
+      if (visto.momento !== 'mina') return;
+      olhados++;
+      // Agachado, a cabeça passa por baixo da viga.
+      if (visto.viga < 0.3) expect(personagem.posicaoDoOsso('cabeca').y - visto.trilho.em(visto.s, 1).posicao.y, `s=${visto.s.toFixed(1)}`).toBeLessThan(VIGA - 0.12);
+      const carrinho = visto.cenario!.raiz.getObjectByName('carrinho')!;
+      carrinho.updateMatrixWorld();
+      for (const [lado, sinal] of [['E', 1], ['D', -1]] as const) {
+        const mao = carrinho.worldToLocal(personagem.posicaoDoOsso(`encaixe_mao_${lado}`));
+        const fora = Math.hypot(mao.x - sinal * (CAIXA.largura / 2 + CAIXA.abre), mao.y - CAIXA.piso - CAIXA.altura);
+        expect(fora, `mão ${lado} em s=${visto.s.toFixed(1)}`).toBeLessThan(0.1);
+      }
+      if (planoDaMina(visto.trilho, visto.s) in NO_CARRINHO) return;
+      // A linha da câmera até a nuca passa por cima da borda de trás: o osso fica 10 cm abaixo dela.
+      const [olho, nuca] = [carrinho.worldToLocal(visto.camera.clone()), carrinho.worldToLocal(personagem.posicaoDoOsso('cabeca'))];
+      const atras = -CAIXA.comprimento / 2 - CAIXA.abre;
+      if (olho.z > atras || nuca.y < CAIXA.piso + 1.3) return;
+      nuca.y += 0.1;
+      const y = olho.y + ((nuca.y - olho.y) * (atras - olho.z)) / (nuca.z - olho.z);
+      expect(y, `s=${visto.s.toFixed(1)}`).toBeGreaterThan(CAIXA.piso + CAIXA.altura - 0.08);
+    }));
+    expect(olhados).toBeGreaterThan(600);
+  });
+
+  it('a viga some antes de encostar na lente, e a madeira da mina não vira pontinhos', async () => {
+    const visto = espiar();
+    let sumiu = 0;
+    await correr('floresta', 1, aCadaPasso(({ camera }) => {
+      if (visto.momento !== 'mina') return;
+      const mina = visto.cenario!.raiz.getObjectByName('mina') as Group;
+      const vigas = mina.children.filter(o => o instanceof Mesh && (o.material as Material).transparent && o.name === 'viga') as Mesh[];
+      expect(vigas.length).toBeGreaterThan(1);
+      for (const viga of vigas) {
+        viga.geometry.computeBoundingBox();
+        const meio = viga.geometry.boundingBox!.getCenter(new Vector3());
+        const adiante = meio.sub(camera.three.position).setY(0).dot(camera.three.getWorldDirection(new Vector3()).setY(0).normalize());
+        if (adiante > 1.8 || adiante < -5) continue;
+        expect(viga.visible).toBe(false);
+        sumiu++;
+      }
+      for (const o of mina.children) if (o instanceof Mesh && 'normalScale' in o.material) expect(o.material.customProgramCacheKey().split(' ')[5]).toBe('undefined');
+    }));
+    expect(sumiu).toBeGreaterThan(5);
+  });
+
+  it.each([1, 2, 3])('no fim da linha o carrinho sai para o lado e não tapa quem voa, na semente %i', async semente => {
+    const visto = espiar();
+    let voo = 0;
+    await correr('floresta', semente, aCadaPasso(({ personagem }) => {
+      // Nos primeiros instantes ele ainda está saindo de dentro da caixa.
+      if (visto.momento !== 'voo' || ++voo < 16) return;
+      const carrinho = visto.cenario!.raiz.getObjectByName('carrinho')!;
+      carrinho.updateMatrixWorld();
+      const [olho, peito] = [carrinho.worldToLocal(visto.camera.clone()), carrinho.worldToLocal(personagem.posicaoDoOsso('peito'))];
+      const p = new Vector3();
+      for (let k = 0; k <= 40; k++) {
+        p.lerpVectors(olho, peito, k / 40);
+        const dentro = Math.abs(p.x) < CAIXA.largura / 2 && Math.abs(p.z) < CAIXA.comprimento / 2 && p.y > CAIXA.piso && p.y < CAIXA.piso + CAIXA.altura;
+        expect(dentro, `aos ${voo} passos`).toBe(false);
+      }
+    }));
+    expect(voo).toBeGreaterThan(60);
+  });
+
+  it.each([1, 2, 3])('ao subir no carrinho e ao sair voando a câmera desliza, sem soluço, na semente %i', async semente => {
+    const visto = espiar();
+    const trocas = new Set<string>();
+    // Sem o tremor do solavanco, que é de propósito.
+    let antes = { momento: '', camera: NaN };
+    await correr('floresta', semente, aCadaPasso(({ camera, personagem }) => {
+      const agora = { momento: visto.momento, camera: camera.posicao.y - personagem.raiz.position.y };
+      if (agora.momento !== antes.momento && (agora.momento === 'embarque' || agora.momento === 'voo')) {
+        trocas.add(agora.momento);
+        expect(Math.abs(agora.camera - antes.camera), agora.momento).toBeLessThan(0.07);
+      }
+      antes = agora;
+    }));
+    expect([...trocas].sort()).toEqual(['embarque', 'voo']);
+  });
+
+  it('no topo a palma encosta na casca, sem entrar no tronco', async () => {
+    const visto = espiar();
+    let olhados = 0;
+    await correr('floresta', 1, aCadaPasso(({ personagem }) => {
+      if (visto.momento !== 'topo') return;
+      olhados++;
+      const { mapa } = visto.cenario!;
+      const { gigante } = mapa;
+      const mao = personagem.posicaoDoOsso('encaixe_mao_E');
+      const casca = raioDaGigante(mao.y - mapa.altura(gigante.x, gigante.z));
+      const longe = Math.hypot(mao.x - gigante.x, mao.z - gigante.z) - casca;
+      expect(longe).toBeGreaterThan(-0.01);
+      expect(longe).toBeLessThan(0.05);
+      // O punho fica entre ele e o tronco, perto da casca.
+      const punho = personagem.posicaoDoOsso('mao_E').setY(0).sub(new Vector3(gigante.x, 0, gigante.z));
+      const corpo = personagem.raiz.position.clone().setY(0).sub(new Vector3(gigante.x, 0, gigante.z));
+      expect(punho.length() - casca).toBeLessThan(0.1);
+      expect(punho.dot(corpo)).toBeGreaterThan(0);
+    }));
+    expect(olhados).toBeGreaterThan(200);
+  });
+
+  it('o galho que avisa está preso no tronco, e só se solta quando cai', () => {
+    const mapa = new Mapa(1);
+    const quedas = [{ h: 12, a: 0.4, aviso: 0.5, velocidade: 0, lado: 1 }, { h: 9, a: -0.3, aviso: 0, velocidade: 6, lado: -1 }];
+    const alto = new Alto(mapa, { tocos: [], quedas } as unknown as Escalada, new Proxy({}, { get: () => new Texture() }) as Texturas);
+    alto.desenhar({ quedas } as unknown as Escalada, true, true, true);
+    const [preso, solto] = alto.raiz.children.filter(o => o.name === 'galho_que_cai');
+    const longe = (o: { position: Vector3 }, h: number) => Math.hypot(o.position.x - mapa.gigante.x, o.position.z - mapa.gigante.z) - raioDaGigante(h);
+    expect(longe(preso!, 12)).toBeLessThan(0);
+    expect(longe(solto!, 9)).toBeGreaterThan(0.1);
+  });
+
+  it.each([16, 19])('quando o galho mais antigo sai de cena, o que ainda cai não muda de giro, a %i m', h => {
+    const mapa = new Mapa(1);
+    const escalada = new Escalada(mapa, new Sorteio(1));
+    const alto = new Alto(mapa, escalada, new Proxy({}, { get: () => new Texture() }) as Texturas);
+    const galhos = alto.raiz.children.filter(o => o.name === 'galho_que_cai');
+    let antes = new Map<Queda, Quaternion>();
+    let saidas = 0;
+    for (let i = 0; i < 1200; i++) {
+      escalada.h = h;
+      escalada.passo(PASSO, { x: 0, y: 0, pular: false });
+      alto.desenhar(escalada, true, true, true);
+      const agora = new Map(escalada.quedas.map((q, k) => [q, galhos[k]!.quaternion.clone()]));
+      if (antes.size && !agora.has([...antes.keys()][0]!)) saidas++;
+      for (const [q, giro] of agora) if (antes.has(q)) expect(giro.angleTo(antes.get(q)!), `passo ${i}`).toBeLessThan(0.12);
+      antes = agora;
+    }
+    expect(saidas).toBeGreaterThan(2);
   });
 
   it('os joelhos dobram aos poucos ao entrar e ao sair do carrinho', async () => {
@@ -183,6 +334,60 @@ describe('floresta: planos a pé', () => {
   });
 });
 
+describe('floresta: dedos', () => {
+  /** Uma mão como a dos modelos: o encaixe diz para onde vão o polegar (Y) e os dedos (Z). */
+  const criarMao = (lado: 'E' | 'D') => {
+    const ossos = new Map(['encaixe_mao', 'braco', 'antebraco', 'mao', 'falange', 'ponta', 'polegar'].map(n => [`${n}_${lado}`, new Object3D()]));
+    ossos.get(`encaixe_mao_${lado}`)!.quaternion.setFromEuler(new Euler(0.4, -0.7, 0.2));
+    return { ossos, p: { osso: (n: string) => ossos.get(n) ?? null } as unknown as Personagem };
+  };
+
+  it.each(['E', 'D'] as const)('fecham para dentro da palma, com o polegar na direção deles, na mão %s', lado => {
+    const { ossos, p } = criarMao(lado);
+    const noEncaixe = (v: Vector3) => v.applyQuaternion(ossos.get(`encaixe_mao_${lado}`)!.quaternion);
+    const [polegar, dedos] = [noEncaixe(new Vector3(0, 1, 0)), noEncaixe(new Vector3(0, 0, 1))];
+    const palma = polegar.clone().cross(dedos).multiplyScalar(lado === 'D' ? 1 : -1);
+    const girado = (osso: string, v: Vector3) => v.clone().applyQuaternion(ossos.get(`${osso}_${lado}`)!.quaternion);
+    fecharDedos(p, lado, [40, 50, 0, 30]);
+    expect(girado('falange', dedos).dot(palma)).toBeCloseTo(Math.sin((40 * Math.PI) / 180), 3);
+    expect(girado('ponta', dedos).dot(palma)).toBeCloseTo(Math.sin((50 * Math.PI) / 180), 3);
+    const ponta = polegar.clone().add(dedos).normalize();
+    expect(girado('polegar', ponta).dot(dedos)).toBeGreaterThan(ponta.dot(dedos) + 0.1);
+    ossos.get(`polegar_${lado}`)!.quaternion.identity();
+    fecharDedos(p, lado, [0, 0, 30, 0]);
+    expect(girado('polegar', ponta).dot(palma)).toBeGreaterThan(0.2);
+  });
+
+  it('o quadro seguinte começa com os dedos como a animação os deixou', () => {
+    const { ossos, p } = criarMao('E');
+    const poses = new Poses(p);
+    poses.braco('E');
+    fecharDedos(p, 'E', [40, 50, 10, 20]);
+    expect(ossos.get('falange_E')!.quaternion.angleTo(new Quaternion())).toBeGreaterThan(0.5);
+    poses.desfazer();
+    for (const n of ['falange_E', 'ponta_E', 'polegar_E']) expect(ossos.get(n)!.quaternion.angleTo(new Quaternion())).toBeLessThan(1e-6);
+  });
+
+  it.each([1, 2])('no jogo eles se fecham no carrinho e no topo, na semente %i', async semente => {
+    const visto = espiar();
+    // O boneco dos testes não tem dedos.
+    const dedos = new Map(['falange_E', 'falange_D'].map(n => [n, new Object3D()]));
+    const { osso } = Personagem.prototype;
+    vi.spyOn(Personagem.prototype, 'osso').mockImplementation(function (this: Personagem, nome) {
+      return dedos.get(nome) ?? osso.call(this, nome);
+    });
+    const graus = (n: string) => Math.round((dedos.get(n)!.quaternion.angleTo(new Quaternion()) * 180) / Math.PI);
+    let olhados = 0;
+    await correr('floresta', semente, aCadaPasso(() => {
+      if (visto.momento === 'mina') expect([graus('falange_E'), graus('falange_D')]).toEqual([44, 44]);
+      else if (visto.momento === 'topo') expect([graus('falange_E'), graus('falange_D')]).toEqual([34, 0]);
+      else return;
+      olhados++;
+    }));
+    expect(olhados).toBeGreaterThan(800);
+  });
+});
+
 describe('floresta: luz e materiais', () => {
   it('recomeçar devolve a sombra da mata, mesmo depois do topo', async () => {
     comum.sombra.value.set(-2, -1);
@@ -229,6 +434,16 @@ describe('floresta: luz e materiais', () => {
     const chao = compilar(materialDoChao({ musgo: new Texture(), musgo_relevo: new Texture(), terra: new Texture() } as Texturas));
     expect(chao.vertexShader).toContain('vSeco = seco;');
     expect(chao.fragmentShader).toContain('float troca =');
+    expect(compilar(materialDeGalho(new Texture(), '#ffffff')).fragmentShader).toContain('diffuseColor.a *= 1.0 + 0.3 * log2(');
+    const carrinho = criarCarrinho(new Proxy({}, { get: () => new Texture() }) as Texturas);
+    const doCarrinho = new Set<Material>();
+    carrinho.traverse(o => o instanceof Mesh && doCarrinho.add(o.material as Material));
+    expect(doCarrinho.size).toBeGreaterThan(1);
+    for (const m of doCarrinho) {
+      const { fragmentShader } = compilar(m);
+      expect(fragmentShader).toContain('diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb');
+      expect(fragmentShader).toContain('mix(mix(corDaLampada, vec3(0.5, 0.42, 0.42), 0.8)');
+    }
     expect(compilar(materialDeFolha(new Texture(), '#ffffff', 0.1)).fragmentShader).toContain('normal = normalize(vNormal);');
   });
 });

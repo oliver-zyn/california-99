@@ -232,7 +232,8 @@ export class Filmagem {
     // Sem corte: desliza das costas dele até a estrela caber ao lado.
     this.#plano = 'fim';
     const a = Math.atan2(ultima.x - x, ultima.z - z);
-    this.#de.set(x - Math.sin(a) * 2.1 - Math.cos(a) * 0.75, 1.6, z - Math.cos(a) * 2.1 + Math.sin(a) * 0.75);
+    // Bem de lado: a estrela é pequena e ficaria atrás da cabeça dele.
+    this.#de.set(x - Math.sin(a) * 1.9 - Math.cos(a) * 1.15, 1.55, z - Math.cos(a) * 1.9 + Math.sin(a) * 1.15);
     this.#para.set(ultima.x + Math.cos(a) * 0.3, limitar(ultima.altura, 1, 1.4), ultima.z - Math.sin(a) * 0.3);
     const k = degrau(0, 0.9, tempo);
     this.#de.lerpVectors(this.#v.copy(this.#deAntes).add(corpo), this.#de, k);

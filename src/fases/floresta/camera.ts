@@ -25,6 +25,9 @@ export class Perseguidora {
   #rolagem = 0;
   #perto = 1;
   #y = 0;
+  /** De onde a altura contou no quadro anterior, e o que falta descer ou subir desde a última troca de base. */
+  #antes: { y: number; presa: boolean } | null = null;
+  #resto = 0;
   readonly #olhar = new Vector3();
   readonly #peito = new Vector3();
 
@@ -33,17 +36,20 @@ export class Perseguidora {
     this.#rolagem = 0;
     this.#perto = 1;
     this.#y = alvo.y;
+    this.#antes = null;
+    this.#resto = 0;
     if (vista) Object.assign(this.vista, vista);
   }
 
+  /** `base`: de onde conta a altura da câmera, quando não é dos pés do alvo. */
   mirar(
     camera: CameraJogo,
     alvo: Vector3,
     rumo: number,
     vista: Vista,
     {
-      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto,
-    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number },
+      taxa = 3, taxaDoRumo = 4, rolagem = 0, chao, livre, taxaDaAltura = 9, teto, base,
+    }: { taxa?: number; taxaDoRumo?: number; rolagem?: number; chao?: (x: number, z: number) => number; livre?: Livre; taxaDaAltura?: number; teto?: number; base?: number },
     dt: number,
   ): void {
     const v = this.vista;
@@ -54,8 +60,14 @@ export class Perseguidora {
     this.#y = taxaDaAltura === Infinity ? alvo.y : aproximar(this.#y, alvo.y, taxaDaAltura, dt);
     this.#y = limitar(this.#y, alvo.y - 0.7, alvo.y + 0.7);
 
+    // Subir no carrinho e sair dele trocam a base: a câmera desliza de uma para a outra, sem soluço.
+    const y = base ?? this.#y;
+    const presa = base !== undefined;
+    this.#resto = aproximar(this.#antes && this.#antes.presa !== presa ? this.#resto + this.#antes.y - y : this.#resto, 0, 4, dt);
+    this.#antes = { y, presa };
+
     const a = this.rumo + Math.PI + v.volta;
-    const p = this.posicao.set(alvo.x + Math.sin(a) * v.distancia, this.#y + v.altura, alvo.z + Math.cos(a) * v.distancia);
+    const p = this.posicao.set(alvo.x + Math.sin(a) * v.distancia, y + this.#resto + v.altura, alvo.z + Math.cos(a) * v.distancia);
     this.#olhar.set(alvo.x, this.#y + v.mira, alvo.z);
     const [dx, dz] = [alvo.x - p.x, alvo.z - p.z];
     const d = Math.hypot(dx, dz) || 1;

@@ -58,6 +58,26 @@ export function segurar(p: Personagem, lado: 'E' | 'D', lugar: Vector3, giro: Qu
   if (daMao) virarNoMundo(mao, daMao);
 }
 
+/** Graus na base dos dedos, no meio deles, e do polegar para a palma e para os dedos. */
+export type Dedos = readonly [base: number, meio: number, opoe: number, fecha: number];
+
+/** Dobra os dedos por cima da animação deste quadro. Os ossos deles nascem alinhados com o da mão. */
+export function fecharDedos(p: Personagem, lado: 'E' | 'D', [base, meio, opoe, fecha]: Dedos): void {
+  const encaixe = p.osso(`encaixe_mao_${lado}`);
+  if (!encaixe) return;
+  const s = lado === 'D' ? 1 : -1;
+  const polegar = new Vector3(0, 1, 0).applyQuaternion(encaixe.quaternion);
+  const dedos = new Vector3(0, 0, 1).applyQuaternion(encaixe.quaternion);
+  const palma = polegar.clone().cross(dedos).multiplyScalar(s);
+  const dobrar = (nome: string, eixo: Vector3, graus: number) =>
+    p.osso(`${nome}_${lado}`)?.quaternion.premultiply(GIRO.setFromAxisAngle(eixo, (graus * Math.PI) / 180));
+  dobrar('falange', polegar.clone().multiplyScalar(s), base);
+  dobrar('ponta', polegar.clone().multiplyScalar(s), meio);
+  dobrar('polegar', palma, s * fecha);
+  dobrar('polegar', dedos, -s * opoe);
+}
+const GIRO = new Quaternion();
+
 interface Porte {
   /** Punho de trás, a partir do peito de quem carrega: esquerda, cima, frente. */
   lugar: Vector3;

@@ -399,7 +399,7 @@ describe('cortes de câmera', () => {
 
   it('no plano rente a tábua de trás do carrinho não tapa quem joga', () => {
     const { de } = NO_CARRINHO.rente;
-    const [cabeca, tras] = [{ y: CAIXA.piso + 1.6, z: 0.74 }, -CAIXA.comprimento / 2];
+    const [cabeca, tras] = [{ y: CAIXA.piso + 1.6, z: 0.45 }, -CAIXA.comprimento / 2 - CAIXA.abre];
     const y = de[1] + ((cabeca.y - de[1]) * (tras - de[2])) / (cabeca.z - de[2]);
     expect(y).toBeGreaterThan(CAIXA.piso + CAIXA.altura + 0.1);
   });

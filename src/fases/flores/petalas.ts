@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Euler, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
-import { TAU } from '../../motor/contas';
+import { TAU, degrau } from '../../motor/contas';
 import { Sorteio } from '../../motor/sorteio';
+import { pontoDaSolta } from './planta';
 
 /** Pétalas soltas que sobem com o pé e descem rodando. Reaproveita as mais velhas. */
 export class Petalas extends InstancedMesh<BufferGeometry, MeshBasicMaterial> {
@@ -17,16 +18,24 @@ export class Petalas extends InstancedMesh<BufferGeometry, MeshBasicMaterial> {
   #proxima = 0;
 
   constructor(quantas: number) {
-    // Losango arredondado, dobrado no meio.
-    const p: number[] = [0, 0, 0];
-    for (let i = 0; i <= 8; i++) {
-      const a = (i / 8) * TAU;
-      p.push(Math.sin(a) * 0.026, Math.abs(Math.sin(a)) * 0.012, Math.cos(a) * 0.034);
+    const p: number[] = [];
+    const c: number[] = [];
+    const lados: number[] = [];
+    const N = 7;
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const { p: ponto, luz } = pontoDaSolta(0.03, 0.036, (i / (N - 1)) * 2 - 1, j / (N - 1));
+        p.push(...ponto);
+        c.push(luz, luz, luz);
+        const k = j * N + i;
+        if (i < N - 1 && j < N - 1) lados.push(k, k + 1, k + N, k + 1, k + N + 1, k + N);
+      }
     }
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
-    g.setIndex(Array.from({ length: 8 }, (_, i) => [0, i + 1, i + 2]).flat());
-    super(g, new MeshBasicMaterial({ side: DoubleSide }), quantas);
+    g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    g.setIndex(lados);
+    super(g, new MeshBasicMaterial({ side: DoubleSide, vertexColors: true }), quantas);
     this.#quantas = quantas;
     this.#posicoes = Array.from({ length: quantas }, () => new Vector3());
     this.#velocidades = Array.from({ length: quantas }, () => new Vector3());
@@ -38,7 +47,7 @@ export class Petalas extends InstancedMesh<BufferGeometry, MeshBasicMaterial> {
     const zero = new Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < quantas; i++) {
       this.setMatrixAt(i, zero);
-      this.setColorAt(i, cor.setRGB(this.#sorteio.entre(0.8, 1), this.#sorteio.entre(0.2, 0.42), 0.02));
+      this.setColorAt(i, cor.setRGB(this.#sorteio.entre(0.8, 1), this.#sorteio.entre(0.16, 0.3), 0.012));
     }
   }
 
@@ -53,7 +62,9 @@ export class Petalas extends InstancedMesh<BufferGeometry, MeshBasicMaterial> {
     this.#giros.set([s.entre(0, TAU), s.entre(4, 11)], i * 2);
   }
 
-  atualizar(dt: number): void {
+  /** `breu`, de 0 a 1: na mata a pétala no ar também fica na sombra. Colada no `olho` ela some, para não tapar a tela. */
+  atualizar(dt: number, breu: number, olho: Vector3): void {
+    this.material.color.setScalar(1 - 0.45 * breu);
     const freio = Math.exp(-2.4 * dt);
     let vivas = 0;
     for (let i = 0; i < this.#quantas; i++) {
@@ -66,7 +77,7 @@ export class Petalas extends InstancedMesh<BufferGeometry, MeshBasicMaterial> {
       v.y -= 3.4 * dt;
       p.addScaledVector(v, dt);
       const a = (this.#giros[i * 2]! += this.#giros[i * 2 + 1]! * dt);
-      const tamanho = resta <= 0 ? 0 : Math.min(1, (resta / this.#vidas[i * 2 + 1]!) * 4);
+      const tamanho = resta <= 0 ? 0 : Math.min(1, (resta / this.#vidas[i * 2 + 1]!) * 4) * degrau(0.6, 1.2, p.distanceTo(olho));
       this.#m.compose(p, this.#q.setFromEuler(this.#e.set(a, a * 0.7, a * 0.4)), this.#t.setScalar(tamanho));
       this.setMatrixAt(i, this.#m);
     }

@@ -46,7 +46,7 @@ interface Clima {
 
 const CLIMAS = {
   mata: { nevoa: '#060d0c', perto: 14, longe: 74, ceu: '#9cc4c0', chao: '#2c3224', ambiente: 0.58, sol: 1.7, contra: '#a8c8c0', forca: 0.16 },
-  mina: { nevoa: '#0c0a09', perto: 14, longe: 62, ceu: '#6c7078', chao: '#3c3632', ambiente: 0.16, sol: 1.6, contra: '#000000', forca: 0 },
+  mina: { nevoa: '#0c0a09', perto: 14, longe: 62, ceu: '#6c7078', chao: '#3c3632', ambiente: 0.08, sol: 1.6, contra: '#000000', forca: 0 },
   alto: { nevoa: '#46628c', perto: 90, longe: 900, ceu: '#a0b0c4', chao: '#1c3424', ambiente: 0.5, sol: 1.4, contra: '#8fa8ff', forca: 0.15 },
   abertura: { nevoa: '#060d0c', perto: 14, longe: 74, ceu: '#9cc4c0', chao: '#2c3224', ambiente: 0.4, sol: 1.7, contra: '#ffb070', forca: 0.95 },
 } satisfies Record<string, Clima>;
@@ -101,12 +101,13 @@ export class Cenario {
     comum.tempo.value = 0;
     comum.lampada.value.set(0, 0, 0);
     comum.sombra.value.set(5, 13);
+    comum.noCorpo.value.set(1, 1);
     this.#matas = criarMatas(this.mapa, t);
     for (const mata of [this.#matas.primeira, this.#matas.segunda]) this.#paredes.push(...mata.children.filter(c => c.name === 'parede'));
     progresso(0.8);
     this.#mina = criarMina(this.mapa, t);
     this.#matas.segunda.add(criarCabana(this.mapa, t));
-    this.#rasteiro = this.#matas.segunda.children.filter(c => c !== this.#matas.altas && c !== this.#matas.baixas && c.name !== 'gigante' && c.name !== 'parede');
+    this.#rasteiro = this.#matas.segunda.children.filter(c => c !== this.#matas.altas && c.name !== 'gigante' && c.name !== 'parede');
     this.#carrinho = criarCarrinho(t);
     this.#farol = new Sprite(new SpriteMaterial({ map: pintarHalo(), color: '#ff3418', blending: AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
     // Nos primeiros quadros tudo é desenhado para aquecer: longe dos olhos de quem joga.
@@ -185,10 +186,10 @@ export class Cenario {
     this.#moradora?.acenar();
   }
 
-  /** O carrinho bate no fim da linha e passa rodando por cima do jogador. */
+  /** O carrinho bate no fim da linha e sai rodando para o lado: reto, taparia quem voa. */
   empinar(p: Vector3, rumo: number): void {
     this.#solto = {
-      velocidade: new Vector3(Math.sin(rumo) * 11 - 2.4, 9.4, Math.cos(rumo) * 11),
+      velocidade: new Vector3(Math.sin(rumo) * 12 - 5.2, 7.4, Math.cos(rumo) * 12),
       eixo: new Vector3(1, 0.25, 0.3).normalize(),
       giro: 6.2,
     };
@@ -237,10 +238,15 @@ export class Cenario {
     if (momento !== 'topo') this.#morro = false;
     else if (rumoDaCamera > -0.12 && rumoDaCamera < 1) this.#morro = true;
     const morro = this.#morro;
-    this.#alto.desenhar(v.escalada, aquece || acima, aquece || !morro, aquece || morro);
+    comum.noCorpo.value.set(misturar(1, 0.4, dentro) * (acima ? 0.5 : 1), acima ? 0.55 : 1);
+    // Passada a cabeça dele, a viga ficaria entre os dois: some antes de encostar na lente.
+    for (const { malha, lugar } of this.#mina.vigas) {
+      const falta = (lugar.x - olho.x) * this.#v.x + (lugar.z - olho.z) * this.#v.z;
+      malha.material.opacity = degrau(1.9, 3.6, falta);
+      malha.visible = aquece || falta > 1.9;
+    }
+    this.#alto.desenhar(v.escalada, aquece || acima, aquece || !morro, aquece || morro, alfa);
     this.#matas.altas.visible = aquece || !acima;
-    this.#matas.baixas.visible = aquece || acima;
-    this.#matas.tapa.visible = aquece || !morro;
     for (const c of this.#rasteiro) c.visible = aquece || !morro;
     this.#ceu.visible = dentro < 1;
     // De cima, a parede que fecha o horizonte apareceria como um muro atrás das copas.
@@ -292,7 +298,7 @@ export class Cenario {
     this.#claro.intensity = aproximar(this.#claro.intensity, forca, forca ? 9 : 3, dt);
     if (naMina) {
       // A lanterna do carrinho: entre uma lâmpada e outra ainda se vê quem joga.
-      this.#claro.intensity = 5;
+      this.#claro.intensity = 3.2;
       this.#claro.position.set(visto.x, visto.y + 2, visto.z).addScaledVector(this.#v, -0.9);
     }
     if (naRoda && turma.roda) this.#claro.position.set(turma.roda.x + 1.5, this.mapa.altura(turma.roda.x, turma.roda.z) + 6, turma.roda.z - 2);

@@ -1,4 +1,4 @@
-import { CylinderGeometry, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, type Object3D, PointLight, Quaternion, type Texture, Vector3 } from 'three';
+import { Color, CylinderGeometry, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, type Object3D, PointLight, Quaternion, type Texture, Vector3 } from 'three';
 import { aproximar, degrau, giroCurto, limitar, misturar, TAU } from '../../motor/contas';
 import { criarCeu } from '../../motor/efeitos/ceu';
 import { criarEstrela } from '../../motor/estrela';
@@ -31,6 +31,9 @@ type Momento = 'rua' | 'queda' | 'pouso' | 'roda' | 'fim' | 'desmaio';
 const CIMA = new Vector3(0, 1, 0);
 const FRENTE = new Vector3(0, 0, 1);
 const ESQUERDA = new Vector3(1, 0, 0);
+/** Contorno do corpo na queda: a luz dos cristais e a da lava. */
+const LILAS = new Color('#a99cff');
+const BRASA = new Color('#ff7a2a');
 const PARA_O_LADO = 12;
 const QUADRIL = 0.97;
 /** Onde, no mundo, a rua da abertura fica: bem acima do poço. */
@@ -429,9 +432,10 @@ export default function centro(ctx: Contexto): Fase {
     clima.calor.value = 0.5 * (1 - frio) + 0.5 * garganta;
     clima.dia.value = naRoda ? 0 : degrau(CRISTAIS - 10, ALTO - 90, y) * 1.45 + frio * 0.1;
     clima.clarao.value = 1;
+    clima.breu.value = naRoda ? 0 : degrau(12, 30, camera.three.position.y - sobe);
     clima.boca.value = naRoda ? 5 : BOCA + sobe;
     nevoa.color.set(naRua ? FIM_DE_TARDE.neblina : '#000000');
-    if (!naRua) nevoa.color.setRGB(misturar(0.006, naRoda ? 0.035 : 0.05, garganta), misturar(0.006, 0.01, garganta), misturar(0.01, 0.003, garganta));
+    if (!naRua) nevoa.color.setRGB(misturar(0.006, naRoda ? 0.035 : 0.014, garganta), misturar(0.006, naRoda ? 0.01 : 0.004, garganta), misturar(0.01, naRoda ? 0.003 : 0.002, garganta));
     nevoa.near = naRua ? 30 : naRoda ? 9 : 10;
     nevoa.far = naRua ? 230 : naRoda ? 44 : 120;
 
@@ -458,6 +462,7 @@ export default function centro(ctx: Contexto): Fase {
       sol.color.setRGB(misturar(0.66, 1, frio), misturar(0.6, 0.93, frio), misturar(1, 0.8, frio));
     }
     sol.target.updateMatrixWorld();
+    lanterna.color.lerpColors(LILAS, BRASA, naRoda ? 1 : garganta);
     if (naRoda) {
       // Atrás da roda, rente à lava: acende a beira dos corpos vistos de frente.
       const c = camera.three.position;
@@ -465,8 +470,9 @@ export default function centro(ctx: Contexto): Fase {
       lanterna.position.set((-c.x / longe) * 3.6, 0.5, (-c.z / longe) * 3.6);
       lanterna.intensity = 9;
     } else {
-      lanterna.position.set(visto.x * 0.6, y - 4.5, visto.z * 0.6 + 1.5);
-      lanterna.intensity = naRua ? 0 : misturar(1.5, 26, garganta) * degrau(8, 26, y);
+      // Rente ao corpo, de lado: acende a beira dele e quase não chega à parede. Lilás nos cristais, laranja na lava.
+      lanterna.position.set(misturar(visto.x - 2.1, visto.x * 0.6, garganta), y - misturar(0.9, 4.5, garganta), misturar(visto.z + 1.1, visto.z * 0.6 + 1.5, garganta));
+      lanterna.intensity = naRua ? 0 : misturar(9, 26, garganta) * degrau(8, 26, y);
     }
   }
 
@@ -560,7 +566,7 @@ export default function centro(ctx: Contexto): Fase {
       roda = new Roda(quatro);
       cubo = new CuboNoMundo([criar('buck'), criar('milo')], LADO_DO_CUBO);
       caverna.add(cubo);
-      explosao = new Explosao(comum.tempo, CUBO);
+      explosao = new Explosao(comum.tempo, CUBO, TODOS.map(id => quatro[id].raiz), caverna.daFrente);
       for (const e of estrelas) {
         e.malha.position.set(e.x, e.y, e.z);
         e.malha.scale.setScalar(1.5);
@@ -675,7 +681,7 @@ export default function centro(ctx: Contexto): Fase {
         if (poco.visible) poco.desenhar(visto.y, desdeOComeco, olho, desce, BOCA + sobe);
         else caverna.acender();
         caverna.desenhar(desdeOComeco, naRoda ? olho : undefined);
-        explosao.enquadrar(camera.three, corpos);
+        explosao.enquadrar(camera.three);
         explosao.desenhar(carga, depois, corpos);
       } else filmar(dt);
       iluminar();
@@ -684,6 +690,7 @@ export default function centro(ctx: Contexto): Fase {
     encerrar() {
       for (const x of Object.values(sons ?? {})) x.parar();
       cubo?.soltar();
+      explosao?.soltar();
       for (const r of retratos) r.soltar();
       ctx.personagem.raiz.visible = true;
       comum.forca.value = 0;

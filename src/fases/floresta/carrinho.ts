@@ -4,7 +4,7 @@ import { type PontoDoTrilho, type Ramo, type Trilho, VAO } from './trilho';
 const GRAVIDADE = 13;
 /** Tombo, em radianos, em que as rodas largam o trilho de vez. */
 const LIMITE = 0.5;
-export const CAIXA = { largura: 1.25, comprimento: 2.3, altura: 1.05, piso: 0.42, bitola: 0.92 };
+export const CAIXA = { largura: 1.12, comprimento: 2.3, altura: 1.05, piso: 0.42, bitola: 0.92, abre: 0.13 };
 /** Altura livre embaixo da viga: agachado passa, em pé não. */
 export const VIGA = 1.72;
 const ALCANCE_DO_AVISO = 34;
