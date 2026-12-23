@@ -156,13 +156,18 @@ def equipamento():
     o.caixa((0, .50, 0), (.27, .012, .22), PRETO), o.caixa((0, .88, -.235), (.29, .10, .010), PRETO)
 
     o = obra("carretel")  # rolo de cabo no chão, com sobra
-    a = np.linspace(0, 5 * 2 * np.pi, 70)
+    a = np.linspace(0, 5 * 2 * np.pi, 170)
     o.cano(np.stack([(.30 + .012 * a / 6) * np.cos(a), .03 + .02 * np.abs(np.sin(a * .7)), (.30 + .012 * a / 6) * np.sin(a)], 1), .016, "#b01a16", n=5)
 
     o = obra("cabos", False)  # 6 m de fios em Z
-    z = np.linspace(-3, 3, 22)
-    for k, (t, d) in enumerate((("#c01c16", .30), ("#141416", .42), ("#141416", .22))):
-        o.cano(np.stack([d * np.sin(z * (1.05 + k * .0) * np.pi / 3 * 2 + k * 1.9) + (k - 1) * .12, np.full(22, .014), z], 1), .013, t, n=5)
+    z = np.linspace(-3, 3, 90)
+    for k, (t, d, f) in enumerate((("#c01c16", .34, 1.02), ("#141416", .30, .78), ("#141416", .26, 1.27))):
+        # Duas ondas largas de passo diferente: o fio serpenteia sem repetir o desenho.
+        x = d * np.sin(z * f + k * 2.1) + .11 * np.sin(z * f * 2.3 + k * 1.3) + (k - 1) * .17
+        fio = np.stack([x, np.full(90, .014 + .009 * k), z + .06 * np.sin(z * 2 + k)], 1)
+        o.cano(fio, .013, t, n=5)
+        for ponta, antes in ((fio[0], fio[2]), (fio[-1], fio[-3])):
+            o.cano([ponta, ponta + (ponta - antes) / np.linalg.norm(ponta - antes) * .11], .026, "#101012", "metal", n=8)
 
     o = obra("claquete")
     g = giro(x=-12)
@@ -340,7 +345,9 @@ def galpoes():
             o.face([(-9, ya + .22, a), (-9, yb + .22, b), (.25, yb + .22, b), (.25, ya + .22, a)], "#8f9096", "chapa", escala=.25)
             o.face([(.25, ya - .20, a), (.25, yb - .20, b), (0, yb - .20, b), (0, ya - .20, a)], "#5c5c62", "chapa", escala=.25)
         for s in (1, -1):
-            o.caixa((-4.5, beiral / 2, s * (meia + .02)), (4.5, beiral / 2, .05), c, "chapa", sem="yYzZ"[0:2] + ("z" if s > 0 else "Z"), escala=.25)
+            # A parede sobe até a cobertura, 22 cm acima do beiral, e a calha escura cobre a emenda.
+            o.caixa((-4.5, (beiral + .3) / 2, s * (meia + .02)), (4.5, (beiral + .3) / 2, .05), c, "chapa", sem="yYzZ"[0:2] + ("z" if s > 0 else "Z"), escala=.25)
+            o.caixa((-4.37, beiral + .22, s * (meia + .13)), (4.63, .16, .13), "#2e2f34", "chapa", escala=.25)
             o.caixa((.12, beiral / 2, s * (meia - .12)), (.12, beiral / 2, .14), "#a4a5aa", "chapa", escala=.25)
             o.cano([(.30, .1, s * (meia - .55)), (.30, beiral, s * (meia - .55))], .06, "#7c7e86", "metal", n=8)
         o.caixa((.05, .22, 0), (.06, .22, meia), "#6c6c72", "chapa", sem="x", escala=.25) if not aberta else [o.caixa((.05, .22, s * 5.9), (.06, .22, 3.7), "#6c6c72", "chapa", sem="x", escala=.25) for s in (1, -1)]
@@ -839,14 +846,35 @@ def atelie():
     o = obra("parapeito", False)  # fecha o vão embaixo, nos arcos encostados na parede
     o.caixa((0, .36, 0), (3.0, .36, .14), "#6a6672", "pedra", sem="xXy", escala=.34), o.caixa((0, .77, 0), (3.0, .05, .22), "#8a8490", "pedra", sem="xXy", escala=.34)
 
-    o = obra("panelas", False)  # varal de panelas pendurado, 3 m em X; a origem é o teto
+    varal()
+
+
+def varal():
+    """Varal de panelas pendurado, 3 m em X; a origem é o teto. Quem chega vem de -Z."""
+    o = obra("panelas", False)
     for x in (-1.3, 1.3):
         o.cano([(x, 0, 0), (x, -2.6, 0)], .012, "#2a2a30", "metal", n=4)
-    o.cano([(-1.5, -2.6, 0), (1.5, -2.6, 0)], .025, "#c8a040", "metal", n=6)
-    for k, x in enumerate(np.linspace(-1.35, 1.35, 9)):
-        r, c = .10 + .035 * (k * 7 % 4), [CROMO, "#b8622a", "#2a2b32"][k % 3]
-        o.cano([(x, -2.58, 0), (x, -2.98, 0)], .010, "#1a1a1e", n=4)
-        o.torno([(.001, -.04), (r * .9, -.04), (r, .06), (r * .93, .05), (r * .85, -.02), (.001, -.025)], (x, -2.98 - r, 0), c, "metal", n=14, g=DEITADO)
+    o.cano([(-1.5, -2.6, 0), (1.5, -2.6, 0)], .025, "#a8873a", "metal", n=8)
+    COBRE, FERRO, INOX = "#a8562a", "#24252b", "#aab0bc"
+    # Raio, fundura, cor, giro em graus (0 mostra o fundo, 180 a boca) e quanto a beira abre.
+    pecas = ((.13, .11, INOX, 208, 1), (.19, .045, FERRO, 150, 1.22), (.15, .13, COBRE, 24, 1), (.17, .04, INOX, 196, 1.2),
+             (.12, .10, COBRE, 160, 1), (.20, .05, FERRO, 28, 1.22), (.15, .14, INOX, 214, 1), (.17, .045, COBRE, 146, 1.2))
+    for (r, f, c, vira, abre), x in zip(pecas, np.linspace(-1.32, 1.32, len(pecas))):
+        dentro = misturar(cor(c), cor("#0c0c0e"), .45)
+        cabo = .34 if abre > 1 else .27
+        o.em(x, -2.6, 0, vira)
+        g = giro(x=94) # a boca olha para +Z, um pouco para baixo
+        c0 = np.array([0, -.10 - cabo - r * abre, 0])
+        b = r * abre
+        # Parede, beira, avesso e fundo em peças separadas: sem a quina viva, o disco vira bola.
+        for perfil, tom in (([(r, 0), (b, f)], c), ([(b, f), (b + .008, f + .004), (b - .006, f + .004)], c), ([(b - .008, f), (r - .008, .008)], dentro)):
+            o.torno(perfil, c0, tom, "metal", n=28, g=g)
+        o.torno([(r, 0), (.001, 0)][::-1], c0, misturar(cor(c), cor("#101014"), .35), "brilho", n=28, g=g @ giro(x=180))
+        o.torno([(r - .008, 0), (.001, 0)][::-1], c0 + g @ np.array([0, .008, 0]), dentro, "brilho", n=28, g=g @ giro(z=0))
+        beira = c0 + g @ np.array([0, f * .8, 0]) + np.array([0, b - .01, 0])
+        o.cano([beira, beira + [0, .05, .012], beira + [0, cabo - .03, .006]], .013, "#17171b" if c != FERRO else c, "liso", n=6)
+        o.cano([(0, -.10, beira[2]), (0, -.045, .03), (0, .03, .012), (0, .032, -.02), (0, -.012, -.035)], .006, "#8a8c94", "metal", n=5)
+    o.em()
 
 
 # ---------------------------------------------------------------- tudo
