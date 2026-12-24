@@ -22,6 +22,8 @@ Projeto pessoal de fã, não oficial, sem vínculo com artistas, gravadora ou es
 
 Para computador, com teclado, mouse ou controle.
 
+Ligue a aceleração gráfica do navegador (no Chrome, em Configurações > Sistema). Sem ela o jogo fica lento, e um aviso aparece antes de abrir, como no celular.
+
 | Ação | Teclado | Controle |
 | --- | --- | --- |
 | Direção | setas ou WASD | analógico ou direcional |

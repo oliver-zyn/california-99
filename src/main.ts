@@ -1,3 +1,5 @@
+import { comoLigarAceleracao, escolherAviso } from './motor/aviso';
+import { lerDesenhista, lerMaquina, mostrarAviso } from './motor/avisoTela';
 import './motor/cores';
 import { Jogo } from './motor/jogo';
 import { Tela } from './motor/tela';
@@ -24,10 +26,15 @@ function avisarFalha(raiz: HTMLElement, texto: string): void {
 }
 
 const raiz = document.getElementById('jogo')!;
+const parametros = lerEndereco();
+
+// Antes de tudo que baixa modelos: no celular, ninguém gasta dados sem querer.
+const aviso = escolherAviso(lerMaquina(parametros.quieto));
+if (aviso) await mostrarAviso(document.body, aviso);
 
 try {
   const tela = new Tela(raiz);
-  const jogo = new Jogo(tela, lerEndereco());
+  const jogo = new Jogo(tela, parametros);
   if (import.meta.env.DEV) {
     const { instalarFerramentas } = await import('./motor/ferramentas');
     instalarFerramentas(jogo, tela);
@@ -41,5 +48,7 @@ try {
   await jogo.comecar();
 } catch (erro) {
   console.error(erro);
-  avisarFalha(raiz, 'O jogo não abriu. Ele precisa de um navegador atual com WebGL ligado. Recarregue a página para tentar de novo.');
+  const dica = lerDesenhista() === null ? ` ${comoLigarAceleracao(navigator.userAgent)}` : '';
+  // No corpo da página: se a tela não montou, a caixa do jogo não tem tamanho.
+  avisarFalha(document.body, `O jogo não abriu. Ele precisa de um navegador atual com WebGL ligado. Recarregue a página para tentar de novo.${dica}`);
 }

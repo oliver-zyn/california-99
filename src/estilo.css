@@ -228,8 +228,71 @@ body {
   text-overflow: ellipsis;
 }
 
+.abertura {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Se não couber, começa do alto em vez de cortar o título. */
+  justify-content: safe center;
+  gap: 16px;
+  padding: 16px;
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 45%, #46429f, #181860);
+  color: #f1f1ff;
+  text-align: center;
+  user-select: none;
+}
+
+.abertura h1 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+  margin: 0;
+}
+
+.abertura canvas {
+  display: block;
+  height: 44px;
+}
+
+.abertura p {
+  max-width: 34em;
+  margin: 0 0 8px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.abertura button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 6px 20px;
+  border: 2px solid rgb(228 228 255 / 45%);
+  border-radius: 12px;
+  background: rgb(40 40 140 / 45%);
+  cursor: pointer;
+}
+
+.abertura button canvas {
+  height: 32px;
+}
+
+.abertura button:hover,
+.abertura button:focus {
+  outline: none;
+  border-color: #e6f58a;
+  background: rgb(150 170 80 / 42%);
+  box-shadow: 0 0 16px rgb(210 240 90 / 60%);
+}
+
 .falha {
-  position: absolute;
+  position: fixed;
   inset: 0;
   display: grid;
   place-content: center;
