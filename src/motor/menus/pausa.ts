@@ -4,7 +4,7 @@ import type { Musica } from '../musica';
 import { escrever, larguraDoTexto, type Estilo } from '../painel/fonte';
 
 /** Texto com a letra do jogo dentro de um botão HTML. O leitor de tela lê o `aria-label` do botão. */
-function letreiro(texto: string, unidades: number, estilo: Partial<Estilo> = {}): HTMLCanvasElement {
+export function letreiro(texto: string, unidades: number, estilo: Partial<Estilo> = {}): HTMLCanvasElement {
   const altura = 64;
   const tela = document.createElement('canvas');
   tela.width = Math.ceil(larguraDoTexto(texto, altura) + altura * 0.6);
