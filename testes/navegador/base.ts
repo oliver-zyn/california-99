@@ -14,6 +14,8 @@ export const test = base.extend<{ jogo: Page; fecharAviso: boolean }>({
     await semYoutube(page);
     if (fecharAviso) {
       await page.addInitScript(() => {
+        // Com `quieto=1` não há aviso: se aparecer, o teste tem de parar nele.
+        if (new URLSearchParams(location.search).get('quieto') === '1') return;
         new MutationObserver(() => document.querySelector<HTMLButtonElement>('.abertura button')?.click()).observe(document, {
           childList: true,
           subtree: true,
