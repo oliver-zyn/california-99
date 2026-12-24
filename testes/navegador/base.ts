@@ -4,12 +4,22 @@ import { expect, test as base, type Page } from '@playwright/test';
 export const semYoutube = (p: Page) => p.route(/youtube/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
 
 /** Toda página dos testes falha se o console tiver erro. */
-export const test = base.extend<{ jogo: Page }>({
-  jogo: async ({ page }, usar) => {
+export const test = base.extend<{ jogo: Page; fecharAviso: boolean }>({
+  /** Sem placa de vídeo o jogo avisa antes de abrir; os testes que não são sobre o aviso passam por ele. */
+  fecharAviso: [true, { option: true }],
+  jogo: async ({ page, fecharAviso }, usar) => {
     const erros: string[] = [];
     page.on('console', m => m.type() === 'error' && erros.push(m.text()));
     page.on('pageerror', e => erros.push(String(e)));
     await semYoutube(page);
+    if (fecharAviso) {
+      await page.addInitScript(() => {
+        new MutationObserver(() => document.querySelector<HTMLButtonElement>('.abertura button')?.click()).observe(document, {
+          childList: true,
+          subtree: true,
+        });
+      });
+    }
     await usar(page);
     expect(erros).toEqual([]);
   },
