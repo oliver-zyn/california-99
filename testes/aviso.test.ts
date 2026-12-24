@@ -6,6 +6,8 @@ const EDGE = `${CHROME} Edg/159.0.0.0`;
 const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0';
 const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15';
 
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36';
+
 const computador: Maquina = {
   quieto: false,
   toquePrincipal: false,
@@ -30,8 +32,18 @@ describe('aviso na abertura', () => {
     }
   });
 
-  it('notebook com tela de toque não é celular', () => {
-    expect(escolherAviso({ ...computador, toquePrincipal: true })).toBeNull();
+  it('Android que declara um apontador fino, como o de caneta, também é celular', () => {
+    const caneta = {
+      ...celular,
+      apontadorFino: true,
+      desenhista: 'ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2)',
+      agente: ANDROID,
+    };
+    expect(escolherAviso(caneta)?.titulo).toBe('Feito para jogar no computador');
+  });
+
+  it('notebook Windows de toque com mouse continua sem aviso', () => {
+    expect(escolherAviso({ ...computador, toquePrincipal: true, apontadorFino: true, agente: EDGE })).toBeNull();
   });
 
   it('celular vê o aviso dele, mesmo desenhando pelo processador', () => {
@@ -54,5 +66,7 @@ describe('aviso na abertura', () => {
     expect(comoLigarAceleracao(EDGE)).toContain('Configurações > Sistema');
     expect(comoLigarAceleracao(FIREFOX)).toContain('Configurações > Geral > Desempenho');
     expect(comoLigarAceleracao(SAFARI)).not.toContain('>');
+    // O Chrome do Android não tem o menu do computador.
+    expect(comoLigarAceleracao(ANDROID)).not.toContain('>');
   });
 });

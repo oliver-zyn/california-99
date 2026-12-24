@@ -20,18 +20,23 @@ export interface Aviso {
 /** Desenhistas que rodam no processador. Só nomes certos: aviso falso para quem tem placa é pior que faltar um. */
 const POR_SOFTWARE = /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render|apple software renderer/i;
 
+const GERAL = 'Ligue a aceleração gráfica nas configurações do navegador e reinicie o navegador.';
+
 export function comoLigarAceleracao(agente: string): string {
+  // Os navegadores do Android se dizem Chrome e Firefox, mas não têm esses menus.
+  if (/Android/.test(agente)) return GERAL;
   if (/Firefox\//.test(agente)) return 'Para ligar: Configurações > Geral > Desempenho. Depois reinicie o navegador.';
   // Edge, Opera, Brave e os demais baseados no Chromium também se dizem Chrome.
   if (/Chrome\//.test(agente)) {
     return 'Para ligar: Configurações > Sistema > Usar aceleração gráfica quando disponível. Depois reinicie o navegador.';
   }
-  return 'Ligue a aceleração gráfica nas configurações do navegador e reinicie o navegador.';
+  return GERAL;
 }
 
 export function escolherAviso({ quieto, toquePrincipal, apontadorFino, desenhista, agente }: Maquina): Aviso | null {
   if (quieto) return null;
-  if (toquePrincipal && !apontadorFino) {
+  // Android com caneta, como o Galaxy Ultra, declara um apontador fino mesmo sem ela em uso.
+  if (toquePrincipal && (!apontadorFino || /Android/.test(agente))) {
     return { titulo: 'Feito para jogar no computador', linhas: ['Você precisa de um teclado ou de um controle.'] };
   }
   if (desenhista !== null && POR_SOFTWARE.test(desenhista)) {
