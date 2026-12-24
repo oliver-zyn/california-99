@@ -91,11 +91,16 @@ test('o aviso abre com clique e com o A do controle, ao soltar', async ({ jogo: 
     const controle = { axes: [0, 0, 0, 0], buttons: botoes, connected: true, mapping: 'standard' };
     navigator.getGamepads = () => [controle as unknown as Gamepad];
     Object.assign(window, { a: botoes[0] });
+    botoes[0]!.pressed = true;
   });
   const a = (sim: boolean) => p.evaluate(sim => ((window as unknown as { a: { pressed: boolean } }).a.pressed = sim), sim);
   await p.reload();
   await expect(aviso(p)).toBeVisible();
+  // Um A que já vinha apertado não vale.
   await quadros(p);
+  await a(false);
+  await quadros(p);
+  await expect(aviso(p)).toBeVisible();
   await a(true);
   await quadros(p);
   await expect(aviso(p)).toBeVisible();

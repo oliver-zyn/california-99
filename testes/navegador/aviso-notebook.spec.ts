@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test';
 import { naTela, test } from './base';
 
-// `hasTouch` do Playwright tira o mouse. Aqui o navegador tem os dois, com o mouse na frente.
+// `hasTouch` do Playwright tira o mouse. Aqui o navegador tem os dois, com o toque na frente.
 test.use({
   fecharAviso: false,
   launchOptions: async ({ launchOptions }, usar) => {
-    const args = [...(launchOptions.args ?? []), '--blink-settings=primaryPointerType=4,availablePointerTypes=6'];
+    const args = [...(launchOptions.args ?? []), '--blink-settings=primaryPointerType=2,availablePointerTypes=6'];
     await usar({ ...launchOptions, args });
   },
 });
@@ -19,7 +19,7 @@ test('notebook com tela de toque não vê aviso', async ({ jogo: p }) => {
     };
   });
   await p.goto('/?semente=3');
-  const apontadores = await p.evaluate(() => [matchMedia('(any-pointer: coarse)').matches, matchMedia('(any-pointer: fine)').matches]);
+  const apontadores = await p.evaluate(() => [matchMedia('(pointer: coarse)').matches, matchMedia('(any-pointer: fine)').matches]);
   expect(apontadores).toEqual([true, true]);
   await naTela(p, 'subida');
   await expect(p.getByRole('alertdialog')).toHaveCount(0);
